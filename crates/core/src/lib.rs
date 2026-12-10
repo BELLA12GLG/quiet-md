@@ -54,6 +54,8 @@ pub mod picture;
 pub mod remote;
 pub mod shown;
 pub mod siyuan;
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+pub mod semantic;
 pub mod spacing;
 pub mod spell;
 pub mod store;

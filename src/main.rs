@@ -89,6 +89,8 @@ mod page_keys;
 mod printing;
 mod reduce_motion;
 mod search;
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+mod semantic;
 mod comments_page;
 mod assets_page;
 mod phone;
