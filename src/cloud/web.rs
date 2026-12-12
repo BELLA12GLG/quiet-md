@@ -1282,8 +1282,6 @@ fn toast_failed(title: &str, e: String) { MAKE_FAILED.with(|f| *f.borrow_mut() =
 pub fn dismiss_setup(_cx: &mut App) { set_setup(None) }
 
 /// Deploying and finding a key again with Cloudflare are the app's (Cloudflare's API takes no calls from a web page).
-pub fn await_token(_recover: Option<String>, _cx: &mut App) {}
-pub fn recover(_token: Option<&str>, _base: &str, _cx: &mut App) {}
 /// A browser holds one server at a time and nothing of one it left: what's needed to connect to it.
 pub fn reconnect(base: &str, _cx: &mut App) { set_setup(Some(Setup::Address { base: base.to_string(), cloudflare: false })) }
 /// What the worker says of this browser and the account's keys (`quiet_web_sync::core::Unlock`).

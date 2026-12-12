@@ -44,7 +44,7 @@ pub struct Args {
     flags: Vec<String>,
 }
 
-const FLAGS: &[&str] = &["force", "json", "dry-run", "section", "no-heading", "recursive", "done", "undone", "markdown", "start", "end", "help", "version", "replace", "full", "any", "create-fields", "two-way", "single", "stats", "open", "trash", "seq-auto", "no-seq-auto", "relative", "all", "regex", "device", "merge", "everywhere", "token-stdin", "wrangler", "page", "solved", "history", "duplicates", "deleted", "internal", "off", "now", "exact", "qr", "chinese"];
+const FLAGS: &[&str] = &["force", "json", "dry-run", "section", "no-heading", "recursive", "done", "undone", "markdown", "start", "end", "help", "version", "replace", "full", "any", "create-fields", "two-way", "single", "stats", "open", "trash", "seq-auto", "no-seq-auto", "relative", "all", "regex", "device", "merge", "everywhere", "token-stdin", "wrangler", "page", "solved", "history", "duplicates", "deleted", "internal", "off", "now", "exact", "qr", "chinese", "cloudflare"];
 
 pub fn parse(raw: Vec<String>) -> R<Args> {
     let a = parse_as(raw.clone(), false)?;

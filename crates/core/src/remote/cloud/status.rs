@@ -52,6 +52,9 @@ pub struct CloudStatus {
     /// offered back by name with 重新连接.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub known: Vec<String>,
+    /// A Cloudflare token of a server of one's own is kept on this device: 用 Cloudflare 账号连接 goes at once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cloudflare_kept: bool,
     /// 管理空间, once asked for (desktop).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space: Option<SpaceView>,
@@ -219,23 +222,24 @@ pub enum Setup {
     /// A connection link that came from outside (a QR code scanned, a `quietmd://` link): connect to
     /// its server? Asked, never done on its own.
     Offer { link: String },
-    /// Cloudflare's token page is open: waiting for the token copied there (the app takes it from the
-    /// clipboard when it comes back to the front, or it is pasted). `china`: this computer seems to be in
-    /// mainland China, where workers.dev can't be reached, so a domain of one's own is asked for.
-    Token { china: bool, #[serde(default, skip_serializing_if = "Option::is_none")] recover: Option<String> },
-    /// A server's address pasted alone, no key with it ([`super::local::Connection::address_only`]): what is
-    /// missing and where to get it — 添加设备 on a device that's connected, else a new key made with the
-    /// Cloudflare account it runs on (at once when this device kept that account's token: `cloudflare`).
+    /// Cloudflare's token page is open (用 Cloudflare 账号连接): waiting for the token copied there (a
+    /// computer takes it from the clipboard when it comes back to the front; a phone with 粘贴令牌). With it
+    /// the account's Quiet servers are looked for: `server`, that one; None, any — one connects, several are
+    /// picked from ([`Setup::Pick`]), none is deployed. `china`: this computer seems to be in mainland China,
+    /// where workers.dev can't be reached, so a domain of one's own is asked for should it come to deploying.
+    Token { china: bool, #[serde(default, skip_serializing_if = "Option::is_none")] server: Option<String> },
+    /// The Cloudflare account holds several Quiet servers: which to connect to (address, account name).
+    Pick { servers: Vec<(String, String)> },
+    /// A server's address with no key ([`super::local::Connection::address_only`], or a connection that is
+    /// gone): connect with the Cloudflare account it runs on (at once when this device kept that account's
+    /// token: `cloudflare`), or 添加设备 on a device that's connected.
     Address { base: String, #[serde(default)] cloudflare: bool },
     /// Deploying to Cloudflare: the step under way ([`super::deploy::Step`] as its index), of `of`.
     Deploying { step: usize, of: usize },
-    /// Connecting with a link (pairing).
+    /// Connecting (a link, a pairing code made with Cloudflare, or looking through the account).
     Connecting,
     /// What didn't work, in the person's words.
     Failed { message: String },
-    /// Just deployed (or a key made again with Cloudflare): the server's link, to keep — another device
-    /// connects with it — copied or saved to a file; this device is connected already.
-    Keep { link: String, app_link: String },
     /// A link to add a device with (a one-time code, or the new key after 更换密钥), and until when it works.
     Link { link: String, app_link: String, expires: Option<u64>, key: bool },
 }

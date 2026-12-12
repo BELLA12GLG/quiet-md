@@ -46,6 +46,8 @@ fn cf_token(a: &Args) -> R<String> {
 /// agent deploying for someone has them click Allow once instead of making a token; never printed.
 fn wrangler_token() -> R<String> {
     let npx = if cfg!(windows) { "npx.cmd" } else { "npx" };
+    // `auth token` hands over the OAuth token as kept, expired after an hour or not; `whoami` refreshes it first
+    let _ = std::process::Command::new(npx).args(["-y", "wrangler@4", "whoami"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     let out = std::process::Command::new(npx).args(["-y", "wrangler@4", "auth", "token", "--json"]).stderr(std::process::Stdio::inherit()).output()
         .map_err(|e| fail("usage", format!("couldn't run wrangler: {e}")).hint("--wrangler needs Node.js (npx); or make a token and use --token-stdin"))?;
     let token = serde_json::from_slice::<serde_json::Value>(&out.stdout).ok().and_then(|v| v.get("token").and_then(|t| t.as_str()).map(str::to_string)).filter(|t| !t.is_empty());
@@ -384,6 +386,30 @@ pub fn sync(a: &Args, out: &mut String) -> R<()> {
             };
             Ok(())
         }
+        // Connected with the Cloudflare account the server runs on: its Quiet servers found, a one-time pairing
+        // code written to the one wanted (the address given, or the only one), no link carried over; the key stays.
+        "connect" | "recover" if sub == "recover" || a.has("cloudflare") => {
+            let want = a.pos.get(1).map(|x| local::server_base(x).ok_or_else(|| fail("bad_args", format!("{x:?} isn't a server address")))).transpose()?;
+            let kept = want.as_ref().and_then(|b| Home::for_base(b).cloudflare_token()).or_else(|| local::known_servers(&home.data).iter().find_map(|b| Home::for_base(b).cloudflare_token()));
+            let token = match kept { Some(t) if !a.has("wrangler") && !a.has("token-stdin") => t, _ => cf_token(a)? };
+            let cf = local::http_for(deploy::API, None);
+            let found = deploy::servers(&*cf, &token).map_err(deploy_err)?;
+            let one = match &want {
+                Some(b) => { let h = local::host(b).replace('_', ":").to_lowercase(); found.iter().find(|f| f.hosts.contains(&h)).cloned()
+                    .ok_or_else(|| fail("not_found", format!("no Quiet server at {h} in the Cloudflare account this token reaches")).hint(format!("make the token while signed in to the account it was deployed with: {}", deploy::token_page())))? }
+                None => match found.len() {
+                    0 => return Err(fail("not_found", "no Quiet server in the Cloudflare account this token reaches").hint("`quiet sync deploy` puts one there")),
+                    1 => found[0].clone(),
+                    _ => return Err(fail("several", format!("{} Quiet servers in this account: {}", found.len(), found.iter().map(|f| f.base()).collect::<Vec<_>>().join(", "))).hint("name one: `quiet sync connect --cloudflare ADDR`")),
+                },
+            };
+            let c = deploy::pair(&*cf, &token, &one).map_err(deploy_err)?;
+            let c = Connection { base: want.unwrap_or(c.base.clone()), ..c };
+            let (home, _) = local::connect(http_for(&c.base), &c, PLATFORM).map_err(err)?;
+            let _ = home.set_cloudflare_token(&token);
+            *out += &if json_out { format!("{}\n", json!({ "server": home.base })) } else { format!("connected to {} with your Cloudflare account; this computer syncs with it from now on (`quiet sync on FOLDER`)\n", local::host(&home.base).replace('_', ":")) };
+            Ok(())
+        }
         "connect" => {
             let text = match (a.pos.get(1).map(String::as_str), a.pos.get(2)) {
                 (Some("-") | None, _) => read_stdin("a connection link")?,
@@ -391,7 +417,7 @@ pub fn sync(a: &Args, out: &mut String) -> R<()> {
                 (Some(l), None) => l.to_string(),
             };
             let c = Connection::parse(&text).ok_or_else(|| match Connection::address_only(&text) {
-                Some(b) => fail("key_missing", format!("{b} is the server's address; connecting also takes its key")).hint(format!("`quiet sync pair` on a connected device gives a link with one; with none connected, `quiet sync recover {b}` makes a new key with the Cloudflare account it runs on")),
+                Some(b) => fail("key_missing", format!("{b} is the server's address; connecting also takes its key")).hint(format!("`quiet sync connect --cloudflare {b}` connects with the Cloudflare account it runs on; `quiet sync pair` on a connected device gives a link")),
                 None => fail("bad_args", "that isn't a connection link").hint("paste the whole link, https://…/pair#…, or the address and the key"),
             })?;
             let (home, _) = local::connect(http_for(&c.base), &c, PLATFORM).map_err(|e| match e {
@@ -399,24 +425,6 @@ pub fn sync(a: &Args, out: &mut String) -> R<()> {
                 e => err(e),
             })?;
             *out += &if json_out { format!("{}\n", json!({ "server": home.base })) } else { format!("connected to {}; this computer syncs with it from now on (`quiet sync on FOLDER`)\n", local::host(&home.base).replace('_', ":")) };
-            Ok(())
-        }
-        // A new key made with the Cloudflare account the server runs on (the link lost, no device connected), then connected.
-        "recover" => {
-            let base = local::server_base(arg(1, "the server's address")?).ok_or_else(|| fail("bad_args", "that isn't a server address"))?;
-            let kept = Home::for_base(&base).cloudflare_token();
-            let token = match kept { Some(t) if !a.has("wrangler") && !a.has("token-stdin") => t, _ => cf_token(a)? };
-            let cf = local::http_for(deploy::API, None);
-            let c = deploy::recover(&*cf, &token, &base).map_err(|e| match e {
-                Error::NotFound(m) => fail("not_found", m).hint(format!("sign in to the Cloudflare account it was deployed with and make a token at {}", deploy::token_page())),
-                e => deploy_err(e),
-            })?;
-            let (home, _) = local::connect(http_for(&c.base), &c, PLATFORM)
-                .map_err(|e| { let h = format!("the new key is made; connect with `quiet sync connect {}` (keep the link to yourself)", c.link()); err(e).hint(h) })?;
-            let _ = home.set_cloudflare_token(&token);
-            *out += &if json_out { format!("{}\n", json!({ "server": home.base, "link": c.link() })) } else {
-                format!("A new key is made and this computer syncs with {} again.\nThe old key and links no longer connect anything; devices already connected stay connected.\nThe new link (keep it; it connects any device):\n{}\n", local::host(&home.base).replace('_', ":"), c.link())
-            };
             Ok(())
         }
         "server" => {

@@ -22,7 +22,7 @@ Missed the hour? In Cloudflare, add a secret `QUIET_KEY` (16+ characters) to the
 
 ## From the app
 
-Quiet (desktop) › Settings › Sync › **Your own server** › Deploy to Cloudflare opens Cloudflare's page that makes an API token with the right permissions. Copy the token there and come back to Quiet: it deploys and connects this computer. From the command line: `quiet sync deploy --wrangler` (after `npx wrangler login`), or `quiet sync deploy --token-stdin < token.txt`. For an AI agent, hand it [docs/selfhost/agent-skill.md](../../docs/selfhost/agent-skill.md).
+Quiet › Settings › Sync › **Your own server** › **Connect with Cloudflare** (on a phone: Use Your Own Server on the sign-in screen) opens Cloudflare's page that makes an API token with the right permissions. Copy the token there and come back to Quiet: with no Quiet server in the account it deploys one, with one it connects to it, with several it asks which. Every other device connects the same way, no link carried over: a one-time pairing code is written to the server's database with the token, and the server's key stays. From the command line: `quiet sync deploy --wrangler` (after `npx wrangler login`), or `quiet sync deploy --token-stdin < token.txt`. For an AI agent, hand it [docs/selfhost/agent-skill.md](../../docs/selfhost/agent-skill.md).
 
 ## By hand with wrangler
 
@@ -53,7 +53,7 @@ The server migrates its database itself on its first request. Nothing else needs
 - A device you add with **Add Device** never sees the key: it gets a one-time code that works for ten minutes.
 - Only `https://app.quiet.md` may call the server from a browser (CORS); set `ALLOWED_ORIGINS` to change that.
 - End-to-end encryption follows your devices: a self-hosted server allows it (`opt-in`), and for the folders your devices encrypt, the server (and your Cloudflare account) keeps only ciphertext. Set the variable `E2EE=off` on the Worker to turn it off, or `E2EE=default` to encrypt new folders by default.
-- Lost every device and the link? In Quiet on a computer, open Settings › Sync › Your own server, paste the server's address and choose **Find with Cloudflare…**: with a token of the Cloudflare account it runs on, Quiet makes a new key, connects and shows the new link (`quiet sync recover ADDR --token-stdin` from the command line). By hand: set a new `QUIET_KEY` in Cloudflare, then run `DELETE FROM selfhost WHERE k = 'key_hash'` on the D1 database `quiet-sync` (Cloudflare dashboard › D1 › Console).
-- The connection link looks like `https://quiet-sync.you.workers.dev/pair#qk_…`: the server's address, then its key after the `#`. Quiet shows it once deployed (copy it or save it to a file); **Add Device** on a connected device makes a one-time one at any time. Pasting the address alone says what's missing and where to get it.
+- No device connected any more? **Connect with Cloudflare** on any device connects again (`quiet sync connect --cloudflare [ADDR] --token-stdin` from the command line). To set a new key by hand: set a new `QUIET_KEY` in Cloudflare, then run `DELETE FROM selfhost WHERE k = 'key_hash'` on the D1 database `quiet-sync` (Cloudflare dashboard › D1 › Console).
+- Links (`https://…/pair#…`) are only for **Other ways to connect**: **Add Device** on a connected device makes a one-time one, and a server not on Cloudflare connects with its key. Pasting the address alone offers Connect with Cloudflare for it.
 
 `worker.js` is built from `cloud/api` by `npm run build:selfhost` in `cloud/`. Don't edit it by hand.

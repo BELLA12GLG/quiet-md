@@ -48,7 +48,8 @@ pub const QUIT_WAIT: Duration = Duration::from_secs(5);
 pub enum Event {
     /// Token (None: signed out) and this device, read off the main thread at start.
     /// The session read (None: signed out), this device, and whether a Cloudflare token for a server of one's own is kept here.
-    Boot(Option<String>, Device, bool),
+    /// And whether one of any server of one's own is (用 Cloudflare 账号连接 goes at once).
+    Boot(Option<String>, Device, bool, bool),
     Folder(String, SyncState),
     /// The service refused the session.
     Expired,
@@ -81,9 +82,9 @@ pub enum Event {
     /// Setting up a server of one's own: a deploy's step under way ([`Setup`]), a link to show, or what went wrong.
     Setup(Option<fdl_core::remote::cloud::status::Setup>),
     /// Connected to (or deployed and connected to) the server at this address: sync with it from now on.
-    /// Connected to the server at this address; with its link when it was just made (deployed, or a
-    /// key made again with Cloudflare), to keep.
-    Connected(String, Option<String>),
+    Connected(String),
+    /// Several Quiet servers in the Cloudflare account of this token: which one is asked ([`Setup::Pick`]).
+    Found(String, Vec<fdl_core::remote::cloud::deploy::Found>),
     /// End-to-end encryption: a look at its keys and devices, new devices asking, a pairing's progress.
     E2ee(super::e2ee::News),
 }
@@ -163,6 +164,10 @@ pub struct Runtime {
     pub known: Vec<String>,
     /// A Cloudflare token for this server of one's own is kept here (read at boot).
     pub cloudflare: bool,
+    /// A Cloudflare token of any server of one's own is kept here (read at boot, set once one is used).
+    pub kept: bool,
+    /// The Cloudflare token copied and the servers found with it, while one is picked (`Setup::Pick`).
+    pub found: Option<(String, Vec<fdl_core::remote::cloud::deploy::Found>)>,
     /// End-to-end encryption: what was last seen of it, and a pairing under way.
     pub e2ee: super::e2ee::State,
     /// 设置 › 同步's 云同步 switch off while signed in ([`local::switched_off`]): no folder syncs, nothing is asked.
@@ -188,7 +193,7 @@ impl Runtime {
         let rt = Runtime {
             http, home, events: tx, token: None, device: None, workers: HashMap::new(), states: HashMap::new(),
             usage: None, libraries: vec![], sessions: vec![], deleted: vec![], export: None, space: None, signing_in: None, sign_ins: vec![], adding: None, sign_in_error: None, joining: vec![], linking: Default::default(), last_account: None, account_retry: None, last_focus_pull: None, e2ee: Default::default(), off: false, wanting: false,
-            server: None, setup: None, known: vec![], cloudflare: false,
+            server: None, setup: None, known: vec![], cloudflare: false, kept: false, found: None,
         };
         (rt, rx)
     }
@@ -388,8 +393,10 @@ fn boot(home: Home, tx: Sender<Event>) {
             }
         };
         if t.elapsed() > Duration::from_secs(1) { log(&format!("cloud: reading the session took {:.1} s", t.elapsed().as_secs_f32())) }
-        let cloudflare = cfg!(not(any(target_os = "ios", target_os = "android"))) && home.self_hosted() && home.cloudflare_token().is_some();
-        match home.device() { Ok(d) => { let _ = tx.send(Event::Boot(token, d, cloudflare)); } Err(e) => log(&format!("cloud: no device id: {e}")) }
+        let cloudflare = home.self_hosted() && home.cloudflare_token().is_some();
+        // any server of one's own's: 用 Cloudflare 账号连接 then needs no token page
+        let kept = cloudflare || local::known_servers(&home.data).iter().any(|b| Home::for_base(b).cloudflare_token().is_some());
+        match home.device() { Ok(d) => { let _ = tx.send(Event::Boot(token, d, cloudflare, kept)); } Err(e) => log(&format!("cloud: no device id: {e}")) }
     }).ok();
 }
 

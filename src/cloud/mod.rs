@@ -501,29 +501,32 @@ impl Cloud {
         Self::set(cx, |s| s.setup = Some(Setup::Offer { link: link.clone() }));
         real!(cx, backend::offer(link, cx));
     }
-    /// Cloudflare's token page opened: the Sync page waits for the token (`Setup::Token`).
-    pub fn await_token(cx: &mut App) {
-        if cx.global::<Cloud>().fake { Self::set(cx, |s| s.setup = Some(Setup::Token { china: false, recover: None })); return }
-        real!(cx, backend::await_token(None, cx));
+    /// 用 Cloudflare 账号连接: with `token` (one copied on Cloudflare's page; None: one kept here, else the
+    /// page opens for one) the account's Quiet servers are found — `server`, that one; None, any: one is
+    /// connected to, several picked from, none deployed (on `domain`, when given).
+    pub fn cloudflare(token: Option<&str>, server: Option<String>, domain: Option<String>, cx: &mut App) {
+        if cx.global::<Cloud>().fake { Self::set(cx, |s| s.setup = Some(match (token, &server) {
+            (None, _) => Setup::Token { china: false, server: server.clone() },
+            (Some(_), Some(_)) => Setup::Connecting,
+            (Some(_), None) => Setup::Pick { servers: vec![("https://quiet-sync.han.workers.dev".into(), "Han Meimei".into()), ("https://sync.han.example".into(), "Han Meimei".into())] },
+        })); return }
+        #[cfg(not(target_family = "wasm"))]
+        real!(cx, backend::cloudflare(token, server, domain, cx));
+        #[cfg(target_family = "wasm")]
+        let _ = (token, server, domain);
     }
-    /// 用 Cloudflare 找回: a new key for the server at `base`, made with a Cloudflare token (`token`, one
-    /// pasted; None: the one kept here at deploying, else Cloudflare's page opens for one), then connects.
-    pub fn recover(token: Option<&str>, base: &str, cx: &mut App) {
+    /// One of the servers found with Cloudflare ([`Setup::Pick`]); None: deploy a new one instead.
+    pub fn pick(i: Option<usize>, cx: &mut App) {
         if cx.global::<Cloud>().fake { Self::set(cx, |s| s.setup = Some(Setup::Connecting)); return }
-        real!(cx, backend::recover(token, base, cx));
+        #[cfg(not(target_family = "wasm"))]
+        real!(cx, backend::pick(i, cx));
+        #[cfg(target_family = "wasm")]
+        let _ = i;
     }
     /// Connects with a connection link (or address and key), as pasted.
     pub fn connect(text: &str, cx: &mut App) {
         if cx.global::<Cloud>().fake { Self::set(cx, |s| s.setup = Some(Setup::Connecting)); return }
         real!(cx, backend::connect(text, cx));
-    }
-    /// Deploys the server to the Cloudflare account of `token` (on `domain` too, when given), then connects.
-    pub fn deploy(token: &str, domain: Option<String>, cx: &mut App) {
-        if cx.global::<Cloud>().fake { Self::set(cx, |s| s.setup = Some(Setup::Deploying { step: 2, of: 6 })); return }
-        #[cfg(not(target_family = "wasm"))]
-        real!(cx, backend::deploy(token, domain, cx));
-        #[cfg(target_family = "wasm")]
-        let _ = (token, domain);
     }
     /// A one-time link (and its QR code) to add another device.
     pub fn pair_device(cx: &mut App) {

@@ -45,7 +45,7 @@ Rules:
 
 7. **Hand it to Quiet.**
    - The Quiet app on this computer shares the CLI's sign-in. Tell me to quit and reopen Quiet, then open Settings › Sync and turn on sync for the folders I want.
-   - For a phone or another computer, run `quiet sync pair`. It shows a QR code and a link that works once, for ten minutes. On a phone, I scan it with the Camera and choose Open in Quiet. On another computer, I run `quiet sync connect <link>` or paste the link into Settings › Sync.
+   - For a phone or another computer: in Quiet there, Settings › Sync › Your own server (a phone: Use Your Own Server on the sign-in screen) › Connect with Cloudflare, signed in to the same Cloudflare account, connects it; no link to carry. With this computer at hand, `quiet sync pair` also shows a QR code and a link that works once, for ten minutes.
 
 8. **Report to me**, briefly:
    - the server address, region and storage;

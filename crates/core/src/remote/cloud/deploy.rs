@@ -98,11 +98,12 @@ pub struct Account { pub id: String, pub name: String }
 pub struct Cloudflare<'a> { http: &'a dyn Http, token: String }
 
 #[derive(Deserialize)]
-struct Envelope { #[serde(default)] success: bool, #[serde(default)] errors: Vec<CfError>, #[serde(default)] result: Value }
+/// Some answers say `"errors": null` (`/workers/domains`), not `[]`.
+struct Envelope { #[serde(default)] success: bool, #[serde(default)] errors: Option<Vec<CfError>>, #[serde(default)] result: Value }
 #[derive(Deserialize, Debug)]
 struct CfError { #[serde(default)] code: i64, #[serde(default)] message: String }
 
-/// A failed call to Cloudflare: its error code (0 when it gave none) and what it said.
+/// A failed call to Cloudflare (6003: a token that isn't one, pasted wrong): its error code (0 when it gave none) and what it said.
 #[derive(Debug)]
 struct Failed { status: u16, code: i64, message: String }
 
@@ -113,9 +114,9 @@ impl<'a> Cloudflare<'a> {
         let mut headers = vec![("Authorization".into(), format!("Bearer {}", self.token))];
         let body = body.map(|(b, t)| { headers.push(("Content-Type".into(), t)); b });
         let r = self.http.send(Request { method: method.into(), url: format!("{API}{path}"), headers, body })?;
-        let e: Envelope = serde_json::from_slice(&r.body).unwrap_or(Envelope { success: false, errors: vec![], result: Value::Null });
+        let e: Envelope = serde_json::from_slice(&r.body).unwrap_or(Envelope { success: false, errors: None, result: Value::Null });
         if (200..300).contains(&r.status) && e.success { return Ok(Ok(e.result)) }
-        let first = e.errors.into_iter().next();
+        let first = e.errors.unwrap_or_default().into_iter().next();
         Ok(Err(Failed { status: r.status, code: first.as_ref().map_or(0, |x| x.code), message: first.map_or_else(|| format!("HTTP {}", r.status), |x| x.message) }))
     }
 
@@ -124,7 +125,7 @@ impl<'a> Cloudflare<'a> {
     }
 
     fn error(&self, path: &str, f: Failed) -> Error {
-        if f.status == 401 || f.code == 10000 || f.code == 9109 { return Error::Auth("Cloudflare didn't accept this token: make a new one with the page Quiet opens".into()) }
+        if f.status == 401 || f.code == 10000 || f.code == 9109 || f.code == 6003 { return Error::Auth("Cloudflare didn't accept this token: make a new one with the page Quiet opens".into()) }
         if f.status == 403 { return Error::Other(format!("this token isn't allowed to do that ({path}): make it with the permissions Quiet's link fills in ({})", f.message)) }
         Error::Other(format!("Cloudflare: {} ({path})", f.message))
     }
@@ -373,40 +374,60 @@ pub fn upgrade(http: &dyn Http, token: &str, account: Option<&str>, name: &str, 
     Err(Error::Other(format!("no Worker {name} in the accounts this token reaches")))
 }
 
-/// A new key for the server at `base`, made with a Cloudflare token of the account it runs on, for when no
-/// device is connected any more and its link is lost (找回): the Worker serving `base` is found (its
-/// workers.dev name, or the custom domain's), the key is written to its database as 更换密钥 does, and
-/// the link to connect with comes back. The old key and links stop working; connected devices stay so.
-pub fn recover(http: &dyn Http, token: &str, base: &str) -> Result<Connection> {
+/// A Quiet server in a Cloudflare account the token reaches: its addresses (a domain of one's own first,
+/// then workers.dev), the Worker, the account and the database a pairing code is written to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found { pub hosts: Vec<String>, pub name: String, pub account: String, pub account_name: String, pub db: String }
+
+impl Found {
+    /// Where to connect: the first address.
+    pub fn base(&self) -> String { format!("https://{}", self.hosts[0]) }
+}
+
+/// The Quiet servers (Workers with `MODE=selfhost` and a database) in the accounts the token reaches, so a
+/// device connects by signing in to Cloudflare instead of carrying a link over (用 Cloudflare 账号连接).
+pub fn servers(http: &dyn Http, token: &str) -> Result<Vec<Found>> {
     let cf = Cloudflare::new(http, token);
-    let host = super::local::host(base).replace('_', ":");
-    let accounts = cf.accounts()?;
-    let mut found = None;
-    for a in &accounts {
-        let name = if let Some(rest) = host.strip_suffix(".workers.dev") {
-            // `<name>.<subdomain>.workers.dev`: this account's only when the subdomain is its own
-            let Some((name, sub)) = rest.split_once('.') else { continue };
-            match cf.raw("GET", &format!("/accounts/{}/workers/subdomain", a.id), None)? { Ok(v) if v["subdomain"] == sub => name.to_string(), _ => continue }
-        } else {
-            let Ok(list) = cf.call("GET", &format!("/accounts/{}/workers/domains", a.id), None) else { continue };
-            match list.as_array().and_then(|l| l.iter().find(|d| d["hostname"].as_str().is_some_and(|h| h.eq_ignore_ascii_case(&host)))).and_then(|d| d["service"].as_str()) { Some(s) => s.to_string(), None => continue }
-        };
-        if cf.script_tag(&a.id, &name)?.is_none() { continue }
-        found = Some((a.id.clone(), name));
-        break;
+    let mut out = vec![];
+    for a in cf.accounts()? {
+        let list = cf.call("GET", &format!("/accounts/{}/workers/scripts", a.id), None)?;
+        let names: Vec<String> = list.as_array().map(|l| l.iter().filter_map(|s| s["id"].as_str().map(String::from)).collect()).unwrap_or_default();
+        if names.is_empty() { continue }
+        let domains = cf.call("GET", &format!("/accounts/{}/workers/domains", a.id), None).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+        let sub = match cf.raw("GET", &format!("/accounts/{}/workers/subdomain", a.id), None)? { Ok(v) => v["subdomain"].as_str().filter(|s| !s.is_empty()).map(String::from), Err(_) => None };
+        for name in names {
+            let Ok(bindings) = cf.bindings(&a.id, &name) else { continue };
+            if !bindings.iter().any(|b| b["name"] == "MODE" && b["text"] == "selfhost") { continue }
+            let Some(db) = bindings.iter().find(|b| b["type"] == "d1" && b["name"] == "DB").and_then(|b| b["id"].as_str().or(b["database_id"].as_str())).map(String::from) else { continue };
+            let mut hosts: Vec<String> = domains.iter().filter(|d| d["service"] == name.as_str()).filter_map(|d| d["hostname"].as_str().map(str::to_lowercase)).collect();
+            if let Some(sub) = &sub { hosts.push(format!("{name}.{sub}.workers.dev")) }
+            if hosts.is_empty() { continue }
+            out.push(Found { hosts, name, account: a.id.clone(), account_name: a.name.clone(), db });
+        }
     }
-    let Some((acc, name)) = found else { return Err(Error::NotFound(format!("no Worker serving {host} in the Cloudflare account this token reaches: make the token while signed in to the account you deployed with"))) };
-    let bindings = cf.bindings(&acc, &name)?;
-    if !bindings.iter().any(|b| b["name"] == "MODE" && b["text"] == "selfhost") { return Err(Error::Other(format!("{name} isn't a Quiet sync server"))) }
-    let db = bindings.iter().find(|b| b["type"] == "d1" && b["name"] == "DB").and_then(|b| b["id"].as_str().or(b["database_id"].as_str())).map(String::from)
-        .ok_or_else(|| Error::Other(format!("{name} has no database (DB)")))?;
-    let key = new_key();
-    let hash: String = sha2::Digest::finalize(sha2::Digest::chain_update(<sha2::Sha256 as sha2::Digest>::new(), key.as_bytes())).iter().map(|b| format!("{b:02x}")).collect();
+    Ok(out)
+}
+
+/// A one-time pairing code for `f`, written to its database with the account's token as 添加设备 makes one
+/// on a connected device (cloud/api/src/selfhost.ts pairCode: the hash only, good for ten minutes): this
+/// device connects with it and gets a session of its own. The server's key stays; nothing else changes.
+pub fn pair(http: &dyn Http, token: &str, f: &Found) -> Result<Connection> {
+    let cf = Cloudflare::new(http, token);
+    let code = format!("qp_{}", &new_key()[3..29]);
+    let hash: String = sha2::Digest::finalize(sha2::Digest::chain_update(<sha2::Sha256 as sha2::Digest>::new(), code.as_bytes())).iter().map(|b| format!("{b:02x}")).collect();
     let t = super::now();
-    // As the server's 更换密钥 (cloud/api/src/selfhost.ts setKey): the hash only, the key itself never leaves here but in the link.
-    cf.sql(&acc, &db, &format!("INSERT OR REPLACE INTO selfhost (k, v) VALUES ('key_hash', '{hash}'), ('key_set_at', '{t}')"))?;
-    let _ = cf.sql(&acc, &db, &format!("INSERT INTO audit (user_id, kind, detail, time) VALUES ('u_owner', 'key', 'recovered with Cloudflare', {t})"));
-    Ok(Connection { base: base.trim_end_matches('/').to_string(), secret: key })
+    cf.sql(&f.account, &f.db, &format!("INSERT INTO pair_codes (hash, created_at, expires_at, by_session) VALUES ('{hash}', {t}, {}, 'cloudflare')", t + 10 * 60_000))?;
+    Ok(Connection { base: f.base(), secret: code })
+}
+
+/// The server at `base` among [`servers`], paired with ([`pair`]): a device whose connection is gone
+/// connects again with the Cloudflare account it runs on.
+pub fn recover(http: &dyn Http, token: &str, base: &str) -> Result<Connection> {
+    let host = super::local::host(base).replace('_', ":").to_lowercase();
+    let found = servers(http, token)?.into_iter().find(|f| f.hosts.contains(&host))
+        .ok_or_else(|| Error::NotFound(format!("no Quiet server at {host} in the Cloudflare account this token reaches: make the token while signed in to the account you deployed with")))?;
+    let c = pair(http, token, &found)?;
+    Ok(Connection { base: base.trim_end_matches('/').to_string(), ..c })
 }
 
 /// The Worker name and account of a server at `base` on workers.dev (`<name>.<sub>.workers.dev`), for upgrading it.
@@ -449,7 +470,8 @@ mod tests {
                 ("GET", "/accounts?per_page=50") => ok(json!([{ "id": "acc1", "name": "Han's Account" }])),
                 ("GET", "/accounts/acc1/workers/subdomain") => if *self.sub.lock().unwrap() { ok(json!({ "subdomain": "han" })) } else { fail(404, 10007) },
                 ("PUT", "/accounts/acc1/workers/subdomain") => { *self.sub.lock().unwrap() = true; ok(json!({ "subdomain": "han" })) }
-                ("GET", "/accounts/acc1/workers/domains") => ok(json!([{ "hostname": "sync.example.com", "service": "quiet-sync", "zone_name": "example.com" }])),
+                // as Cloudflare answers it: `"errors": null`
+                ("GET", "/accounts/acc1/workers/domains") => Ok(Response { status: 200, headers: vec![], body: json!({ "success": true, "errors": null, "messages": null, "result": [{ "hostname": "sync.example.com", "service": "quiet-sync", "zone_name": "example.com" }] }).to_string().into_bytes() }),
                 ("GET", p) if p.starts_with("/accounts/acc1/d1/database?name=") => ok(json!(self.dbs.lock().unwrap().iter().map(|n| json!({ "name": n, "uuid": format!("db-{n}") })).collect::<Vec<_>>())),
                 ("POST", "/accounts/acc1/d1/database") => {
                     let b: Value = serde_json::from_slice(req.body.as_deref().unwrap()).unwrap();
@@ -554,21 +576,33 @@ mod tests {
     }
 
     #[test]
-    fn recovers_a_key_with_the_account_token() {
+    fn finds_the_servers_and_pairs_without_changing_the_key() {
         let cf = FakeCf::default();
-        // nothing deployed: no Worker to find
+        assert!(servers(&cf, "tok").unwrap().is_empty());
         assert!(matches!(recover(&cf, "tok", "https://quiet-sync.han.workers.dev"), Err(Error::NotFound(_))));
-        let d = deploy(&cf, "tok", &Options::new("0.2.8"), &|_| {}).unwrap();
+        deploy(&cf, "tok", &Options::new("0.2.8"), &|_| {}).unwrap();
+        let found = servers(&cf, "tok").unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].hosts, vec!["sync.example.com".to_string(), "quiet-sync.han.workers.dev".into()]);
         cf.sql.lock().unwrap().clear();
         for base in ["https://quiet-sync.han.workers.dev/", "https://SYNC.example.com"] {
             let c = recover(&cf, "tok", base).unwrap();
             assert_eq!(c.base, base.trim_end_matches('/'));
-            assert!(c.secret.starts_with("qk_") && c.secret != d.connection.secret);
+            assert!(c.secret.starts_with("qp_") && c.secret.len() == 29);
             let hash: String = sha2::Digest::finalize(sha2::Digest::chain_update(<sha2::Sha256 as sha2::Digest>::new(), c.secret.as_bytes())).iter().map(|b| format!("{b:02x}")).collect();
             let sql = cf.sql.lock().unwrap().clone();
-            assert!(sql.iter().any(|q| q.contains(&format!("('key_hash', '{hash}')")) && !q.contains(&c.secret)), "only the key's hash goes to the database");
+            assert!(sql.iter().any(|q| q.contains("INTO pair_codes") && q.contains(&hash) && !q.contains(&c.secret)), "only the code's hash goes to the database");
+            assert!(!sql.iter().any(|q| q.contains("key_hash")), "the server's key stays");
         }
-        // another account's workers.dev address isn't this one's
         assert!(recover(&cf, "tok", "https://quiet-sync.someone.workers.dev").is_err());
+    }
+
+    #[test]
+    fn a_token_turned_away_is_an_auth_error() {
+        // what Cloudflare says to an expired or deleted token (9109) and to text that isn't a token (6003)
+        for (status, code) in [(403, 9109), (400, 6003), (401, 0)] {
+            let http = FakeCf::default(); let cf = Cloudflare::new(&http, "tok");
+            assert!(matches!(cf.error("/accounts", Failed { status, code, message: "no".into() }), Error::Auth(_)), "{status} {code}");
+        }
     }
 }

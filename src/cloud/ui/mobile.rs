@@ -10,7 +10,7 @@
 //! The words follow docs/design/cloud-sync.md §0.3.
 
 use super::*;
-use crate::design::{Spinner, color, icon};
+use crate::design::{Button, ButtonSize, Notice, Spinner, color, icon};
 use crate::phone::{Haptic, haptic, text};
 use crate::theme::Theme;
 use gpui::prelude::FluentBuilder;
@@ -85,6 +85,7 @@ impl Workspace {
         let page = div().id("sign-in-page").w(px(f32::from(vp.width))).h(px(f32::from(vp.height))).bg(color::background()).font_family(crate::theme::ui_family())
             .occlude().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         if !ready { return page.into_any_element() }
+        if super::super::selfhost_entries() && let Some(own) = self.own_screen(window, cx) { return page.child(own).into_any_element() }
         let signing = matches!(Cloud::status(cx).account, AccountState::SigningIn);
         let error = Cloud::sign_in_error(cx).filter(|e| !e.contains("cancelled"));
         let col = (f32::from(vp.width) - 48.).min(380.);
@@ -128,7 +129,8 @@ impl Workspace {
                     tr("Quiet 云同步正在封闭测试，这个账号还不在测试名单里。", "Quiet sync is in a closed beta, and this account isn’t on the list yet.").to_string()
                 } else { super::page::unreachable_text(&e, false).unwrap_or_else(|| crate::localized_format!("没能登录：{}", "Couldn’t sign in: {}", e)) })))
             .child(buttons)
-            .when(!signing && !emailing && super::super::selfhost_entries(), |d| d.child(own_server(col, cx)))
+            .when(!signing && !emailing && super::super::selfhost_entries(), |d| d.child(div().pt(px(8.)).child(Button::ghost("sign-in-own").sized(ButtonSize::Lg).w(px(col)).icon("cloud").label(tr("使用自己的服务器", "Use Your Own Server"))
+                .on_click(cx.listener(|_, _, _, cx| { haptic(Haptic::Light); cx.set_global(OwnScreen { open: true, offer: None }); Cloud::use_own(cx); cx.notify(); })))))
             .when(signing, |d| d.child(div().id("sign-in-cancel").mt(px(12.)).h(px(44.)).px(px(16.)).flex().items_center().cursor_pointer().active(|s| s.opacity(0.5))
                 .text_size(px(text(17.))).text_color(color::foreground()).child(tr("取消", "Cancel"))
                 .on_click(cx.listener(|_, _, _, cx| { Cloud::cancel_sign_in(cx); cx.notify(); }))))
@@ -244,35 +246,61 @@ impl Workspace {
     }
 }
 
-/// Under the sign-in buttons: a server of one's own (cloud-self-host.md §1.2). A link that came in (the
-/// Camera's QR code from a computer's 添加设备) is asked about; else 使用自己的服务器 connects with a link
-/// copied to the clipboard, or says how to get one.
-fn own_server(col: f32, cx: &mut Context<Workspace>) -> Div {
-    let s = Cloud::status(cx).setup.clone();
-    let small = |id: &'static str, label: &'static str| div().id(id).h(px(44.)).px(px(16.)).flex().items_center().cursor_pointer().active(|s| s.opacity(0.5))
-        .text_size(px(text(15.))).text_color(color::foreground()).child(label);
-    let note = |t: String, c: Hsla| div().max_w(px(col)).text_center().text_size(px(text(15.))).line_height(px(text(20.))).text_color(c).child(t);
-    let d = div().pt(px(12.)).flex().flex_col().items_center().gap(px(4.));
-    match s {
-        Some(Setup::Offer { link }) => {
-            let host = fdl_core::remote::cloud::local::Connection::parse(&link).map(|c| super::own::host(&c.base)).unwrap_or_default();
-            d.child(note(crate::localized_format!("连接到你的服务器 {}？", "Connect to your server {}?", host), color::foreground()))
-                .child(div().flex().gap(px(8.))
-                    .child(small("sign-in-own-connect", tr("连接", "Connect")).font_weight(FontWeight::SEMIBOLD).on_click(cx.listener(move |_, _, _, cx| { haptic(Haptic::Light); Cloud::connect(&link, cx); cx.notify(); })))
-                    .child(small("sign-in-own-cancel", tr("取消", "Cancel")).on_click(cx.listener(|_, _, _, cx| { Cloud::dismiss_setup(cx); cx.notify(); }))))
+/// The phone's screen for a server of one's own, over the sign-in page: opened with 使用自己的服务器, or
+/// by a link that came in (the Camera's QR code from 添加设备, a `quietmd://` link: `offer`).
+#[derive(Clone, Default)]
+struct OwnScreen { open: bool, offer: Option<String> }
+impl Global for OwnScreen {}
+
+impl Workspace {
+    /// The screen, while it is open or a setup is under way: a link that came in asked about on a page of
+    /// its own (the server, 连接 and 取消, then connecting, or what went wrong with 再试一次); else
+    /// 用 Cloudflare 账号连接 and the rest of [`super::own::setup`], under 返回.
+    fn own_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let s = Cloud::status(cx).clone();
+        let mut g = cx.try_global::<OwnScreen>().cloned().unwrap_or_default();
+        if let Some(Setup::Offer { link }) = &s.setup && g.offer.as_ref() != Some(link) { g = OwnScreen { open: true, offer: Some(link.clone()) }; cx.set_global(g.clone()) }
+        let under_way = matches!(s.setup, Some(Setup::Offer { .. } | Setup::Token { .. } | Setup::Pick { .. } | Setup::Address { .. } | Setup::Connecting | Setup::Deploying { .. } | Setup::Failed { .. }));
+        if !g.open && !under_way { return None }
+        let vp = window.viewport_size();
+        let insets = window.insets();
+        let (top, bottom) = (f32::from(insets.safe_area.top), f32::from(insets.safe_area.bottom));
+        let col = (f32::from(vp.width) - 48.).min(440.);
+        let close = |cx: &mut App| { cx.set_global(OwnScreen::default()); cx.set_global(super::own::Flow::default()); Cloud::dismiss_setup(cx) };
+        let screen = div().id("own-screen").size_full().pt(px(top)).pb(px(bottom.max(16.) + 8.)).flex().flex_col().items_center();
+        // a link that came in: what it connects to, asked
+        if let Some(link) = g.offer.clone().filter(|_| matches!(s.setup, Some(Setup::Offer { .. } | Setup::Connecting | Setup::Failed { .. }))) {
+            let base = fdl_core::remote::cloud::local::Connection::parse(&link).map(|c| c.base).unwrap_or_default();
+            let connecting = matches!(s.setup, Some(Setup::Connecting));
+            let failed = match &s.setup { Some(Setup::Failed { message }) => Some(message.clone()), _ => None };
+            let go = link.clone();
+            return Some(screen.px(px(24.))
+                .child(div().flex_1().min_h(px(24.)))
+                .child(div().size(px(72.)).flex_none().rounded_full().bg(color::muted()).flex().items_center().justify_center().child(crate::design::icon("cloud", 32., color::foreground())))
+                .child(div().pt(px(20.)).max_w(px(col)).text_center().text_size(px(text(24.))).line_height(px(text(30.))).font_weight(FontWeight::BOLD).text_color(color::foreground()).child(tr("连接到你自己的服务器", "Connect to your own server")))
+                .child(div().mt(px(12.)).px(px(12.)).py(px(6.)).rounded_full().bg(color::muted()).text_size(px(text(15.))).text_color(color::foreground()).font_family(crate::theme::MONO_FONT).child(super::own::host(&base)))
+                .child(div().pt(px(12.)).max_w(px(col)).text_center().text_size(px(text(15.))).line_height(px(text(21.))).text_color(color::muted_foreground())
+                    .child(tr("连上以后，这台设备会和它同步你的文件夹，文件只经过这台服务器。只连接你自己部署的、或者信任的人给你的服务器。", "Once connected, this device syncs your folders with it, and your files only pass through that server. Only connect to a server you deployed yourself or got from someone you trust.")))
+                .children(failed.map(|m| div().pt(px(16.)).w(px(col)).child(Notice::new(m).title(tr("没能连上", "Couldn’t connect")))))
+                .child(div().flex_1().min_h(px(32.)))
+                .child(div().w(px(col)).flex().flex_col().gap(px(8.))
+                    // connecting: the button keeps its colour and turns, taps ignored
+                    .child(Button::primary("own-offer-connect").sized(ButtonSize::Lg).w_full().still()
+                        .when(connecting, |b| b.child(Spinner::new(16.).id("own-offer-spin").color(color::primary_foreground())))
+                        .label(if connecting { tr("正在连接…", "Connecting…") } else if s.setup.as_ref().is_some_and(|x| matches!(x, Setup::Failed { .. })) { tr("再试一次", "Try Again") } else { tr("连接", "Connect") })
+                        .on_click(cx.listener(move |_, _, _, cx| { if matches!(Cloud::status(cx).setup, Some(Setup::Connecting)) { return } haptic(Haptic::Light); Cloud::connect(&go, cx); cx.notify(); })))
+                    .child(Button::ghost("own-offer-cancel").sized(ButtonSize::Lg).w_full().disabled(connecting).label(tr("取消", "Cancel"))
+                        .on_click(cx.listener(move |_, _, _, cx| { close(cx); cx.notify(); }))))
+                .into_any_element());
         }
-        // a server's address on the clipboard, no key with it: where the key comes from
-        Some(Setup::Address { base, .. }) => d
-            .child(note(crate::localized_format!("{} 是服务器的地址，还差它的钥匙。在已经连上的电脑上打开「设置 › 同步」，点「添加设备」，用相机扫它显示的二维码。没有已经连上的设备，就在电脑上的 Quiet 里粘贴这个地址，选「用 Cloudflare 找回」。", "{} is the server’s address; its key is missing. On a computer that’s connected, open Settings › Sync, choose Add Device and scan its QR code with the Camera. With no device connected, paste this address in Quiet on a computer and choose Find with Cloudflare.", super::own::host(&base)), color::foreground()))
-            .child(small("sign-in-own-cancel", tr("知道了", "OK")).on_click(cx.listener(|_, _, _, cx| { Cloud::dismiss_setup(cx); cx.notify(); }))),
-        Some(Setup::Connecting) => d.child(div().h(px(44.)).flex().items_center().gap(px(8.)).text_size(px(text(15.))).text_color(color::muted_foreground()).child(Spinner::new(16.).id("sign-in-own-spin")).child(tr("正在连接…", "Connecting…"))),
-        failed => d
-            .children(match failed { Some(Setup::Failed { message }) => Some(note(message, color::destructive())), _ => None })
-            .child(small("sign-in-own", tr("使用自己的服务器", "Use your own server")).text_color(color::muted_foreground()).on_click(cx.listener(|_, _, _, cx| {
-                let text = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
-                Cloud::connect(&text, cx);
-                cx.notify();
-            }))),
+        let on = self.cloud_on(cx);
+        Some(screen
+            .child(div().w_full().h(px(52.)).flex_none().px(px(8.)).flex().items_center()
+                .child(Button::ghost("own-back").sized(ButtonSize::Lg).icon("chevron-left").label(tr("返回", "Back")).on_click(cx.listener(move |_, _, _, cx| { close(cx); cx.notify(); }))))
+            .child(div().id("own-scroll").w_full().flex_1().min_h_0().overflow_y_scroll().flex().flex_col().items_center()
+                .child(div().w(px(col)).pt(px(8.)).pb(px(16.)).text_size(px(text(28.))).line_height(px(text(34.))).font_weight(FontWeight::BOLD).text_color(color::foreground()).child(tr("使用自己的服务器", "Use your own server")))
+                .child(div().w(px(col)).pb(px(24.)).child(super::own::setup(&s, &on, Some(super::own::inputs(cx))))))
+            .into_any_element())
     }
 }
 
