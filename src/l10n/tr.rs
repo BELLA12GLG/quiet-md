@@ -2675,4 +2675,8 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("取消在文件夹内置顶", "Klasörde sabitlemeyi kaldır"),
     ("已在文件夹内置顶", "Klasöründe sabitlendi"),
     ("已取消在文件夹内置顶", "Klasöründe sabitleme kaldırıldı"),
+    ("导出为压缩包…", ".zip olarak dışa aktar…"),
+    ("正在导出压缩包…", ".zip dışa aktarılıyor…"),
+    ("已导出到「{}」", "“{}” konumuna aktarıldı"),
+    ("{missing} 个图片或附件没有找到", "{missing} resim veya ek bulunamadı"),
 ];

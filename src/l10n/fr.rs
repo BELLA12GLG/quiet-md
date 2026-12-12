@@ -2676,4 +2676,8 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("取消在文件夹内置顶", "Désépingler dans le dossier"),
     ("已在文件夹内置顶", "Épinglé dans son dossier"),
     ("已取消在文件夹内置顶", "Désépinglé de son dossier"),
+    ("导出为压缩包…", "Exporter en .zip…"),
+    ("正在导出压缩包…", "Exportation du .zip…"),
+    ("已导出到「{}」", "Exporté vers « {} »"),
+    ("{missing} 个图片或附件没有找到", "{missing} image(s) ou pièce(s) jointe(s) introuvable(s)"),
 ];

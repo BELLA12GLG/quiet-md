@@ -349,6 +349,7 @@ impl Workspace {
         let (k6, top6) = (key.to_string(), m.id.clone());
         // 全部折叠 (#760): anything open inside it
         let open_inside = self.entries.iter().any(|e| e.top == key && e.id != m.id && self.expanded.contains(&e.id));
+        let zip_dir = path.clone();
         // from its page's header "…": 批量管理 over that page, as its header's own button did
         let page = m.from.as_deref() == Some(crate::folder_page::header::TB_MORE);
         let sub = crate::folder_page::row_sort_sub();
@@ -404,6 +405,8 @@ impl Workspace {
                 // where 显示 › 仅此文件夹 is the same thing
                 .when(!page, |d| d.child(self.folder_sort_row("rr-sort", crate::settings::text("排序"), m.sub && !missing, sub.clone(), cx)))
                 .when(can_reveal(), |m| m.child(row("rr-reveal", "folder", show_in_files()).on_click(cx.listener(move |w, _, _, cx| { w.row_menu = None; cx.reveal_path(&path); cx.notify(); }))))
+                // the folder as one .zip, its pictures inside wherever the library keeps them (folder_zip)
+                .when(crate::folder_zip::offered(), |m| m.child(row("rr-zip", "export", crate::folder_zip::label()).on_click(cx.listener(move |w, _, window, cx| w.export_folder_zip(zip_dir.clone(), window, cx)))))
                 // the top-level folder itself: no path from it to copy
                 .children(crate::copy_path::items(&m.id, false, cx))
                 .child(crate::design::MenuSeparator::new());

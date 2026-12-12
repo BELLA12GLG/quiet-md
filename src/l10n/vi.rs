@@ -2727,4 +2727,8 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("取消在文件夹内置顶", "Bỏ ghim trong thư mục"),
     ("已在文件夹内置顶", "Đã ghim trong thư mục"),
     ("已取消在文件夹内置顶", "Đã bỏ ghim trong thư mục"),
+    ("导出为压缩包…", "Xuất thành tệp .zip…"),
+    ("正在导出压缩包…", "Đang xuất tệp .zip…"),
+    ("已导出到「{}」", "Đã xuất ra “{}”"),
+    ("{missing} 个图片或附件没有找到", "Không tìm thấy {missing} ảnh hoặc tệp đính kèm"),
 ];

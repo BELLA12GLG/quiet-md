@@ -106,6 +106,7 @@ mod sidebar_slide;
 mod local_files;
 mod loading;
 mod local_folders;
+mod folder_zip;
 mod external_link;
 #[cfg(any(windows, target_os = "linux", test))]
 mod single_instance;
