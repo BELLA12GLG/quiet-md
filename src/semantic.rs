@@ -25,9 +25,14 @@ pub const ROW_H: f32 = 74.;
 pub const HEAD_H: f32 = 36.;
 /// The grey rows standing in while it looks.
 const WAIT_ROWS: usize = 2;
-/// A hit below this is not listed: nothing in the library is about the query. `QUIET_SEMANTIC_FLOOR`
-/// overrides it (tuning: unrelated words still score about 0.65 against this library, related ones 0.75).
-fn floor() -> f32 { std::env::var("QUIET_SEMANTIC_FLOOR").ok().and_then(|v| v.parse().ok()).unwrap_or(0.45) }
+/// Which hits are listed: none when even the best is under `floor` (nothing in the library is about the
+/// query), else those within `spread` of the best. Calibrated 2026-12-15 on the user's library: unrelated
+/// words and gibberish top out at 0.64–0.67 (qzxv wplk 0.648, 啊啊啊啊 0.673), real questions at 0.70–0.84
+/// (肾脏如何浓缩尿液 0.782, 钱花在哪里了 0.709, 心电图 0.698). `QUIET_SEMANTIC_FLOOR` / `QUIET_SEMANTIC_SPREAD` override them.
+fn cut() -> (f32, f32) {
+    let env = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    (env("QUIET_SEMANTIC_FLOOR", 0.68), env("QUIET_SEMANTIC_SPREAD", 0.08))
+}
 
 pub fn about() -> &'static str {
     crate::settings::tr("搜索时也按意思找文字和图片（跨语言）。开启后，文档的文字和图片会发送到 Google（Gemini API）生成向量，向量只存在这台电脑上。需要 Gemini API 密钥。",
@@ -177,13 +182,16 @@ fn ask(a: Ask) {
     let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send(a);
 }
 
-/// The hits listed for vector `v`: above `floor()`, each passage or file once (a top-level folder inside
-/// another indexes it twice), at most 2 passages of a document, `SHOWN` in all.
+/// The hits listed for vector `v` (`cut`), each passage or file once (a top-level folder inside another
+/// indexes it twice), at most 2 passages of a document, `SHOWN` in all.
 fn rank(libs: &[(String, Loaded)], v: &[f32]) -> Vec<Hit> {
     let mut per_doc: HashMap<(String, String), usize> = HashMap::new();
     let mut seen = std::collections::HashSet::new();
-    let floor = floor();
-    sem::nearest(libs, v, 60, None).into_iter().filter(|(s, _, _)| *s >= floor)
+    let (floor, spread) = cut();
+    let near = sem::nearest(libs, v, 60, None);
+    let best = near.first().map_or(0., |n| n.0);
+    if best < floor { return vec![]; }
+    near.into_iter().filter(|(s, _, _)| *s >= best - spread)
         .filter(|(_, _, it)| seen.insert(it.file.clone().unwrap_or_else(|| it.hash.clone())))
         .filter(|(_, top, it)| it.kind != "text" || { let n = per_doc.entry(((*top).clone(), it.rel.clone())).or_default(); *n += 1; *n <= 2 })
         .take(SHOWN).map(|(score, top, item)| Hit { score, top: top.clone(), item: item.clone() }).collect()
