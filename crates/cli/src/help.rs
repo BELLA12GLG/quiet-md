@@ -33,6 +33,7 @@ pub const HELP: &str = "quiet — read, search, edit and script a Quiet library
   quiet mv ITEM… FOLDER | quiet mv ITEM --before|--after ITEM | --start | --end [--in FOLDER]
   quiet duplicate ITEM [TITLE]           a copy beside it (\"TITLE 副本\")
   quiet pin|unpin ITEM…                  the sidebar's 置顶 list
+  quiet lock|unlock ITEM…                锁定: no change to it (or in it) until unlocked
   quiet info ITEM                        文档信息: where, times, 字数, size
   quiet props DOC [--icon E] [--cover FILE] [--width W] [--reading on|off] [--refs on|off] …
   quiet convert DOC --to md|doc [--force]   转换为 Markdown / Quiet 文档
@@ -567,7 +568,7 @@ is written. Top-level await and return work; a returned value is printed.
 Any operation by its name with JSON arguments, as `lib.call` in a script.
 Operations: ls find load outline read blocks links check history trash_list
 info props settings assets (reading; props and settings also write);
-insert replace remove move set create mkdir rename mv trash pin unpin
+insert replace remove move set create mkdir rename mv trash pin unpin lock unlock
 duplicate restore untrash import convert replace_text tidy_spacing
 comments comment_add comment_reply comment_edit comment_react comment_solve
 comment_reopen comment_delete
@@ -798,6 +799,16 @@ copy still point where they pointed.
 list (`ls --json` says `pinned`). The file itself is not touched.
 
   quiet pin 工作/周报"),
+    (&["lock", "unlock"], "quiet lock ITEM… | quiet unlock ITEM…
+
+锁定 / 解锁: a locked document is not edited, renamed, moved or put in the trash
+(by Quiet, quiet or an agent) until it is unlocked; writes fail with `locked`.
+A locked folder (FOLDER/, a top-level one too) holds everything in it, what goes
+in later too, and takes nothing new. The lock syncs; its files are marked
+read-only (macOS: locked) for other programs. `ls --json` says `locked`.
+
+  quiet lock 工作/合同
+  quiet unlock 工作/"),
     (&["telemetry"], "quiet telemetry [on|off|status]
 
 quiet counts how often its commands run: per day, how many ran and failed and

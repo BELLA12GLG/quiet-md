@@ -46,6 +46,8 @@ pub enum EditorEvent {
     HideRefs,
     /// Switch to 阅读模式 (true) / 编辑模式 (false), e.g. "E" while reading.
     Mode(bool),
+    /// The 已锁定 reminder's 解锁 (lock_ui.rs).
+    Unlock,
     /// 选择要展示的文档信息 / 隐藏文档信息 changed the info row.
     Info(crate::store::InfoRow),
     /// A 创建副本 button was clicked.
@@ -409,6 +411,9 @@ pub struct Editor {
     /// 版本历史 preview: this snapshot is not the live document. Only the
     /// hint text differs from 阅读模式.
     pub preview: bool,
+    /// 锁定 (lock_ui.rs): the page is locked, so read-only whatever the mode; its board stays in
+    /// view mode, a 数据库 file's table takes no edits, and the reminder offers 解锁.
+    pub locked: bool,
     /// The 版本历史 drawer is open: Esc closes it (the window's capture
     /// handler never sees Esc — the editor's key binding takes it first).
     pub history_drawer: bool,
@@ -751,6 +756,7 @@ impl Editor {
             doc_id: String::new(),
             ro_doc: None,
             preview: false,
+            locked: false,
             history_drawer: false,
             diff_marks: None,
             cloud_bars: vec![],

@@ -615,6 +615,7 @@ impl Workspace {
 
     pub(crate) fn ask_batch_delete(&mut self, cx: &mut Context<Self>) {
         let ids = self.checked();
+        if ids.iter().any(|id| self.refuse_locked_delete(id, cx)) { self.row_menu = None; return cx.notify() }
         if !ids.is_empty() {
             self.confirm = Some(Confirm::Delete { ids, batch: true });
             self.row_menu = None;
@@ -705,7 +706,7 @@ impl Workspace {
                     // Hung from the measured button, never the pointer; above it when there's no room below.
                     let Some(b) = lookup.borrow().get(&slot2).copied() else { return };
                     let in_folder = w.entries.iter().any(|e| e.id == id && e.meta.parent.is_some());
-                    let menu_h = row_menu_height(ROW_ITEMS + usize::from(w.takes_children(&id)) + usize::from(in_folder), ROW_DIVIDERS);
+                    let menu_h = row_menu_height(ROW_ITEMS + 1 + usize::from(w.takes_children(&id)) + usize::from(in_folder), ROW_DIVIDERS);
                     let (pos, corner) = crate::design::hang(b, crate::design::Align::Start, Some(menu_h));
                     w.row_menu = Some(RowMenu { id: id.clone(), pos, corner, sub: false, batch: false, from: Some(from.clone()) });
                     window.focus(&w.focus, cx);
@@ -716,7 +717,7 @@ impl Workspace {
             .on_click(crate::design::focus::keyboard_click(cx.listener(move |w, _, _, cx| {
                 if open { w.row_menu = None; cx.notify(); return; }
                 let Some(b) = klookup.borrow().get(&kslot).copied() else { return };
-                let menu_h = row_menu_height(ROW_ITEMS + usize::from(w.takes_children(&kid)), ROW_DIVIDERS);
+                let menu_h = row_menu_height(ROW_ITEMS + 1 + usize::from(w.takes_children(&kid)), ROW_DIVIDERS);
                 let (pos, corner) = crate::design::hang(b, crate::design::Align::Start, Some(menu_h));
                 w.row_menu = Some(RowMenu { id: kid.clone(), pos, corner, sub: false, batch: false, from: Some(kfrom.clone()) });
                 cx.notify();
@@ -1093,6 +1094,8 @@ impl Workspace {
                     .on_hover(set_sub(false))
                     .on_click(cx.listener(move |w, _, _, cx| w.toggle_folder_pin(&folder_pin, cx))),
             ))
+            // 锁定 / 解锁 (lock_ui.rs): a page with children, as its folder
+            .child(self.lock_row("rm-lock", &m.id, cx).on_hover(set_sub(false)))
             .child(divider())
             .child(
                 item("rm-download", "export", crate::settings::text("下载"))
@@ -1117,7 +1120,8 @@ impl Workspace {
                     .on_hover(set_sub(false))
                     .on_click(cx.listener(move |w, _, _, cx| w.ask_delete(&del, cx))),
             );
-        let extra = usize::from(child) + usize::from(convertible);
+        // + 锁定 / 解锁, always there
+        let extra = usize::from(child) + usize::from(convertible) + 1;
         let menu_h = row_menu_height(ROW_ITEMS + extra, ROW_DIVIDERS);
         // From the "…" button: where `design::hang` put it (under the button, or above when there's no
         // room below). From a right-click: at the pointer.

@@ -383,7 +383,7 @@ fn path_prints_the_file_and_takes_it_back() {
 #[test]
 fn every_command_has_help() {
     let lib = library(&[]);
-    for c in ["ls", "find", "outline", "read", "blocks", "links", "path", "check", "new", "mkdir", "insert", "replace", "delete", "move", "set", "rename", "mv", "rm", "table", "board", "history", "restore", "trash", "untrash", "import", "run", "call", "mcp", "guide", "telemetry", "folders", "open", "duplicate", "pin", "replace-text", "tidy-spacing", "settings", "assets", "info", "props", "convert", "export", "batch"] {
+    for c in ["ls", "find", "outline", "read", "blocks", "links", "path", "check", "new", "mkdir", "insert", "replace", "delete", "move", "set", "rename", "mv", "rm", "table", "board", "history", "restore", "trash", "untrash", "import", "run", "call", "mcp", "guide", "telemetry", "folders", "open", "duplicate", "pin", "lock", "replace-text", "tidy-spacing", "settings", "assets", "info", "props", "convert", "export", "batch"] {
         let out = ok(&lib, &["help", c]);
         assert!(out.starts_with(&format!("quiet {c}")), "{c}: {out}");
     }
@@ -1205,4 +1205,41 @@ fn render_reads_its_arguments_before_drawing() {
     assert!(v["ref"].as_str().is_some_and(|r| r.starts_with('#')), "{v}");
     assert!(err.is_empty(), "no option went unread: {err}");
     assert!(!file.exists());
+}
+
+/// 锁定: a locked document, or anything in a locked folder, refuses every write with `locked`
+/// until unlocked; `ls` says which.
+#[test]
+fn locked_items_refuse_writes_until_unlocked() {
+    let lib = library(&[("Plan", PLAN), ("Notes", PLAN)]);
+    let refused = |lib: &Path, args: &[&str]| {
+        let o = quiet(lib, args);
+        let err = String::from_utf8_lossy(&o.stderr).to_string();
+        assert!(!o.status.success() && err.contains("error[locked]"), "{args:?}: {err}");
+    };
+    let entry = |lib: &Path, title: &str| json(lib, &["ls", "-r"]).as_array().unwrap().iter().find(|e| e["title"] == title).cloned().unwrap_or_default();
+    ok(&lib, &["lock", "Plan", "--dry-run"]);
+    assert_ne!(entry(&lib, "Plan")["locked"], true, "a dry run writes nothing");
+    assert!(ok(&lib, &["lock", "Plan"]).contains("locked"));
+    assert_eq!(entry(&lib, "Plan")["locked"], true);
+    refused(&lib, &["insert", "Plan", "--md", "more"]);
+    refused(&lib, &["rename", "Plan", "Other"]);
+    refused(&lib, &["rm", "Plan"]);
+    refused(&lib, &["replace-text", "Plan", "Ship", "Sink"]);
+    let o = script(&lib, "lib.doc('Plan').insert('more');", &[]);
+    assert!(!o.status.success(), "a script's write is refused too");
+    assert!(ok(&lib, &["read", "Plan"]).contains("Ship the CLI."), "nothing changed");
+    ok(&lib, &["unlock", "Plan"]);
+    ok(&lib, &["insert", "Plan", "--md", "more"]);
+    // A folder: what is in it, and what would go in.
+    ok(&lib, &["mkdir", "Archive"]);
+    ok(&lib, &["mv", "Plan", "Archive"]);
+    ok(&lib, &["lock", "Archive/"]);
+    refused(&lib, &["insert", "Archive/Plan", "--md", "more"]);
+    refused(&lib, &["mv", "Notes", "Archive"]);
+    refused(&lib, &["new", "Draft", "--in", "Archive"]);
+    refused(&lib, &["unlock", "Archive/Plan"]);
+    ok(&lib, &["unlock", "Archive/"]);
+    ok(&lib, &["mv", "Notes", "Archive"]);
+    assert_ne!(entry(&lib, "Plan")["locked"], true);
 }

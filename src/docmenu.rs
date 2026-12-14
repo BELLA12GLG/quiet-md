@@ -38,7 +38,7 @@ thread_local! {
 /// 2026-12-13: two levels at most, 窗口保持在最前 in the menu itself),
 /// then what is done to it.
 #[derive(Clone, Copy, PartialEq)]
-enum Item { Setup, View, Read, Typewriter, Paragraph, FocusToggle, Refs, Mark, OnTop, Find, IndentAll, Move, Pin, Child, Window, Copy, Template, CopyMenu, Export, CopyMd, CopyPath, CopyRel, Print, Info, History, PageComment, Comments, Delete, Shortcuts, Rule }
+enum Item { Setup, View, Read, Typewriter, Paragraph, FocusToggle, Refs, Mark, OnTop, Find, IndentAll, Move, Pin, Lock, Child, Window, Copy, Template, CopyMenu, Export, CopyMd, CopyPath, CopyRel, Print, Info, History, PageComment, Comments, Delete, Shortcuts, Rule }
 
 /// The page open: a document, one with a 画板 opened in its place, a 画板 file, a 数据库 file.
 #[derive(Clone, Copy, PartialEq)]
@@ -52,13 +52,13 @@ fn items(page: Page, child: bool) -> Vec<Item> {
     let top: &[Item] = if crate::on_top::SUPPORTED { &[OnTop] } else { &[] };
     let list: Vec<&[Item]> = match page {
         // 在新窗口中打开 where the sidebar row's menu has it: after 新建子文档, before 创建副本
-        Page::Doc => vec![&[Setup, View], top, &[Find, Rule, Move, Pin], child, &[Rule, Window, Copy, Template, Rule, CopyMenu, Export, Rule, Info, History, PageComment, Comments, Rule, Delete, Rule, Shortcuts]],
+        Page::Doc => vec![&[Setup, View], top, &[Find, Rule, Move, Pin, Lock], child, &[Rule, Window, Copy, Template, Rule, CopyMenu, Export, Rule, Info, History, PageComment, Comments, Rule, Delete, Rule, Shortcuts]],
         // a board isn't the page: no page setup, no find in its text, its own shortcut help (`?`)
-        Page::Board => vec![&[View], top, &[Rule, Move, Pin], child, &[Rule, Window, Copy, Template, Rule, CopyMenu, Export, Rule, Info, History, Rule, Delete]],
+        Page::Board => vec![&[View], top, &[Rule, Move, Pin, Lock], child, &[Rule, Window, Copy, Template, Rule, CopyMenu, Export, Rule, Info, History, Rule, Delete]],
         // a board file: no Markdown, no reading mode or references either
-        Page::BoardFile => vec![top_rule, &[Move, Pin, Rule, Window, Copy, Template, Rule, CopyMenu, Export, Rule, Info, History, Rule, Delete]],
+        Page::BoardFile => vec![top_rule, &[Move, Pin, Lock, Rule, Window, Copy, Template, Rule, CopyMenu, Export, Rule, Info, History, Rule, Delete]],
         // a 数据库 file: the file's own things; finding, exporting and copying are the table's (its bar)
-        Page::Table => vec![top_rule, &[Move, Pin, Rule, Window, Copy, Template, Rule, CopyMenu, Rule, History, Rule, Delete]],
+        Page::Table => vec![top_rule, &[Move, Pin, Lock, Rule, Window, Copy, Template, Rule, CopyMenu, Rule, History, Rule, Delete]],
     };
     // the web and a phone have one window: no 在新窗口中打开; 复制 › only when it holds something
     let copy = !sub_items(page).copy.is_empty();
@@ -423,6 +423,8 @@ impl Workspace {
                         w.toggle_pin(&pin_id, cx);
                         w.close_doc_menu(cx);
                     })).into_any_element(),
+                // 锁定 / 解锁 (lock_ui.rs)
+                Item::Lock => self.lock_row("dm-lock", &id, cx).on_hover(hover_sub(stay)).into_any_element(),
                 Item::Child => menu_item("dm-child", "plus", crate::settings::tr("新建子文档", "New child page"), false, false)
                     .on_hover(hover_sub(stay))
                     .on_click(cx.listener(move |w, _, window, cx| { w.close_doc_menu(cx); w.new_child(&child_id, window, cx); })).into_any_element(),
@@ -605,6 +607,13 @@ impl Workspace {
             tile("ds-pin", if pinned { "pin-off" } else { "pin" }, if pinned { t("从“置顶”移除") } else { crate::settings::tr("置顶", "Pin") }.into(), pinned)
                 .on_click(cx.listener(move |w, _, _, cx| { w.toggle_pin(&pin_id, cx); w.close_doc_menu(cx); })).into_any_element(),
         ];
+        // 锁定 / 解锁 (lock_ui.rs); locked through its folder: says so, and unlocks that
+        let (lock_id, locked) = (id.to_string(), self.lock_of(id));
+        tiles.push(tile("ds-lock", "lock", if locked.is_some() { crate::settings::tr("解锁", "Unlock") } else { crate::settings::tr("锁定", "Lock") }.into(), locked.is_some())
+            .on_click(cx.listener(move |w, _, window, cx| {
+                w.close_doc_menu(cx);
+                match w.lock_of(&lock_id) { None => w.set_locked(&lock_id, true, window, cx), Some(crate::store::LockedBy::Own) => w.set_locked(&lock_id, false, window, cx), Some(_) => { w.refuse_locked(&lock_id, cx); } }
+            })).into_any_element());
         if !board { tiles.push(tile("ds-find", "text-search", crate::settings::tr("查找", "Find").into(), false)
             .on_click(cx.listener(|w, _, window, cx| w.find_in_doc(false, window, cx))).into_any_element()); }
         tiles.push(tile("ds-move", "folder-input", t("移动到").into(), false)

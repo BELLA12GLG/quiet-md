@@ -36,7 +36,19 @@ impl Fail {
 }
 
 impl From<anyhow::Error> for Fail {
-    fn from(e: anyhow::Error) -> Self { fail("io", format!("{e:#}")) }
+    fn from(e: anyhow::Error) -> Self { Fail::at(e, "") }
+}
+
+impl Fail {
+    /// A library write's error, `at` (a path, a title) before it: something 锁定 refusing it is
+    /// `locked`, with what to unlock.
+    pub fn at(e: anyhow::Error, at: &str) -> Fail {
+        if let Some(l) = e.downcast_ref::<fdl_core::store::Locked>() {
+            let what = if l.folder.is_empty() { l.title.clone() } else { l.folder.clone() };
+            return fail("locked", l.to_string()).hint(format!("`quiet unlock` the {} {what:?} first", if l.folder.is_empty() { "item" } else { "folder" }));
+        }
+        fail("io", if at.is_empty() { format!("{e:#}") } else { format!("{at}: {e:#}") })
+    }
 }
 
 impl From<std::io::Error> for Fail {
