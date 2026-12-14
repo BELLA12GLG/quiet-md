@@ -217,10 +217,6 @@ pub trait TipExt: Sized {
     fn tip_md(self, text: &str, keys: Option<&str>, md: Option<&str>) -> Self {
         self.tip_label(doc_tip(text, keys, md), TipSide::Above)
     }
-    /// Menu items: to the right.
-    fn tip_right(self, text: &str, keys: Option<&str>) -> Self {
-        self.tip_label(doc_tip(text, keys, None), TipSide::Right)
-    }
     fn tip_label(self, label: String, side: TipSide) -> Self;
 }
 
