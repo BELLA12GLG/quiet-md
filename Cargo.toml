@@ -36,6 +36,8 @@ default-members = [".", "crates/core", "crates/cli"]
 # Mermaid drawn by pele-rs only natively (below): the web client fetches crates/web-parts for it.
 fdl_core = { path = "crates/core", default-features = false }
 anyhow = "1.0.104"
+# 语义搜索's query thread answers through a oneshot (src/semantic.rs).
+futures = "0.3"
 async-lock = "3.4"
 dirs = "7.0.0"
 gpui = { path = "vendor/zed/crates/gpui" }

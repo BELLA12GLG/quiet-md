@@ -131,7 +131,8 @@ impl std::fmt::Display for Fail {
 }
 
 /// One `batchEmbedContents` call: each entry of `contents` (its parts) gets a vector. 429 and 5xx are
-/// retried `tries` times; `stop` ends the waiting.
+/// retried `tries` times; `stop` ends the waiting. An index pass's calls (`stop` given) wait their turn
+/// (`pace`); a query's never do, only counts: behind a pass that had used the minute's inputs it waited up to a minute.
 pub fn embed(key: &str, contents: &[Vec<Value>], usage: &Mutex<Usage>, tries: usize, stop: Option<&AtomicBool>) -> Result<Vec<Vec<f32>>, Fail> {
     thread_local! { static AGENT: ureq::Agent = agent(); }
     let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:batchEmbedContents");
@@ -140,7 +141,7 @@ pub fn embed(key: &str, contents: &[Vec<Value>], usage: &Mutex<Usage>, tries: us
     let mut wait = 2;
     for attempt in 0..tries.max(1) {
         if stop.is_some_and(|s| s.load(Ordering::Relaxed)) { return Err(Fail::Other("stopped".into())); }
-        if tries > 1 { pace(contents.len()); }
+        if stop.is_some() { pace(contents.len()); } else { SENT.lock().unwrap_or_else(|e| e.into_inner()).push((Instant::now(), contents.len())); }
         let res = AGENT.with(|a| a.post(&url).header("x-goog-api-key", key).header("content-type", "application/json").send(&body[..]));
         let (status, text) = match res {
             Ok(mut r) => (r.status().as_u16(), r.body_mut().with_config().limit(256 << 20).read_to_string().unwrap_or_default()),

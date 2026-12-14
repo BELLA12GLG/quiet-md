@@ -3,9 +3,11 @@
 //! (`fdl_core::semantic::index_library`: only changed documents are read, only new content sent),
 //! again every few minutes; a query typed into 搜索 is sent once it rests for 300 ms, its
 //! vector kept, and the nearest blocks, pictures and files are listed under the word matches.
-//! No key, offline, a failed call: only the word matches, no message.
+//! The query goes out on a thread of its own (`ask`), never queued behind the index pass, and
+//! 搜索 says where it is (`Status`): looking, the hits, nothing, or unavailable (no key, offline,
+//! a failed call).
 
-use std::{cell::RefCell, collections::HashMap, path::PathBuf, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
+use std::{cell::RefCell, collections::HashMap, path::PathBuf, sync::{Arc, Mutex, OnceLock, atomic::{AtomicBool, AtomicU64, Ordering}, mpsc}, time::{Duration, Instant}};
 
 use fdl_core::semantic::{self as sem, Item, Loaded, Progress};
 use gpui::Context;
@@ -21,8 +23,11 @@ pub const SHOWN: usize = 7;
 /// A 语义相关 row's height (fixed, so the list's spacers and the keyboard's scrolling can count it), and the heading's.
 pub const ROW_H: f32 = 74.;
 pub const HEAD_H: f32 = 36.;
-/// A hit below this is not listed: nothing in the library is about the query.
-const FLOOR: f32 = 0.45;
+/// The grey rows standing in while it looks.
+const WAIT_ROWS: usize = 2;
+/// A hit below this is not listed: nothing in the library is about the query. `QUIET_SEMANTIC_FLOOR`
+/// overrides it (tuning: unrelated words still score about 0.65 against this library, related ones 0.75).
+fn floor() -> f32 { std::env::var("QUIET_SEMANTIC_FLOOR").ok().and_then(|v| v.parse().ok()).unwrap_or(0.45) }
 
 pub fn about() -> &'static str {
     crate::settings::tr("搜索时也按意思找文字和图片（跨语言）。开启后，文档的文字和图片会发送到 Google（Gemini API）生成向量，向量只存在这台电脑上。需要 Gemini API 密钥。",
@@ -31,6 +36,17 @@ pub fn about() -> &'static str {
 
 #[derive(Clone)]
 pub struct Hit { pub score: f32, pub top: String, pub item: Item }
+
+/// Where 语义相关 is for a query.
+pub enum Status {
+    /// Off, or not a query it looks for (a character, a tag): no section.
+    Off,
+    Looking,
+    Hits(Vec<Hit>),
+    Nothing,
+    /// No key, offline, the call failed.
+    Unavailable,
+}
 
 #[derive(Default)]
 struct State {
@@ -45,8 +61,8 @@ struct State {
     /// The query last typed, and which turn it is (a later one cancels a waiting one).
     wanted: String,
     turn: u64,
-    /// The hits of a query.
-    shown: Option<(String, Vec<Hit>)>,
+    /// The answer for a query: its hits, or `None` when the call failed.
+    shown: Option<(String, Option<Vec<Hit>>)>,
 }
 
 thread_local! { static ST: RefCell<State> = RefCell::default(); }
@@ -131,10 +147,52 @@ pub fn progress() -> Option<(usize, usize, bool)> {
     })
 }
 
-/// 搜索's query changed: once it rests, its hits (`hits`).
+/// What `typed` and `status` key a query by: 区分大小写 changes what is typed, not what it means.
+fn norm(q: &str) -> String { q.trim().to_lowercase() }
+
+/// Whether 语义相关 looks for `q` at all.
+fn wanted(q: &str) -> bool { q.chars().count() >= 2 && !q.starts_with('#') && !q.starts_with("tag:") }
+
+/// A query for the query thread: embed it (unless its vector is known), then rank.
+struct Ask { key: String, q: String, vector: Option<Vec<f32>>, libs: Arc<Vec<(String, Loaded)>>, turn: u64, reply: futures::channel::oneshot::Sender<Option<(Vec<f32>, Vec<Hit>)>> }
+
+/// The latest turn: a query still waiting when a later one is typed is dropped unsent.
+static TURN: AtomicU64 = AtomicU64::new(0);
+
+/// Hand `a` to the query thread: one thread, started on first use, so a query is never queued behind
+/// the index pass's work on the shared pool, and its connection to Gemini stays open between queries.
+fn ask(a: Ask) {
+    static TX: OnceLock<Mutex<mpsc::Sender<Ask>>> = OnceLock::new();
+    let tx = TX.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<Ask>();
+        let _ = std::thread::Builder::new().name("semantic-query".into()).spawn(move || {
+            for a in rx {
+                if TURN.load(Ordering::Relaxed) != a.turn { continue; }
+                let v = match a.vector { Some(v) => Some(v), None => sem::embed_query(&a.key, sem::Query::Words(&a.q), &Mutex::new(sem::Usage::default())).map_err(|e| log::warn!("semantic query: {e}")).ok() };
+                let _ = a.reply.send(v.map(|v| { let h = rank(&a.libs, &v); (v, h) }));
+            }
+        });
+        Mutex::new(tx)
+    });
+    let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send(a);
+}
+
+/// The hits listed for vector `v`: above `floor()`, each passage or file once (a top-level folder inside
+/// another indexes it twice), at most 2 passages of a document, `SHOWN` in all.
+fn rank(libs: &[(String, Loaded)], v: &[f32]) -> Vec<Hit> {
+    let mut per_doc: HashMap<(String, String), usize> = HashMap::new();
+    let mut seen = std::collections::HashSet::new();
+    let floor = floor();
+    sem::nearest(libs, v, 60, None).into_iter().filter(|(s, _, _)| *s >= floor)
+        .filter(|(_, _, it)| seen.insert(it.file.clone().unwrap_or_else(|| it.hash.clone())))
+        .filter(|(_, top, it)| it.kind != "text" || { let n = per_doc.entry(((*top).clone(), it.rel.clone())).or_default(); *n += 1; *n <= 2 })
+        .take(SHOWN).map(|(score, top, item)| Hit { score, top: top.clone(), item: item.clone() }).collect()
+}
+
+/// 搜索's query changed: once it rests, its hits (`status`).
 pub fn typed(q: &str, cx: &mut Context<Workspace>) {
     if !on() { return; }
-    let q = q.trim().to_string();
+    let q = norm(q);
     let turn = ST.with(|s| {
         let mut s = s.borrow_mut();
         if s.wanted == q { return None; }
@@ -143,40 +201,49 @@ pub fn typed(q: &str, cx: &mut Context<Workspace>) {
         Some(s.turn)
     });
     let Some(turn) = turn else { return };
-    if q.chars().count() < 2 || q.starts_with('#') || q.starts_with("tag:") { return; }
+    TURN.store(turn, Ordering::Relaxed);
+    if !wanted(&q) { return; }
     let Some(key) = key() else { return };
+    let t0 = Instant::now();
     cx.spawn(async move |this, cx| {
         cx.background_executor().timer(PAUSE).await;
         if ST.with(|s| s.borrow().turn) != turn { return; }
-        let cached = ST.with(|s| s.borrow().vectors.get(&q).cloned());
-        let v = match cached {
-            Some(v) => Some(v),
-            None => {
-                let q2 = q.clone();
-                let v = cx.background_spawn(async move { sem::embed_query(&key, sem::Query::Words(&q2), &Mutex::new(sem::Usage::default())).ok() }).await;
-                if let Some(v) = &v { ST.with(|s| s.borrow_mut().vectors.insert(q.clone(), v.clone())); }
-                v
-            }
-        };
-        let Some(v) = v else { return };
-        let libs = ST.with(|s| s.borrow().libs.clone());
-        let mut per_doc: HashMap<(String, String), usize> = HashMap::new();
-        let hits: Vec<Hit> = sem::nearest(&libs, &v, 60, None).into_iter().filter(|(s, _, _)| *s >= FLOOR)
-            .filter(|(_, top, it)| it.kind != "text" || { let n = per_doc.entry(((*top).clone(), it.rel.clone())).or_default(); *n += 1; *n <= 2 })
-            .take(SHOWN).map(|(score, top, item)| Hit { score, top: top.clone(), item: item.clone() }).collect();
+        let (vector, libs) = ST.with(|s| { let s = s.borrow(); (s.vectors.get(&q).cloned(), s.libs.clone()) });
+        let (reply, answer) = futures::channel::oneshot::channel();
+        ask(Ask { key, q: q.clone(), vector, libs, turn, reply });
+        let got = answer.await.ok().flatten();
         let _ = this.update(cx, |w, cx| {
             if ST.with(|s| s.borrow().turn) != turn { return; }
+            log::info!("semantic query {:?}: {} after {} ms", q, got.as_ref().map_or("failed".into(), |(_, h)| format!("{} hits", h.len())), t0.elapsed().as_millis());
+            let hits = got.map(|(v, h)| { ST.with(|s| s.borrow_mut().vectors.insert(q.clone(), v)); h });
+            let any = hits.as_ref().is_some_and(|h| !h.is_empty());
             ST.with(|s| s.borrow_mut().shown = Some((q, hits)));
-            if w.search_sel.is_none() { w.search_sel = w.default_search_sel(cx).or(Some(0)); }
+            if any && w.search_sel.is_none() { w.search_sel = w.default_search_sel(cx).or(Some(0)); }
             cx.notify();
         });
     }).detach();
 }
 
+/// Where 语义相关 is for `q`.
+pub fn status(q: &str) -> Status {
+    let q = norm(q);
+    if !on() || !wanted(&q) { return Status::Off; }
+    ST.with(|s| {
+        let s = s.borrow();
+        if matches!(s.key, Some(None)) { return Status::Unavailable; }
+        match &s.shown {
+            Some((sq, h)) if *sq == q => match h { None => Status::Unavailable, Some(h) if h.is_empty() => Status::Nothing, Some(h) => Status::Hits(h.clone()) },
+            _ => Status::Looking,
+        }
+    })
+}
+
 /// The hits for `q`, when they have come.
-pub fn hits(q: &str) -> Vec<Hit> {
-    if !on() { return vec![]; }
-    ST.with(|s| match &s.borrow().shown { Some((sq, h)) if sq == q.trim() => h.clone(), _ => vec![] })
+pub fn hits(q: &str) -> Vec<Hit> { match status(q) { Status::Hits(h) => h, _ => vec![] } }
+
+/// The section's height for `q`: its heading and rows, the grey rows while it looks, or one line.
+pub fn height(q: &str) -> f32 {
+    match status(q) { Status::Off => 0., Status::Looking => HEAD_H + ROW_H * WAIT_ROWS as f32, Status::Hits(h) => HEAD_H + ROW_H * h.len() as f32, _ => HEAD_H }
 }
 
 /// The entry a hit is in: its document (by id in its top-level folder, else by path).
@@ -194,10 +261,29 @@ impl Workspace {
     /// The 语义相关 section under the word matches, its rows numbered from `first` (keyboard selection).
     /// The heading, then a row per hit (each a child of the list, as the word matches' rows are).
     pub(crate) fn semantic_section(&self, q: &str, first: usize, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let hits = hits(q);
-        if hits.is_empty() { return vec![]; }
-        let mut d: Vec<AnyElement> = vec![div().flex_none().h(px(HEAD_H)).pt(px(2.)).px(px(12.)).flex().items_center().text_size(px(12.)).line_height(px(18.)).text_color(Theme::text_caption())
-                .child(crate::settings::tr("语义相关", "Related by meaning")).into_any_element()];
+        let line = |t: &'static str| div().flex_none().h(px(HEAD_H)).pt(px(2.)).px(px(12.)).flex().items_center().text_size(px(12.)).line_height(px(18.)).text_color(Theme::text_caption()).child(t).into_any_element();
+        let hits = match status(q) {
+            Status::Off => return vec![],
+            Status::Nothing => return vec![line(crate::settings::tr("按意思也没找到相关内容", "Nothing related by meaning either"))],
+            Status::Unavailable => return vec![line(crate::settings::tr("语义搜索暂时不可用", "Semantic search is unavailable right now"))],
+            // Grey rows where the hits will be, shaped like them; the keyboard passes them by (`hits` has none).
+            Status::Looking => {
+                let bar = |w: f32, h: f32| div().flex_none().w(px(w)).h(px(h)).rounded(px(3.)).bg(Theme::fill_hover());
+                let mut d = vec![line(crate::settings::tr("按意思查找中…", "Looking by meaning…"))];
+                for (n, w) in [(0usize, 0.62), (1, 0.48)] {
+                    d.push(div().id(("search-semantic-wait", n)).flex_none().h(px(ROW_H)).pr(px(8.)).pl(px(12.)).flex().items_center()
+                        .child(bar(16., 16.).mr(px(10.)))
+                        .child(div().flex_1().min_w_0().flex().flex_col().gap(px(8.))
+                            .child(bar(150. + 120. * w, 10.))
+                            .child(bar(380. * w, 8.))
+                            .child(bar(420. * w + 40., 8.)))
+                        .into_any_element());
+                }
+                return d;
+            }
+            Status::Hits(h) => h,
+        };
+        let mut d: Vec<AnyElement> = vec![line(crate::settings::tr("语义相关", "Related by meaning"))];
         for (j, h) in hits.iter().enumerate() {
             let ix = first + j;
             let e = entry_of(self, h).map(|i| &self.entries[i]);
