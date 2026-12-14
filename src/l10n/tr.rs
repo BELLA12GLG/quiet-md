@@ -1691,6 +1691,7 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("这台电脑读写不了这个文件夹：{}", "Bu klasör bu bilgisayarda okunamıyor veya yazılamıyor: {}"),
     ("同步遇到问题，正在自动重试。", "Eşitleme bir sorunla karşılaştı ve kendiliğinden yeniden deniyor."),
     ("{} 个文件没下载", "{} dosya indirilmedi"),
+    ("同步目前是 Beta 版，还在快速迭代，可能偶尔不稳定。重要内容建议另外备份；遇到问题可以在 GitHub 反馈，我们会尽快修。", "Eşitleme beta aşamasında ve hızla değişiyor, bu yüzden zaman zaman kararsız olabilir. Önemli içeriklerin ayrı bir yedeğini alın ve sorunları GitHub’da bildirin — hızla düzeltiyoruz."),
     ("{} 处改动待确认", "{} değişiklik gözden geçirilecek"),
     ("在你的所有电脑上使用这些文件夹", "Bu klasörleri tüm bilgisayarlarınızda kullanın"),
     ("登录后，给想要的文件夹打开同步。文件依然是你电脑上的文件，换一台电脑登录就能接着写。", "Giriş yapın, sonra istediğiniz klasörler için eşitlemeyi açın. Dosyalarınız bilgisayarınızda dosya olarak kalır; başka bir bilgisayarda giriş yapıp kaldığınız yerden devam edin."),

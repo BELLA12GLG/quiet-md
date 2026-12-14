@@ -1690,6 +1690,7 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("这台电脑读写不了这个文件夹：{}", "Este ordenador no puede leer ni escribir en esta carpeta: {}"),
     ("同步遇到问题，正在自动重试。", "La sincronización tuvo un problema y lo sigue intentando sola."),
     ("{} 个文件没下载", "{} archivo(s) sin descargar"),
+    ("同步目前是 Beta 版，还在快速迭代，可能偶尔不稳定。重要内容建议另外备份；遇到问题可以在 GitHub 反馈，我们会尽快修。", "La sincronización está en beta y cambia rápido, así que a veces puede ser inestable. Guarda una copia aparte de lo importante y comunica los problemas en GitHub: los arreglamos rápido."),
     ("{} 处改动待确认", "{|one:# cambio por revisar|other:# cambios por revisar}"),
     ("在你的所有电脑上使用这些文件夹", "Usa estas carpetas en todos tus ordenadores"),
     ("登录后，给想要的文件夹打开同步。文件依然是你电脑上的文件，换一台电脑登录就能接着写。", "Inicia sesión y activa la sincronización en las carpetas que quieras. Tus archivos siguen siendo archivos en tu ordenador; inicia sesión en otro y continúa donde lo dejaste."),

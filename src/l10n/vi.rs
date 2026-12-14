@@ -1895,6 +1895,7 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("这台电脑读写不了这个文件夹：{}", "Máy tính này không đọc ghi được thư mục này: {}"),
     ("同步遇到问题，正在自动重试。", "Đồng bộ gặp sự cố và đang tự thử lại."),
     ("{} 个文件没下载", "{} tệp chưa tải xuống"),
+    ("同步目前是 Beta 版，还在快速迭代，可能偶尔不稳定。重要内容建议另外备份；遇到问题可以在 GitHub 反馈，我们会尽快修。", "Đồng bộ đang ở bản beta và còn thay đổi nhanh, nên đôi khi có thể chưa ổn định. Hãy sao lưu riêng những nội dung quan trọng và báo lỗi trên GitHub — chúng tôi sẽ sửa nhanh."),
     ("{} 处改动待确认", "{} thay đổi cần xem lại"),
     ("在你的所有电脑上使用这些文件夹", "Dùng các thư mục này trên mọi máy tính của bạn"),
     ("登录后，给想要的文件夹打开同步。文件依然是你电脑上的文件，换一台电脑登录就能接着写。", "Đăng nhập rồi bật đồng bộ cho các thư mục bạn muốn. Tệp vẫn là tệp trên máy tính của bạn; đăng nhập trên máy khác là viết tiếp được."),
