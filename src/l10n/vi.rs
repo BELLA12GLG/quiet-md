@@ -2433,6 +2433,7 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("回滚", "Quay về"),
     ("回滚到旧版本", "Quay về phiên bản trước"),
     ("所有版本", "Tất cả phiên bản"),
+    ("更早的版本", "Các phiên bản cũ hơn"),
     ("查看完整更新日志", "Xem toàn bộ nhật ký thay đổi"),
     ("端到端加密", "Mã hóa đầu cuối"),
     ("它不能再打开同步的文件夹，以后的改动它也看不到。要再用它，重新登录并在这里允许。", "Thiết bị này sẽ không mở được các thư mục đồng bộ nữa và không thấy các thay đổi từ giờ. Muốn dùng lại, hãy đăng nhập trên đó và cho phép tại đây."),

@@ -2439,6 +2439,7 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("回滚", "Geri dön"),
     ("回滚到旧版本", "Önceki sürüme geri dön"),
     ("所有版本", "Tüm sürümler"),
+    ("更早的版本", "Daha eski sürümler"),
     ("查看完整更新日志", "Değişiklik günlüğünün tamamını gör"),
     ("端到端加密", "Uçtan uca şifreleme"),
     ("它不能再打开同步的文件夹，以后的改动它也看不到。要再用它，重新登录并在这里允许。", "Artık eşitlenen klasörlerinizi açamaz ve bundan sonraki değişiklikleri göremez. Yeniden kullanmak için orada oturum açın ve buradan izin verin."),

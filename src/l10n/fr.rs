@@ -2440,6 +2440,7 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("回滚", "Revenir"),
     ("回滚到旧版本", "Revenir à une version antérieure"),
     ("所有版本", "Toutes les versions"),
+    ("更早的版本", "Versions antérieures"),
     ("查看完整更新日志", "Voir toutes les nouveautés"),
     ("端到端加密", "Chiffrement de bout en bout"),
     ("它不能再打开同步的文件夹，以后的改动它也看不到。要再用它，重新登录并在这里允许。", "Il ne pourra plus ouvrir vos dossiers synchronisés et ne verra plus les modifications à venir. Pour l’utiliser de nouveau, connectez-vous dessus et autorisez-le ici."),

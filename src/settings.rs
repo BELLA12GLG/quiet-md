@@ -1918,11 +1918,13 @@ impl Workspace {
     pub(crate) fn open_settings(&mut self, page: Page, cx: &mut Context<Self>) {
         self.cancel_shortcut_recording(cx);
         // Coming into 设置 opens a phone's on its list (`show_view`); a page asked for opens on that page.
+        let switching = self.view != View::Settings || self.settings_page != page;
         if self.view != View::Settings { self.show_view(View::Settings, cx); }
         self.settings_page = page;
         self.settings_index = false;
         // 同步 opens on its home, not on the page it was left on
         if page == Page::Sync { crate::cloud::Cloud::set_view(cx, |v| v.sub = None); crate::cloud::Cloud::check_joins(cx); }
+        if page == Page::Changelog && switching { crate::releases::reset_page(); }
         self.theme_menu = None;
         self.lang_menu = None;
         self.pref_menu = None;
