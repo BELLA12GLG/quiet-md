@@ -39,6 +39,7 @@ class Session implements DocSession {
   receive(bytes: Uint8Array): Change { return JSON.parse(this.s.receive(bytes)) }
   setTyping(t: Typing): void { this.s.setTyping(JSON.stringify(t)) }
   wordAt(block: BlockId, offset: number): [number, number] | null { return JSON.parse(this.s.wordAt(block, offset)) }
+  vimVisualRange(block: BlockId): [number, number] | null { return JSON.parse(this.s.vimVisualRange(block)) }
   dispose(): void { this.s.free() }
 }
 

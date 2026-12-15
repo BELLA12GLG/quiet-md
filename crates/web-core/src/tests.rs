@@ -702,3 +702,63 @@ fn props_panel_round_trip() {
     s.exec(&json!({ "op": "undo" })).unwrap();
     assert_eq!(s.props(), before);
 }
+
+/// Vim 编辑模式 through exec ops (the desktop's src/editor/vim.rs): keys edit as any op does (undo,
+/// the Change), the view's commands come back, Visual and Flash in UTF-16.
+#[test]
+fn vim_keys_through_exec() {
+    let key = |s: &mut Session, k: Value| s.exec(&json!({ "op": "vim", "key": k })).unwrap();
+    let ch = |s: &mut Session, c: &str| key(s, json!({ "ch": c }));
+    let mut s = open("<title>T</title><p>一二 hello world</p><p>second line</p>");
+    let u = s.units();
+    s.exec(&json!({ "op": "select", "selection": { "anchor": { "block": u[1], "offset": 0 }, "head": { "block": u[1], "offset": 0 } } })).unwrap();
+    // off: nothing taken
+    assert_eq!(ch(&mut s, "x")["vim"]["consumed"], false);
+    assert_eq!(text(&s, u[1]), "一二 hello world");
+    s.set_typing(&json!({ "vim": true }));
+    let c = ch(&mut s, "x");
+    assert_eq!((c["vim"]["consumed"].clone(), c["vim"]["mode"].clone()), (json!(true), json!("normal")));
+    assert_eq!(c["blocks"], json!([u[1]]), "drawn again");
+    assert_eq!(text(&s, u[1]), "二 hello world");
+    // a pending operator shows in the badge; dd takes the line, one undo step
+    assert_eq!(ch(&mut s, "d")["vim"]["pending"], "d");
+    ch(&mut s, "d");
+    assert_eq!(s.roots().len(), 1, "{:?}", s.roots());
+    s.exec(&json!({ "op": "undo" })).unwrap();
+    assert_eq!(text(&s, u[1]), "二 hello world");
+    // the view's commands
+    assert_eq!(ch(&mut s, "j")["vim"]["view"], json!({ "t": "moveVertical", "count": 1, "down": true, "extend": false }));
+    assert_eq!(ch(&mut s, "/")["vim"]["view"]["t"], "openFind");
+    assert_eq!(key(&mut s, json!({ "ch": "d", "ctrl": true }))["vim"]["view"]["t"], "halfPage");
+    // Insert, typed text noted for `.`, Esc back
+    s.exec(&json!({ "op": "select", "selection": { "anchor": { "block": u[2], "offset": 0 }, "head": { "block": u[2], "offset": 0 } } })).unwrap();
+    assert_eq!(ch(&mut s, "i")["vim"]["mode"], "insert");
+    s.exec(&json!({ "op": "insertText", "text": "ab" })).unwrap();
+    s.exec(&json!({ "op": "vimNote", "text": "ab" })).unwrap();
+    assert_eq!(key(&mut s, json!({ "named": "escape" }))["vim"]["mode"], "normal");
+    assert_eq!(text(&s, u[2]), "absecond line");
+    ch(&mut s, ".");
+    assert_eq!(text(&s, u[2]), "aabbsecond line", "`.` types it again before the caret");
+    // Visual: its part of the block in UTF-16 (after the CJK)
+    s.exec(&json!({ "op": "select", "selection": { "anchor": { "block": u[1], "offset": 2 }, "head": { "block": u[1], "offset": 2 } } })).unwrap();
+    s.exec(&json!({ "op": "vimMode", "to": "clamp" })).unwrap();
+    assert_eq!(ch(&mut s, "v")["vim"]["mode"], "visual");
+    ch(&mut s, "e");
+    assert_eq!(s.vim_visual_range(u[1]), json!([2, 7]));
+    key(&mut s, json!({ "named": "escape" }));
+    assert_eq!(s.vim_visual_range(u[1]), Value::Null);
+    // Flash: `s`, a letter, the targets in view, a label jumps
+    assert_eq!(ch(&mut s, "s")["vim"]["view"]["t"], "startFlash");
+    let r = ch(&mut s, "w");
+    assert_eq!(r["vim"]["flash"], "refresh");
+    let f = s.exec(&json!({ "op": "vimFlash", "visible": [{ "block": u[1], "from": 0, "to": 14 }, { "block": u[2], "from": 0, "to": 15 }] })).unwrap();
+    let targets = f["vim"]["targets"].as_array().unwrap().clone();
+    assert!(targets.iter().any(|t| t["block"] == u[1] && t["offset"] == 8), "{targets:?}");
+    let t = targets.iter().find(|t| t["block"] == u[1] && t["offset"] == 8).unwrap();
+    let j = ch(&mut s, t["label"].as_str().unwrap());
+    assert_eq!(j["vim"]["flash"], "jumped");
+    assert_eq!(s.selection()["head"], json!({ "block": u[1], "offset": 8 }));
+    // off again: reset, nothing taken
+    s.set_typing(&json!({ "vim": false }));
+    assert_eq!(ch(&mut s, "x")["vim"]["consumed"], false);
+}
