@@ -280,7 +280,7 @@
 .q-s { text-decoration: line-through; text-decoration-thickness: max(1.2px, calc(var(--q-body) / 10)); }
 .q-u.q-s { text-decoration: underline line-through; }
 .q-s { opacity: 0.65; }
-.q-code-i { font-family: var(--q-mono); font-weight: 400; font-size: 0.93em; background: var(--q-chip); box-shadow: 0 0 0 1px var(--q-chip-border) inset; border-radius: 3px; padding: 0.08em 4px; margin: 0 -4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.q-code-i { font-family: var(--q-mono); font-weight: 400; font-size: 1em; /* the body's size, as text.rs (no code size in a style) */ background: var(--q-chip); box-shadow: 0 0 0 1px var(--q-chip-border) inset; border-radius: 3px; padding: 0.08em 4px; margin: 0 -4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .q-b.q-code-i, .q-b .q-code-i { font-weight: 700; }
 .q-a { color: var(--q-link); text-decoration: none; cursor: text; }
 .q-a:hover { color: var(--q-link-hover); }
@@ -481,7 +481,7 @@
 /* inline code: the overlay grey in a 1px border, radius 4, 2 across, inset 3 from the line box */
 /* the chip 2 past the glyphs on each side, painted behind (text.rs): no room of its own, the code sits
    in the line as its glyphs do */
-.q-look-feishu .q-code-i { font-size: 0.94em; border-radius: 4px; padding: 0.1em 2px; margin: 0 -2px; }
+.q-look-feishu .q-code-i { border-radius: 4px; padding: 0.1em 2px; margin: 0 -2px; }
 /* quote: 2px bar radius 1, 14 in, caption-grey text */
 .q-look-feishu .q-quote { padding-left: 14px; color: var(--q-caption); }
 .q-look-feishu .q-quote::before { width: 2px; border-radius: 1px; }
@@ -539,7 +539,7 @@
 .q-cat-lane.q-cat-right { align-items: flex-end; }
 .q-cat { position: sticky; top: calc(var(--qb-sticky-top, 0px) + 54px); pointer-events: auto; box-sizing: border-box; padding: 40px 0 0 4px; width: fit-content; cursor: default; user-select: none; font-family: var(--q-ui-font, var(--q-font)); -webkit-user-select: none; }
 .q-cat-float { background: var(--q-ds-popover); border-radius: 10px; box-shadow: var(--q-ds-shadow-popover); }
-.q-cat-pin { position: absolute; top: 10px; height: 24px; width: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--q-ds-muted-fg); display: grid; place-items: center; cursor: pointer; }
+.q-cat-pin { position: absolute; top: 10px; height: 24px; width: 24px; padding: 0; /* design::Button Xs with only an icon: square */ border: 0; border-radius: 6px; background: transparent; color: var(--q-ds-muted-fg); display: grid; place-items: center; cursor: pointer; }
 .q-cat-pin:hover { background: var(--q-fill-hover); }
 .q-cat-pin:focus-visible { outline: 2px solid var(--q-primary); outline-offset: 1px; }
 .q-cat-box { position: relative; }
@@ -558,6 +558,7 @@
 .q-cat-drop-in { position: absolute; border-radius: 4px; background: color-mix(in srgb, var(--q-primary) 12%, transparent); pointer-events: none; }
 /* touch: an iOS list's density, 36 rows, the fold arrows always shown */
 @media (pointer: coarse) {
+  .q-cat-pin { width: 32px; height: 32px; }
   .q-cat-row { padding-bottom: 0; align-items: center; }
   .q-cat-fold { width: 24px; height: 36px; padding: 0; opacity: 1; }
   .q-cat-label { font-size: 15px; }
