@@ -169,3 +169,16 @@ console.log("library: reorder / move across top-level folders / saveVersion / un
   assert.equal(r.list().find((e) => e.id === id).refsHidden, true);
   console.log("library: refsHidden pass");
 }
+
+// 斜杠菜单 › 数据库: a blank table in the assets, not a page
+{
+  const t = Library.open("/tableasset");
+  const src = t.newTableAsset("未命名数据库", "文本");
+  assert.match(src, /^\.assets\/[0-9a-f-]{36}\.sqlite$/);
+  assert.ok(Library.read(`/tableasset/${src}`)?.length > 0, "written to the vfs");
+  assert.equal(t.list().filter((e) => e.kind === "table").length, 0);
+  const loaded = w.tableCall("load", `/tableasset/${src}`, "{}", new Uint8Array());
+  assert.equal(loaded.status, 200, JSON.stringify(loaded.error));
+  assert.ok(new TextDecoder().decode(loaded.body).includes("未命名数据库"));
+  console.log("library: newTableAsset pass");
+}

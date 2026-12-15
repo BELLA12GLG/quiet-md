@@ -87,6 +87,8 @@ impl WasmLibrary {
     pub fn set_untitled(name: &str) { Library::set_untitled(name) }
     #[wasm_bindgen(js_name = setPinned)]
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), JsError> { self.0.set_pinned(id, on).map_err(js) }
+    #[wasm_bindgen(js_name = newTableAsset)]
+    pub fn new_table_asset(&mut self, name: &str, column: &str) -> Result<String, JsError> { self.0.new_table_asset(name, column).map_err(js) }
     #[wasm_bindgen(js_name = setRefsHidden)]
     pub fn set_refs_hidden(&mut self, id: &str, hidden: bool) -> Result<(), JsError> { self.0.set_refs_hidden(id, hidden).map_err(js) }
     pub fn trash(&mut self, id: &str) -> Result<(), JsError> { self.0.trash(id).map_err(js) }

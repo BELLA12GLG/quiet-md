@@ -95,6 +95,11 @@ export interface Backend {
   /** 显示引用列表 off (the list's ×, 「不再提示」 being the page's own) or on again (its page menu), as
    *  the desktop's app.rs `set_refs_hidden`: in the page's meta, synced; the entry's `refsHidden` after. */
   setRefsHidden?(path: Path, hidden: boolean): Promise<void>;
+  /** 斜杠菜单 › 数据库 (the desktop's editor/view.rs `new_table_file`): a blank table (「未命名数据库」,
+   *  「文本 1」… in the interface's language) as `<uuid>.sqlite` in the assets of `page`'s top-level folder,
+   *  synced, not a page of its own. The `<datatable src>` for it (from the library's top, as the desktop
+   *  writes it: `.assets/<uuid>.sqlite`), for `EditorHooks.newDataTable`. */
+  newTableAsset?(page: Path): Promise<string>;
   /** A picture or attachment as a URL the page can show (blob: on the web). */
   assetUrl(doc: Path, src: string): Promise<string>;
   putAsset(doc: Path, name: string, bytes: Uint8Array): Promise<string>;

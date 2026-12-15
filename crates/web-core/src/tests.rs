@@ -649,3 +649,20 @@ fn refs_hidden_in_the_meta() {
     again.set_refs_hidden(&id, false).unwrap();
     assert_eq!(hidden(&mut again), false);
 }
+
+/// 斜杠菜单 › 数据库: a blank table in the assets, named as the desktop's `new_table_file` names it.
+#[test]
+fn a_new_table_asset() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-table-asset");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let src = lib.new_table_asset("未命名数据库", "文本").unwrap();
+    assert!(src.starts_with(".assets/") && src.ends_with(".sqlite"), "{src}");
+    let path = dir.path().join(&src);
+    let base = fdl_core::table::sqlite::load(&path).unwrap();
+    assert_eq!(base.tables.len(), 1);
+    assert_eq!(base.tables[0].name, "未命名数据库");
+    assert!(base.tables[0].fields.iter().any(|f| f.name.starts_with("文本")));
+    // not a page of its own
+    assert!(!lib.list().as_array().unwrap().iter().any(|e| e["kind"] == "table"));
+    assert_ne!(lib.new_table_asset("未命名数据库", "文本").unwrap(), src);
+}

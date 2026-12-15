@@ -155,6 +155,18 @@ impl Library {
         }
     }
 
+    /// 斜杠菜单 › 数据库 (the desktop's editor/view.rs `new_table_file`): a blank table (`table::blank_base`:
+    /// `name`, five `column n` columns) as `<uuid>.sqlite` in this library's assets, the src a 数据表 block
+    /// names it by (`paths::portable_in` from the library's top, as the desktop's, `.assets/<uuid>.sqlite`).
+    pub fn new_table_asset(&mut self, name: &str, column: &str) -> Result<String, String> {
+        let dir = fdl_core::store::Store::assets_in(self.store.top_dir());
+        fdl_core::vfs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let path = dir.join(format!("{}.sqlite", uuid::Uuid::new_v4()));
+        let base = fdl_core::table::model::Base::blank_named(fdl_core::time::now_ms() as i64, name, column);
+        fdl_core::table::sqlite::create(&path, &base).map_err(err)?;
+        fdl_core::paths::portable_in(&path, self.store.top_dir()).ok_or_else(|| "the assets are outside the library".to_string())
+    }
+
     /// A new page's name when it has no title (`model::untitled`), in the interface's language:
     /// the desktop sets it from its settings, the web from its strings.
     pub fn set_untitled(name: &str) {
