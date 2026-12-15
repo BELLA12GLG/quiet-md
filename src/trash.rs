@@ -130,7 +130,8 @@ impl Workspace {
             .label(crate::localized_count!(days, "{} 天后自动删除", "Delete after {} day", "Delete after {} days", days)).icon_end("chevron-down")
             .relative().child(self.folder_page.track("trash-days"))
             .on_mouse_down(MouseButton::Left, cx.listener(move |w, _, _, cx| { cx.stop_propagation(); w.trash_menu = None; w.trash_days_menu = !open; cx.notify(); }))
-            .on_click(crate::design::focus::keyboard_click(cx.listener(move |w, _, _, cx| { w.trash_menu = None; w.trash_days_menu = !open; cx.notify(); })));
+            .on_click(crate::design::focus::keyboard_click(cx.listener(move |w, _, _, cx| { w.trash_menu = None; w.trash_days_menu = !open; cx.notify(); })))
+            .on_key_down(crate::design::menu::arrows_open(cx.listener(|w, _, _, cx| { w.trash_menu = None; w.trash_days_menu = true; cx.notify(); })));
         let header = page_header(self, "回收站", 26., cx).child(auto).children(empty).child(
             crate::ui::header_icon("trash-search", "search").has_popup()
                 .tip_label(crate::shortcuts::keys(crate::settings::text("搜索(⌘ + J)")).into(), crate::ui::TipSide::Below)
@@ -205,7 +206,7 @@ impl Workspace {
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
-                            w.trash_menu = Some((id2.clone(), ev.position, Anchor::TopLeft));
+                            w.trash_menu = Some((id2.clone(), crate::design::menu::at_pointer(ev.position), Anchor::TopLeft));
                             cx.notify();
                         }),
                     )

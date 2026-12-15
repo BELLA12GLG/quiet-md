@@ -71,7 +71,7 @@ fn field_select(g: &Gallery, k: K, w: f32, cx: &mut Cx) -> Div {
     let menu = choices(g, k, &FIELDS, 200., cx);
     drop(g, k, pick_box(k, div().flex().items_center().gap(px(6.)).child(icon(glyph, 14., color::muted_foreground())).child(t(name))).open(g.open == Some(k)).w(px(w)), menu, cx)
 }
-/// Shuts the gallery's submenu when the pointer reaches a sibling row (Radix).
+/// Shuts the gallery's submenu when the pointer reaches a sibling row (Base UI).
 fn shut(cx: &mut Cx) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
     crate::design::sub_hover(cx.listener(|g: &mut Gallery, on: &bool, _, cx| if *on && g.is(("sub", 0)) { g.on.remove(&("sub", 0)); cx.notify(); }))
 }
@@ -306,7 +306,7 @@ pub fn menus(g: &mut Gallery, w: &mut Window, cx: &mut Cx) -> Div {
         .child(item("「…」菜单", drop(g, ("more", 0), Button::ghost("more-b").icon("ellipsis").has_popup(), more, cx)));
     let mut dropl = Popover::new("g-dl").menu().w(px(160.));
     for (i, s) in OPS.iter().enumerate() { dropl = dropl.child(list_row(("sdl", i)).selected(i == 4).child(div().flex_1().text_color(color::foreground()).child(s.to_string())).when(i == 2, |d| d.child(icon("check", 14., color::foreground())))); }
-    // a submenu, as Radix: open on its row, shut when the pointer reaches a sibling; its row lit while it is open
+    // a submenu, as Base UI: open on its row, shut when the pointer reaches a sibling; its row lit while it is open
     let sub_k = ("sub", 0);
     let sub_open = g.is(sub_k);
     let mut sub = Popover::new("s-sub").menu().submenu().w(px(160.));
@@ -317,7 +317,7 @@ pub fn menus(g: &mut Gallery, w: &mut Window, cx: &mut Cx) -> Div {
         .child(MenuItem::new("sd1").icon("page-width").label("页面宽度").submenu(true).open(sub_open)
             .on_hover(crate::design::sub_hover(cx.listener(move |g, on: &bool, _, cx| if *on && !g.is(sub_k) { g.on.insert(sub_k); cx.notify(); })))
             .on_click(tap(cx, move |g, _, _| g.flip(sub_k)))
-            .when(sub_open, |d| d.child(div().absolute().top_0().left_0().child(deferred(crate::design::beside(Bounds::new(point(px(0.), px(-crate::design::menu::PAD)), size(px(220. - 2. * crate::design::menu::PAD), px(0.))), 4., false).position_mode(AnchoredPositionMode::Local).child(sub)).with_priority(1)))))
+            .when(sub_open, |d| d.child(div().absolute().top_0().left_0().child(deferred(crate::design::beside(Bounds::new(point(px(0.), px(-crate::design::menu::SUB_RISE)), size(px(220. - 2. * crate::design::menu::PAD), px(0.))), 0., false).position_mode(AnchoredPositionMode::Local).child(sub)).with_priority(1)))))
         .child(MenuItem::new("sd2").icon("search").label("查找和替换").shortcut("⌘F").on_hover(shut(cx)).on_click(says(cx, "查找和替换")))
         .child(MenuItem::new("sd5").icon("copy").label("创建副本").shortcut("⌘D").on_hover(shut(cx)).on_click(says(cx, "创建副本")))
         .child(MenuItem::new("sd7").icon("info").label("文档信息").disabled(true).on_hover(shut(cx)))
@@ -326,12 +326,12 @@ pub fn menus(g: &mut Gallery, w: &mut Window, cx: &mut Cx) -> Div {
         .child(MenuItem::new("sl1").icon("pen-line").label("重命名").shortcut("⌘R").selected(true))
         .child(MenuItem::new("sl2").inset().label("缩进的一项"))
         .child(MenuItem::new("sl3").label("显示网格").checked(true))
-        .child(MenuSeparator::new())
+        .child(MenuSeparator::new()).child(MenuLabel::new("缩进的标签").inset())
         .child(MenuItem::new("sl4").icon("bin").label("删除").destructive(true).selected(false));
     let lit_d = Popover::new("s-litd").menu().w(px(220.))
         .child(MenuItem::new("sd-1").icon("copy").label("创建副本").shortcut("⌘D"))
         .child(MenuItem::new("sd-2").icon("bin").label("删除").shortcut("⌫").destructive(true).selected(true));
-    let still = row().child(item("键盘行亮着（标题、快捷键、缩进、勾选）", lit)).child(item("危险项亮着", lit_d)).child(item("子菜单（悬停「页面宽度」打开，点一下收起）：开着时父行一直亮着；指针移到兄弟行上子菜单收起（Radix）", doc_live).max_w(px(300.))).child(item("字段菜单 · 第二项悬停", field_menu("sfm", Some(1), cx))).child(item("下拉选择 · 第五项悬停", dropl));
+    let still = row().child(item("键盘行亮着（标题、快捷键、缩进、勾选）", lit)).child(item("危险项亮着", lit_d)).child(item("子菜单（悬停「页面宽度」打开，点一下收起）：开着时父行一直亮着；指针移到兄弟行上子菜单收起（Base UI）", doc_live).max_w(px(300.))).child(item("字段菜单 · 第二项悬停", field_menu("sfm", Some(1), cx))).child(item("下拉选择 · 第五项悬停", dropl));
     div().flex().flex_col().gap(px(32.)).child(group("可操作 · 应用", app)).child(group("可操作 · 数据库", table)).child(group("子菜单和状态对照", still))
 }
 
@@ -398,6 +398,8 @@ pub fn dialogs(g: &mut Gallery, w: &mut Window, cx: &mut Cx) -> Div {
     let still = row()
         .child(item("AlertDialog · 确认（不带 ×）", Dialog::alert("s-dg1").title("删除「周报」？").description("文档会移到回收站，30 天内可以恢复。")
             .footer(div().flex().justify_end().gap(px(8.)).child(Button::outline("s-dg1-n").label("取消")).child(Button::destructive("s-dg1-y").label("删除")))))
+        .child(item("AlertDialog · 小（size=sm，两键等宽）", Dialog::alert("s-dg3").small().title("退出登录？").description("这台设备上的笔记会留着。")
+            .footer(crate::design::dialog::footer_buttons(w, true, [Button::outline("s-dg3-n").label("取消").into_any_element(), Button::primary("s-dg3-y").label("退出").into_any_element()]))))
         .child(item("Dialog · 表单（输入中，带 ×）", Dialog::new("s-dg2").w(px(420.)).title("重命名").closable(|_, _, _| {}).child(Field::new("s-dg2-f").focused(true).child(t("周报 · 第 47 周")))
             .footer(div().flex().justify_end().gap(px(8.)).child(Button::outline("s-dg2-n").label("取消")).child(Button::primary("s-dg2-y").label("确定")))));
     two(live, still)
@@ -451,7 +453,7 @@ pub fn toasts(_g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
         }
     }));
     let live = row()
-        .child(item("弹出到窗口顶部（悬停暂停并展开，Esc 关掉最前面一条）", div().flex().flex_wrap().gap(px(8.)).w(px(560.))
+        .child(item("弹出到窗口右下角（手机在顶上；悬停暂停并展开，往下拖过 45 关掉，Esc 关掉最前面一条）", div().flex().flex_wrap().gap(px(8.)).w(px(560.))
             .child(push("tp-ok", "成功", &[0], cx)).child(push("tp-err", "出错", &[1], cx)).child(push("tp-info", "提示", &[2], cx))
             .child(push("tp-desc", "带描述", &[3], cx)).child(push("tp-act", "带撤销（6 秒）", &[4], cx)).child(push("tp-long", "长文案", &[5], cx))
             .child(push("tp-close", "带关闭按钮", &[6], cx)).child(push("tp-cancel", "带稍后（不自动消失）", &[7], cx)).child(push("tp-stack", "连出三条（堆叠）", &[0, 3, 4], cx))));
@@ -459,7 +461,7 @@ pub fn toasts(_g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
     let still = row()
         .child(item("Toast · 成功 / 出错 / 提示", col(&[0, 1, 2])))
         .child(item("带描述 / 带操作 / 带关闭按钮", col(&[3, 4, 6])))
-        .child(item("长文案：换行，三行后加省略号", col(&[5])))
+        .child(item("长文案：照常换行，不截断", col(&[5])))
         .child(item("操作 + 取消（更新已就绪）", col(&[7])));
     two(live, still)
 }
@@ -717,7 +719,7 @@ fn text_toolbar(id: &'static str, pressed: [bool; 6], open: Option<usize>, live:
     let mut bar = Toolbar::new(id).child(turn).child(ButtonGroupSeparator::new()).child(trigger(1, "align-left")).child(ButtonGroupSeparator::new());
     for (i, ic) in MARKS.iter().enumerate() {
         let k = ("tbm", i);
-        let t = Toggle::new((id, 10 + i)).editor_icon(*ic).pressed(match live { Some(g) => g.is(k), None => pressed[i] });
+        let t = Toggle::tool((id, 10 + i)).editor_icon(*ic).pressed(match live { Some(g) => g.is(k), None => pressed[i] });
         bar = bar.child(if live.is_some() && i != 4 { t.on_click(tap(cx, move |g, _, _| g.flip(k))) } else { t });
     }
     // the A shows the last colours (content): the editor's default, the light-yellow highlight
@@ -734,7 +736,7 @@ fn agent_toolbar(id: &'static str, host: &str, cx: &mut Cx) -> crate::design::To
     const MARKS: [&str; 6] = ["bold", "strikethrough", "italic", "underline", "link", "code"];
     let trigger = |k: usize, ic: &'static str| Button::ghost((id, k)).sized(ButtonSize::Sm).editor_icon(ic).icon_end("chevron-down");
     let mut bar = Toolbar::new(id).child(trigger(0, "type")).child(ButtonGroupSeparator::new()).child(trigger(1, "align-left")).child(ButtonGroupSeparator::new());
-    for (i, ic) in MARKS.iter().enumerate() { bar = bar.child(Toggle::new((id, 10 + i)).editor_icon(*ic)); }
+    for (i, ic) in MARKS.iter().enumerate() { bar = bar.child(Toggle::tool((id, 10 + i)).editor_icon(*ic)); }
     let a = div().size(px(20.)).rounded(px(2.)).flex().items_center().justify_center().text_size(px(16.)).text_color(color::foreground()).child("A");
     bar.child(ButtonGroup::new().child(Button::ghost((id, 20usize)).sized(ButtonSize::Sm).child(a)).child(Button::ghost((id, 21usize)).sized(ButtonSize::Sm).icon("chevron-down")))
         .child(ButtonGroupSeparator::new())
@@ -755,14 +757,14 @@ pub fn toolbars(g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
     } else { turn };
     let toggles = div().flex().items_center().gap(px(4.)).children(["bold", "italic", "underline"].iter().enumerate().map(|(i, ic)| {
         let k = ("tgl", i);
-        Toggle::new(k).editor_icon(*ic).pressed(g.is(k)).on_click(tap(cx, move |g, _, _| g.flip(k)))
+        Toggle::tool(k).editor_icon(*ic).pressed(g.is(k)).on_click(tap(cx, move |g, _, _| g.flip(k)))
     }));
     // one tab stop each; ← → move round the group, ↩ / space pick (ToggleGroup), or the arrows pick (radio)
     let group = |id: &'static str, k: &'static str, radio: bool, joined: bool, cx: &mut Cx| {
         let gal = cx.entity().downgrade();
         let at = g.at((k, 0));
-        let mut tg = crate::design::ToggleGroup::new(id).children(["align-left", "align-center", "align-right"].iter().enumerate().map(|(i, ic)| {
-            let t = Toggle::new((id, i)).editor_icon(*ic).pressed(at == i).on_click(tap(cx, move |g, _, _| { g.pick.insert((k, 0), i); }));
+        let mut tg = crate::design::ToggleGroup::new(id).spacing(crate::design::toolbar::TOOLBAR_GAP).children(["align-left", "align-center", "align-right"].iter().enumerate().map(|(i, ic)| {
+            let t = Toggle::tool((id, i)).editor_icon(*ic).pressed(at == i).on_click(tap(cx, move |g, _, _| { g.pick.insert((k, 0), i); }));
             if joined { t.outline() } else { t }
         }));
         if joined { tg = tg.spacing(0.); }
@@ -782,10 +784,10 @@ pub fn toolbars(g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
         .child(item("Agent 面板 · 数据表选中格子 / 画板选中元素（问 Codex）", div().flex().items_center().gap(px(16.))
             .child(crate::agent_panel::table_ask_bar("tb-agent-cells", "已选 6 个单元格".into(), crate::agent_panel::ask_button("tb-agent-cells-ask", "Codex").on_click(says(cx, "问：选中的格子作为 Markdown 表格引用到对话里"))))
             .child(crate::design::Toolbar::new("tb-agent-board").child(crate::agent_panel::ask_button("tb-agent-board-ask", "Codex").on_click(says(cx, "问：选中元素的文字和 id 引用到对话里"))))));
-    let t = |id: &'static str| Toggle::new(id).editor_icon("bold");
+    let t = |id: &'static str| Toggle::tool(id).editor_icon("bold");
     let still = row()
         .child(item("Toggle sm · 关 / 开 / 不可用 / 开且不可用", div().flex().gap(px(8.)).child(t("ts0")).child(t("ts1").pressed(true)).child(t("ts2").disabled(true)).child(t("ts3").pressed(true).disabled(true))))
-        .child(item("Toggle default / lg · 带文字", div().flex().items_center().gap(px(8.)).child(t("td0").sized(ToggleSize::Default).pressed(true)).child(t("tl0").sized(ToggleSize::Lg)).child(Toggle::new("tlb").editor_icon("italic").label("斜体").sized(ToggleSize::Default))))
+        .child(item("Toggle default / lg · 带文字", div().flex().items_center().gap(px(8.)).child(t("td0").sized(ToggleSize::Default).pressed(true)).child(t("tl0").sized(ToggleSize::Lg)).child(Toggle::tool("tlb").editor_icon("italic").label("斜体").sized(ToggleSize::Default))))
         .child(item("Toggle outline · 关 / 开", div().flex().gap(px(8.)).child(t("to0").outline()).child(t("to1").outline().pressed(true))))
         .child(item("ButtonGroup · outline / ghost 分体按钮", div().flex().gap(px(16.))
             .child(ButtonGroup::new().child(Button::outline("bg0").sized(ButtonSize::Sm).label("合并")).child(Button::outline("bg1").sized(ButtonSize::Sm).icon("chevron-down").has_popup()))

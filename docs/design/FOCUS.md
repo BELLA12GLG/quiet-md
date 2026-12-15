@@ -31,13 +31,13 @@
 
 ## 对话框（focus trap）
 
-- `Dialog::keys(&DialogFocus, …)`：对话框打开时把焦点拿过来，画出来以后交给标了 `autofocus` 的控件，没有就给第一个控件（Radix Dialog）；关上时还给原来的地方（期间别处拿走了就不还）。Tab / ⇧Tab 只在框里循环（`focus::trap`，用 vendor 补丁 0093 的 `Window::tab_stops`）。
-- 确认框（`Confirm`）：危险操作（删除等）焦点先落在「取消」（Radix AlertDialog），其他落在动作按钮上（`Button::autofocus`）。规则是 `focus::on_button`：焦点在按钮上时 ↩ 归那个按钮，不归对话框的默认动作；焦点不在按钮上时 ↩ 照 design-lane 的规定，危险操作是取消。
+- `Dialog::keys(&DialogFocus, …)`：对话框打开时把焦点拿过来，画出来以后交给标了 `autofocus` 的控件，没有就给第一个控件（Base UI Dialog 的默认 `initialFocus`）；关上时还给原来的地方（期间别处拿走了就不还）。Tab / ⇧Tab 只在框里循环（`focus::trap`，用 vendor 补丁 0093 的 `Window::tab_stops`）。
+- 确认框（`Confirm`）：危险操作（删除等）焦点先落在「取消」（Base UI AlertDialog 的默认：第一个可聚焦的元素），其他落在动作按钮上（`Button::autofocus`，和 Base UI 不同，理由见 SHADCN_AUDIT.md 的 Dialog 一节）。规则是 `focus::on_button`：焦点在按钮上时 ↩ 归那个按钮，不归对话框的默认动作；焦点不在按钮上时 ↩ 照 design-lane 的规定，危险操作是取消。
 
 ## 菜单（`Popover::keyboard`）
 
-- 用键盘打开（触发按钮上按 ↩ / 空格）：焦点落在第一行；用鼠标打开：焦点在菜单上，按 ↓ 到第一行。正文或输入框有光标时，鼠标打开的菜单不抢焦点（编辑器里的按键照旧）。
-- ↑ ↓ Home End 在可用的行之间走（跳过禁用行，到头绕回）；字母跳到下一个以它开头的行（1 秒内连着打算前缀）；↩ / 空格点当前行；Tab 不动。
+- 用键盘打开（触发按钮上按 ↩ / 空格，或 ↓）：焦点落在第一行；按 ↑ 打开，焦点落在最后一行（Base UI 的 `openOnArrowKeyDown`，`menu::arrows_open`；右键菜单没有触发器，不适用）；用鼠标打开：焦点在菜单上，按 ↓ 到第一行。正文或输入框有光标时，鼠标打开的菜单不抢焦点（编辑器里的按键照旧）。
+- ↑ ↓ Home End 在可用的行之间走（跳过禁用行，到头绕回）；字母跳到下一个以它开头的行（0.5 秒内连着打算前缀，Base UI 的 `TYPEAHEAD_RESET_MS`）；PageUp / PageDown 不处理；↩ / 空格点当前行；Tab 不动。
 - 子菜单：→ 打开（行要给 `MenuItem::opens`），焦点落在子菜单第一行；← 或 Esc 关子菜单、焦点回到那一行。
 - Esc 关菜单（`keyboard` 的参数），焦点回到打开它的按钮。菜单是直接不画了，焦点掉在空处时窗口的 `on_focus_lost` 调 `focus::restore`，按记下的来处还回去。
 - 鼠标按下就打开的触发按钮（行的「…」、显示、自动删除），再加 `on_click(focus::keyboard_click(…))` 接 ↩ / 空格。只在悬停时出现的按钮（行的「…」「+」）拿到键盘焦点时也显示出来。

@@ -142,7 +142,7 @@ impl RenderOnce for Segmented {
         let mut d = d.flex_none().h(px(g.seg_h)).p(px(g.seg_pad)).flex().items_center()
             .when(!self.line, |d| d.rounded(px(g.seg_r)).bg(color::muted())).when(self.line, |d| d.gap(px(4.)));
         d.style().refine(&caller);
-        let d = super::focus::Roving::new(self.id, d).into_any_element();
+        let d = super::focus::Roving::new(self.id, d).across().into_any_element();
         if self.line { Line(d).into_any_element() } else { d }
     }
 }

@@ -40,16 +40,20 @@ pub struct Dialog {
     escape: Option<Box<dyn Fn(&mut Window, &mut App)>>,
     enter: Option<Box<dyn Fn(&mut Window, &mut App)>>,
     alert: bool,
+    small: bool,
 }
 element!(Dialog);
 impl ParentElement for Dialog {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) { self.children.extend(elements) }
 }
 impl Dialog {
-    pub fn new(id: impl Into<ElementId>) -> Self { Dialog { base: div().id(id), title: None, description: None, footer: None, children: vec![], close: None, escape: None, enter: None, alert: false } }
+    pub fn new(id: impl Into<ElementId>) -> Self { Dialog { base: div().id(id), title: None, description: None, footer: None, children: vec![], close: None, escape: None, enter: None, alert: false, small: false } }
     /// `AlertDialog`: a question (delete? replace?) answered by its footer's buttons, cancel
     /// (`outline`) before the action; it has no ✕ (`closable` is ignored).
     pub fn alert(id: impl Into<ElementId>) -> Self { let mut d = Self::new(id); d.alert = true; d }
+    /// `AlertDialog` `size="sm"` (`max-w-xs`, 320): a short question, its header centred and its two
+    /// buttons side by side at even widths (`footer_buttons` lays them out).
+    pub fn small(mut self) -> Self { self.small = true; self }
     pub fn title(mut self, s: impl Into<SharedString>) -> Self { self.title = Some(s.into()); self }
     pub fn description(mut self, s: impl Into<SharedString>) -> Self { self.description = Some(s.into()); self }
     pub fn footer(mut self, el: impl IntoElement) -> Self { self.footer = Some(el.into_any_element()); self }
@@ -75,6 +79,26 @@ impl Dialog {
 /// dialog takes it with `Dialog::keys`, which keeps Tab inside.
 pub type DialogFocus = super::focus::Scope;
 
+/// shadcn's `sm` breakpoint: a window narrower stacks a dialog's buttons and centres its header.
+pub const NARROW: f32 = 640.;
+
+/// A dialog's footer buttons as shadcn lays them out (`DialogFooter` / `AlertDialogFooter`): at the
+/// end, gap-2, cancel first; a `small` alert's side by side at even widths (`grid-cols-2`); under
+/// `NARROW`, stacked full width with the action on top (`flex-col-reverse`).
+pub fn footer_buttons(window: &Window, small: bool, buttons: impl IntoIterator<Item = AnyElement>) -> Div {
+    let narrow = f32::from(window.viewport_size().width) < NARROW;
+    let row = div().flex().gap(px(8.));
+    if narrow && !small {
+        let mut b: Vec<AnyElement> = buttons.into_iter().collect();
+        b.reverse();
+        row.flex_col().children(b.into_iter().map(|b| div().flex().flex_col().child(b)))
+    } else if small {
+        row.children(buttons.into_iter().map(|b| div().flex_1().flex().flex_col().child(b)))
+    } else {
+        row.justify_end().children(buttons)
+    }
+}
+
 /// The ✕ of `Dialog::closable`: `Button` ghost `icon-sm` at `top-4 right-4`.
 fn close_button(on_close: Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>) -> impl IntoElement {
     super::Button::ghost("dialog-close").sized(super::ButtonSize::Sm).icon("x").absolute().top(px(16.)).right(px(16.))
@@ -85,16 +109,19 @@ impl RenderOnce for Dialog {
         let g = geo();
         // shadcn's `max-w-[calc(100%-2rem)]`: never wider than the window less 16 a side (a phone's is narrower than the card)
         let room = (f32::from(window.viewport_size().width) - 32.).max(0.);
-        let Dialog { base, title, description, footer, children, close, escape, enter, alert } = self;
+        let Dialog { base, title, description, footer, children, close, escape, enter, alert, small } = self;
+        // under shadcn's `sm` breakpoint (640) the header centres (`place-items-center text-center`), as a small one's does
+        let centred = small || f32::from(window.viewport_size().width) < NARROW;
         let close = close.filter(|_| !alert);
         // DialogTitle text-sm `leading-none`; AlertDialogTitle text-lg (its line, 28); a long one (a
         // document's name in 是否删除) wraps, as shadcn's does (#521)
         let (title_size, title_line) = if alert { (18., 28.) } else { (g.text, g.text) };
         let header = (title.is_some() || description.is_some()).then(|| div().flex().flex_col().gap(px(if alert { 6. } else { 8. }))
+            .when(alert && centred, |d| d.items_center().text_center())
             .when_some(title, |d, t| d.child(div().text_size(px(title_size)).line_height(px(title_line)).text_color(color::foreground()).child(crate::ui::ui_para(t))))
             .when_some(description, |d, t| d.child(div().text_size(px(g.text)).line_height(px(super::text::SM_LINE)).text_color(color::muted_foreground()).child(crate::ui::ui_para(t)))));
         let mut d = under(base, |d| {
-            d.occlude().w(px(if alert { 512. } else { 448. })).max_w(px(room)).bg(color::popover()).rounded(px(g.dialog_r)).shadow(shadow::dialog()).p(px(g.dialog_pad)).flex().flex_col().gap(px(g.dialog_gap))
+            d.occlude().w(px(if small { 320. } else if alert { 512. } else { 448. })).max_w(px(room)).bg(color::popover()).rounded(px(g.dialog_r)).shadow(shadow::dialog()).p(px(g.dialog_pad)).flex().flex_col().gap(px(g.dialog_gap))
                 .font_family(crate::theme::ui_family()).text_size(px(g.text)).line_height(px(super::text::SM_LINE)).text_color(color::foreground())
                 .children(header).children(children).children(footer)
                 .when_some(close, |d, f| d.relative().child(close_button(f)))

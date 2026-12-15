@@ -105,8 +105,8 @@ pub(crate) fn main_menu(me: &BoardView, window: &mut Window, cx: &mut Context<Bo
                 super::colors::CANVAS_BACKGROUND_PICKS, BoardAction::ViewBackgroundColor, me.elements(), window, cx)));
         // 4 under the bar, left edges aligned (shadcn's `sideOffset`)
         let sub = prefs_open.then(|| {
-            let top = PREFS_ROW.with(|r| r.get()).map_or(0., |(row, menu)| f32::from(row.top() - menu.top()) - design::menu::PAD);
-            design::beside_in(crate::design::menu_w::MD, top, design::menu::SIDE_OFFSET, preferences(me, cx))
+            let top = PREFS_ROW.with(|r| r.get()).map_or(0., |(row, menu)| f32::from(row.top() - menu.top()) - design::menu::SUB_RISE);
+            design::beside_in(crate::design::menu_w::MD, top, design::menu::SUB_GAP, preferences(me, cx))
         });
         if sub.is_none() { SUB.with(|b| b.set(None)); }
         let menu = div().relative().child(menu).children(sub);

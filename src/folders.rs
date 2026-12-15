@@ -252,8 +252,8 @@ impl Workspace {
             let sub_sel = nav.sub_sel;
             let items = if which == Sub::Template { self.template_items(parent, cx) } else { self.import_items(parent, cx) };
             let rows = items.into_iter().enumerate().map(|(i, r)| r.selected(sub_sel == Some(i)));
-            let menu = Bounds::new(point(row.left() - px(crate::design::menu::PAD), row.top() - px(crate::design::menu::PAD)), size(px(menu_w::SM), px(0.)));
-            out = out.child(deferred(crate::design::beside(menu, 4., false).child(
+            let menu = Bounds::new(point(row.left() - px(crate::design::menu::PAD), row.top() - px(crate::design::menu::SUB_RISE)), size(px(menu_w::SM), px(0.)));
+            out = out.child(deferred(crate::design::beside(menu, crate::design::menu::SUB_GAP, false).child(
                 Popover::new(if which == Sub::Template { "create-template-menu" } else { "create-import-menu" }).menu().submenu().w(px(menu_w::MD))
                     .child(canvas(move |b, _, _| record.set(Some(b)), |_, _, _, _| {}).absolute().inset_0())
                     .children(rows)

@@ -667,7 +667,7 @@ impl Workspace {
                     if batch && !w.batch.as_ref().is_some_and(|b| b.contains(&id2)) && !w.toggle_check(&id2) {
                         return;
                     }
-                    w.row_menu = Some(RowMenu { id: id2.clone(), pos: ev.position, corner: Anchor::TopLeft, sub: false, batch, from: None });
+                    w.row_menu = Some(RowMenu { id: id2.clone(), pos: crate::design::menu::at_pointer(ev.position), corner: Anchor::TopLeft, sub: false, batch, from: None });
                     // the keys go to the sidebar: ⌘Z after what the menu does undoes that, not the page's typing
                     window.focus(&w.focus, cx);
                     cx.notify();
@@ -1137,8 +1137,8 @@ impl Workspace {
             record.set(None);
             // Level the submenu's first item with 下载: only 新建子文档 comes before it
             // (转换为 Markdown is after it).
-            // 在文件夹内置顶 (#735) comes before it too
-            let top = row_sub_top(menu_top + (usize::from(child) + usize::from(in_folder)) as f32 * ROW_ITEM);
+            // 在文件夹内置顶 (#735) comes before it too; `SUB_RISE` above 下载's row (its menu's rows start `PAD` in)
+            let top = row_sub_top(menu_top + (usize::from(child) + usize::from(in_folder)) as f32 * ROW_ITEM) + crate::design::menu::PAD - crate::design::menu::SUB_RISE;
             let menu_w = ROW_MENU_W;
             let left = match corner {
                 Anchor::TopRight | Anchor::BottomRight => origin.x - px(menu_w),
@@ -1146,8 +1146,8 @@ impl Workspace {
             };
             out.push(
                 deferred(
-                    // on the right, 4 off the menu; on its left when the right has no room
-                    crate::design::beside(Bounds::new(point(left, px(top)), size(px(menu_w), px(0.))), 4., false).child(
+                    // on the right, off 下载's edge (`SUB_GAP`); on its left when the right has no room
+                    crate::design::beside(Bounds::new(point(left, px(top)), size(px(menu_w), px(0.))), crate::design::menu::SUB_GAP, false).child(
                         Popover::new("rm-download-menu")
                             .menu()
                             .submenu()

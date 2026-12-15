@@ -33,6 +33,20 @@ thread_local! {
     static EAT_UP: Cell<bool> = const { Cell::new(false) };
     /// The roving group (`Roving`) being laid out: its members check in (`member`).
     static GROUP: RefCell<Option<Group>> = const { RefCell::new(None) };
+    /// The control whose ring shows, where it was last drawn (`ringed`).
+    static RINGED: RefCell<Option<(Bounds<Pixels>, WeakFocusHandle)>> = const { RefCell::new(None) };
+}
+
+/// Where the control with the keys and its ring showing was last drawn: its tooltip shows as the
+/// pointer's would (Base UI's `Tooltip.Trigger` opens on `:focus-visible` too, `ui::TipExt`).
+pub fn ringed(window: &Window) -> Option<Bounds<Pixels>> {
+    if !visible() { return None }
+    RINGED.with(|r| r.borrow().as_ref().filter(|(_, h)| h.upgrade().is_some_and(|h| h.is_focused(window))).map(|(b, _)| *b))
+}
+/// Notes where a ringed control is (`ringed`): a child the size of the control.
+fn ring_mark(h: &FocusHandle) -> impl IntoElement {
+    let h = h.downgrade();
+    canvas(move |b, _, _| RINGED.with(|r| *r.borrow_mut() = Some((b, h))), |_, _, _, _| {}).absolute().inset_0()
 }
 
 /// The keyboard moved the focus last: focused controls show their ring.
@@ -99,7 +113,7 @@ fn with(e: Stateful<Div>, h: FocusHandle, r: f32, bordered: bool, autofocus: boo
     if !shown { return e }
     let positioned = e.style().position.is_some();
     // a button that shows on hover only (a row's 「…」 and "+") shows while it has the keys
-    e.when(!positioned, |d| d.relative()).opacity(1.).when(bordered, |d| d.border_color(tint.edge)).child(halo(r, bordered, tint.ring, RING_W))
+    e.when(!positioned, |d| d.relative()).opacity(1.).when(bordered, |d| d.border_color(tint.edge)).child(halo(r, bordered, tint.ring, RING_W)).child(ring_mark(&h))
 }
 
 /// Whether the control `id` (`control`) has the keys with its ring showing.
@@ -291,19 +305,21 @@ pub fn by_enter(ev: &ClickEvent) -> bool { matches!(ev, ClickEvent::Keyboard(Key
 pub type Pick = std::rc::Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 struct Member { handle: FocusHandle, on: bool, off: bool, pick: Option<Pick> }
 #[derive(Default)]
-struct Members { now: Vec<Member>, picks: bool, had_on: bool, had_focus: bool }
+struct Members { now: Vec<Member>, picks: bool, across: bool, had_on: bool, had_focus: bool }
 type Group = std::rc::Rc<RefCell<Members>>;
 
 /// A group with one tab stop that the arrow keys move through (Radix's roving focus, as in
 /// `RadioGroup`, `ToggleGroup` and `Tabs`): Tab reaches its picked member (else the first), ← → ↑ ↓
 /// go to the previous or next member that isn't disabled, round the end, Home and End to the first
 /// and last. With `picks` the member the keys land on is picked as well (RadioGroup: Base UI's radio
-/// is picked as it takes the focus); without, ↩ / space pick (ToggleGroup, Tabs). Its members are the controls
-/// inside (`member`: a `Segment`, a `Focusable`).
-pub struct Roving { id: ElementId, child: AnyElement, picks: bool }
+/// is picked as it takes the focus); without, ↩ / space pick (ToggleGroup, Tabs). `across`: a row
+/// (Base UI's ToggleGroup and Tabs, `orientation="horizontal"`) answers only ← →, leaving ↑ ↓ to
+/// the page. Its members are the controls inside (`member`: a `Segment`, a `Focusable`).
+pub struct Roving { id: ElementId, child: AnyElement, picks: bool, across: bool }
 impl Roving {
-    pub fn new(id: impl Into<ElementId>, child: impl IntoElement) -> Self { Roving { id: id.into(), child: child.into_any_element(), picks: false } }
+    pub fn new(id: impl Into<ElementId>, child: impl IntoElement) -> Self { Roving { id: id.into(), child: child.into_any_element(), picks: false, across: false } }
     pub fn picks(mut self) -> Self { self.picks = true; self }
+    pub fn across(mut self) -> Self { self.across = true; self }
 }
 impl Element for Roving {
     type RequestLayoutState = ();
@@ -317,6 +333,7 @@ impl Element for Roving {
             m.had_on = m.now.iter().any(|x| x.on && !x.off);
             m.had_focus = m.now.iter().any(|x| x.handle.is_focused(window));
             m.picks = self.picks;
+            m.across = self.across;
             m.now.clear();
         }
         let prev = GROUP.with(|c| c.replace(Some(g)));
@@ -329,8 +346,8 @@ impl Element for Roving {
 }
 
 /// The member a key moves to from `at` (`next_row`'s rules: `step` 1, -1, `i32::MIN`, `i32::MAX`).
-fn rove(key: &str) -> Option<i32> {
-    Some(match key { "right" | "down" => 1, "left" | "up" => -1, "home" => i32::MIN, "end" => i32::MAX, _ => return None })
+fn rove(key: &str, across: bool) -> Option<i32> {
+    Some(match key { "up" | "down" if across => return None, "right" | "down" => 1, "left" | "up" => -1, "home" => i32::MIN, "end" => i32::MAX, _ => return None })
 }
 
 /// A control's focus (`control`), or inside a `Roving` group one of its members: a tab stop only
@@ -360,8 +377,8 @@ pub fn member_with(mut e: Stateful<Div>, r: f32, bordered: bool, on: bool, off: 
         .on_key_down(move |ev: &KeyDownEvent, window, cx| {
             let k = &ev.keystroke;
             if k.modifiers.modified() { return }
-            let Some(step) = rove(k.key.as_str()) else { return };
             let g = g2.borrow();
+            let Some(step) = rove(k.key.as_str(), g.across) else { return };
             let on: Vec<bool> = g.now.iter().map(|m| !m.off).collect();
             let at = g.now.iter().position(|m| m.handle.is_focused(window));
             let Some(to) = super::menu::next_row(&on, at, step) else { return };
@@ -376,7 +393,7 @@ pub fn member_with(mut e: Stateful<Div>, r: f32, bordered: bool, on: bool, off: 
         });
     if !shown { return e }
     let positioned = e.style().position.is_some();
-    e.when(!positioned, |d| d.relative()).when(bordered, |d| d.border_color(super::color::ring())).child(halo(r, bordered, super::color::focus_ring(), RING_W))
+    e.when(!positioned, |d| d.relative()).when(bordered, |d| d.border_color(super::color::ring())).child(halo(r, bordered, super::color::focus_ring(), RING_W)).child(ring_mark(&h))
 }
 
 #[cfg(test)]

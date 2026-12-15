@@ -537,10 +537,12 @@ impl Workspace {
             rows.into_iter().fold(Popover::new(key).menu().submenu().keyboard(shut_to(back)).w(px(w)).child(recorder()), |m, i| m.child(make(i, Some(stay)))).into_any_element()
         };
         let lists = sub_items(page);
-        // a submenu beside its row as last painted: the row's menu's span across, its top a padding above the row
+        // a submenu beside its row as last painted (shadcn's `DropdownMenuSubContent`): off the row's
+        // edge, its top `SUB_RISE` above the row's
         let beside_row = |key: &'static str, el: AnyElement| ROWS.with(|m| m.borrow().get(key).copied()).map(|row| {
-            let span = Bounds::new(point(row.left() - px(PAD), row.top() - px(PAD)), size(row.size.width + px(2. * PAD), px(0.)));
-            deferred(crate::design::beside(span, 4., true).child(el)).with_priority(2).into_any_element()
+            use crate::design::menu::{SUB_GAP, SUB_RISE};
+            let span = Bounds::new(point(row.left() - px(PAD), row.top() - px(SUB_RISE)), size(row.size.width + px(2. * PAD), px(0.)));
+            deferred(crate::design::beside(span, SUB_GAP, true).child(el)).with_priority(2).into_any_element()
         });
         let view = || sub_menu("dm-view-menu", lists.view.clone(), DocSub::View, None, crate::design::menu_w::LG);
         let subs: Vec<(&'static str, AnyElement)> = match sub {

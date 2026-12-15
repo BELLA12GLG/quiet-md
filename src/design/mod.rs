@@ -435,8 +435,9 @@ pub struct Geo {
 
 /// The base radius (`--radius`, 0.625rem). Vega's corners all hang off it — `rounded-sm` R−4,
 /// `rounded-md` R−2, `rounded-lg` R, `rounded-xl` R+4. To round the look (wanted in time), move a
-/// component up a step, as Maia does (`R - 2.` → `R + 2.`), keeping inner = outer − padding; raising
-/// `R` only scales every corner alike.
+/// component up a step, as Maia does (`R - 2.` → `R + 2.`), and what nests in it with it (a menu
+/// `rounded-md` round `rounded-sm` rows, 4 apart: shadcn steps them, it doesn't take off the
+/// padding); raising `R` only scales every corner alike.
 // Experiment 2026-11-23 (maintainer): R 12 with continuous corners (GPUI patch 0047); 14 tried first.
 pub const R: f32 = 12.;
 

@@ -999,7 +999,7 @@ impl Editor {
                 cx.stop_propagation();
                 e.cm.reacting = None;
                 e.cm.menu = Some((rid.clone(), None));
-                e.cm.menu_at = Some(ev.position);
+                e.cm.menu_at = Some(crate::design::menu::at_pointer(ev.position));
                 cx.notify()
             }))
             .on_hover(cx.listener(move |e, on: &bool, _, cx| {

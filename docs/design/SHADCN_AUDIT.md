@@ -9,8 +9,8 @@
 来源：`shadcn-ui/ui` @ `bfa64ff`。
 - `.cn-*` 指 `apps/v4/registry/styles/style-vega.css` 里的类（尺寸、状态）。
 - 颜色看 `style-nova.css` 和 `registry/themes.ts` 的 Neutral。
-- 结构看 `registry/bases/radix/ui/*.tsx`。
-- 行为照 Radix。
+- 结构看 `registry/bases/base/ui/*.tsx`（shadcn 的 Base UI 版，用户 2026-12-16 定；Radix 版不再参照）。
+- 行为照 Base UI（`@base-ui/react` 1.9）：组件源码里没写的默认值，以 Base UI 包里的源码为准，不凭文档或印象。
 
 「处理」一列：**一致**（本来就一样）、**改**（这次改成 shadcn 的样子）、**保留 A / B / C**（允许的偏差）、**新增**（shadcn 有、我们原来没有，这次补上）、**我们的**（shadcn 没有对应的东西，不算偏差）。
 
@@ -56,6 +56,9 @@
 | 字号 | text-sm | 14 | 一致 |
 | 边缘 | ring-1 ring-foreground/10 shadow-md | `shadow::popover()` | 保留 A |
 | 离触发器 | `sideOffset = 4` | 调用方定位 | 一致（调用方多用 4） |
+| 对齐、宽度 | `PopoverContent` `align="center"`，`w-72`（288） | `design::Align` 加了 `Center`（`hang` 居中挂在触发器下）；`.padded()` 不给默认宽，调用方各自定宽 | 新增 `Center`；默认宽度不加：现有十几处 `.padded()` 都按内容定了宽，加默认 288 会把它们全撑开 |
+| 焦点 | Base UI Popover 打开后焦点进弹层，关上回触发器，Esc 关，`modal` 默认 false | `.padded()` 自己不管焦点，带输入框的弹层由调用方聚焦输入框；菜单（`.menu()` 加 `.keyboard()`）照 Base UI Menu | 我们的（拿不准）：非菜单弹层多是取色、筛选这类鼠标操作的面板，统一移焦点要逐个改调用方的按键处理，这批没做 |
+| 进场 | `data-open:animate-in fade-in-0 zoom-in-95 slide-in-from-*-2`，`duration-100` | `motion::Enter`：100ms 淡入、按方向 8 的位移；没有缩放、没有退场 | 改；缩放和退场保留 C |
 | PopoverHeader / Title / Description | flex-col gap-1；font-medium；muted | 没有对应组件，调用方自己排 | 我们的（没用到） |
 
 ## DropdownMenu（`src/design/menu.rs`）
@@ -70,15 +73,26 @@
 | item 图标 | `[&_svg]:size-4`，颜色继承 | 16，和文字同色 | 改（原来 `muted-foreground`） |
 | item 不可用 | `data-disabled:opacity-50`，无指针事件 | 整行 50%，不亮 | 改（原来只把字和图标调淡） |
 | destructive | `text-destructive`，高亮 `bg-destructive/10`（深色 /20），图标 destructive | 同 | 一致 |
-| inset | `data-inset:pl-8` | `.inset()`：留 16 + 间距 8，等于 32 | 一致 |
+| inset | `data-inset:pl-8` | `.inset()`：留 16 + 间距 8，等于 32；`MenuLabel::inset()` 同样左边 4 + 32 | 一致；label 的 inset 新增 |
 | checkbox / radio item | `pr-8 pl-2`，指示 `absolute right-2`，CheckIcon `size-4` | 末尾 16 宽的位，✓ 16，和文字同色 | 改（✓ 原来 14） |
 | label | `.cn-dropdown-menu-label` px-2 py-1.5 text-xs font-medium muted | 28 高、左 12（含菜单 p-1）、12 号 muted | 一致；字重保留 C |
 | separator | `.cn-dropdown-menu-separator` bg-border -mx-1 my-1 h-px | 0.5pt，左右各收进 12，上下 4，`border` | 改（维护者 2026-11-24：细线、不顶到头） |
 | shortcut | `.cn-dropdown-menu-shortcut` ml-auto text-xs tracking-widest muted，高亮时 accent-foreground | ml-auto、12 号、每个字后加 1.2pt 间距（0.1em），高亮时 `accent-foreground` | 改（原来没有字距、不变色）；字距用分字排开模拟，保留 C（GPUI 没有 letter-spacing） |
 | sub-trigger | `.cn-dropdown-menu-sub-trigger`：`data-open:bg-accent text-accent-foreground`，chevron size-4 ml-auto 继承颜色 | `MenuItem::open(true)` 一直亮；chevron 16，和文字同色 | 改（新增 `.open()`；chevron 原来 14、muted） |
-| 高亮规则 | Radix：同一菜单最多一行亮；指针离开所有行时都不亮；键盘移动时键盘行亮 | 同 | 改（原来指针离开后会回到 `selected` 行） |
-| 子菜单和兄弟行 | Radix：指针移到兄弟行，子菜单关上 | 应用里本来如此；组件面板的演示改成这样 | 改（面板） |
+| 高亮规则 | Base UI（floating-ui `useListNavigation`）：同一菜单最多一行亮；指针离开所有行时都不亮（`onPointerLeave` 把 activeIndex 清成 −1）；键盘移动时键盘行亮 | 同 | 改（原来指针离开后会回到 `selected` 行） |
+| 子菜单和兄弟行 | Base UI：指针移到兄弟行，子菜单关上 | 应用里本来如此；组件面板的演示改成这样 | 改（面板） |
+| 进场 | `.cn-dropdown-menu-content` `fade-in-0 zoom-in-95`，按 side `slide-in-from-*-2`（8），`duration-100`；子菜单、右键菜单同 | `motion::Enter`：100ms CSS ease 淡入加 8 的位移，方向按打开时指针在哪一侧 | 改；缩放、退场保留 C（DESIGN_SYSTEM.md） |
 | 点外面 | Base UI `Menu.Root` `modal` 默认 true（右键菜单也是；子菜单、悬停打开的不算）：外面一层看不见的遮挡，点外面只关菜单 | 带 `.keyboard(close)` 或 `.modal(close)` 的菜单在 prepaint 铺一层全窗口的 `BlockMouse` 命中区，点外面只跑 `close`，不落到下面；子菜单、斜杠 / @ 补全、which-key 不 modal | 改（原来点外面那一下会同时点到下面的东西） |
+| 贴窗口边 | Base UI Positioner `collisionPadding` 5 | `menu::EDGE` 5 | 改（原来 8） |
+| 上下、左右翻面 | Base UI 按量到的弹层尺寸翻面（side 和 align 都 flip） | `hang` 按调用方估的高度翻；左右不翻，由 `snap_to_window_with_margin` 推回 | 保留 C（DESIGN_SYSTEM.md「菜单按调用方给的高度翻面」） |
+| 子菜单位置 | `DropdownMenuSubContent` `side="right" sideOffset=0 align="start" alignOffset=-3`：贴着行（压住父菜单 4），顶边比行高 3 | `SUB_GAP`（−4，离父菜单边）、`SUB_RISE`（3）：文档菜单、侧栏「下载」、新建的模板 / 导入、文件夹页排序、块菜单、右键菜单、画板偏好、组件库 | 改（原来离父菜单 4、顶边比行高 4） |
+| 子菜单悬停打开 | Base UI `Menu.SubmenuTrigger` `delay` 100、`closeDelay` 0 | `sub_hover` / `sub_move`：指针在行上停 100ms（`SUB_DELAY_MS`）才开，离开立刻按指针所在的行处理 | 改（原来一碰就开） |
+| 往子菜单走 | Base UI 1.9 `safePolygon({ blockPointerEvents: true })`：触发行和子菜单之间的槽，加离开点到子菜单近边两角的三角（子菜单比行矮时是四边形）；慢于 0.1px/ms 或在三角里停 40ms 就关；从反方向离开立刻关。1.9 没有 `requireIntent` 选项 | `menu::on_the_way` 按同样的公式（`POLYGON_BUFFER` 0.5），槽里不计时；`SLOW` 0.1、`REST_MS` 40；点击、按键立刻结束 | 改（原来是 Radix 的五点多边形加 300ms） |
+| 触发器上的方向键 | Base UI `openOnArrowKeyDown`（右键菜单以外）：↓ 打开并聚焦第一行，↑ 打开并聚焦最后一行 | `menu::arrows_open`：文档「…」、侧栏行「…」、文件夹页「显示」、回收站天数 | 新增 |
+| PageUp / PageDown | Base UI 菜单不处理 | 不处理 | 改（原来当 Home / End） |
+| 字母跳转 | Base UI `TYPEAHEAD_RESET_MS` 500（`MenuRoot` 传给 `useTypeahead`，盖掉 floating-ui 的 750） | `menu::TYPEAHEAD_MS` 500 | 改（原来 1000，Radix 的值） |
+| 单选 / 勾选行 | Base UI `Menu.RadioItem`、`Menu.CheckboxItem` `closeOnClick` 默认 false | 文件夹页「显示」菜单的视图、排序、方向、文件夹优先点了不关 | 改；Select 式的选择菜单（设置里的偏好、语言，字体、回收站天数、块类型）选了就关，它们对应 Base UI 的 `Select`（选完关） |
+| 右键菜单位置 | `ContextMenuContent` `side="right" align="start" alignOffset=4 sideOffset=0`：左上角在指针 (x, y+4) | `menu::at_pointer`：侧栏、文件夹卡片和列表、标签页、回收站、评论、编辑器右键菜单 | 改（原来正好在指针上）；数据表和画板（Excalidraw 外壳例外）没改 |
 | 两行（说明） | 无 | `.description()` | 我们的 |
 
 ## Input / Field、Select trigger、Textarea、Label（`src/design/field.rs`）
@@ -170,7 +184,11 @@
 | AlertDialog 内容 | `.cn-alert-dialog-content` gap-6 rounded-xl p-6，sm:max-w-lg | `Dialog::alert`：同 Dialog，默认宽 512 | 新增 |
 | AlertDialog header | `.cn-alert-dialog-header` gap-1.5，sm 以上靠左 | 6，靠左 | 新增 |
 | AlertDialog title | `.cn-alert-dialog-title` text-lg font-medium | 18、行高 28 | 新增；字重保留 C |
-| AlertDialog footer | flex-col-reverse gap-2 sm:flex-row sm:justify-end；Cancel（outline）在前，Action（default）在后 | 调用方：取消（outline）在前、动作在后，靠右 | 一致 |
+| AlertDialog footer | flex-col-reverse gap-2 sm:flex-row sm:justify-end；Cancel（outline）在前，Action（default）在后 | 调用方：取消（outline）在前、动作在后，靠右；`dialog::footer_buttons` 照 shadcn 在窗口窄于 640 时竖排、主按钮在上 | 一致；`footer_buttons` 新增 |
+| AlertDialog 小号、窄窗口 | `size="sm"`：max-w-xs（320），footer 两列 grid；窄于 640 时 header 居中 | `Dialog::small()`：320，标题说明居中，`footer_buttons(.., true, ..)` 两键等宽；窄于 640 时 AlertDialog 的 header 居中 | 新增 |
+| 进场 | 遮罩 `fade-in-0`、内容 `fade-in-0 zoom-in-95`，`duration-100` | 遮罩和卡片都 100ms 淡入 | 改；缩放、退场保留 C |
+| 打开时的焦点 | Base UI `initialFocus` 默认是弹层里第一个可聚焦的元素（`createDefaultInitialFocus`；触摸打开时是弹层本身），AlertDialog 即排在前面的「取消」 | 危险操作落在「取消」，其他落在动作按钮上（`Button::autofocus`） | 我们的（拿不准）：和下一行的 ↩ 是一套：焦点在「取消」上时 ↩ 点取消，非危险的确认（新建文件夹、迁移）就没法 ↩ 直接确定 |
+| ↩ 执行默认按钮 | Base UI 没有，↩ 只点焦点所在的按钮 | `Dialog::keys(.., enter)`：焦点不在按钮上时 ↩ 执行默认动作（危险操作是取消） | 我们的（拿不准）：输入框里打完名字直接 ↩ 确定是桌面应用的习惯，原生 macOS 面板也这样；要不要去掉由维护者定 |
 
 ## Card、Item、Separator（`src/design/card.rs`）
 
@@ -186,15 +204,24 @@
 | item 圆角、边 | rounded-md，透明 1px 边 | 无（卡片里的行，靠 Separator 分开） | 一致（default 变体边是透明的） |
 | separator | `.cn-separator` bg-border h-px / w-px | 同 | 一致 |
 
-## Sonner（`Toast`，`src/design/card.rs`）
+## Sonner（`Toast`，`src/design/toast.rs`）
 
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
-| 圆角 | `.cn-toast` rounded-2xl（18） | 18（`toast_r` = R + 8） | 改（原来 10） |
+| 圆角 | `.cn-toast` rounded-2xl（Vega 的 R + 8） | 20（`toast_r` = R + 8，R 12） | 改（原来 10）；数值随 R 保留 B |
 | 底色、字色 | `--normal-bg: popover`，`--normal-text: popover-foreground` | 同 | 一致 |
 | 边缘 | `--normal-border: border` 1px，Sonner 自带 `0 4px 12px #0000001a` | `shadow::popover()` | 保留 A |
 | 内边距、间距、字号、宽 | Sonner：padding 16，gap 6，13px，宽 356 | 16、6、13、356 | 改（原来上下 12、间距 8、14 号、自适应宽） |
 | 图标 | Lucide CircleCheck / Info / OctagonX，size-4，继承文字颜色（没开 richColors，出错也不是红色） | 同（`circle-check`、`info`、`octagon-x`） | 改（原来是实心圆里挖出 ✓ / ×，出错是红色） |
+| 位置 | Sonner 默认 `bottom-right`，offset 24 | 桌面右下，离右、下各 24；手机顶上 | 改（原来底部居中） |
+| 进出 | 进来 `translateY(100%)` 加淡入，离开反着走，400ms | `motion::Enter` 整条位移加淡入，0.4s；离开时同一条倒着走 | 改（原来只有最后 0.3s 淡出） |
+| 收起时后面几条 | 每层上移 `gap`（14）、`scale(1 − 0.05 i)`，露出 14 − 高 × 2.5% | 同（外层上移 14 i，里层按前一条的高度上下各收 2.5% i、左右各收 356 × 2.5% i） | 改（原来每层露出 10、左右收 9、高度不缩） |
+| 展开、收起过渡 | transform、height 400ms | 直接到位 | 保留 C（DESIGN_SYSTEM.md） |
+| 行高 | `[data-title]` 1.5（19.5），`[data-description]` 1.4（18.2） | 19.5、18.2 | 改（原来都是 20） |
+| 截断 | 不截断 | 不截断 | 改（原来最多 3 行加省略号） |
+| 关闭按钮 | `translate(-35%, -35%)`，20 宽即伸出 7 | 伸出 7 | 改（原来 6） |
+| 滑动关闭 | 按位置方向拖过 45（`SWIPE_THRESHOLD`）就关 | 桌面按住往下或左右拖过 45 关最前一条；卡片不跟手 | 改（新增）；跟手的位移没做 |
+| 页面不可见 | `document.hidden` 时暂停计时 | 窗口不在前台时所有计时暂停 | 改（新增） |
 
 ## Tooltip（`src/ui.rs` 的 `Tooltip`）
 
@@ -203,7 +230,12 @@
 | 颜色 | `bg-foreground text-background` | 同 | 一致 |
 | 尺寸 | `.cn-tooltip-content` rounded-md px-3 py-1.5 text-xs gap-1.5 | 8、12、6、12 号 | 一致 |
 | 箭头 | `.cn-tooltip-arrow` size-2.5 旋转 45°、rounded-[2px]，伸出约 5 | 宽 10、伸出 5 的三角，尖端略平 | 一致 |
-| 离触发器 | Radix：sideOffset 0 加箭头高（10） | 10 | 改（原来 8） |
+| 离触发器 | `TooltipContent` `sideOffset=4`（Base UI 量气泡本体，箭头另外伸出约 5，尖碰到触发器） | 4（`TIP_GAP`，网页版共用） | 改（原来 10，照的是 Radix 的算法） |
+| 贴窗口边 | Base UI `collisionPadding` 5 | 5（`TIP_EDGE`） | 改（原来 0） |
+| 进场 | `.cn-tooltip-content` `fade-in-0 zoom-in-95 slide-in-from-*-2`，没写时长（tw-animate 默认 150ms） | 150ms 淡入加 8 的位移，从触发器那一侧来 | 改；缩放、退场保留 C |
+| 键盘聚焦 | Base UI 触发器 `:focus-visible` 时也打开 | Tab 到触发器（焦点环亮着）时气泡照样出来，指针在上面时以指针的为准 | 改（新增） |
+| 指针移到气泡上 | Base UI `disableHoverablePopup` 默认 false：指针移到气泡上时留着 | 离开触发器就消失 | 拿不准、没改：GPUI 的 `hoverable_tooltip` 离开触发器后固定等 500ms 才关（vendor gpui `elements/div.rs` 的 `HOVERABLE_TOOLTIP_HIDE_DELAY`），不分指针是不是在往气泡走；要照 Base UI 做得改 vendor 的这段 |
+| 快捷键 | 气泡里放 `Kbd`（`bg-background/20`，深色 /10，`rounded-sm`），气泡 `has-data-[slot=kbd]:pr-1.5` | `TipExt::tip`、`doc_tip` 的快捷键画成键帽放在文字后面，右内边距 6 | 改（原来是全角括号里的文字） |
 | 延迟 | TooltipProvider `delayDuration = 0` | 0（`tooltip_show_delay`） | 改（原来 GPUI 默认 500ms） |
 | 最大宽度 | max-w-xs，自动换行 | 不自动换行，调用方用 `\n` 分行 | 保留 C（气泡在 GPUI 的 tooltip 视图里按行量宽定位，没有自动换行的测量） |
 
@@ -231,7 +263,10 @@
 | toggle 图标 | `[&_svg]:size-4`，继承颜色 | 16，foreground | 新增 |
 | toggle outline | `border-input hover:bg-muted border bg-transparent shadow-xs` | 1px `input`、shadow-xs；浅色铺 `background` | 新增；浅色铺底保留 C（GPUI 把阴影画在元素底下，同输入框） |
 | toggle 不可用 | `disabled:opacity-50` | 50% | 新增 |
-| ToggleGroup 间距 | `spacing`（默认 2 = 8；文字格式示例用 1 = 4） | 工具条里 4 | 新增 |
+| Toggle 默认尺寸 | `size` 默认 `"default"`（h-9） | `Toggle::new` 是 Default；工具条用 `Toggle::tool`（sm） | 改（原来 `new` 就是 sm），画出来不变 |
+| ToggleGroup 间距 | `spacing`（默认 2 = 8；文字格式示例用 1 = 4） | 默认 8；工具条显式 `.spacing(TOOLBAR_GAP)`（4） | 改（原来默认 4），画出来不变 |
+| ToggleGroup 连成一组 | `spacing=0`：每项 px-2、`shadow-none`，整组 `shadow-xs` | 同 | 改（原来每项 10、各带阴影） |
+| ToggleGroup / Tabs 方向键 | Base UI 默认 `orientation="horizontal"`，只认 ← →；RadioGroup ↑↓←→ 都认 | `Roving::across`：ToggleGroup、分段控件只认 ← → Home End；RadioGroup、设置导航仍是四向 | 改 |
 | ButtonGroup | 无间距；`[&>*:not(:first-child)]:rounded-l-none border-l-0`，`[&>*:not(:last-child)]:rounded-r-none` | `ButtonGroup`：同 | 新增 |
 | ButtonGroupSeparator | `.cn-button-group-separator` bg-input，self-stretch，竖的上下 my-px | 1px `input`，self-stretch，上下各 1 | 新增 |
 | Toolbar 外壳 | 无此组件；按 Popover：bg-popover rounded-md p-1，ring + shadow-md | `Toolbar`：popover 底、8、内边距 4、高 40；`shadow::popover()` | 我们的（拼法）；边缘保留 A |
@@ -247,7 +282,7 @@
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
 | 占位 | ScrollArea 的滚动条浮在内容上，不占宽度，会压住行的右端 | 框内容超高时，右边让出一条通道（`ScrollBar::room`：滑块 1 + 7，再离内容 4），显示、藏起都留着，内容不左右跳；定宽的菜单整体加宽这一条，行的宽度不变；本来就离右边够远的（侧栏 14、设置页 32）不加 | 有意不同：用户 2026-11-25「滚动条会和菜单里面的元素重叠……hover 区域被挡住了一部分，这个不对」 |
-| 出现 | 内容超高才有；`type="hover"`：指针在框上、滚动中显示，离开 600ms（`scrollHideDelay`）后藏 | 同，拖动中也显示 | 一致 |
+| 出现 | Base UI：内容超高才渲染（`keepMounted` 默认 false）；shadcn 的 Base 版没有按 `data-hovering` / `data-scrolling` 藏，超高时一直显示（停止滚动 500ms 后 `data-scrolling` 才去掉，`SCROLL_TIMEOUT`） | 指针在框上、滚动中、拖动中显示，离开 600ms 后藏（原来照 Radix 的 `type="hover"`） | 拿不准、没改（2026-12-16 改参照 Base UI 时发现）：要不要改成一直显示由维护者定 |
 | 显隐 | 直接切换 | 150ms 淡入淡出 | 有意不同（总控 2026-11-25 要的淡入淡出） |
 | 宽度 | 条 w-2.5（10），p-px，透明 border-l：滑块 7 | 滑块 7，条 10 接指针 | 一致；shadcn 没有悬停加粗，也不加 |
 | 留白 | p-px：四周 1，上下贴到框的两端，圆角容器靠裁切 | 侧边 1；上下各让出整个圆角再加 1（`ends_for(r) = r + 1`，方框 1），按所在面的实际圆角算（菜单 10、弹窗 16；顶端和底端可以不同，`ScrollBar::corners`），滑块到头也只走在直边上；贴着窗口角的框（文档页、设置页、主页列表、版本历史、记录面板）底端按窗口圆角让（`WINDOW_R`：macOS 18，Windows 8） | 有意不同：用户 2026-11-25「滚动条只能从直线的部分开始」。之前的 `ends_for` 只让圆头不出界（圆角 12 时 4.5），仍然伸进弧线 |
@@ -260,7 +295,7 @@
 
 参考实现怎么做（2026-11-25 查证，按用户的规则取舍）：
 
-- **shadcn / Radix ScrollArea**：滚动条 `position: absolute`，`top: 0; right: 0; bottom: <corner>`，浮在 viewport 上，不占宽度，两端也不让圆角（[Radix scroll-area.tsx](https://github.com/radix-ui/primitives/blob/main/packages/react/scroll-area/src/scroll-area.tsx)）。`type` 有 `hover`（默认）、`scroll`、`auto`、`always`，`scrollHideDelay` 默认 600。shadcn 的条是 `w-2.5 p-px border-l border-l-transparent`，滑块 `rounded-full bg-border`（[scroll-area.tsx](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/scroll-area.tsx)）。shadcn 的菜单反而不用 ScrollArea：DropdownMenuContent 是 `max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto … p-1`（[dropdown-menu.tsx](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/dropdown-menu.tsx)），Select 用上下滚动按钮，Command 列表也是原生 `overflow-y-auto`。
+- **shadcn / Radix ScrollArea**（2026-11-25 查的是 Radix 版；Base UI 版的滚动条同样 `position: absolute` 浮在 viewport 上）：滚动条 `position: absolute`，`top: 0; right: 0; bottom: <corner>`，浮在 viewport 上，不占宽度，两端也不让圆角（[Radix scroll-area.tsx](https://github.com/radix-ui/primitives/blob/main/packages/react/scroll-area/src/scroll-area.tsx)）。`type` 有 `hover`（默认）、`scroll`、`auto`、`always`，`scrollHideDelay` 默认 600。shadcn 的条是 `w-2.5 p-px border-l border-l-transparent`，滑块 `rounded-full bg-border`（[scroll-area.tsx](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/scroll-area.tsx)）。shadcn 的菜单反而不用 ScrollArea：DropdownMenuContent 是 `max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto … p-1`（[dropdown-menu.tsx](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/dropdown-menu.tsx)），Select 用上下滚动按钮，Command 列表也是原生 `overflow-y-auto`。
 - **macOS NSScroller**：两种样式，overlay（10.7 起）浮在内容上，legacy 占宽度（[NSScroller.Style](https://developer.apple.com/documentation/appkit/nsscroller/style)），跟着系统「显示滚动条」设置走（[preferredScrollerStyle](https://developer.apple.com/documentation/appkit/nsscroller/preferredscrollerstyle)）。`contentInsets` 只让出边框和「非 overlay 的滚动条」（[contentInsets](https://developer.apple.com/documentation/appkit/nsscrollview/contentinsets)）。`scrollerInsets` 把滚动条从框边往里收（[scrollerInsets](https://developer.apple.com/documentation/appkit/nsscrollview/scrollerinsets)），这是 AppKit 让两端离开圆角的办法。没找到 AppKit 专门处理圆角容器两端的文档。
 - **浏览器**：`scrollbar-gutter: stable` 只对 classic 滚动条留槽，不管是否溢出都留；overlay 滚动条浮在内容上，这个属性无效（[MDN scrollbar-gutter](https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter)）。圆角容器里 `overflow` 不是 visible 时按弯曲的 padding 边裁切，滚动条两头被圆角切掉，规范建议给内容加 padding（[CSS Backgrounds 3 §corner-clipping](https://drafts.csswg.org/css-backgrounds-3/#corner-clipping)）。
 - **GPUI Kit（gpui-component）**：条宽 16，滑块 6、悬停或拖动 8，四周 inset 4（两端也各让 4），最短 48；`ScrollbarMode` 有 `Scrolling`（默认）、`Hover`、`Always`；浮在 viewport 上不占位。菜单 `p_1` 加 `vertical_scrollbar`，可滚时不给右边加内边距，所以默认也压住悬停底色（[scrollbar.rs](https://github.com/longbridge/gpui-component/blob/9d70dc57d7152442855e0d4064e518d9dc238554/crates/base/src/scrollbar.rs)，[popup_menu.rs](https://github.com/longbridge/gpui-component/blob/9d70dc57d7152442855e0d4064e518d9dc238554/crates/component/src/menu/popup_menu.rs)）。
@@ -277,8 +312,8 @@
 
 ## 菜单里的开关行（`MenuItem::switch`）
 
-| 属性 | shadcn / Radix | 我们 | 处理 |
+| 属性 | shadcn / Base UI | 我们 | 处理 |
 |---|---|---|---|
-| 切换后 | DropdownMenuCheckboxItem 默认选中后关菜单，`onSelect` 里 `preventDefault` 才留住 | 固定留住：点行或开关只切换，Esc、点外面才关 | 按留住做（用户 2026-11-25：「开关开启或者关闭完之后，能不能不要自动关闭菜单」，和页宽选择一致） |
+| 切换后 | Base UI `Menu.CheckboxItem` `closeOnClick` 默认 false，切换后菜单留着 | 固定留住：点行或开关只切换，Esc、点外面才关 | 一致（用户 2026-11-25 也这样要求：开关切完不关菜单，和页宽选择一致） |
 | 开关动画 | Switch 的 thumb `transition-transform`，track `transition-all` | `Switch`：150ms ease-out 滑动，轨道和滑块颜色同步过渡 | 一致 |
 | Esc | 关菜单 | 关菜单；编辑器把 Esc 绑成自己的动作，在窗口根部用 `capture_action` 先截住 | 一致（原来编辑器有焦点时 Esc 被拿去选块，菜单关不掉） |

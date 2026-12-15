@@ -2589,7 +2589,8 @@ impl Workspace {
                                     w.doc_menu = !doc_open;
                                     w.doc_sub = None;
                                     cx.notify();
-                                }))),
+                                })))
+                                .on_key_down(crate::design::menu::arrows_open(cx.listener(|w, _, _, cx| { w.doc_menu = true; w.doc_sub = None; cx.notify(); }))),
                         )
                     }).into_any_element()
             )
