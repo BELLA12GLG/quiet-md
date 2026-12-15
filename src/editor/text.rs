@@ -1903,10 +1903,12 @@ fn justify_rows(text: &str, layout: &mut LineLayout, wraps: &[WrapBoundary], wid
     }
     let mut k = 0;
     for run in &mut layout.runs {
-        for g in &mut run.glyphs {
+        let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
+        for g in &mut glyphs {
             g.position.x += shift[k];
             k += 1;
         }
+        run.glyphs = gpui::ShapedGlyphs::from_vec(glyphs);
     }
     layout.width += carry;
 }
@@ -2267,7 +2269,7 @@ mod tests {
     fn cjk_fallback_glyphs() {
         use gpui::{FontFallbacks, FontRun, PlatformTextSystem, px};
         let text = "周末规划一背景本季度目标";
-        let fonts = gpui_apple::AppleTextSystem::new();
+        let fonts = gpui_platform_apple::AppleTextSystem::new();
         let mut ui = gpui::font(".SystemUIFont");
         ui.fallbacks = Some(FontFallbacks::from_fonts(vec!["PingFang SC".into()]));
         let font_id = fonts.font_id(&ui).unwrap();
@@ -2293,16 +2295,16 @@ mod tests {
         use gpui::{FontRun, FontWeight, PlatformTextSystem, px};
         let text = "他说“好”。用 Quiet.md 打开（文件），再按「保存」：完成！";
         let split = text.char_indices().nth(9).unwrap().0;
-        let shape = |fonts: &gpui_apple::AppleTextSystem, weight, parts: usize| {
+        let shape = |fonts: &gpui_platform_apple::AppleTextSystem, weight, parts: usize| {
             let id = fonts.font_id(&gpui::Font { weight, ..gpui::font(".SystemUIFont") }).unwrap();
             let runs = if parts == 1 { vec![FontRun { font_id: id, len: text.len() }] } else { vec![FontRun { font_id: id, len: split }, FontRun { font_id: id, len: text.len() - split }] };
             let layout = fonts.layout_line(text, px(16.), &runs);
             layout.runs.iter().flat_map(|r| r.glyphs.iter().map(move |g| (g.id, g.index, g.position, fonts.glyph_outline(r.font_id, g.id)))).collect::<Vec<_>>()
         };
-        let kept = gpui_apple::AppleTextSystem::new();
+        let kept = gpui_platform_apple::AppleTextSystem::new();
         for weight in [FontWeight::NORMAL, FontWeight::BOLD] {
             for parts in [1, 2] {
-                let fresh = shape(&gpui_apple::AppleTextSystem::new(), weight, parts);
+                let fresh = shape(&gpui_platform_apple::AppleTextSystem::new(), weight, parts);
                 for pass in 0..2 {
                     assert!(shape(&kept, weight, parts) == fresh, "{weight:?}, {parts} runs, pass {pass}");
                 }
@@ -2316,7 +2318,7 @@ mod tests {
     #[test]
     fn quote_font_keeps_bold_and_italic() {
         use gpui::{FontStyle, FontWeight};
-        let ts = gpui::TextSystem::new(std::sync::Arc::new(gpui_apple::AppleTextSystem::new()));
+        let ts = gpui::TextSystem::new(std::sync::Arc::new(gpui_platform_apple::AppleTextSystem::new()));
         let id = |family: &str, weight, style| ts.resolve_font(&gpui::Font { weight, style, ..gpui::font(family.to_string()) });
         for family in [super::QUOTE_FONT, "No Such Family"] {
             let regular = id(family, FontWeight::NORMAL, FontStyle::Normal);
@@ -2367,7 +2369,7 @@ mod tests {
     #[test]
     fn bold_cjk_fallback_uses_bold_face() {
         use gpui::{FontFallbacks, FontRun, FontWeight, PlatformTextSystem, px};
-        let fonts = gpui_apple::AppleTextSystem::new();
+        let fonts = gpui_platform_apple::AppleTextSystem::new();
         let text = "中文123abc";
         let fb = Some(FontFallbacks::from_fonts(vec!["PingFang SC".into(), "Apple Color Emoji".into()]));
         let shape = |family: &str, weight| {
