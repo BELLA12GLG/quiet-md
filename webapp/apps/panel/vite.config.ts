@@ -119,6 +119,8 @@ function devMcp(): Plugin {
 export default defineConfig({
   root: here,
   plugins: [react(), tailwind(), wasmText(), devMcp(), inline()],
+  // the web app's shell (L5), the same one the site and the phone run
+  resolve: { alias: { "@quiet/shell": resolve(here, "../web/src/shell") } },
   build: {
     target: "es2022", outDir: "dist", emptyOutDir: true,
     // Fonts and pictures as data: URLs; the wasm the glue would fetch is dropped (the page passes its bytes).
