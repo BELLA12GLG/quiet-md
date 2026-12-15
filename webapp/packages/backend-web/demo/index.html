@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Quiet</title>
+    <link rel="icon" href="/icon.png" />
+    <script>
+      // ?theme=dark|light for screenshots; otherwise the system's.
+      const th = new URLSearchParams(location.search).get("theme"); if (th) document.documentElement.dataset.theme = th;
+    </script>
+  </head>
+  <body class="bg-background text-foreground antialiased">
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

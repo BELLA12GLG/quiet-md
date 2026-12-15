@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "outDir": "../../node_modules/.tsc/mobile", "types": ["vite/client"], "paths": { "@quiet/shell": ["./src/interim/index.tsx"], "@quiet/shell/*": ["./src/interim/*"] } }, "include": ["src"] }
