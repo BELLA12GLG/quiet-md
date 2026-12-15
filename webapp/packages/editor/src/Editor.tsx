@@ -38,8 +38,9 @@ export interface EditorProps {
   backend?: Backend | null;
   docPath?: string | null;
   dark?: boolean;
-  /** The document's look (设置 › 外观 › 文档风格): "feishu", the desktop's default for new libraries, or "craft". */
-  look?: "feishu" | "craft";
+  /** The document's look (设置 › 外观 › 文档主题, themes.rs BUNDLED): "feishu", the desktop's default for new
+   *  libraries, "craft", "notion" or "obsidian" (the last two drawn as Craft until their CSS is ported). */
+  look?: "feishu" | "craft" | "notion" | "obsidian";
   /** The input layer: L12's `attachInput` (src/input), given this view as its host. */
   input?: (host: InputHost, opts: InputOptions) => InputController;
   /** The phone key bar above the keyboard (L12's): on by default where the pointer is coarse;

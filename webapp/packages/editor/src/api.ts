@@ -19,7 +19,7 @@ export interface EditorApi extends EditorHooks {
   caretTo(p: Pos): void;
   focus(): void;
   readonly dark: boolean;
-  readonly look: "feishu" | "craft";
+  readonly look: "feishu" | "craft" | "notion" | "obsidian";
   /** `docPath` as L3's BlockHost names it ("" for none). */
   readonly path: string;
   /** Redraws of one block (store.subscribeBlock). */
@@ -79,8 +79,48 @@ export interface EditorHooks extends OutlineHooks {
    *  退格回到标题): the engine does them (`editor::core::Typing`), given them for this page's session as
    *  they change. Left out, the engine's defaults. */
   readonly typing?: Typing;
+  /** 设置 › 外观 › 文档 and 设置 › 编辑, as the desktop's Preferences keeps them (settings.rs): every page
+   *  alike, given as they change. Left out, the theme's and the desktop's defaults. */
+  readonly doc?: DocPrefs;
   /** 我的配色 (设置 › 编辑): ⌃⌥1–8 apply them in order; none set, the keys do nothing. */
   colorPresets?(): { text: string | null; bg: string | null }[];
   /** The colours last applied, kept with the preferences (⌘⌥H); without it this browser keeps them. */
   readonly lastColors?: { get(): { text: string | null; bg: string | null } | null; set(c: { text: string | null; bg: string | null }): void };
+}
+
+/** EditorHooks.doc: what the shell's 设置 holds for the editor to draw and do (themes.rs, settings.rs). */
+export interface DocPrefs {
+  /** 正文字号: "" the theme's body, "small" / "large" / "xlarge" that −1 / +2 / +4 pt (themes::doc_step),
+   *  or a size in pt ("17", 12–28); headings, code and tables scale with it (themes::doc_len). */
+  readonly size: string;
+  /** 行高: "" the theme's, "compact" 1.4, "loose" 1.85, or a multiple ("1.7", 1.2–2.5) of the body size
+   *  (themes::line_factor, body_line_for); headings, code and tables keep the theme's. */
+  readonly line: string;
+  /** 段间距: "" the theme's gap, "compact" two fifths of it, "loose" it plus 0.6 body, or pt ("12", 0–40)
+   *  (themes::gap_for); between text blocks. */
+  readonly gap: string;
+  /** 默认页宽 (a page's own from its 「…」 aside): standard 820, wide, full. */
+  readonly width: "standard" | "wide" | "full";
+  /** 文档字体 / 代码字体: a family put before the theme's, "" the theme's alone. */
+  readonly font: string;
+  readonly codeFont: string;
+  /** 标题: "" the theme's, "small", "hidden" (shown only with the caret in it). */
+  readonly title: "" | "small" | "hidden";
+  /** 文档信息 (created, modified under the title) / 文档属性 (the properties panel), both off by default. */
+  readonly info: boolean;
+  readonly props: boolean;
+  /** 编辑: 代码块自动换行 for new and pasted blocks, 粘贴 as text alone, 平滑光标, 打字机模式, 段落聚焦, Vim (⌘⇧J). */
+  readonly codeWrap: boolean;
+  readonly pastePlain: boolean;
+  readonly smoothCaret: boolean;
+  readonly typewriter: boolean;
+  readonly paraFocus: boolean;
+  readonly vim: boolean;
+  /** Pictures put in: their width ("" as they are, "25", "half", "75", "fit" — of the page) and place ("" centred, "left"). */
+  readonly imageWidth: "" | "25" | "half" | "75" | "fit";
+  readonly imageAlign: "" | "left";
+  /** 评论栏: "" always shown beside a page with comments, "demand" opened from the top bar's button. */
+  readonly commentPane: "" | "demand";
+  /** Turned on or off by the editor (Vim's ⌘⇧J): written back to 设置. */
+  set?(change: Partial<Pick<DocPrefs, "vim" | "typewriter" | "paraFocus">>): void;
 }
