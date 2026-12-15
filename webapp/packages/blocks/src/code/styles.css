@@ -5,7 +5,7 @@
 .qb-code { position: relative; container-type: inline-size; border: 1px solid var(--doc-pre-border); border-radius: var(--doc-pre-radius); background: var(--doc-pre-bg); color: var(--doc-pre-color); font-size: 14px; }
 /* The pointer over the block: 飞书 outlines it in primary, craft darkens the rim a step (craft N400).
    No token tells them apart but the gutter's, so that picks (ask L4 for a --doc-pre-hover). */
-.qb-code:not([data-folded]):not([data-selected]):hover { border-color: color-mix(in srgb, color-mix(in srgb, var(--doc-pre-border), var(--q-text) 18%) calc(var(--doc-code-gutter-fill) * 100%), var(--q-primary-500)); }
+.qb-code:not([data-folded]):not([data-selected]):hover { border-color: var(--doc-pre-hover); }
 .qb-code[data-selected] { border-color: var(--q-primary-500); }
 .qb-code-gutterbg { position: absolute; top: 0; bottom: 0; left: 0; width: var(--doc-code-gutter-w); box-sizing: border-box; border-radius: var(--doc-pre-radius) 0 0 var(--doc-pre-radius); background: var(--doc-pre-gutter); border-right: 1px solid var(--q-code-gutter-line); opacity: var(--doc-code-gutter-fill); }
 .qb-code-gutterbg-top { border-radius: var(--doc-pre-radius) 0 0 0; }
@@ -22,7 +22,7 @@
 .qb-code-tool:hover { background: var(--q-fill-hover-strong); }
 .qb-code-tool:active { background: var(--q-fill-pressed); }
 /* Icons 16 (飞书) or 14 (craft): no token, the gutter fill picks. */
-.qb-code-tool .qb-icon { --qb-icon: calc(16px - 2px * var(--doc-code-gutter-fill)); color: var(--q-icon); width: var(--qb-icon) !important; height: var(--qb-icon) !important; }
+.qb-code-tool .qb-icon { --qb-icon: var(--doc-code-tool-icon); color: var(--q-icon); width: var(--qb-icon) !important; height: var(--qb-icon) !important; }
 .qb-code-tool .qb-icon svg { width: 100%; height: 100%; }
 .qb-code-lang .qb-icon { --qb-icon: 14px; }
 /* A 1px divider centred in the 17px gap after each item but the last. */
@@ -35,7 +35,7 @@
 
 /* The fold triangle at y 7 (x 3 飞书, 6 craft: no token, the gutter fill picks): shown on hover, and
    always once folded. */
-.qb-code-fold { position: absolute; left: calc(3px + 3px * var(--doc-code-gutter-fill)); top: 7px; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0; z-index: 2; }
+.qb-code-fold { position: absolute; left: var(--doc-code-fold-x); top: 7px; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0; z-index: 2; }
 .qb-code-fold > span { width: 16px; height: 16px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--q-icon); }
 .qb-code-fold:hover > span { background: var(--q-fill-hover); }
 .qb-code:hover .qb-code-fold, .qb-code[data-folded] .qb-code-fold, .qb-code-fold:focus-visible { opacity: 1; }
