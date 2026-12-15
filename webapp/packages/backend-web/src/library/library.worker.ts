@@ -191,8 +191,11 @@ function changed(files: Set<string>) {
 }
 
 function kindOf(e: LibEntry): Entry["kind"] { return e.folder ? "folder" : e.kind === "doc" ? (e.markdown ? "md" : "doc") : e.kind; }
+// `order` beyond the contract, as the shell reads it (apps/web shell/backend.ts): the sidebar and a
+// folder's page list siblings in the library's places, as the desktop does.
 function entry(root: string, e: LibEntry): Entry {
-  return { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, icon: e.icon, gen: e.modified };
+  const out: Entry & { order: number } = { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, icon: e.icon, gen: e.modified, order: e.order };
+  return out;
 }
 function find(root: string, id: string): LibEntry {
   const e = libOf(root).list().find((x) => x.id === id);

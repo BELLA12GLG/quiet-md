@@ -53,7 +53,7 @@
   /* type (外观 › 正文字号 scales sizes and line heights, not margins) */
   --q-body: 15px; --q-body-line: 22px; --q-gap: 13px;
   --q-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono", monospace;
-  --q-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --q-font: -apple-system, BlinkMacSystemFont, "Quiet Han", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --q-width: 820px; --q-side: 66px;
 
   /* palette (assets/themes/craft.css, src/theme.rs) */
@@ -69,7 +69,6 @@
   font-family: var(--q-font);
   font-size: var(--q-body);
   line-height: var(--q-body-line);
-  -webkit-font-smoothing: antialiased;
   position: relative;
   min-height: 100%;
 }
@@ -137,6 +136,8 @@
 /* header */
 .q-header { padding: 52px 0 24px; }
 @container q (max-width: 599px) { .q-header { padding-top: 20px; } }
+/* Han widened as the desktop's cascade widens it at this size (@quiet/ui styles.css, "Quiet Han"). */
+.q-title { font-family: -apple-system, BlinkMacSystemFont, "Quiet Han Title", var(--q-font); }
 .q-title { font-size: 34px; line-height: 55.25px; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
 .q-title-row { display: flex; align-items: flex-start; }
 .q-icon { width: 40px; height: 40px; border-radius: 6px; margin: 7.6px 6px 0 0; font-size: 34px; line-height: 40px; text-align: center; flex: none; user-select: none; }
@@ -453,6 +454,7 @@
 .q-look-feishu .q-title { font-weight: 500; }
 /* headings: weight 500, -0.02em, sizes / lines / margins from feishu_theme.rs HEADINGS */
 .q-look-feishu .q-heading { font-weight: 500; letter-spacing: -0.02em; }
+.q-look-feishu .q-h1, .q-look-feishu .q-h2 { font-family: -apple-system, BlinkMacSystemFont, "Quiet Han Display", var(--q-font); }
 .q-look-feishu .q-h1 { --q-hs: 26px; --q-hl: 36.4px; margin: 26px 0 10px; }
 .q-look-feishu .q-h2 { --q-hs: 22px; --q-hl: 30.8px; margin: 22px 0 8px; }
 .q-look-feishu .q-h3 { --q-hs: 20px; --q-hl: 28px; margin: 20px 0 8px; }
