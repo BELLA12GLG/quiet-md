@@ -497,6 +497,13 @@ const api: Record<string, (...a: any[]) => unknown> = {
   restore(path: string) { const { root, id } = split(path); const r = libOf(root).restore(id!); pump(); return r; },
   purge(path: string) { const { root, id } = split(path); libOf(root).purge(id!); pump(); },
   pin(path: string, on: boolean) { const { root, id } = split(path); libOf(root).pin(id!, on); pump(); },
+  newTableAsset(page: string) {
+    const { root } = split(page);
+    const zh = lang.startsWith("zh");
+    const src = libOf(root).newTableAsset(zh ? "未命名数据库" : "Untitled database", zh ? "文本" : "Text");
+    pump();
+    return src;
+  },
   setRefsHidden(path: string, hidden: boolean) { const { root, id } = split(path); libOf(root).setRefsHidden(id!, hidden); pump(); },
   asset(doc: string, src: string): { bytes: Uint8Array; type: string } | null {
     const { root, id } = split(doc);
