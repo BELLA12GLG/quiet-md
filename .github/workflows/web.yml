@@ -75,7 +75,12 @@ jobs:
           for w in @quiet/backend-web @quiet/ui @quiet/panel @quiet/mobile; do npm run typecheck -w $w; done
 
       - name: Package tests
-        run: cd webapp && npm test
+        # The board's checks run against its playground (packages/board/test/run.mjs), so it is up first.
+        run: |
+          cd webapp
+          (npm run playground -w @quiet/board > /tmp/board-playground.log 2>&1 &)
+          for i in $(seq 60); do curl -sf http://localhost:5297/ > /dev/null && break; sleep 1; done
+          npm test
 
       - name: Build the app and the panel
         run: |
