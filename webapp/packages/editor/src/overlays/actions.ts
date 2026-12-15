@@ -21,7 +21,7 @@ export const TURN_INTO: Action[] = [
   { id: "callout", label: "高亮块", icon: "callout", color: ORANGE, keywords: "callout gaoliang", run: turn("callout") },
 ];
 
-const pickFiles = (accept: string) => (api: EditorApi) => {
+export const pickFiles = (accept: string) => (api: EditorApi) => {
   const i = document.createElement("input");
   i.type = "file"; i.accept = accept; i.multiple = true;
   i.onchange = () => { if (i.files?.length) void insertFiles(api, Array.from(i.files)) };

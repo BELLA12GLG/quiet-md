@@ -7,6 +7,15 @@ import type { DocSession } from "@quiet/core";
 import { Editor } from "../src";
 import "./app.css";
 import { slots } from "../src/registry";
+import { attachInput, type InputController, type InputHost, type InputOptions } from "../src/input";
+
+// What L12's harness tests read (window.__q): the view as the input layer's host, its controller and trace.
+const probe: { view: InputHost | null; controller: InputController | null; trace: string[] } = { view: null, controller: null, trace: [] };
+const input = (host: InputHost, opts: InputOptions) => {
+  const c = attachInput(host, { ...opts, trace: l => { probe.trace.push(l); opts.trace?.(l) } });
+  probe.view = host; probe.controller = c;
+  return c;
+};
 import "../src/styles.css";
 import { mockEngine } from "./mock/session";
 import allBlocks from "../../../../crates/core/tests/fixtures/all-blocks.xml?raw";
@@ -43,11 +52,12 @@ function App() {
     if (q.get("unfold") === "1") { const walk = (ids: number[]) => { for (const id of ids) { const b = s.block(id); if (b.folded) s.exec({ op: "toggleFold", block: id }); walk(b.children) } }; walk(s.roots()) }
     return s;
   }, [docName]);
-  useEffect(() => { (window as unknown as { __React: unknown }).__React = React; (window as unknown as { __q: unknown }).__q = { session, slots, serialize: () => new TextDecoder().decode(session.serialize()) } }, [session]);
+  useEffect(() => { (window as unknown as { __React: unknown }).__React = React; (window as unknown as { __q: unknown }).__q = { session, slots, get view() { return probe.view }, get controller() { return probe.controller }, trace: probe.trace,
+      texts: () => session.roots().map(id => session.block(id).spans.map(s => s.marks.inline ? "\uFFFC" : s.text).join("")), serialize: () => new TextDecoder().decode(session.serialize()) } }, [session]);
   document.body.classList.toggle("dark", dark);
   return (
     <>
-      <Editor key={docName} session={session} dark={dark} look={look} keyBar={new URLSearchParams(location.search).has("keybar") ? "force" : undefined} />
+      <Editor key={docName} session={session} input={input} dark={dark} look={look} keyBar={new URLSearchParams(location.search).has("keybar") ? "force" : undefined} />
       <div id="bar">
         <select value={docName} onChange={e => { setDoc(e.target.value); history.replaceState(null, "", `?doc=${e.target.value}${dark ? "&dark=1" : ""}`) }}>{Object.keys(DOCS).map(d => <option key={d}>{d}</option>)}</select>
         <button onClick={() => setDark(!dark)}>{dark ? "light" : "dark"}</button>

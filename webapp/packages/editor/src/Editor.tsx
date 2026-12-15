@@ -21,6 +21,7 @@ import { FormatBar } from "./overlays/FormatBar";
 import { Icon, type Anchor } from "./ui";
 import { t } from "./strings";
 import { attachInput, KeyBar, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
+import { pickFiles } from "./overlays/actions";
 import { registry } from "./registry";
 import type { Action } from "./overlays/actions";
 
@@ -559,6 +560,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
             const r = caretRect();
             if (r) setSlash({ block: at.block, offset: at.offset, anchor: rectOf(r), index: 0 });
           }}
+          onImage={() => pickFiles("image/*")(api)}
           onBlockMenu={() => {
             const b = session.selection().head.block, el = b === TITLE ? null : rootRef.current?.querySelector(`[data-block="${b}"]`);
             if (!el) return;
