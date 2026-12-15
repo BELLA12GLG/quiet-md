@@ -15,6 +15,8 @@ export function lastColors(api: EditorApi): ColorPair {
 }
 
 export function applyColor(api: EditorApi, text: string | null | undefined, bg: string | null | undefined) {
+  // a Markdown file keeps no colours (view.rs apply_color)
+  if (api.markdown) return;
   const was = lastColors(api);
   const now = { text: text === undefined ? was.text : text, bg: bg === undefined ? was.bg : bg };
   if (api.lastColors) api.lastColors.set(now);

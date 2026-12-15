@@ -202,6 +202,22 @@ await check("BK-019", "代码块折叠", async P => {
   await p.locator(".q-code, .qb-code").first().hover();
   await p.getByRole("button", { name: /折叠|收起/ }).first().click(); await has(p, `folded="true"`);
 });
+await check("BK-035", "Mermaid：隐藏/显示图表不丢代码，图表块不被当成删光", async P => {
+  const p = P(await page("tables-zh"));
+  const before = await body(p);
+  const blk = p.locator('.qb-code[data-lang="Mermaid"]').first();
+  await blk.scrollIntoViewIfNeeded(); await p.waitForTimeout(500);
+  await blk.hover(); await blk.getByRole("button", { name: "隐藏图表" }).click(); await p.waitForTimeout(200);
+  expect((await blk.locator(".qb-code-edit").textContent()).startsWith("flowchart LR"), "code shown");
+  await blk.getByRole("button", { name: "显示图表" }).click(); await p.waitForTimeout(200);
+  expect((await body(p)) === before, "every block's text kept");
+});
+await check("BK-035b", "Mermaid：空块里打字，代码留在原处，光标不跳走", async P => {
+  const p = P(await page());
+  await type(p, "```mermaid "); await type(p, "graph LR"); await key(p, "Enter"); await type(p, "A-->B");
+  await has(p, "<code>graph LR\nA--&gt;B</code>");
+  const s = await sel(p); expect(s.head.offset === 14, JSON.stringify(s));
+});
 await check("BK-020", "代码块里 ⌘B 无效", async P => {
   const p = P(await page());
   await key(p, `${mod}+Alt+c`); await type(p, "code"); await key(p, "Shift+Home", `${mod}+b`);

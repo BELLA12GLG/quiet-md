@@ -168,6 +168,9 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
       // gone from the DOM, or from the core (a structural change took it: "---" became a divider, the
       // block menu deleted it) with React's removal still in the observer's records
       if (!host.blockEl(id) || !alive(id)) continue;
+      // no editable text in the DOM (a Mermaid block showing its diagram, a block drawn by a slot): the
+      // DOM holds nothing to commit, and reading "" would empty the block
+      if (!editable(id)) continue;
       adoptStrays(id);
       const dom = host.readText(id);
       const model = plainText(host, id);

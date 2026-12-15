@@ -352,7 +352,8 @@ test.describe('编辑器各类 block (BK)', () => {
     await img.scrollIntoViewIfNeeded();
     await img.dblclick();
     await page.waitForTimeout(400);
-    const lightbox = page.locator('[role="dialog"], .q-lightbox, [data-testid="lightbox"]').first();
+    // 查看器是 blocks/image/viewer.tsx 的 .qb-viewer；关掉后图片仍选中，它的工具栏（Popover，也带 role=dialog）还在，不能按 role 找
+    const lightbox = page.locator('.qb-viewer');
     await expect(lightbox).toBeVisible();
     await page.keyboard.press('r');
     await page.keyboard.press('Escape');
@@ -387,10 +388,16 @@ test.describe('编辑器各类 block (BK)', () => {
   test('BK-032 文件/附件块：点击下载保存附件副本', async ({ page }) => {
     await openApp(page);
     await openDoc(page, '图片、附件与封面');
-    const fileBlock = page.locator('.q-file, [data-kind="file"]').first();
+    // 附件块是 blocks/file/file.tsx 的 .qb-file；「下载」在选中后浮起的工具栏 .qb-file-bar 上（同桌面 editor/file.rs：
+    // 选中才出工具栏，悬停只描边），工具栏挂在 portal 里，不在块内
+    const fileBlock = page.locator('.qb-file .qb-file-anchor').first();
     await fileBlock.scrollIntoViewIfNeeded();
-    await fileBlock.hover();
-    await expect(fileBlock.getByRole('button', { name: /下载/ }).first()).toBeVisible();
+    await fileBlock.click();
+    const dl = page.locator('.qb-file-bar').getByRole('button', { name: '下载' });
+    await expect(dl).toBeVisible();
+    const got = page.waitForEvent('download');
+    await dl.click();
+    expect((await got).suggestedFilename()).toBeTruthy();
   });
 
   test('BK-033 行内 LaTeX 公式（$E=mc^2$）渲染与点击重新编辑', async ({ page }) => {
@@ -416,9 +423,18 @@ test.describe('编辑器各类 block (BK)', () => {
   test('BK-035 Mermaid 代码块渲染为 SVG 图表并支持编辑/隐藏图表', async ({ page }) => {
     await openApp(page);
     await openDoc(page, '表格、分栏、代码与公式');
-    const mermaidSvg = page.locator('.q-mermaid svg, [data-lang="mermaid"] svg').first();
-    await mermaidSvg.scrollIntoViewIfNeeded();
-    await expect(mermaidSvg).toBeVisible({ timeout: 10_000 });
+    // 图表同桌面（mermaid.rs）画成图片：.qb-code[data-lang=Mermaid] 里的 .qb-code-diagram img；「隐藏图表」换回代码
+    const block = page.locator('.qb-code[data-lang="Mermaid"]').first();
+    await block.scrollIntoViewIfNeeded();
+    const pic = block.locator('.qb-code-diagram img');
+    await expect(pic).toBeVisible({ timeout: 10_000 });
+    expect(await pic.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    await block.hover();
+    await block.getByRole('button', { name: '隐藏图表' }).click();
+    await expect(pic).toHaveCount(0);
+    await expect(block.locator('.qb-code-body')).toContainText(/graph|flowchart|sequenceDiagram/);
+    await block.getByRole('button', { name: '显示图表' }).click();
+    await expect(pic).toBeVisible();
   });
 
   test('BK-036 Mermaid 语法错误友好提示（显示行列号不崩溃）', async ({ page }) => {
@@ -430,7 +446,8 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.keyboard.type('A -->> ???');
     await page.waitForTimeout(600);
     await expect(page.locator('.q-root')).toBeVisible();
-    await expect(page.locator('.q-mermaid-err, .q-mermaid')).toContainText(/错误|error|syntax|解析/i);
+    // 出错时图表位置写「图表有误：」加 pele 的报错（mermaid.rs look Failed），代码照常可改
+    await expect(page.locator('.qb-code-diagram').first()).toContainText('图表有误');
   });
 
   test('BK-037 子文档：通过文档「…」›「新建子文档」创建并跳转', async ({ page }) => {

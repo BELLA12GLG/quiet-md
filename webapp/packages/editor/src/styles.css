@@ -156,6 +156,10 @@
 /* …and not around the caret: under that containment Chrome types into an empty text beside a
    contenteditable=false marker at the block's level, or not at all */
 .q-root > .q-blocks > .q-block.q-focus-block, .q-root > .q-blocks > .q-block:has(.q-focus-block) { content-visibility: visible; }
+/* …nor around its neighbours: the block the caret just left goes back to auto and counts as skipped
+   until Chrome settles it again, and ↑/↓ (native) would step over it — into the title from the second line */
+.q-root > .q-blocks > .q-block:is(.q-focus-block, :has(.q-focus-block)) + .q-block,
+.q-root > .q-blocks > .q-block:has(+ .q-block:is(.q-focus-block, :has(.q-focus-block))) { content-visibility: visible; }
 .q-block.q-code, .q-block.q-callout, .q-block.q-table { margin: 16px 0; }
 .q-col > .q-blocks > .q-block:last-child { margin-bottom: 0; }
 .q-block.q-hidden { display: none !important; }

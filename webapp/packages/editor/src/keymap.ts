@@ -5,6 +5,7 @@
 import type { BlockId, BlockKind, Op, Pos } from "@quiet/core";
 import { TITLE } from "@quiet/core";
 import type { EditorApi } from "./api";
+import { t } from "./strings";
 import { formatJsonSelection } from "./json";
 import { applyColor, lastColors } from "./colors";
 import { insertReminder, insertTable } from "./overlays/actions";
@@ -69,6 +70,17 @@ function toggleTurn(api: EditorApi, t: BlockKind["t"], level?: number) {
     if (p != null && api.session.block(p).kind.t === "quote") { api.exec({ op: "turnInto", kind: "text" }); return }
   }
   api.exec(all ? { op: "turnInto", kind: "text" } : { op: "turnInto", kind: t, level });
+}
+
+/** 复制为 Markdown (view.rs copy_markdown): the selection, or with only a caret the whole page (its title too,
+ *  unless the page is a Markdown file, whose title is its file name), through the engine's export. */
+export function copyMarkdown(api: EditorApi) {
+  const s = api.session.selection();
+  const whole = !blockSelection(api) && s.anchor.block === s.head.block && s.anchor.offset === s.head.offset;
+  const xml = whole ? new TextDecoder().decode(api.session.serialize()) : api.session.copy()?.docxml;
+  const md = xml && api.toMarkdown?.(xml, whole && !api.markdown ? blockText(api, TITLE) : "");
+  if (md == null) return;
+  void navigator.clipboard.writeText(md).then(() => api.toast?.(t("已复制为 Markdown"), "success"), () => {});
 }
 
 export function moveBy(api: EditorApi, dir: -1 | 1) {
@@ -243,7 +255,7 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
     case "Mod-u": return ex({ op: "toggleMark", mark: "underline" });
     case "Mod-Shift-x": return ex({ op: "toggleMark", mark: "strike" });
     case "Ctrl-Mod-c": if (isMac) return ex({ op: "toggleMark", mark: "code" }); return false;
-    case "Mod-Shift-c": if (!isMac) return ex({ op: "toggleMark", mark: "code" }); return false;
+    case "Mod-Shift-c": if (!isMac) return ex({ op: "toggleMark", mark: "code" }); copyMarkdown(api); return true;
     case "Mod-e": return false;
     case "Mod-k": if (head === TITLE || inCode) return true; ctx.openLink(); return true;
     case "Mod-Alt-0": toggleTurn(api, "text"); return true;
@@ -258,9 +270,10 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
     case "Alt-Shift-n": return formatJsonSelection(api, false);
     case "Mod-Shift-.": toggleTurn(api, "quote"); return true;
     case "Mod-Alt-s": api.exec({ op: "insertBlocks", docxml: "<hr/><p></p>" }); return true;
-    case "Mod-Shift-l": return ex({ op: "setAlign", align: "left" });
-    case "Mod-Shift-e": return ex({ op: "setAlign", align: "center" });
-    case "Mod-Shift-r": return ex({ op: "setAlign", align: "right" });
+    // a Markdown file keeps alignment only as a table column's (the table's own toolbar): view.rs align
+    case "Mod-Shift-l": return api.markdown || ex({ op: "setAlign", align: "left" });
+    case "Mod-Shift-e": return api.markdown || ex({ op: "setAlign", align: "center" });
+    case "Mod-Shift-r": return api.markdown || ex({ op: "setAlign", align: "right" });
     case "Ctrl-Shift-ArrowUp": case "Ctrl-Mod-Shift-ArrowUp": if (isMac || k === "Ctrl-Shift-ArrowUp") { moveBy(api, -1); return true } return false;
     case "Ctrl-Shift-ArrowDown": case "Ctrl-Mod-Shift-ArrowDown": moveBy(api, 1); return true;
     case "Mod-Enter": {

@@ -95,6 +95,14 @@ export function kernCount(spans: Span[]): number {
   return n;
 }
 
+/** L3's code frame, told whether the caret is in the block (`editing`: a Mermaid block shows its code above
+ *  the diagram while it is, mermaid.rs). From the engine's selection, not the page's: the first key typed
+ *  into an empty diagram must not swap the code out from under the caret. */
+function CodeFrame({ Frame, b, api, content }: { Frame: ComponentType<CodeSlotProps>; b: RenderBlock; api: EditorApi; content: ReactNode }) {
+  const editing = useSyncExternalStore(l => api.store.subscribeSelection(l), () => { const s = api.session.selection(); return s.head.block === b.id || s.anchor.block === b.id });
+  return <Frame block={b} editor={api} renderBlocks={ids => <BlockList ids={ids} depth={0} />} selected={false} editing={editing && !api.readOnly} content={content} />;
+}
+
 export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: number; to: number; cls: string }[], api?: EditorApi): ReactNode[] {
   const mc = api && registry.markClass();
   const out: ReactNode[] = [];
@@ -303,7 +311,7 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden, body }: { 
       const Frame = registry.block("code") as ComponentType<CodeSlotProps> | undefined;
       if (Frame) return (
         <div {...common} className={cls.map(c => c === "q-code" ? "q-code-slot" : c).join(" ")}>
-          <div className="q-slot" data-part=""><Frame block={b} editor={api} renderBlocks={ids => <BlockList ids={ids} depth={0} />} selected={false}
+          <div className="q-slot" data-part=""><CodeFrame Frame={Frame} b={b} api={api}
             content={<Text id={id} spans={b.spans} highlight={hl ?? undefined} tag="pre" />} /></div>
         </div>
       );
