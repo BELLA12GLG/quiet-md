@@ -18,7 +18,7 @@ export function fontString(size: number, family: number) { return `${size}px ${F
 
 let ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = null;
 /** Text widths as the browser lays them out with the board fonts (what Excalidraw measures with). */
-function measure(text: string, size: number, family: number): number {
+export function measure(text: string, size: number, family: number): number {
   ctx ??= typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(1, 1).getContext("2d") : document.createElement("canvas").getContext("2d");
   if (!ctx) return text.length * size * 0.55;
   ctx.font = fontString(size, family);
@@ -26,7 +26,7 @@ function measure(text: string, size: number, family: number): number {
 }
 
 /** Wait for the faces a scene's text uses (only the subsets its characters need). */
-async function fontsFor(elements: any[]) {
+export async function fontsFor(elements: any[]) {
   if (typeof document === "undefined" || !document.fonts) return;
   installFonts();
   const by = new Map<number, string>();
@@ -104,4 +104,18 @@ export function usePicture(scene: string | null, dark: boolean, host: AssetHost)
 /** Whether a scene has nothing on it (the block then says 空画板). */
 export function isEmptyScene(scene: string): boolean {
   try { return !(JSON.parse(scene).elements ?? []).some((e: any) => !e.isDeleted) } catch { return true }
+}
+
+/** Texts whose saved box is narrower than their lines as the browser draws them (a board saved
+ * with other metrics) widened in place, the alignment kept: Excalidraw draws a text clipped to its
+ * box, the desktop doesn't. The lines aren't wrapped again, as the desktop keeps them. */
+export function widenTexts<T extends { type: string; isDeleted?: boolean }>(elements: readonly T[]): T[] {
+  return elements.map(e => {
+    const t = e as any;
+    if (t.type !== "text" || t.isDeleted || !t.text) return e;
+    const w = Math.max(...String(t.text).split("\n").map((l: string) => measure(l, t.fontSize ?? 20, t.fontFamily ?? 5)));
+    if (!(w > t.width + 0.5)) return e;
+    const dx = t.textAlign === "center" ? (w - t.width) / 2 : t.textAlign === "right" ? w - t.width : 0;
+    return { ...t, width: w, x: t.x - dx };
+  });
 }

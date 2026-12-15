@@ -10,8 +10,10 @@ import "./excalidraw.css";
 import { Excalidraw, MainMenu, WelcomeScreen, serializeAsJSON, convertToExcalidrawElements, CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { fromExcalidraw, toExcalidraw, type AssetHost, type ExScene, type FileData, type FileRecords } from "./convert";
 import { installFonts } from "./assets";
+import { fontsFor, widenTexts } from "./preview";
 import { MermaidDialog } from "./mermaid";
 import { t, excalidrawLang } from "./strings";
 
@@ -55,8 +57,12 @@ export default function ExcalidrawView(p: ExcalidrawViewProps) {
   installFonts();
 
   // The scene as Excalidraw takes it; what we were given is the first "last written".
-  const initial = useMemo<Promise<ExScene>>(() => toExcalidraw(p.scene, p.host, p.isFile).then(({ data, records: r }) => {
+  // Once their fonts are in, texts too narrow for their words are widened (widenTexts), or
+  // Excalidraw would clip them; the desktop draws them whole, wrapped as saved.
+  const initial = useMemo<Promise<ExScene>>(() => toExcalidraw(p.scene, p.host, p.isFile).then(async ({ data, records: r }) => {
     records.current = r;
+    await fontsFor(data.elements as any[]);
+    data = { ...data, elements: widenTexts(data.elements as any[]) as any };
     return { ...data, appState: { ...data.appState, theme: p.dark ? "dark" : "light" }, scrollToContent: true } as ExScene;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
@@ -76,7 +82,9 @@ export default function ExcalidrawView(p: ExcalidrawViewProps) {
     return saving.current;
   }, [initial]);
 
+  const [zoom, setZoom] = useState(1);
   const onChange = useCallback((els: readonly any[], app: any, files: any) => {
+    setZoom(app.zoom.value);
     if (props.current.readOnly) return;
     const key = sceneKey(els, app, files);
     if (key === lastKey.current) return;
@@ -96,7 +104,21 @@ export default function ExcalidrawView(p: ExcalidrawViewProps) {
     return () => { window.removeEventListener("pagehide", out); void flush() };
   }, [flush]);
 
-  useEffect(() => { if (api) props.current.onApi?.(api) }, [api]);
+  // a phone opens on the whole board, scaled down to fit (scrollToContent only centres it)
+  useEffect(() => {
+    if (!api || !props.current.phone) return;
+    void initial.then(() => setTimeout(() => {
+      const els = api.getSceneElements();
+      if (!els.length) return;
+      let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const e of els) { x0 = Math.min(x0, e.x, e.x + e.width); y0 = Math.min(y0, e.y, e.y + e.height); x1 = Math.max(x1, e.x, e.x + e.width); y1 = Math.max(y1, e.y, e.y + e.height) }
+      const s = api.getAppState(), pad = 24;
+      const z = Math.max(0.1, Math.min(1, (s.width - pad * 2) / (x1 - x0 || 1), (s.height - 160) / (y1 - y0 || 1)));
+      api.updateScene({ appState: { zoom: { value: z as any }, scrollX: s.width / 2 / z - (x0 + x1) / 2, scrollY: s.height / 2 / z - (y0 + y1) / 2 }, captureUpdate: CaptureUpdateAction.NEVER });
+    }, 50));
+  }, [api, initial]);
+  // the API on the root element too, for tests and tools that only have the DOM
+  useEffect(() => { if (api) { props.current.onApi?.(api); if (root.current) (root.current as any).__api = api } }, [api]);
   useEffect(() => { api?.updateScene({ appState: { theme: p.dark ? "dark" : "light" }, captureUpdate: CaptureUpdateAction.NEVER }) }, [api, p.dark]);
 
   // Esc on an empty selection closes the board (the desktop's way back, besides the breadcrumb)
@@ -148,6 +170,32 @@ export default function ExcalidrawView(p: ExcalidrawViewProps) {
     setMermaid(false);
   }, [api]);
 
+  // the footer's − 100% + (the desktop's ZoomBar), in place of upstream's zoom menu
+  const [slot, setSlot] = useState<Element | null>(null);
+  useEffect(() => {
+    if (!api || !root.current) return;
+    const find = () => { const z = root.current?.querySelector(".zoom-actions") ?? null; setSlot(s => s === z ? s : z) };
+    find();
+    const o = new MutationObserver(find);
+    o.observe(root.current, { childList: true, subtree: true });
+    return () => o.disconnect();
+  }, [api]);
+  const zoomTo = useCallback((v: number) => {
+    if (!api) return;
+    const s = api.getAppState();
+    const z = Math.min(30, Math.max(0.1, Math.round(v * 10) / 10));
+    // about the view's centre, as upstream's zoom actions
+    const cx = s.width / 2, cy = s.height / 2;
+    const sx = cx / s.zoom.value - s.scrollX, sy = cy / s.zoom.value - s.scrollY;
+    api.updateScene({ appState: { zoom: { value: z as any }, scrollX: cx / z - sx, scrollY: cy / z - sy }, captureUpdate: CaptureUpdateAction.NEVER });
+  }, [api]);
+  const zoomBar = slot && createPortal(
+    <div className="qb-zoom">
+      <button type="button" aria-label={t(p.lang, "缩小", "Zoom out")} title={t(p.lang, "缩小", "Zoom out")} disabled={zoom <= 0.1} onClick={() => zoomTo(zoom - 0.1)}><span className="qb-icon" style={{ ["--qb-i" as any]: "var(--qbi-minus)" }} /></button>
+      <button type="button" className="qb-zoom-reset" title={t(p.lang, "重置缩放", "Reset zoom")} onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</button>
+      <button type="button" aria-label={t(p.lang, "放大", "Zoom in")} title={t(p.lang, "放大", "Zoom in")} disabled={zoom >= 30} onClick={() => zoomTo(zoom + 0.1)}><span className="qb-icon" style={{ ["--qb-i" as any]: "var(--qbi-plus)" }} /></button>
+    </div>, slot);
+
   return (
     <div ref={root} className={`qb-excalidraw${p.dark ? " qb-dark" : ""}${p.phone ? " qb-phone" : ""}`} data-board-editor="">
       <Excalidraw
@@ -184,6 +232,7 @@ export default function ExcalidrawView(p: ExcalidrawViewProps) {
           </WelcomeScreen.Center>
         </WelcomeScreen>
       </Excalidraw>
+      {zoomBar}
       {mermaid && <MermaidDialog lang={p.lang} dark={p.dark} onInsert={insertMermaid} onClose={() => setMermaid(false)} />}
     </div>
   );

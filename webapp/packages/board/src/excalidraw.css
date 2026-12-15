@@ -1,1 +1,136 @@
-/* filled in below */
+/* Excalidraw's chrome in the desktop board's looks (src/board/chrome/): the design system's
+   Toolbar (40 tall, p-1, sm 32 toggles, rounded-md, shadow-popover), Nucleo icons, a quiet
+   footer (− 100% +, undo/redo, help), no hint line and no minimap. Colours, radii and shadows
+   come from @quiet/ui's tokens, with their light values as fallbacks. */
+.qb-excalidraw .excalidraw {
+  --ui-font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif);
+  --island-bg-color: var(--popover, #fff);
+  --popup-bg-color: var(--popover, #fff);
+  --shadow-island: var(--shadow-popover, 0 0 0 0.5px rgba(0,0,0,.1), 0 4px 16px rgba(0,0,0,.08));
+  --border-radius-lg: var(--radius-md, 10px);
+  --border-radius-md: calc(var(--radius-md, 10px) - 2px);
+  --default-button-size: 32px;
+  --lg-button-size: 32px;
+  --lg-icon-size: 16px;
+  --default-icon-size: 16px;
+  --button-hover-bg: var(--toggle-hover, var(--muted, #f5f5f5));
+  --button-active-bg: var(--ghost-on, var(--muted, #f5f5f5));
+  --color-surface-low: var(--popover, #fff);
+  --color-surface-lowest: transparent;
+  --color-surface-primary-container: var(--ghost-on, var(--muted, #f5f5f5));
+  --color-on-primary-container: var(--foreground, #0a0a0a);
+  --icon-fill-color: var(--foreground, #0a0a0a);
+  --text-primary-color: var(--foreground, #0a0a0a);
+  --keybinding-color: var(--muted-foreground, #737373);
+  --default-border-color: var(--border, #e5e5e5);
+  --sidebar-border-color: var(--border, #e5e5e5);
+  font-family: var(--ui-font);
+}
+.qb-excalidraw.qb-dark .excalidraw {
+  --island-bg-color: var(--popover, #262626);
+  --popup-bg-color: var(--popover, #262626);
+  --button-hover-bg: var(--toggle-hover, var(--accent-hover, #4a4a4a));
+  --button-active-bg: var(--ghost-on, var(--accent, #404040));
+  --color-surface-low: var(--popover, #262626);
+  --color-surface-primary-container: var(--ghost-on, var(--accent, #404040));
+  --color-on-primary-container: var(--foreground, #fafafa);
+  --icon-fill-color: var(--foreground, #fafafa);
+  --text-primary-color: var(--foreground, #fafafa);
+  --keybinding-color: var(--muted-foreground, #a1a1a1);
+  --default-border-color: var(--border, rgba(255,255,255,.1));
+}
+/* upstream's dark filter inverts the chrome too; ours is drawn dark already */
+.qb-excalidraw.qb-dark .excalidraw.theme--dark { --theme-filter: invert(93%) hue-rotate(180deg); }
+
+/* the toolbar: one island, 40 tall, 4 in, 32px toggles */
+.qb-excalidraw .excalidraw .App-toolbar.Island { padding: 4px; border-radius: var(--radius-md, 10px); box-shadow: var(--shadow-popover, 0 0 0 .5px rgba(0,0,0,.1), 0 4px 16px rgba(0,0,0,.08)); }
+.qb-excalidraw .excalidraw .App-toolbar .Stack_horizontal { gap: 2px !important; }
+.qb-excalidraw .excalidraw .App-toolbar-container .ToolIcon__icon,
+.qb-excalidraw .excalidraw .App-toolbar .ToolIcon__icon { width: 32px; height: 32px; border-radius: calc(var(--radius-md, 10px) - 2px); }
+.qb-excalidraw .excalidraw .App-toolbar__divider { height: 20px; margin: 0 4px; }
+.qb-excalidraw .excalidraw .ToolIcon__keybinding { bottom: 1px; right: 2px; font-size: 9px; }
+.qb-excalidraw .excalidraw .ToolIcon_type_radio:checked + .ToolIcon__icon,
+.qb-excalidraw .excalidraw .ToolIcon_type_checkbox:checked + .ToolIcon__icon { background: var(--button-active-bg); }
+.qb-excalidraw .excalidraw .ToolIcon_type_radio:checked + .ToolIcon__icon svg,
+.qb-excalidraw .excalidraw .ToolIcon_type_checkbox:checked + .ToolIcon__icon svg { color: var(--icon-fill-color); }
+
+/* off as on the desktop: the hint line, the minimap, upstream's zoom menu (ours is .qb-zoom) */
+.qb-excalidraw .excalidraw .HintViewer,
+.qb-excalidraw .excalidraw .minimap-toggle,
+.qb-excalidraw .excalidraw .zoom-menu-trigger { display: none !important; }
+
+/* Nucleo icons in place of upstream's: the svg hidden, the icon drawn as a mask */
+.qb-excalidraw .excalidraw :is([data-testid^="toolbar-"], [data-testid="dropdown-menu-button"], [data-testid="main-menu-trigger"], .default-sidebar-trigger, [data-testid="button-undo"], [data-testid="button-redo"], .help-icon) .ToolIcon__icon svg,
+.qb-excalidraw .excalidraw button:not(.dropdown-menu-item):is([data-testid^="toolbar-"], [data-testid="dropdown-menu-button"], [data-testid="main-menu-trigger"], .default-sidebar-trigger, [data-testid="button-undo"], [data-testid="button-redo"], .help-icon) > svg,
+.qb-excalidraw .excalidraw button:not(.dropdown-menu-item):is([data-testid^="toolbar-"], [data-testid="dropdown-menu-button"], [data-testid="main-menu-trigger"], .default-sidebar-trigger, [data-testid="button-undo"], [data-testid="button-redo"], .help-icon) .ToolIcon__icon svg { display: none; }
+.qb-excalidraw .excalidraw :is([data-testid^="toolbar-"], [data-testid="dropdown-menu-button"], [data-testid="main-menu-trigger"], .default-sidebar-trigger, [data-testid="button-undo"], [data-testid="button-redo"], .help-icon) .ToolIcon__icon::before,
+.qb-excalidraw .excalidraw button:not(.dropdown-menu-item):is([data-testid^="toolbar-"], [data-testid="dropdown-menu-button"], [data-testid="main-menu-trigger"], .default-sidebar-trigger, [data-testid="button-undo"], [data-testid="button-redo"], .help-icon):not(:has(.ToolIcon__icon))::before {
+  content: ""; display: block; width: 16px; height: 16px; margin: auto; background: var(--icon-fill-color);
+  -webkit-mask: var(--qb-i) center / contain no-repeat; mask: var(--qb-i) center / contain no-repeat;
+}
+.qb-excalidraw .excalidraw :is([data-testid^="toolbar-"], [data-testid="dropdown-menu-button"], [data-testid="main-menu-trigger"], .default-sidebar-trigger, [data-testid="button-undo"], [data-testid="button-redo"], .help-icon) .ToolIcon__icon { display: flex; align-items: center; justify-content: center; }
+.qb-excalidraw .excalidraw button:not(.dropdown-menu-item):is([data-testid^="toolbar-"], [data-testid="dropdown-menu-button"], [data-testid="main-menu-trigger"], .default-sidebar-trigger, [data-testid="button-undo"], [data-testid="button-redo"], .help-icon):not(:has(.ToolIcon__icon)) { display: flex; align-items: center; justify-content: center; }
+.qb-excalidraw .excalidraw [data-testid="toolbar-lock"] { --qb-i: var(--qbi-lock-open); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-lock"]:has(input:checked) { --qb-i: var(--qbi-lock); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-hand"] { --qb-i: var(--qbi-hand); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-selection"] { --qb-i: var(--qbi-pointer); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-lasso"] { --qb-i: var(--qbi-lasso); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-rectangle"] { --qb-i: var(--qbi-shape-square); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-diamond"] { --qb-i: var(--qbi-diamond); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-ellipse"] { --qb-i: var(--qbi-shape-circle); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-arrow"] { --qb-i: var(--qbi-arrow-right); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-line"] { --qb-i: var(--qbi-shape-line); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-freedraw"] { --qb-i: var(--qbi-pen-line); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-text"] { --qb-i: var(--qbi-type); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-image"] { --qb-i: var(--qbi-image); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-stickynote"] { --qb-i: var(--qbi-sticky-note); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-eraser"] { --qb-i: var(--qbi-eraser); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-frame"] { --qb-i: var(--qbi-frame); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-embeddable"] { --qb-i: var(--qbi-excalidraw-embed); }
+.qb-excalidraw .excalidraw [data-testid="toolbar-laser"] { --qb-i: var(--qbi-excalidraw-laser); }
+.qb-excalidraw .excalidraw [data-testid="dropdown-menu-button"] { --qb-i: var(--qbi-ellipsis); }
+.qb-excalidraw .excalidraw [data-testid="main-menu-trigger"] { --qb-i: var(--qbi-menu); }
+.qb-excalidraw .excalidraw .default-sidebar-trigger { --qb-i: var(--qbi-excalidraw-sidebar-right); }
+.qb-excalidraw .excalidraw [data-testid="button-undo"] { --qb-i: var(--qbi-arrow-undo); }
+.qb-excalidraw .excalidraw [data-testid="button-redo"] { --qb-i: var(--qbi-arrow-redo); }
+.qb-excalidraw .excalidraw .help-icon { --qb-i: var(--qbi-circle-question); }
+/* the more-tools trigger, main menu and library: 32 square ghost buttons on a white island */
+.qb-excalidraw .excalidraw .dropdown-menu-button,
+.qb-excalidraw .excalidraw .default-sidebar-trigger,
+.qb-excalidraw .excalidraw .help-icon { width: 40px; height: 40px; padding: 0; border: 0; border-radius: var(--radius-md, 10px); background: var(--island-bg-color); box-shadow: var(--shadow-island); color: var(--icon-fill-color); }
+.qb-excalidraw .excalidraw .App-toolbar .dropdown-menu-button { width: 32px; height: 32px; box-shadow: none; border-radius: calc(var(--radius-md, 10px) - 2px); }
+.qb-excalidraw .excalidraw .dropdown-menu-button:hover,
+.qb-excalidraw .excalidraw .default-sidebar-trigger:hover,
+.qb-excalidraw .excalidraw .help-icon:hover { background: var(--button-hover-bg); }
+.qb-excalidraw .excalidraw .default-sidebar-trigger .sidebar-trigger__label { display: none; }
+.qb-excalidraw .excalidraw .default-sidebar-trigger { justify-content: center; }
+
+/* the footer: islands of − 100% + and ↶ ↷ (src/board/chrome footer) */
+.qb-excalidraw .excalidraw .zoom-actions,
+.qb-excalidraw .excalidraw .undo-redo-buttons { background: var(--island-bg-color); border-radius: var(--radius-md, 10px); box-shadow: var(--shadow-island); padding: 4px; gap: 0; }
+.qb-excalidraw .excalidraw .undo-redo-buttons { display: flex; }
+.qb-excalidraw .excalidraw .undo-redo-buttons button { width: 32px; height: 32px; border-radius: calc(var(--radius-md, 10px) - 2px) !important; background: transparent; border: 0; }
+.qb-excalidraw .excalidraw .undo-redo-buttons button:hover { background: var(--button-hover-bg); }
+.qb-zoom { display: flex; align-items: center; }
+.qb-zoom button { height: 32px; min-width: 32px; padding: 0; border: 0; border-radius: calc(var(--radius-md, 10px) - 2px); background: transparent; color: var(--icon-fill-color, var(--foreground)); display: flex; align-items: center; justify-content: center; cursor: pointer; font: 14px/1 var(--ui-font); font-variant-numeric: tabular-nums; }
+.qb-zoom button.qb-zoom-reset { min-width: 52px; padding: 0 6px; }
+.qb-zoom button:hover:not(:disabled) { background: var(--button-hover-bg); }
+.qb-zoom button:disabled { opacity: .5; cursor: default; }
+.qb-zoom .qb-icon { width: 16px; height: 16px; }
+
+/* menus and popovers: the design system's popover (one ring, a soft drop, rounded-md) */
+.qb-excalidraw .excalidraw .dropdown-menu .dropdown-menu-container,
+.qb-excalidraw .excalidraw .Island.popover,
+.qb-excalidraw .excalidraw .properties-content { border-radius: var(--radius-md, 10px); box-shadow: var(--shadow-popover, 0 0 0 .5px rgba(0,0,0,.1), 0 4px 16px rgba(0,0,0,.08)); border: 0; background: var(--popover, #fff); }
+.qb-excalidraw .excalidraw .dropdown-menu .dropdown-menu-container { padding: 4px; }
+.qb-excalidraw .excalidraw .dropdown-menu-item { height: 32px; border-radius: calc(var(--radius-md, 10px) - 4px); font-size: 14px; color: var(--popover-foreground, var(--foreground, #0a0a0a)); padding: 0 8px; }
+.qb-excalidraw .excalidraw .dropdown-menu-item:hover,
+.qb-excalidraw .excalidraw .dropdown-menu-item--selected { background: var(--accent, #f5f5f5); }
+.qb-excalidraw .excalidraw .dropdown-menu-item__shortcut { color: var(--muted-foreground, #737373); font-size: 12px; }
+.qb-excalidraw .excalidraw .dropdown-menu-group-title, .qb-excalidraw .excalidraw .dropdown-menu-group .dropdown-menu-group-title { font-size: 12px !important; font-weight: 400 !important; color: var(--muted-foreground, #737373); margin: 6px 8px 2px !important; }
+.qb-excalidraw .excalidraw .dropdown-menu-item__icon svg { width: 16px; height: 16px; }
+/* the more-tools menu's group title (an inline-styled div upstream): small and muted; 4 under the toolbar (sideOffset 4) */
+.qb-excalidraw .excalidraw .dropdown-menu-container > div[style]:not([class]) { font-size: 12px !important; font-weight: 400 !important; color: var(--muted-foreground, #737373); margin: 6px 8px 2px !important; }
+.qb-excalidraw .excalidraw .App-toolbar__extra-tools-dropdown { margin-top: -6px; }
+/* phones: the undo / redo island over the bottom bar, raised like the others */
+.qb-excalidraw .excalidraw .mobile-shape-actions .ToolIcon_type_button { background: var(--island-bg-color); box-shadow: var(--shadow-island); border-radius: var(--radius-md, 10px); }
