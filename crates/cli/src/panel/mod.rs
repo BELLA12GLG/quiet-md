@@ -169,9 +169,13 @@ impl Panel {
     /// `resources/read`: the page, or a document as Markdown.
     pub fn read(&self, uri: &str) -> Result<Value, String> {
         if uri == URI {
+            // ttlMs 0: Claude's client keeps a resources/read by its URI for up to a day, and the URI stays when the
+            // page does not (a newer build fetched, QUIET_PANEL_WEB): a host asks again each time the panel opens.
+            // Nothing in the page reaches this computer: Claude's sandbox drops every local address from connect-src,
+            // so the library is the host's `tools/call` of `quiet_panel` (app.rs), the page one inlined file (no domains).
             return Ok(json!({ "contents": [{ "uri": URI, "mimeType": MIME, "text": self.page()?, "_meta": {
                 "ui": { "prefersBorder": false, "csp": { "connectDomains": [], "resourceDomains": [] } },
-                "openai/ui": { "preferredDisplayMode": "fullscreen", "availableDisplayModes": ["inline", "fullscreen"] } } }] }));
+                "openai/ui": { "preferredDisplayMode": "fullscreen", "availableDisplayModes": ["inline", "fullscreen"] } } }], "ttlMs": 0 }));
         }
         let path = uri.strip_prefix(DOC).map(fdl_core::markdown::percent_decode).ok_or_else(|| format!("no resource {uri}"))?;
         let v = self.quiet(&["read", &path, "--as", "md", "--max-chars", "200000"])?;

@@ -3,6 +3,7 @@
 // (a drag across cells, a press in a cell's left padding, a bar) that the toolbar (toolbar.tsx) and the
 // cell menu (menus.tsx) act on. The view keeps no table state of its own beyond a gesture: every edit
 // is an op, and the cell selection is the engine's (`select` with `extra.cells`, read back from `extra`).
+import { useHang } from "../ui/hang";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPE, type ReactNode } from "react";
 import type { BlockId } from "@quiet/core";
 import { tr, type BlockHost, type BlockProps, type BlocksOp } from "../host";
@@ -201,7 +202,18 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
       setFocus(false);
       if (selRef.current) select(null);
     };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && selRef.current && !document.querySelector(".qb-pop")) select(null) };
+    // Esc: gives the cell selection up; with a caret in one of this table's cells, selects that cell
+    // (view.rs on_escape, as 飞书: the cell outlined, its 填充柄 at the corner).
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || document.querySelector(".qb-pop, .q-slash, [data-base-ui-popup], [data-radix-popper-content-wrapper], [role=dialog]")) return;
+      if (selRef.current) return select(null);
+      const s = editor.session.selection();
+      if (editor.readOnly || s.anchor.block !== s.head.block || s.anchor.offset !== s.head.offset) return;
+      const cell = root.current?.querySelector(`[data-text="${s.head.block}"]`)?.closest<HTMLElement>(".qb-table-cell");
+      if (!cell || cell.closest(".qb-table") !== root.current) return;
+      const r = +cell.dataset.r!, c = +cell.dataset.c!;
+      select({ anchor: [r, c], head: [r, c], kind: "range" } as Sel);
+    };
     addEventListener("pointerdown", down, true); addEventListener("keydown", key, true);
     return () => { removeEventListener("pointerdown", down, true); removeEventListener("keydown", key, true) };
   }, [select]);
@@ -524,7 +536,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     };
     const fillHere = filling && contains(filling, r, c) ? filling : null;
     cells.push(
-      <div key={`c${r}-${c}`} className={`qb-table-cell${sticky && r === 0 && !carried ? " qb-pin" : ""}`} data-r={r} data-c={c} data-header={header || undefined} style={style}
+      <div key={`c${r}-${c}`} className={`qb-table-cell${sticky && r === 0 && !carried ? " qb-pin" : ""}`} data-r={r} data-c={c} data-rs={rs > 1 ? rs : undefined} data-cs={cs > 1 ? cs : undefined} data-header={header || undefined} style={style}
         title={nowrap ? cellText(editor, cell.blocks) || undefined : undefined}
         onPointerDown={e => cellDown(e, r, c)}>
         <div className="qb-table-body" data-nowrap={nowrap || undefined}>{renderBlocks(cell.blocks)}</div>
@@ -642,13 +654,13 @@ const escape = (x: string) => x.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`);
  *  menu fills the same cells the other way: the fill undone and done again. */
 function FillOptions({ ctl, filled, done }: { ctl: { current: TableCtl }; filled: { before: Sel; to: [number, number]; copy: boolean }; done: (copy: boolean) => void }) {
   const anchor = useRef<HTMLSpanElement>(null);
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  useLayoutEffect(() => {
-    const place = () => { const r = anchor.current?.parentElement?.getBoundingClientRect(); if (r) setAt(p => (p && p.x === r.right + 8 && p.y === r.bottom + 6 ? p : { x: r.right + 8, y: r.bottom + 6 })) };
-    place();
-    addEventListener("scroll", place, true); addEventListener("resize", place);
-    return () => { removeEventListener("scroll", place, true); removeEventListener("resize", place) };
-  });
+  // off the corner cell's bottom-right (8 across, 6 down); on its left when the right has no room, so
+  // it never covers the cells; kept 8 inside the window and following the page's scrolling
+  const hang = useHang(() => {
+    const r = anchor.current?.parentElement?.getBoundingClientRect();
+    return r ? { left: r.left, right: r.right, top: r.bottom + 6, bottom: r.bottom + 6 } : null;
+  }, { placement: "right-start", offset: 8, fallback: ["left-start"], context: anchor.current?.parentElement });
+  useLayoutEffect(() => { hang.update() });
   const refill = (copy: boolean) => {
     const c = ctl.current;
     c.editor.exec({ op: "undo" });
@@ -660,8 +672,8 @@ function FillOptions({ ctl, filled, done }: { ctl: { current: TableCtl }; filled
   const copy = filled.copy;
   return (
     <span ref={anchor} className="qb-table-fillanchor">
-      {at && createPortal(
-        <div className="qb-table-fillopts" style={{ left: at.x, top: at.y }} onPointerDown={ev => ev.stopPropagation()}>
+      {createPortal(
+        <div ref={hang.ref} className="qb-table-fillopts" style={hang.style} onPointerDown={ev => ev.stopPropagation()}>
           <Menu modal={false}>
             <Tooltip label={tr(e, "填充选项")}>
               <MenuTrigger asChild><button type="button" className="qb-table-fillbtn" data-fillopts><Icon name="copy" size={13} /></button></MenuTrigger>

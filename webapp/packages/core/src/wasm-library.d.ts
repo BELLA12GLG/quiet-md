@@ -40,6 +40,13 @@ export class Library {
 /**
  * A panic says what it was in the console before the module traps.
  */
+/** A cloud folder's conflict records waiting for a pick (`remote::cloud::conflict::pending`), JSON. */
+export function conflicts(key: string, root: string): string;
+/** A document's conflict records, JSON. */
+export function conflictsOf(key: string, path: string): string;
+/** A pick on a record: "mine", "theirs" or "both". */
+export function settleConflict(root: string, record: string, pick: string): void;
+
 export function start(): void;
 
 /**

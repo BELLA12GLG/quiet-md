@@ -1,10 +1,11 @@
 // 评论's column in the editor (L2's `registerAside`): the pane at the page's right while the page has
 // open threads or a new comment, the page making room for it (comments.rs `comment_column`); folded
 // (>>), the 展开评论 tab instead; a narrow window shows the pane's sheet and takes no room.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BlockHost } from "../host";
 import { COLUMN, CommentsPanel, UnfoldTab, useNarrow, useOpenCount } from "./panel";
-import { getCommentState, setCommentState } from "./state";
+import { getCommentState, paneThreads, readComments, setCommentState } from "./state";
+import { tr } from "../host";
 
 export function CommentsAside({ editor, tops, setRoom }: { editor: BlockHost; tops: Map<string, number>; setRoom(px: number): void }) {
   const count = useOpenCount(editor);
@@ -15,6 +16,19 @@ export function CommentsAside({ editor, tops, setRoom }: { editor: BlockHost; to
   // a new comment unfolds the pane (飞书)
   const drafting = !!getCommentState(editor).draft;
   useEffect(() => { if (drafting) setFolded(false) }, [drafting]);
+  // #633 (comments.rs sync_anchors): an open thread whose words an edit took away stays (所有评论 marks
+  // it 原文已删除) and a toast says so, with 撤销
+  const { threads, anchors } = readComments(editor);
+  const seen = useRef<{ session: unknown; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    const ids = new Set(paneThreads(threads, anchors).map(t => t.id));
+    const was = seen.current;
+    seen.current = { session: editor.session, ids };
+    if (!was || was.session !== editor.session) return;
+    const open = new Set(threads.filter(t => !t.solved && !t.whole).map(t => t.id));
+    if ([...was.ids].some(id => open.has(id) && !ids.has(id)))
+      editor.toast?.(tr(editor, "评论的原文已删除"), "info", { label: tr(editor, "撤销"), run: () => editor.exec({ op: "undo" }) }, tr(editor, "评论仍保留，在文件夹「…」菜单的「查看评论」里。"));
+  }, [threads, anchors, editor]);
   if (!count && !narrow) return null;
   if (folded && !narrow) return <div className="qb-comments-aside-tab"><UnfoldTab editor={editor} onClick={() => setFolded(false)} /></div>;
   return <CommentsPanel editor={editor} top={tops} onFold={() => { setFolded(true); setCommentState(editor, { active: null }) }} />;

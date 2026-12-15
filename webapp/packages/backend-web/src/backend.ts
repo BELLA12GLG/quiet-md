@@ -3,8 +3,9 @@
 // worker, and keeps what the sync worker says of the account, the folders' sync and end-to-end
 // encryption, for the shell and Settings › Sync (`WebState`, `onState`). Signing in is the site's
 // (cloud/web `/auth/*`, the session cookie); signing out clears this browser's copies first.
-import type { Backend, Conflict, Entry, Opened, Path, Root, SyncState, Trashed, Version } from "@quiet/backend";
+import type { Backend, Conflict, Entry, Opened, Path, Root, RootSync, SyncState, Trashed, Version } from "@quiet/backend";
 import { Rpc } from "./rpc";
+import { stateText } from "./words";
 import { t } from "@quiet/ui/i18n";
 import type { EngineState, LibEvent, OpenedLib, PageToSync, SyncToPage, Unlock } from "./protocol";
 import { OPFS_ROOT } from "./protocol";
@@ -57,7 +58,32 @@ export interface WebState {
   waiting: { name: string; key: string }[];
   /** Whether this browser can add a folder on this computer (Chrome, Edge desktop). */
   canAddFolder: boolean;
+  /** 云端空间 as the service last counted it (`GET /v1/me/space`); null till 云端空间 is opened. */
+  space: Space | null;
+  /** The folder whose space is being let go of (a clearing under way). */
+  spaceBusy: string | null;
+  /** 待确认的改动: each cloud folder's conflict records here. */
+  conflicts: FolderConflicts[];
 }
+
+/** fdl_core `api::Amount`. */
+export interface Amount { bytes: number; files: number }
+/** fdl_core `api::LibrarySpace`: a folder's current files by type and what only older versions hold. */
+export interface LibrarySpace {
+  id: string; name: string; deleted?: number | null; current: Amount; history: Amount;
+  types?: { known?: boolean; documents?: Amount; pictures?: Amount; files?: Amount; tables?: Amount; internal?: Amount; trash?: Amount };
+  history_deleted?: Amount; history_internal?: Amount; history_age?: { d7?: number; d30?: number; d90?: number };
+  duplicates?: { groups: number; files: number; bytes: number };
+}
+/** fdl_core `api::Space`. */
+export interface Space { usage: Usage & { current: number; history: number; pending?: number }; libraries: LibrarySpace[]; deleted?: LibrarySpace[] }
+/** fdl_core `api::SpaceFile`. */
+export interface SpaceFile { path: string; size: number; sha?: string | null; time: number; versions: number; history_bytes: number; deleted: boolean; copies: number; group?: string | null }
+/** fdl_core `api::ClearHistory`: nothing clears all of it. */
+export interface ClearHistory { before?: number; paths?: string[]; deleted?: boolean; internal?: boolean }
+/** A cloud folder's records (`conflict::Pending`, the path the page's). */
+export interface FolderConflicts { root: string; name: string; key: string; pending: ConflictPending[] }
+export interface ConflictPending { record: string; path: string; device: string; time: number; places: number; reverse: boolean; outside: boolean; gone: boolean }
 
 const canAddFolder = () => typeof window !== "undefined" && "showDirectoryPicker" in window && !/Android|iPhone|iPad/.test(navigator.userAgent);
 
@@ -74,7 +100,7 @@ export class WebBackend implements Backend {
   private reqs = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>();
   private urls = new Map<string, string>();
   private leaving = false;
-  state: WebState = { started: false, user: undefined, usage: null, libraries: [], opened: [], listed: [], states: {}, fetching: [], unlock: null, recovering: false, recoverError: null, devices: [], signIns: [], deleted: [], export: null, server: null, device: null, online: typeof navigator === "undefined" ? true : navigator.onLine, stale: null, fatal: null, waiting: [], canAddFolder: canAddFolder() };
+  state: WebState = { started: false, user: undefined, usage: null, libraries: [], opened: [], listed: [], states: {}, fetching: [], unlock: null, recovering: false, recoverError: null, devices: [], signIns: [], deleted: [], export: null, server: null, device: null, online: typeof navigator === "undefined" ? true : navigator.onLine, stale: null, fatal: null, waiting: [], canAddFolder: canAddFolder(), space: null, spaceBusy: null, conflicts: [] };
 
   constructor(private o: WebBackendOptions = {}) {
     this.started = this.start();
@@ -129,7 +155,8 @@ export class WebBackend implements Backend {
       case "fetched": this.set({ fetching: this.state.fetching.filter((x) => x !== m.id) }); break;
       case "signed_out": this.set({ user: null }); break;
       case "stale": this.set({ stale: m.files }); break;
-      case "forgotten": void this.endSession(); break;
+      // the service ended the session (signed out elsewhere, the account gone): the page says so (web.rs `sign_out_now`)
+      case "forgotten": void this.endSession(true); break;
       case "fatal": this.set({ fatal: m.message }); break;
       case "renamed": this.emitChange([m.to]); break;
       case "download": { const a = document.createElement("a"); a.href = m.url; a.download = m.name; a.click(); break; }
@@ -143,10 +170,18 @@ export class WebBackend implements Backend {
   }
 
   private onLib(e: LibEvent) {
+    if (e.ev === "change" || e.ev === "roots") this.conflictsSoon();
     if (e.ev === "change") this.emitChange(e.paths);
     else if (e.ev === "roots") this.emitChange([]);
     else if (e.ev === "warn") console.warn("library:", e.text);
   }
+  /** What sync wrote may be a conflict record: looked at once things settle (cloud folders only). */
+  private conflictsSoon() {
+    if (!this.state.opened.length) return;
+    clearTimeout(this.conflictsAt);
+    this.conflictsAt = setTimeout(() => void this.refreshConflicts(), 400);
+  }
+  private conflictsAt: ReturnType<typeof setTimeout> | undefined;
   private emitChange(paths: Path[]) { for (const f of this.changes) f(paths); }
 
   private set(p: Partial<WebState>) {
@@ -204,6 +239,7 @@ export class WebBackend implements Backend {
     this.urls.set(key, url);
     return url;
   }
+  writeFile(path: Path, bytes: Uint8Array) { return this.rpc.call<number>("writeFile", path, bytes); }
   putAsset(doc: Path, name: string, bytes: Uint8Array) { return this.rpc.call<string>("putAsset", doc, name, bytes); }
   search(query: string, limit = 50) { return this.rpc.call<{ path: Path; title: string; snippet: string }[]>("search", query, limit); }
   versions(path: Path) { return this.rpc.call<Version[]>("versions", path); }
@@ -230,7 +266,19 @@ export class WebBackend implements Backend {
     else if (s.fetching.length || states.some((x) => x.state === "syncing")) status = "syncing";
     const syncing = states.find((x) => x.state === "syncing") as Extract<EngineState, { state: "syncing" }> | undefined;
     const message = status === "syncing" && syncing?.total ? `${syncing.done} / ${syncing.total}` : status === "error" ? String((attention as any)?.reason ?? "") : undefined;
-    return { signedIn, account: s.user ? { email: s.user.email, name: s.user.name } : null, status, message, unsynced: states.filter((x) => x.state === "offline" || x.state === "attention").length };
+    const roots: Record<string, RootSync> = {};
+    for (const o of s.opened) {
+      const x = s.states[o.id], pend = s.conflicts.find((c) => c.key === o.id)?.pending.length ?? 0;
+      const line = stateText(x, s.fetching.includes(o.id));
+      if (s.fetching.includes(o.id)) roots[o.path] = { state: "downloading", line };
+      else if (!x) continue;
+      else if (x.state === "syncing") roots[o.path] = { state: "syncing", line };
+      else if (x.state === "paused") roots[o.path] = { state: "paused", line };
+      else if (x.state === "offline" || !s.online) roots[o.path] = { state: "offline", line: stateText({ state: "offline" } as EngineState, false) };
+      else if (x.state === "attention") roots[o.path] = { state: "attention", line };
+      else if (pend) roots[o.path] = { state: "attention", line: t("{n} 处改动待确认", "{n|one:# edit|other:# edits} to review", { n: pend }) };
+    }
+    return { signedIn, account: s.user ? { email: s.user.email, name: s.user.name } : null, status, message, unsynced: states.filter((x) => x.state === "offline" || x.state === "attention").length, roots };
   }
 
   // ---- the account
@@ -254,7 +302,7 @@ export class WebBackend implements Backend {
     });
   }
   signIn(provider: "google" | "apple") { location.href = `/auth/${provider}?next=%2F`; }
-  addSignIn(provider: "google" | "apple") { location.href = `/auth/${provider}?link=1`; }
+  addSignIn(provider: "google" | "apple" | "email") { location.href = provider === "email" ? "/auth/email?link=1&next=%2F%3Fsettings%3Dsync" : `/auth/${provider}?link=1`; }
   emailStart(email: string) { return emailStart(email); }
   async emailVerify(email: string, code: string) { const r = await emailVerify(email, code); if (r.ok) location.href = "/"; return r; }
   /** Automated checks only (staging, a local wrangler dev). */
@@ -266,6 +314,58 @@ export class WebBackend implements Backend {
     await call("DELETE", `/v1/sessions/${id}`, undefined, this.state.server);
     await this.refreshAccount();
   }
+  // ---- 云端空间 (cloud-space.md): the service counts, the page asks it to let go
+
+  async loadSpace() { const sp = await call<Space>("GET", "/v1/me/space", undefined, this.state.server).catch(() => null); if (sp) this.set({ space: sp, usage: { ...(this.state.usage ?? {}), ...sp.usage } as Usage }); return sp; }
+  /** Something let go of (`lib` busy meanwhile): the space as the answer says, then again as the service collects. */
+  private async spaceAct(lib: string, method: string, path: string, body?: unknown) {
+    this.set({ spaceBusy: lib });
+    const r = await call<Space>(method, path, body, this.state.server).catch(() => null);
+    if (r && (r as Space).libraries) this.set({ space: r, spaceBusy: null }); else { this.set({ spaceBusy: null }); await this.loadSpace(); }
+    for (const wait of [4_000, 15_000, 45_000]) setTimeout(() => void this.loadSpace(), wait);
+  }
+  clearHistory(lib: string, what: ClearHistory = {}) {
+    const all = !what.before && !what.paths?.length && !what.deleted && !what.internal;
+    return this.spaceAct(lib, "POST", `/v1/libraries/${lib}/history/clear`, all ? undefined : what);
+  }
+  async purgeLibrary(lib: string) { this.set({ deleted: this.state.deleted.filter((d) => d.id !== lib) }); await this.spaceAct(lib, "POST", `/v1/libraries/${lib}/purge`); }
+  /** 从云端删除 a folder not open here (30 days to bring it back). */
+  async removeLibrary(lib: string) { this.set({ libraries: this.state.libraries.filter((l) => l.id !== lib) }); await this.spaceAct(lib, "DELETE", `/v1/libraries/${lib}`); await this.refreshAccount(); this.post({ t: "account" }); }
+  /** A folder's files in the cloud, a page of them (`view`: files, history, duplicates). */
+  spaceFiles(lib: string, view: "files" | "history" | "duplicates", type: string, sort: string, offset: number, limit: number) {
+    return call<{ total: number; items: SpaceFile[] }>("GET", `/v1/libraries/${lib}/space/files?view=${view}&type=${type}&sort=${sort}&offset=${offset}&limit=${limit}`, undefined, this.state.server);
+  }
+
+  /** A ready export's one-time link: the browser downloads the zip, named by the day it was made here. */
+  async downloadExport(id: string) {
+    const x = await call<Export & { url?: string; created?: number }>("GET", `/v1/me/export/${id}`, undefined, this.state.server).catch(() => null);
+    if (x?.url) { const d = new Date(x.created ?? Date.now()); location.href = `${x.url}?day=${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+    void this.refreshAccount();
+  }
+  /** 注销账号: the site's own form (it wants a recent sign-in and asks again otherwise), which signs out and clears this browser. */
+  deleteAccount() {
+    const email = this.state.user?.email;
+    if (!email) return;
+    const f = document.createElement("form");
+    f.method = "post"; f.action = "/settings/account/delete";
+    const i = document.createElement("input");
+    i.type = "hidden"; i.name = "confirm"; i.value = email;
+    f.append(i); document.body.append(f); f.submit();
+  }
+
+  // ---- 待确认的改动 (cloud-sync.md §0.1): the records sync left, settled here
+
+  async refreshConflicts() { const c = await this.rpc.call<FolderConflicts[]>("conflicts").catch(() => null); if (c && JSON.stringify(c) !== JSON.stringify(this.state.conflicts)) this.set({ conflicts: c }); return c ?? []; }
+  /** A document's records, for the bars over it. */
+  conflictsOf(path: Path) { return this.rpc.call<unknown[]>("conflictsOf", path); }
+  /** A pick on a record: applied to the file, the record gone; then a sync. */
+  async settle(record: string, pick: "mine" | "theirs" | "both") {
+    await this.rpc.call("settle", record, pick);
+    const lib = this.state.conflicts.find((f) => f.pending.some((p) => p.record === record))?.key;
+    await this.refreshConflicts();
+    this.syncNow(lib);
+  }
+
   async startExport(history = false) { await call("POST", "/v1/me/export", { history, tz_offset: -new Date().getTimezoneOffset() }, this.state.server); await this.refreshAccount(); }
   async undelete(id: string) { await call("POST", `/v1/libraries/${id}/undelete`, undefined, this.state.server); await this.refreshAccount(); }
   /** A new cloud folder: made on the service, then opened here. */
@@ -309,10 +409,10 @@ export class WebBackend implements Backend {
     await Promise.all([clearCopies(this.state.device), clearKeys()]);
     await this.endSession();
   }
-  private async endSession() {
+  private async endSession(elsewhere = false) {
     try { localStorage.removeItem(USER); localStorage.removeItem("quiet.shell"); } catch {}
     if (!this.state.server) await fetch("/auth/sign-out", { method: "POST", headers: { "Quiet-Cleared": "1" }, credentials: "same-origin", redirect: "manual" }).catch(() => {});
-    location.href = "/";
+    location.href = elsewhere ? "/?signed-out=elsewhere" : "/";
   }
   /** The session ended with unsynced files here: sign in again (`signIn`), keep them (`exportUnsynced`), or clear them. */
   clearStale() { this.post({ t: "sign_out" }); }

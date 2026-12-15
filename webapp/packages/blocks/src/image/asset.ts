@@ -27,14 +27,18 @@ export function useNear(ref: RefObject<Element | null>): boolean {
   return near;
 }
 
-export interface Asset { url: string | null; failed: boolean; retry(): void }
+/** 设置 › 网络与隐私 › 自动下载网络图片 off (the shell marks the page so): a web picture is fetched only once clicked (image.rs `Src::Blocked`). */
+const held = (src: string, srcKind?: string) => (srcKind === "href" || /^https?:/i.test(src)) && !/^(data|blob):/i.test(src) && typeof document !== "undefined" && document.documentElement.dataset.remoteImages === "off";
+
+export interface Asset { url: string | null; failed: boolean; blocked?: boolean; retry(): void }
 
 /** The address of `src`, fetched once `near`; `retry` asks again (点击重试). */
 export function useAsset(editor: BlockHost, src: string, srcKind: string | undefined, near: boolean): Asset {
-  const [state, setState] = useState<{ url: string | null; failed: boolean }>({ url: null, failed: false });
+  const [state, setState] = useState<{ url: string | null; failed: boolean; blocked?: boolean }>({ url: null, failed: false });
   const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!near) return;
+    if (!tries && held(src, srcKind)) { setState({ url: null, failed: false, blocked: true }); return; }
     let live = true;
     setState({ url: null, failed: false });
     assetUrl(editor, src, srcKind).then(

@@ -53,6 +53,8 @@ export interface Prefs {
   avatar: string | null;
   start: "last" | "folder";
   webSearch: "google" | "bing" | "baidu" | "duckduckgo";
+  /** 网络与隐私 › 自动下载网络图片 (settings.rs `remote_images`): off, a web picture waits for a click. */
+  remoteImages: boolean;
   /** 外观: 动画, 表情样式, 界面字号. */
   motion: "calm" | "rich";
   emoji: "fluent" | "system";
@@ -68,7 +70,7 @@ export const DEFAULTS: Prefs = {
   pageSort: { sort: "manual", desc: false, foldersFirst: true, hiddenCols: [] }, visited: {},
   typing: { mdShortcuts: true, autoPair: false, smartPunct: false, cjkSpacing: false, calc: false, codeIndent: 4, backspaceToTitle: true },
   spellCheck: false, recent: [], keys: {}, order: {}, outlinePinned: [],
-  name: "", avatar: null, start: "last", webSearch: "google", motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last",
+  name: "", avatar: null, start: "last", webSearch: "google", remoteImages: true, motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last",
 };
 
 /** The direction an order sorts by the first time it is picked (`PageSort::default_dir`). */

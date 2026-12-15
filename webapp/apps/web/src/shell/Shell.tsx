@@ -16,6 +16,7 @@ import type { ShellBackend } from "./backend";
 import { Sidebar } from "./sidebar";
 import { PaneTree } from "./pane";
 import { Search } from "./search";
+import { ExportMdDialog } from "./transfer";
 import { ConfirmDialog, HistoryView, InfoDialog, MoveToDialog, type Confirm } from "./overlays";
 import { SHORTCUTS, match, type Action } from "./keys";
 import { copyMarkdown, make, routeFor } from "./actions";
@@ -33,11 +34,18 @@ export interface ShellProps {
   /** Boards and 数据库 files (FileViewProps). */
   FileView?: React.ComponentType<FileViewProps>;
   syncPanel?: React.ReactNode;
+  /** In another app's frame (the agent panel, an `about:srcdoc` page): the shell keeps its history to
+   *  itself, never the address bar's, and is always the narrow layout (the sidebar a drawer). */
+  embedded?: boolean;
+  /** The shell's store once made: for a host that opens a page itself, or follows the one shown. */
+  onStore?: (s: ShellStore) => void;
+  /** The host's light or dark (an agent app's theme): what 外观 › 跟随系统 follows in its frame. */
+  hostLook?: "light" | "dark" | null;
 }
 
 const NARROW = 768;
 
-export function Shell({ backend, engine: given, Editor, FileView, syncPanel }: ShellProps) {
+export function Shell({ backend, engine: given, Editor, FileView, syncPanel, embedded, onStore, hostLook }: ShellProps) {
   // The shell shows at once; the engine (its wasm) loads beside it, for the pages that read documents.
   const loading = useMemo(() => given ? Promise.resolve(given) : import("@quiet/core/engine").then((m) => m.loadEngine({ l10n: strings })), [given]);
   const [engine, setEngine] = useState<Engine | null>(given ?? null);
@@ -46,12 +54,13 @@ export function Shell({ backend, engine: given, Editor, FileView, syncPanel }: S
     loading.then((e) => live && setEngine(e), (e) => console.error("engine", e));
     return () => { live = false; };
   }, [loading]);
-  return <Ready backend={backend} engine={engine} loading={loading} Editor={Editor} FileView={FileView} syncPanel={syncPanel} />;
+  return <Ready backend={backend} engine={engine} loading={loading} Editor={Editor} FileView={FileView} syncPanel={syncPanel} embedded={embedded} onStore={onStore} hostLook={hostLook} />;
 }
 
-function Ready({ backend, engine, loading, Editor, FileView, syncPanel }: Required<Pick<ShellProps, "backend">> & { engine: Engine | null; loading: Promise<Engine> } & Pick<ShellProps, "Editor" | "FileView" | "syncPanel">) {
+function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded, onStore, hostLook }: Required<Pick<ShellProps, "backend">> & { engine: Engine | null; loading: Promise<Engine> } & Pick<ShellProps, "Editor" | "FileView" | "syncPanel" | "embedded" | "onStore" | "hostLook">) {
   useT();
-  const store = useMemo(() => new ShellStore(backend), [backend]);
+  const store = useMemo(() => new ShellStore(backend, !embedded && typeof globalThis.history !== "undefined"), [backend, embedded]);
+  useEffect(() => onStore?.(store), [store, onStore]);
   const docs = useMemo(() => new Docs(backend, loading), [backend, loading]);
   const s = useShell(store);
   // the sidebar, tabs and breadcrumbs follow the title as it is typed
@@ -65,7 +74,7 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel }: Requir
     });
     return () => { off(); cancelAnimationFrame(frame); };
   }, [docs, store]);
-  const [narrow, setNarrow] = useState(() => innerWidth < NARROW);
+  const [narrow, setNarrow] = useState(() => embedded || innerWidth < NARROW);
   const [search, setSearch] = useState<{ open: boolean; q?: string }>({ open: false });
   const [drawer, setDrawer] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -73,13 +82,16 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel }: Requir
   const [moving, setMoving] = useState<Path[] | null>(null);
   const [info, setInfo] = useState<Path | null>(null);
   const [history, setHistory] = useState<Path | null>(null);
+  const [exporting, setExporting] = useState<Path | null>(null);
   const [batch, setBatch] = useState<Path[] | null>(null);
 
   useEffect(() => { void store.start(); return () => store.dispose(); }, [store]);
-  useEffect(() => { const f = () => setNarrow(innerWidth < NARROW); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
+  useEffect(() => { if (embedded) return; const f = () => setNarrow(innerWidth < NARROW); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [embedded]);
   // the look and language the person picked (设置), the system's until then
-  useEffect(() => { setLook(s.prefs.look); }, [s.prefs.look]);
+  useEffect(() => { setLook(s.prefs.look === "system" && hostLook ? hostLook : s.prefs.look); }, [s.prefs.look, hostLook]);
   useEffect(() => { const want = (s.prefs.lang as Lang | null) ?? preferredLang(); if (want !== getLang()) void setLang(want); }, [s.prefs.lang]);
+  // the picture blocks read it where they fetch (blocks/image/asset.ts)
+  useEffect(() => { document.documentElement.dataset.remoteImages = s.prefs.remoteImages === false ? "off" : "on"; }, [s.prefs.remoteImages]);
   useEffect(() => { document.documentElement.style.setProperty("--ui-font", { small: "12px", standard: "13px", large: "14px" }[s.prefs.uiSize]); }, [s.prefs.uiSize]);
   // whatever a tab shows, the drawer closes once it opens
   const cur = s.current();
@@ -89,7 +101,7 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel }: Requir
 
   const ui: ShellUi = {
     search: (open, q) => setSearch({ open, q }), drawer: setDrawer, rename: setRenaming, renaming,
-    confirm: setConfirm, moveTo: setMoving, info: setInfo, history: setHistory, batch, setBatch, narrow,
+    confirm: setConfirm, moveTo: setMoving, info: setInfo, history: setHistory, exportMd: setExporting, batch, setBatch, narrow,
   };
   const ctx: ShellCtx = { store, docs, engine, backend, ui, syncPanel, Editor, FileView };
 
@@ -115,6 +127,7 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel }: Requir
         <ConfirmDialog ask={confirm} close={() => setConfirm(null)} />
         <MoveToDialog paths={moving} close={() => setMoving(null)} />
         <InfoDialog path={info} close={() => setInfo(null)} />
+        <ExportMdDialog c={ctx} path={exporting} close={() => setExporting(null)} />
         <Toaster position={narrow ? "top-center" : "bottom-right"} theme={isDarkNow() ? "dark" : "light"} />
       </TooltipProvider>
     </Ctx.Provider>

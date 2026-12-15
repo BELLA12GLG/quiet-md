@@ -12,12 +12,14 @@
     "test:e2e": "node tests/run.mjs"
   },
   "dependencies": {
+    "@floating-ui/react-dom": "^2.1.9",
     "@quiet/core": "*",
     "@quiet/backend": "*",
     "@quiet/blocks": "*",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "@quiet/board": "*"
+    "@quiet/board": "*",
+    "@quiet/ui": "*"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",

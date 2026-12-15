@@ -14,7 +14,7 @@ import "@quiet/editor/styles.css";
 import { loadEngine } from "@quiet/core/engine";
 import type { Backend } from "@quiet/backend";
 import type { DocSession } from "@quiet/core";
-import { install, loadTables, TablePage, flushAll } from "../src";
+import { install, loadTables, TablePage, flushAll, TableSession } from "../src";
 import type { TableArgs, TableReply } from "../src/types";
 import readingList from "../../../../shared-mock/library/Databases/Reading list.sqlite?url";
 import guideIndex from "../../../../shared-mock/library/Databases/Guide index.sqlite?url";
@@ -59,6 +59,17 @@ async function seed() {
   flush: () => flushAll(),
   read: async (path: string) => { const r = await ask<{ body: Uint8Array | null }>({ kind: "read", path }); return r.body ? Array.from(r.body) : null },
   call: tableCall,
+  /** The file as the Worker's SQLite has it now, opened afresh: the first record's first cell. */
+  reopen: async (path: string) => {
+    const r = await tableCall("load", { path });
+    if (!r.body) return null;
+    const s = TableSession.open(r.body);
+    const t = s.base().tables[0]!, v = t.views[0]!;
+    const shown = JSON.parse(JSON.stringify(s.view(t.id, v.id)));
+    const rec = s.records(t.id, [shown.records[0]], [t.fields[0]!.id])[0]!;
+    s.dispose();
+    return rec.cells[t.fields[0]!.id]?.d ?? null;
+  },
 };
 
 function DocView() {

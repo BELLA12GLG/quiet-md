@@ -1,11 +1,11 @@
 // The toolbar over a text selection (overlays.rs:1582-1786, design/toolbar.rs): 40 high, 4 padding,
 // radius 10, the popover shadow; 45 above the selection's first line (5 below its last when there
 // is no room), centred on the head and kept 8 inside the pane. Items in the desktop's order.
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import type { Mark, Span } from "@quiet/core";
 import { TITLE } from "@quiet/core";
 import type { EditorApi } from "../api";
-import { Icon, MenuItem, Popover, ToolButton, ToolSep, type Anchor } from "../ui";
+import { Icon, MenuItem, Popover, ToolButton, ToolSep, useHang, type Anchor } from "../ui";
 import { t } from "../strings";
 import { ALIGNS, TURN_INTO } from "./actions";
 import { ColorPanel, comment } from "./menus";
@@ -41,27 +41,21 @@ const BAR_H = 40;
 const kb = (mac: string, pc: string) => (isMac ? mac : pc);
 
 export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRect[]; onLink: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [menu, setMenu] = useState<null | "turn" | "align" | "color">(null);
   const [menuAnchor, setMenuAnchor] = useState<Anchor | null>(null);
   const marks = activeMarks(api);
   const head = api.session.selection().head.block;
   const b = head === TITLE ? null : api.session.block(head);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || !rects.length) return;
+  // centred on the selection's head, above its first line, below its last when the top has no room:
+  // the selection's whole height is the anchor, so the bar never covers what is selected
+  const on = useCallback((): Anchor | null => {
+    if (!rects.length) return null;
     const first = rects[0]!, last = rects[rects.length - 1]!;
-    const w = el.offsetWidth, vw = window.innerWidth;
     const sel = api.session.selection();
-    const forward = rects.length === 1 || sel.head.offset >= sel.anchor.offset;
-    const hx = forward ? last.right : first.left;
-    let x = hx - w / 2;
-    x = Math.max(8, Math.min(x, vw - 8 - w));
-    let y = first.top - 45;
-    if (y < 8) y = last.bottom + 5;
-    setPos({ x, y });
-  }, [rects]);
+    const hx = rects.length === 1 || sel.head.offset >= sel.anchor.offset ? last.right : first.left;
+    return { left: hx, right: hx, top: Math.min(...rects.map(r => r.top)), bottom: Math.max(...rects.map(r => r.bottom)) };
+  }, [rects]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hang = useHang(on, { placement: "top", offset: 5, fallback: ["bottom"] });
   const open = (m: "turn" | "align" | "color", e: React.MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setMenuAnchor({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
@@ -71,7 +65,7 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
   const [ki, kc] = b ? kindIcon(b.kind) : ["type", "#336df4"];
   return (
     <>
-      <div ref={ref} className={`q-editor-portal q-look-${api.look}${api.dark ? " q-dark" : ""}`} data-theme={api.dark ? "dark" : "light"} data-doc-theme={api.look} style={{ position: "fixed", left: pos?.x ?? -9999, top: pos?.y ?? -9999, zIndex: 55 }} onMouseDown={e => e.preventDefault()}>
+      <div ref={hang.ref} className={`q-editor-portal q-look-${api.look}${api.dark ? " q-dark" : ""}`} data-theme={api.dark ? "dark" : "light"} data-doc-theme={api.look} data-side={hang.placement} style={{ ...hang.style, zIndex: 55 }} onMouseDown={e => e.preventDefault()}>
         <div className="q-toolbar" role="toolbar" style={{ height: BAR_H }}>
           {b && <>
             <ToolButton label={t("转换为")} width={44} onClick={e => open("turn", e)} pressed={menu === "turn"}><Icon name={ki} size={16} color={kc} /><Icon name="chevron-down" size={12} style={{ opacity: 0.6 }} /></ToolButton>

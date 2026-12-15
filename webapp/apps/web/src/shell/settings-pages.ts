@@ -11,6 +11,8 @@ export function SETTINGS_PAGES(c: ShellCtx): { id: SettingsPage | "trash"; icon:
     { id: "editing", icon: "pen-line", title: () => t("编辑", "Editing") },
     { id: "shortcuts", icon: "keyboard", title: () => t("快捷键", "Shortcuts") },
     { id: "sync", icon: "cloud", title: () => t("同步", "Sync") },
+    // settings.rs NAV: 网络与隐私 after 同步 (the web client: only what goes over the network on its own)
+    { id: "privacy", icon: "lock", title: () => t("网络与隐私", "Network & Privacy") },
     ...(c.backend.listTrash ? [{ id: "trash" as const, icon: "bin", title: () => t("回收站", "Trash") }] : []),
     { id: "changelog", icon: "list-ordered", title: () => t("更新日志", "Changelog") },
     { id: "about", icon: "info", title: () => t("关于", "About") },

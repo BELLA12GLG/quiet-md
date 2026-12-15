@@ -32,9 +32,11 @@ export function Spinner({ size, className }: { size: number; className?: string 
 }
 
 /** The failure box (image.rs `error_el`): what it says depends on the room it has. */
-function Broken({ w, h, retry, editor }: { w: number; h: number; retry: (() => void) | null; editor: BlockProps["editor"] }) {
-  const link = (s: string) => <span className="qb-image-retry" onPointerDown={e => { e.stopPropagation(); e.preventDefault(); retry?.() }}>{tr(editor, s)}</span>;
-  const body = !retry ? (w > 58 && h > 58 ? <div className="qb-image-err-text">{tr(editor, "加载失败")}</div> : null)
+function Broken({ w, h, retry, editor, blocked }: { w: number; h: number; retry: (() => void) | null; editor: BlockProps["editor"]; blocked?: boolean }) {
+  const link = (s: string) => <span className="qb-image-retry" data-testid={blocked ? "image-load" : undefined} onPointerDown={e => { e.stopPropagation(); e.preventDefault(); retry?.() }}>{tr(editor, s)}</span>;
+  // image.rs error_el: downloads off, 未自动下载网络图片，点击加载
+  const body = blocked ? (w > 220 && h > 58 ? <div className="qb-image-err-text">{tr(editor, "未自动下载网络图片，")}{link("点击加载")}</div> : w > 58 && h > 58 ? <div className="qb-image-err-text">{link("点击加载")}</div> : null)
+    : !retry ? (w > 58 && h > 58 ? <div className="qb-image-err-text">{tr(editor, "加载失败")}</div> : null)
     : w > 162 && h > 58 ? <div className="qb-image-err-text">{tr(editor, "加载失败，")}{link("点击重试")}</div>
     : w > 58 && h > 58 ? <div className="qb-image-err-text">{link("点击重试")}</div> : null;
   return <div className="qb-image-err">{w > 120 && h > 162 && <Icon name="editor/image-broken" size={56} className="qb-image-err-icon" />}{body}</div>;
@@ -215,6 +217,7 @@ export function ImageBlock({ block, editor, selected }: BlockProps) {
 
   // ---- the picture
   const pic = (() => {
+    if (asset.blocked) return <Broken w={bw} h={bh} retry={asset.retry} editor={editor} blocked />;
     if (failed) return <Broken w={bw} h={bh} retry={asset.failed ? null : () => { setBrokenUrl(null); asset.retry() }} editor={editor} />;
     if (!asset.url) return <div className="qb-image-loading"><Spinner size={Math.min(50, bw / 2, bh / 2)} /></div>;
     const c = g.crop;

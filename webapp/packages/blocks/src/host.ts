@@ -46,7 +46,7 @@ export interface BlockHost {
   /** A short notice (复制成功, 已删除 with undo). */
   /** Redraw blocks (all when `ids` is left out): commented words after the comment state changes. */
   redraw?(ids?: BlockId[]): void;
-  toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }): void;
+  toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }, description?: string): void;
   /** A block's parent (store.parents), null at the top. */
   parentOf?(id: BlockId): BlockId | null;
   /** Interface language strings (src/l10n, keyed by the Chinese source). */

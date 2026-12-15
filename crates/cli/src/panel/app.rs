@@ -181,6 +181,34 @@ impl App {
                 std::fs::write(dir.join(&n), B64.decode(arg(a, "data")?).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
                 Ok(json!(format!(".assets/{}", super::encode(&n))))
             }
+            // 数据库: the table engine on the file (fdl_core::table::serve, as the desktop's and the phone's): a 数据库 page
+            // (`<root>#<id>`) or a table a page embeds (its src, relative to the page); the body both ways as base64.
+            "table" => {
+                let path = arg(a, "path")?;
+                let (key, id, file) = if path.contains('#') {
+                    let (key, id) = self.split(path)?;
+                    let id = id.ok_or("table: a page")?;
+                    let rel = self.find(key, id)?["path"].as_str().unwrap_or("").to_string();
+                    (key, Some(id), self.dir(key)?.join(rel))
+                } else {
+                    let (key, id) = self.split(arg(a, "doc")?)?;
+                    (key, None, tidy(&self.base(key, id)?.join(decode(path))))
+                };
+                let top = tidy(&std::path::absolute(self.dir(key)?).map_err(|e| e.to_string())?);
+                if !tidy(&std::path::absolute(&file).map_err(|e| e.to_string())?).starts_with(&top) { return Err(format!("not in /{key}: {path}")) }
+                let q: Vec<(&str, &str)> = a["query"].as_array().into_iter().flatten()
+                    .filter_map(|kv| Some((kv.get(0)?.as_str()?, kv.get(1)?.as_str()?))).collect();
+                let body = B64.decode(a["body"].as_str().unwrap_or("")).map_err(|e| e.to_string())?;
+                let call = arg(a, "call")?;
+                Ok(match fdl_core::table::serve::call(call, &file, &q, &body) {
+                    Ok(r) => {
+                        // the panel's own write: not news for `changes`
+                        if let Some(id) = id && matches!(call, "save" | "replace" | "rewrite") { self.note(key, id); }
+                        json!({ "status": 200, "body": B64.encode(&r.body), "count": r.count, "stamp": r.stamp })
+                    }
+                    Err((status, error)) => json!({ "status": status, "error": error }),
+                })
+            }
             "search" => {
                 let q = arg(a, "query")?;
                 let limit = a["limit"].as_u64().unwrap_or(50) as usize;
