@@ -11,6 +11,7 @@ import { ALIGNS, TURN_INTO } from "./actions";
 import { ColorPanel } from "./menus";
 import { kindIcon } from "../blocks";
 import { isMac } from "../keymap";
+import { registry } from "../registry";
 
 /** Marks every selected character has. */
 export function activeMarks(api: EditorApi): Set<string> {
@@ -91,7 +92,9 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
           {b && <ToolButton label={t("颜色")} width={64} onClick={e => open("color", e)} pressed={menu === "color"}><Icon name="baseline" size={16} /><Icon name="chevron-down" size={12} style={{ opacity: 0.6 }} /></ToolButton>}
           <ToolSep />
           <ToolButton icon="layout-grid" label={t("更多")} width={32} onClick={e => open("turn", e)} />
-          <ToolButton icon="comment" label={t("评论")} onClick={() => api.root()?.dispatchEvent(new CustomEvent("q-comment", { detail: { selection: api.session.selection() }, bubbles: true }))} />
+          {registry.formatTools().length
+            ? registry.formatTools().map((C, i) => <C key={i} editor={api} />)
+            : <ToolButton icon="comment" label={t("评论")} onClick={() => api.root()?.dispatchEvent(new CustomEvent("q-comment", { detail: { selection: api.session.selection() }, bubbles: true }))} />}
         </div>
       </div>
       {menu && menuAnchor && (

@@ -9,7 +9,7 @@ import { flushSync } from "react-dom";
 import type { BlockId, Change, DocSession, Op, Pos, Selection } from "@quiet/core";
 import { TITLE } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
-import type { EditorApi } from "./api";
+import type { EditorApi, EditorHooks } from "./api";
 import { EditorStore } from "./store";
 import { BlockList, Ctx, kindIcon, renderSpans } from "./blocks";
 import { BLOCK_SEL, collapsed, domToPos, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
@@ -36,6 +36,8 @@ export interface EditorProps {
   /** The phone key bar above the keyboard (L12's): on by default where the pointer is coarse;
    *  "force" shows it without a keyboard (tests, the playground). */
   keyBar?: boolean | "force";
+  /** What the app shell knows (opening documents, titles, the user, toasts), for the blocks (L3). */
+  hooks?: EditorHooks;
   onChange?: (c: Change) => void;
   className?: string;
 }
@@ -45,7 +47,7 @@ const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.t
 /** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
 const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
 
-export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", input = attachInput, keyBar, onChange, className }: EditorProps) {
+export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", input = attachInput, keyBar, hooks, onChange, className }: EditorProps) {
   const store = useMemo(() => new EditorStore(session), [session]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -176,14 +178,23 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   }, [store, applyChange]);
 
   const api: EditorApi = useMemo(() => ({
-    store, session, backend, docPath, dark, look,
+    ...hooks,
+    store, session, backend, docPath, dark, look, path: docPath ?? "", t,
+    subscribe: (id, l) => store.subscribeBlock(id, l),
+    parentOf: id => store.parents.get(id) ?? null,
     root: () => rootRef.current,
     exec,
     group(f) { session.exec({ op: "beginGroup" }); try { f() } finally { session.exec({ op: "endGroup" }) } },
     selectBlocks(ids) { exec({ op: "select", selection: session.selection(), extra: { blocks: ids } }) },
     caretTo(p) { exec({ op: "select", selection: { anchor: p, head: p }, extra: null }) },
     focus() { rootRef.current?.focus({ preventScroll: true }); decorate(session.selection(), true) },
-  }), [store, session, backend, docPath, dark, look, exec, decorate]);
+    redraw(ids) {
+      ctl.current?.flush();
+      const cb = ctl.current?.composing ? ctl.current.composingBlock : null;
+      flushSync(() => { for (const id of ids ?? store.ids()) if (id !== cb) { store.redraw(id); domOwned.current.delete(id) } });
+      if (rootRef.current?.contains(document.activeElement)) decorate(session.selection(), true);
+    },
+  }), [store, session, backend, docPath, dark, look, exec, decorate, hooks]);
 
   // —— selection from the DOM ——
   useEffect(() => {
@@ -514,7 +525,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
             <div className="q-title-row" data-block={TITLE}>
               {session.icon() && <span className="q-icon" contentEditable={false}>{session.icon()}</span>}
               <div className="q-title q-text" data-text={TITLE} data-empty={titleSpans.length ? undefined : ""} data-ph={t("请输入标题")} key={store.nonce(TITLE)}>
-                {renderSpans(titleSpans, TITLE)}
+                {renderSpans(titleSpans, TITLE, undefined, api)}
                 {!titleSpans.length && <br data-skip="" />}
               </div>
             </div>

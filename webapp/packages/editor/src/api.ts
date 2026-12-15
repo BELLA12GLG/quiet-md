@@ -19,4 +19,29 @@ export interface EditorApi {
   focus(): void;
   readonly dark: boolean;
   readonly look: "feishu" | "craft";
+  /** `docPath` as L3's BlockHost names it ("" for none). */
+  readonly path: string;
+  /** Redraws of one block (store.subscribeBlock). */
+  subscribe(id: BlockId, l: () => void): () => void;
+  /** A block's parent, null at the top. */
+  parentOf(id: BlockId): BlockId | null;
+  /** Draw blocks again from the core (all when no ids): what a registered mark class says changed. */
+  redraw(ids?: BlockId[]): void;
+  /** Interface strings, keyed by the Chinese source. */
+  t(zh: string): string;
+}
+
+/** What only the app shell knows, handed through the editor to the blocks (L3's BlockHost): all optional. */
+export interface EditorHooks {
+  openDoc?(id: string): void;
+  docTitle?(id: string): string | null;
+  docIcon?(id: string): string | null;
+  duplicatePage?(): void;
+  openLink?(href: string): void;
+  revealBlock?(id: BlockId): void;
+  subPages?(): { id: string; title: string; icon: string | null }[];
+  readonly user?: string;
+  focusComment?(id: string | null): void;
+  readonly readOnly?: boolean;
+  toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }): void;
 }

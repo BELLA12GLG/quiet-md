@@ -79,6 +79,8 @@ export class EditorStore {
     walk(this.session.roots(), null);
   }
   version(id: BlockId) { return this.versions.get(id) ?? 0 }
+  /** Every block drawn so far. */
+  ids(): BlockId[] { return [...this.parents.keys()] }
   structureVersion() { return this.structure }
   subscribeBlock(id: BlockId, l: Listener) {
     let s = this.blockListeners.get(id);

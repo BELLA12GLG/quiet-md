@@ -502,3 +502,16 @@
 .q-look-feishu .q-tbl td, .q-look-feishu .q-tbl th { padding: 8px 8px 9px; border-color: var(--q-table-line); }
 .q-look-feishu .q-tbl th { background: var(--q-table-header); }
 .q-look-feishu .q-tbl .q-text { min-height: 22px; }
+
+/* code tokens from L3's highlighter (its classes; colours from the document theme's --doc-syntax-*) */
+.qb-hl-comment { color: var(--doc-syntax-comment); } .qb-hl-keyword { color: var(--doc-syntax-keyword); }
+.qb-hl-tag { color: var(--doc-syntax-tag); } .qb-hl-literal { color: var(--doc-syntax-literal); }
+.qb-hl-number { color: var(--doc-syntax-number); } .qb-hl-string { color: var(--doc-syntax-string); }
+.qb-hl-type { color: var(--doc-syntax-type); } .qb-hl-attr { color: var(--doc-syntax-attr); }
+.qb-hl-builtin, .qb-hl-title { color: var(--doc-syntax-function); }
+/* L3's code frame draws the chrome; the editable text sits in its content slot */
+.q-code-slot .q-text { white-space: pre; tab-size: 4; }
+.q-code-slot.q-wrap .q-text { white-space: pre-wrap; }
+/* commented words: L3's colours when its tokens are there */
+.q-comment { background: var(--q-comment-bg, rgb(255 198 10 / 0.18)); }
+.q-comment.q-comment-active { background: var(--q-comment-bg-active, rgb(255 198 10 / 0.36)); }

@@ -1,10 +1,12 @@
 // The editor playground: ?doc=all-blocks|writing|writing-zh|tables-zh|long|empty, ?dark=1, ?look=craft (default feishu), ?unfold=1, ?keybar=1 (the phone key bar without a keyboard), ?engine=mock.
 // Until crates/web-core (L1) lands it runs on the mock DocSession in ./mock.
+import * as React from "react";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { DocSession } from "@quiet/core";
 import { Editor } from "../src";
 import "./app.css";
+import { slots } from "../src/registry";
 import "../src/styles.css";
 import { mockEngine } from "./mock/session";
 import allBlocks from "../../../../crates/core/tests/fixtures/all-blocks.xml?raw";
@@ -41,7 +43,7 @@ function App() {
     if (q.get("unfold") === "1") { const walk = (ids: number[]) => { for (const id of ids) { const b = s.block(id); if (b.folded) s.exec({ op: "toggleFold", block: id }); walk(b.children) } }; walk(s.roots()) }
     return s;
   }, [docName]);
-  useEffect(() => { (window as unknown as { __q: unknown }).__q = { session, serialize: () => new TextDecoder().decode(session.serialize()) } }, [session]);
+  useEffect(() => { (window as unknown as { __React: unknown }).__React = React; (window as unknown as { __q: unknown }).__q = { session, slots, serialize: () => new TextDecoder().decode(session.serialize()) } }, [session]);
   document.body.classList.toggle("dark", dark);
   return (
     <>

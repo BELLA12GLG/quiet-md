@@ -1,10 +1,10 @@
 // Blocks as DOM. Each block is a memo component that reads its RenderBlock when its version moves;
 // a list of siblings redraws only on structure (or numbering / fold) changes. Classes and metrics
 // follow the desktop (styles.css); `data-block` marks a block's frame, `data-text` its text.
-import { createContext, memo, useContext, useEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useRef, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import type { BlockId, BlockKind, InlineObject, RenderBlock, Span } from "@quiet/core";
 import type { EditorApi } from "./api";
-import { registry } from "./registry";
+import { registry, type CodeSlotProps } from "./registry";
 import { Icon } from "./ui";
 import { t } from "./strings";
 
@@ -62,7 +62,8 @@ function ObjPlaceholder({ o }: { o: InlineObject }) {
   }
 }
 
-export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: number; to: number; cls: string }[]): ReactNode[] {
+export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: number; to: number; cls: string }[], api?: EditorApi): ReactNode[] {
+  const mc = api && registry.markClass();
   const out: ReactNode[] = [];
   let at = 0, k = 0;
   for (const s of spans) {
@@ -75,7 +76,7 @@ export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: n
     if (m.strike) cls.push("q-s");
     if (m.code) cls.push("q-code-i");
     if (m.color || m.bg) cls.push("q-colored");
-    if (m.comments?.length) cls.push("q-comment");
+    if (m.comments?.length) { const c = mc ? mc(api!, m.comments) : "q-comment"; if (c) cls.push(c) }
     const style: CSSProperties | undefined = m.color || m.bg ? { color: textColor(m.color), background: markBg(m.bg) } : undefined;
     const pieces: ReactNode[] = [];
     if (highlight?.length) {
@@ -85,7 +86,7 @@ export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: n
         const a = Math.max(h.from - at, 0), b = Math.min(h.to - at, s.text.length);
         if (a >= b || b <= p) continue;
         if (a > p) pieces.push(s.text.slice(p, a));
-        pieces.push(<span key={`h${h.from}`} className={h.cls}>{s.text.slice(Math.max(a, p), b)}</span>);
+        pieces.push(<span key={`h${h.from}`} className={`qb-hl qb-hl-${h.cls}`}>{s.text.slice(Math.max(a, p), b)}</span>);
         p = b;
       }
       if (p < s.text.length) pieces.push(s.text.slice(p));
@@ -106,7 +107,7 @@ export function Text({ id, spans, ph, className, highlight, tag: Tag = "div" }: 
   const trailing = !empty && spans[spans.length - 1]!.text.endsWith("\n") && !spans[spans.length - 1]!.marks.inline;
   return (
     <Tag key={api.store.nonce(id)} className={`q-text ${className ?? ""}`} data-text={id} data-empty={empty ? "" : undefined} data-ph={empty ? ph : undefined}>
-      {renderSpans(spans, id, highlight)}
+      {renderSpans(spans, id, highlight, api)}
       {(empty || trailing) && <br data-skip="" />}
     </Tag>
   );
@@ -240,6 +241,14 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: Bl
       if (b.folded) cls.push("q-folded");
       const code = b.spans.map(s => s.text).join("");
       const hl = registry.highlighter()?.(code, k.lang);
+      // L3's frame (header, language menu, Mermaid, gutter) around the editor's editable text
+      const Frame = registry.block("code") as ComponentType<CodeSlotProps> | undefined;
+      if (Frame) return (
+        <div {...common} className={cls.map(c => c === "q-code" ? "q-code-slot" : c).join(" ")}>
+          <div className="q-slot" data-part=""><Frame block={b} editor={api} renderBlocks={ids => <BlockList ids={ids} depth={0} />} selected={false}
+            content={<Text id={id} spans={b.spans} highlight={hl ?? undefined} tag="pre" />} /></div>
+        </div>
+      );
       const lines = code.split("\n").length;
       const plain = !k.lang || k.lang === "plaintext" || k.lang === "Plain Text";
       // Header (render.rs code_block): the fold triangle at 6/7, the name (its caption, else the language,

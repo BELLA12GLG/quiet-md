@@ -296,6 +296,33 @@ await check("IME: pinyin in an empty list item and inside bold, then typing on",
   expect(/<li><b>世界<\/b>!<\/li>/.test(x), x);
 });
 
+await check("L3 slots: code frame around the editable code, highlighter, format bar tool", async () => {
+  const p = await page("empty");
+  await p.evaluate(() => {
+    const React = window.__React;
+    const { slots } = window.__q;
+    slots.registerBlock("code", ({ block, content }) => React.createElement("div", { className: "t-frame", contentEditable: false },
+      React.createElement("div", { className: "t-head" }, "frame:" + block.kind.lang),
+      React.createElement("div", { className: "t-body", contentEditable: true, suppressContentEditableWarning: true }, content)));
+    slots.registerHighlighter((code) => { const i = code.indexOf("let"); return i < 0 ? [] : [{ from: i, to: i + 3, cls: "keyword" }] });
+    slots.registerFormatTool(({ editor }) => React.createElement("button", { className: "t-tool", onMouseDown: e => e.preventDefault(), onClick: () => editor.exec({ op: "toggleMark", mark: "italic" }) }, "T"));
+  });
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("hello");
+  await p.keyboard.press("Enter");
+  await p.keyboard.press(`${mod}+Alt+c`);
+  await p.keyboard.type("let a = 1");
+  expect(await p.locator(".t-frame .t-head").count() === 1, "frame drawn");
+  expect(await p.locator(".t-frame .q-text .qb-hl-keyword").textContent() === "let", "highlighted inside the frame");
+  let x = await xml(p);
+  expect(/<pre[^>]*><code>let a = 1<\/code><\/pre>/.test(x), "typed into the code: " + x);
+  await clickEnd(p, "hello");
+  await p.keyboard.press("Shift+Home");
+  await p.locator(".t-tool").click();
+  x = await xml(p);
+  expect(/<em>hello<\/em>/.test(x), "format tool ran: " + x);
+});
+
 await check("long document: typing stays fast", async () => {
   const p = await page("long");
   await clickEnd(p, "The quick brown fox jumps over the lazy dog 200.");
