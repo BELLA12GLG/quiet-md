@@ -75,7 +75,7 @@ export function rowRows(c: ShellCtx, path: Path): MenuRow[] {
   // the desktop's order (sidebar.rs `render_row_menu`); 在访达中显示 / 复制路径 / 复制相对路径 are 复制链接 here
   const open: MenuRow[] = [
     { label: t("在新标签页中打开", "Open in New Tab"), icon: "plus", run: () => c.store.open(route, { newTab: true }) },
-    { label: t("在右侧打开", "Open to the Side"), icon: "arrows-left-right", run: () => c.store.open(route, { side: "right" }) },
+    { label: t("在右侧打开", "Open to the Side"), icon: "page-width", run: () => c.store.open(route, { side: "right" }) },
     { label: t("在新窗口中打开", "Open in New Window"), icon: "copy", run: () => window.open(link(c, route), "_blank") },
   ];
   const tail: MenuRow[] = [

@@ -22,7 +22,8 @@ export function crumbsFor(c: ReturnType<typeof useCtx>, path: string, self = tru
   return out;
 }
 
-export function TopBar({ crumbs, actions, paneFirst }: { crumbs: Crumb[]; actions: React.ReactNode; paneFirst: boolean }) {
+/** `heading`: a page of its own (回收站, 评论…), its name as the page's title (trash.rs `page_header`). */
+export function TopBar({ crumbs, actions, paneFirst, heading }: { crumbs: Crumb[]; actions: React.ReactNode; paneFirst: boolean; heading?: boolean }) {
   const c = useCtx();
   const sidebarHidden = !c.store.prefs.sidebarOpen || c.ui.narrow;
   const lead = paneFirst && sidebarHidden;
@@ -34,7 +35,7 @@ export function TopBar({ crumbs, actions, paneFirst }: { crumbs: Crumb[]; action
           onClick={() => c.ui.narrow ? c.ui.drawer(true) : c.store.setPrefs((p) => { p.sidebarOpen = true; })}><Glyph name={c.ui.narrow ? "menu" : "sidebar"} size={18} /></Button></Tip>
         <span className="w-1.5 flex-none" />
       </>}
-      <nav className="flex min-w-0 flex-1 items-center text-[14px] leading-5" aria-label={t("路径", "Path")}>
+      <nav className={cn("flex min-w-0 flex-1 items-center", heading ? "text-[18px] leading-6 font-semibold" : "text-[14px] leading-5")} aria-label={t("路径", "Path")}>
         {shown.map((cr, i) => {
           const last = i === shown.length - 1;
           const fold = (cr as Crumb & { fold?: Crumb[] }).fold;

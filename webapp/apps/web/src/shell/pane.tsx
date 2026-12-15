@@ -159,7 +159,7 @@ function TabView({ pane, tab, active, next, drop }: { pane: Pane; tab: Tab; acti
             <span className="flex size-4 flex-none items-center justify-center">{emoji ? <span className="text-[14px] leading-none">{emoji}</span> : <Glyph name={glyph} size={16} className="text-[var(--q-icon)]" />}</span>
             {!tab.pinned && <span className={cn("min-w-0 flex-1 truncate text-[12px]", active ? "text-[var(--q-text)]" : "text-[var(--q-text-caption)]")}>{title}</span>}
             {!tab.pinned && <button data-tab-close aria-label={t("关闭", "Close")} onClick={(e) => { e.stopPropagation(); s.closeTab(tab.id, pane.id); }}
-              className={cn("flex size-5 flex-none items-center justify-center rounded-full hover:bg-[var(--q-sidebar-hover)]", !active && "opacity-0 group-hover:opacity-100")}><Glyph name="close" size={12} /></button>}
+              className={cn("flex size-5 flex-none items-center justify-center rounded-full hover:bg-[var(--q-sidebar-hover)]", !active && "opacity-0 group-hover:opacity-100")}><Glyph name="x" size={12} /></button>}
           </div>
         </div>
       </ContextMenuTrigger>

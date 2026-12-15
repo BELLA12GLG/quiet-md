@@ -1,5 +1,6 @@
 // A page as lines of plain text, and what the pages around the editor read from it: 文档信息's counts,
 // 版本历史's comparison, 资源's pictures and files, 评论's threads.
+import { getLang } from "@quiet/ui/i18n";
 import type { BlockId, DocSession, Engine, RenderBlock } from "@quiet/core";
 
 export interface Line { id: BlockId; text: string; kind: string; depth: number }
@@ -68,3 +69,8 @@ export function assets(s: DocSession): { src: string; name: string; image: boole
   walk(s.roots());
   return out;
 }
+
+/** A library time as JS milliseconds: the library keeps seconds (`Entry.modified`, `created`, trash's `deleted`), JS dates count ms. */
+export const ms = (t: number) => t > 0 && t < 1e11 ? t * 1000 : t;
+/** The locale dates are written in: the interface's language, not the browser's. */
+export const loc = () => ({ zh: "zh-CN", "zh-Hant": "zh-TW", ja: "ja-JP", ko: "ko-KR" } as Record<string, string>)[getLang()] ?? getLang();

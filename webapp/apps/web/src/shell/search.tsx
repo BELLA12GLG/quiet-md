@@ -3,6 +3,7 @@
 // 13 semibold with its hits, the hit in the text, the folders it is in and when it changed), and a
 // footer "支持 ↑↓ 键选择、Enter 键打开". Titles match by pinyin too (the backend's search). On a phone
 // the whole window, the field at the top with 取消 beside it.
+import { ms as toMs } from "./text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Dialog, DialogContent, DialogTitle, Spinner, Tip, cn } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
@@ -19,7 +20,7 @@ interface Opts { case: boolean; word: boolean; title: boolean }
 
 export function when(ms: number) {
   if (!ms) return "";
-  const d = new Date(ms), now = new Date();
+  const d = new Date(toMs(ms)), now = new Date();
   const day = 86400000, diff = now.getTime() - ms;
   if (diff < 60000) return t("刚刚", "Just now");
   if (diff < 3600000) return t("{0} 分钟前", "{0} min ago", [Math.floor(diff / 60000)]);
@@ -156,7 +157,7 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
   ) : null;
   return (
     <Dialog open={open} onOpenChange={(v) => c.ui.search(v)}>
-      <DialogContent closable={false} aria-describedby={undefined} className="flex h-[min(630px,calc(100vh-120px))] w-[540px] max-w-[calc(100vw-32px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[540px]" data-testid="search-dialog">
+      <DialogContent closable={false} aria-describedby={undefined} className="top-[135px] translate-y-0 flex h-[min(630px,calc(100vh-170px))] w-[540px] max-w-[calc(100vw-32px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[540px]" data-testid="search-dialog">
         <DialogTitle className="sr-only">{t("搜索", "Search")}</DialogTitle>
         {field}
         <div className="h-px flex-none bg-[var(--q-line-sheet)]" />

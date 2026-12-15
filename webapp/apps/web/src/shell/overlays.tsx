@@ -1,9 +1,10 @@
 // What opens over a page: the confirmation before something can't be undone, 移动到 (a folder picker),
 // 文档信息 (docinfo.rs: 概览, 文档统计, 存储位置) and 版本历史 (history.rs: the versions down the right,
 // the one picked in the page's place, 显示改动 against the one before it, 返回当前 / 恢复到此版本).
+import { loc, ms as toMs } from "./text";
 import { useEffect, useMemo, useState } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-  Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Spinner, Switch, cn, toast } from "@quiet/ui";
+  Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Segmented, Spinner, Switch, cn, toast } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Path, Version } from "@quiet/backend";
 import { useCtx } from "./ctx";
@@ -101,30 +102,35 @@ export function InfoDialog({ path, close }: { path: Path | null; close(): void }
     })().catch(() => live && setStat(null));
     return () => { live = false; };
   }, [path, c]);
-  const date = (ms: number) => ms ? new Date(ms).toLocaleString(undefined, { year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
-  const size = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+  const size = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(2)} KB` : `${(n / 1048576).toFixed(2)} MB`;
   const tile = (label: string, value: string, big = false) => (
-    <div className="min-w-0 flex-1 rounded-[12px] bg-[var(--q-sidebar-hover)] px-3.5 py-3">
-      <div className="text-[12px] text-[var(--q-text-caption)]">{label}</div>
-      <div className={cn("mt-1 truncate text-[var(--q-text)]", big ? "text-[20px] font-semibold tabular-nums" : "text-[13px]")}>{value}</div>
+    <div className="flex h-10 min-w-0 items-center gap-4 rounded-[10px] bg-[var(--q-sidebar-hover)] px-4" style={{ height: big ? 44 : 40 }}>
+      <span className="flex-none text-[13px] text-[var(--q-text-caption)]">{label}</span>
+      <span className={cn("min-w-0 truncate text-[var(--q-text)]", big ? "text-[20px] font-semibold tabular-nums" : "text-[13px]")}>{value}</span>
     </div>
   );
-  const head = (x: string) => <div className="mb-2 text-[13px] font-semibold text-[var(--q-text-caption)]">{x}</div>;
+  const head = (x: string) => <div className="mb-2.5 text-[13px] font-semibold text-[var(--q-text)]">{x}</div>;
+  const where = path ? [s.root(path)?.name, ...s.ancestors(path).map((a) => a.title), e?.title].filter(Boolean).join(" / ") : "";
   return (
     <Dialog open={!!path} onOpenChange={(v) => !v && close()}>
-      <DialogContent className="sm:max-w-[520px]" data-testid="info-dialog">
-        <DialogHeader><DialogTitle>{t("文档信息", "Document information")}</DialogTitle></DialogHeader>
-        {!e ? null : <div className="flex flex-col gap-6">
-          <div>{head(t("概览", "Overview"))}<div className="flex gap-2">{tile(t("创建时间", "Created"), date(e.created))}{tile(t("最近修改", "Modified"), when(e.modified) || "—")}</div></div>
-          <div>{head(t("文档统计", "Statistics"))}{stat ? <div className="flex gap-2">{tile(t("总字数", "Words"), stat.words.toLocaleString(), true)}{tile(t("总字符数", "Characters"), stat.chars.toLocaleString(), true)}{tile(t("大小", "Size"), size(stat.size), true)}</div> : <Spinner />}</div>
-          <div>{head(t("存储位置", "Location"))}
-            <div className="rounded-[12px] bg-[var(--q-sidebar-hover)] px-3.5 py-3 text-[13px] text-[var(--q-text)]">
-              <div className="flex items-center gap-1.5"><Glyph name="folder" size={14} className="text-[var(--q-icon)]" />{[s.root(path!)?.name, ...s.ancestors(path!).map((a) => a.title)].filter(Boolean).join(" › ")}</div>
-              {e.file && <div className="mt-1 truncate font-mono text-[12px] text-[var(--q-text-caption)]">{e.file}</div>}
-              <div className="mt-1 text-[12px] text-[var(--q-text-caption)]">{s.root(rootOf(path!))?.kind === "cloud" ? t("云端文件夹：在所有登录的设备上同步。", "A cloud folder: synced to every signed-in device.") : t("保存在这个浏览器里。", "Kept in this browser.")}</div>
+      <DialogContent className="flex h-[min(560px,calc(100vh-80px))] flex-col gap-0 p-0 sm:max-w-[840px]" data-testid="info-dialog">
+        <DialogHeader className="flex h-[72px] flex-none flex-row items-center border-b-[0.5px] border-[var(--q-line-sheet)] px-6"><DialogTitle className="text-[16px] font-normal">{t("文档信息", "Document information")}</DialogTitle></DialogHeader>
+        <div className="flex min-h-0 flex-1">
+          {!c.ui.narrow && <nav className="w-[222px] flex-none border-r-[0.5px] border-[var(--q-line-sheet)] p-3">
+            <div className="flex h-8 items-center gap-2 rounded-[8px] bg-[var(--q-sidebar-hover)] px-2 text-[13px] text-[var(--q-text)]"><Glyph name="list" size={16} />{t("信息与数据", "Info & data")}</div>
+          </nav>}
+          {!e ? null : <div className="q-scroll min-w-0 flex-1 overflow-y-auto px-6 pt-6 pb-6">
+            {head(t("概览", "Overview"))}
+            <div className="grid grid-cols-2 gap-3">{tile(t("创建时间", "Created"), e.created ? new Date(toMs(e.created)).toLocaleDateString(loc(), { year: "numeric", month: "long", day: "numeric" }) : "—")}{tile(t("最近修改", "Modified"), when(e.modified) || "—")}</div>
+            <div className="mt-6">{head(t("文档统计", "Statistics"))}</div>
+            {stat ? <div className="grid grid-cols-2 gap-3">{tile(t("总字数", "Words"), String(stat.words), true)}{tile(t("总字符数", "Characters"), String(stat.chars), true)}{tile(t("大小", "Size"), size(stat.size), true)}</div> : <Spinner />}
+            <div className="mt-6">{head(t("存储位置", "Location"))}</div>
+            <div className="rounded-[10px] bg-[var(--q-sidebar-hover)] px-4 py-3">
+              <div className="truncate text-[13px] text-[var(--q-text)]">{where}</div>
+              <div className="mt-0.5 text-[12px] text-[var(--q-text-caption)]">{s.root(rootOf(path!))?.kind === "cloud" ? t("云端文件夹：在所有登录的设备上同步。", "A cloud folder: synced to every signed-in device.") : t("在「{0}」文件夹里：保存在这个浏览器中", "In “{0}”: kept in this browser", [s.root(rootOf(path!))?.name ?? ""])}</div>
             </div>
-          </div>
-        </div>}
+          </div>}
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -172,46 +178,57 @@ export function HistoryView({ path, close }: { path: Path; close(): void }) {
   const days = useMemo(() => {
     const g = new Map<string, Version[]>();
     for (const v of list ?? []) {
-      const d = new Date(v.at), now = new Date();
-      const key = d.toDateString() === now.toDateString() ? t("今天", "Today") : new Date(now.getTime() - 86400000).toDateString() === d.toDateString() ? t("昨天", "Yesterday") : d.toLocaleDateString(undefined, { month: "long", day: "numeric" });
+      const d = new Date(toMs(v.at)), now = new Date();
+      const key = d.toDateString() === now.toDateString() ? t("今天", "Today") : new Date(now.getTime() - 86400000).toDateString() === d.toDateString() ? t("昨天", "Yesterday") : d.toLocaleDateString(loc(), { month: "long", day: "numeric" });
       g.set(key, [...(g.get(key) ?? []), v]);
     }
     return [...g];
   }, [list]);
+  const latest = list?.[0]?.id;
+  const looking = !!pick && pick !== latest;
   return (
-    <div className="absolute inset-0 z-20 flex bg-[var(--q-bg-body)]" data-testid="history">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 flex-none items-center gap-2 border-b-[0.5px] border-[var(--q-line-sheet)] px-4">
-          <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--q-text)]">{e?.title || t("未命名", "Untitled")}</span>
-          <label className="flex items-center gap-2 text-[13px] text-[var(--q-text)]"><Switch checked={changes} onCheckedChange={setChanges} />{t("显示改动", "Show changes")}</label>
-          <Button variant="outline" size="sm" onClick={close} data-testid="history-back">{t("返回当前", "Back to now")}</Button>
-          {c.backend.restoreVersion && <Button size="sm" disabled={!pick || pick === list?.[0]?.id} onClick={() => c.ui.confirm({ title: t("恢复到此版本？", "Restore this version?"), body: t("当前内容会先存成一个版本，之后仍可在历史里找回。", "What's there now is kept as a version first, so it can be found again."), action: t("恢复到此版本", "Restore this version"), run: () => void restore() })} data-testid="history-restore">{t("恢复到此版本", "Restore this version")}</Button>}
+    <div className="pointer-events-none absolute inset-0 z-20" data-testid="history">
+      {looking && (
+        <div className="pointer-events-auto absolute inset-y-0 left-0 right-[316px] flex flex-col bg-[var(--q-bg-body)]" data-testid="history-view">
+          <div className="flex h-12 flex-none items-center gap-2 px-4">
+            <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--q-text-caption)]">{list && pick ? new Date(toMs(list.find((v) => v.id === pick)!.at)).toLocaleString(loc(), { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</span>
+            <label className="flex items-center gap-2 text-[13px] text-[var(--q-text)]"><Switch checked={changes} onCheckedChange={setChanges} />{t("显示改动", "Show changes")}</label>
+            <Button variant="outline" size="sm" onClick={() => setPick(latest ?? null)} data-testid="history-back">{t("返回当前", "Back to now")}</Button>
+            {c.backend.restoreVersion && <Button size="sm" onClick={() => c.ui.confirm({ title: t("恢复到此版本？", "Restore this version?"), body: t("当前内容会先存成一个版本，之后仍可在历史里找回。", "What's there now is kept as a version first, so it can be found again."), action: t("恢复到此版本", "Restore this version"), run: () => void restore() })} data-testid="history-restore">{t("恢复到此版本", "Restore this version")}</Button>}
+          </div>
+          <div className="q-scroll min-h-0 flex-1 overflow-y-auto">
+            {!view ? <div className="flex h-40 items-center justify-center"><Spinner /></div> : (
+              <div className="mx-auto max-w-[820px] px-10 pt-8 pb-16">
+                <h1 className="mb-6 text-[36px] leading-[44px] font-bold text-[var(--q-text)]">{view.title || t("未命名", "Untitled")}</h1>
+                {view.ops.map((o, i) => (
+                  <p key={i} className={cn("min-h-6 rounded px-1 text-[16px] leading-[26px] whitespace-pre-wrap",
+                    o.t === "add" && "bg-[color-mix(in_srgb,#34c759_16%,transparent)]", o.t === "del" && "bg-[color-mix(in_srgb,#ff3b30_12%,transparent)] text-[var(--q-text-caption)] line-through", o.t === "same" && "text-[var(--q-text)]")}>{o.text || "\u00a0"}</p>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-        <div className="q-scroll min-h-0 flex-1 overflow-y-auto">
-          {!view ? <div className="flex h-40 items-center justify-center"><Spinner /></div> : (
-            <div className="mx-auto max-w-[760px] px-10 py-10">
-              <h1 className="mb-6 text-[32px] leading-10 font-bold text-[var(--q-text)]">{view.title || t("未命名", "Untitled")}</h1>
-              {view.ops.map((o, i) => (
-                <p key={i} className={cn("min-h-6 rounded px-1 text-[15px] leading-[26px] whitespace-pre-wrap",
-                  o.t === "add" && "bg-[color-mix(in_srgb,#34c759_16%,transparent)]", o.t === "del" && "bg-[color-mix(in_srgb,#ff3b30_12%,transparent)] text-[var(--q-text-caption)] line-through", o.t === "same" && "text-[var(--q-text)]")}>{o.text || " "}</p>
-              ))}
-            </div>
-          )}
+      )}
+      <aside className="pointer-events-auto absolute top-14 right-2 bottom-2 flex w-[300px] flex-col overflow-hidden rounded-[14px] bg-[var(--q-bg-body)] shadow-[0_0_0_0.5px_var(--q-line-sheet),0_8px_28px_rgb(0_0_0/0.10)]" data-testid="history-panel">
+        <div className="flex h-12 flex-none items-center justify-between pr-2 pl-3.5 pt-1"><span className="text-[15px] font-semibold text-[var(--q-text)]">{t("版本历史", "Version history")}</span>
+          <Button variant="ghost" size="icon-sm" aria-label={t("关闭", "Close")} onClick={close}><Glyph name="x" size={16} /></Button></div>
+        <div className="flex-none px-3.5 pb-2">
+          <Segmented className="w-full [&_[role=tablist]]:w-full [&_[role=tab]]:flex-1" value="all" onValueChange={() => {}} options={[{ value: "all", label: t("全部 {0}", "All {0}", [list?.length ?? 0]) }, { value: "named", label: t("已命名 {0}", "Named {0}", [0]), disabled: true }]} />
         </div>
-      </div>
-      <aside className="flex w-[280px] flex-none flex-col border-l-[0.5px] border-[var(--q-line-sheet)] bg-[var(--q-window-opaque)]">
-        <div className="flex h-12 flex-none items-center justify-between pr-2 pl-4"><span className="text-[15px] font-semibold text-[var(--q-text)]">{t("版本历史", "Version history")}</span>
-          <Button variant="ghost" size="icon-sm" aria-label={t("关闭", "Close")} onClick={close}><Glyph name="close" size={16} /></Button></div>
         <div className="q-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3">
           {!list ? <div className="flex h-24 items-center justify-center"><Spinner /></div>
-            : list.length === 0 ? <div className="px-3 py-8 text-center text-[13px] text-[var(--q-text-caption)]">{t("还没有历史版本", "No versions yet")}<div className="mt-1 text-[12px]">{t("编辑时每 5 分钟自动保存一个版本。", "A version is kept every 5 minutes while you edit.")}</div></div>
+            : list.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+                <Glyph name="history" size={28} className="text-[var(--q-text-caption)]" />
+                <div className="mt-3 text-[13px] font-semibold text-[var(--q-text)]">{t("还没有历史版本", "No versions yet")}</div>
+                <div className="mt-1.5 text-[12px] leading-[18px] text-[var(--q-text-caption)]">{t("编辑时每 5 分钟自动保存一份。", "A version is kept every 5 minutes while you edit.")}</div>
+              </div>
             : days.map(([day, vs]) => (
               <div key={day}>
                 <div className="px-3 pt-3 pb-1 text-[12px] font-semibold text-[var(--q-text-caption)]">{day}</div>
                 {vs.map((v) => (
                   <button key={v.id} onClick={() => setPick(v.id)} data-testid="history-row"
                     className={cn("flex w-full flex-col rounded-[9px] px-3 py-2 text-left", pick === v.id ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}>
-                    <span className="text-[13px] text-[var(--q-text)]">{new Date(v.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}{v === list[0] && <span className="ml-2 text-[12px] text-[var(--q-text-caption)]">{t("最新", "Latest")}</span>}</span>
+                    <span className="text-[13px] text-[var(--q-text)]">{new Date(toMs(v.at)).toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" })}{v.id === latest && <span className="ml-2 text-[12px] text-[var(--q-text-caption)]">{t("当前版本", "Current")}</span>}</span>
                     <span className="text-[12px] text-[var(--q-text-caption)]">{v.device || t("你", "You")}</span>
                   </button>
                 ))}

@@ -190,8 +190,9 @@ function useKeys(c: ShellCtx) {
         return;
       }
     };
-    addEventListener("keydown", down);
-    return () => removeEventListener("keydown", down);
+    // capture: the editor stops the keys it handles, the tab and window ones must still reach here
+    addEventListener("keydown", down, true);
+    return () => removeEventListener("keydown", down, true);
   }, []);
 }
 

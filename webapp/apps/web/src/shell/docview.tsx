@@ -10,7 +10,7 @@ import { useCtx } from "./ctx";
 import { useShell } from "./store";
 import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
 import { createRows, type MenuRow } from "./menus";
-import { askDelete, copyLink, download, duplicate, make, pin, saveTemplate } from "./actions";
+import { askDelete, copyLink, download, duplicate, link, make, pin, saveTemplate } from "./actions";
 import type { OpenDoc } from "./docs";
 import { ThumbBlockView } from "./readonly";
 import { isDarkNow } from "./theme";
@@ -36,6 +36,15 @@ export function DocView({ path, paneFirst, paneId }: { path: Path; paneFirst: bo
     { label: t("页面设置", "Page Setup"), icon: "page-width", sub: [
       ...(["standard", "wide", "full"] as const).map((w) => ({ label: { standard: t("标准", "Standard"), wide: t("较宽", "Wide"), full: t("全宽", "Full Width") }[w], checked: width === w, run: () => s.setPrefs((p) => { p.pageWidth = w; }) })),
     ] },
+    "sep",
+    { label: t("移动到", "Move To"), icon: "folder-input", run: () => c.ui.moveTo([path]) },
+    { label: e?.pinned ? t("从“置顶”移除", "Remove from Pinned") : t("添加到“置顶”", "Add to Pinned"), icon: e?.pinned ? "pin-off" : "pin", run: () => void pin(c, path, !e?.pinned) },
+    { label: t("新建子文档", "New child page"), icon: "plus", run: () => void make(c, "doc", path) },
+    "sep",
+    { label: t("在新窗口中打开", "Open in New Window"), icon: "copy", run: () => window.open(link(c, { t: "doc", path }), "_blank") },
+    { label: t("创建副本", "Duplicate"), icon: "copy", run: () => void duplicate(c, path) },
+    { label: t("存为模板", "Save as Template"), icon: "template", run: () => void saveTemplate(c, path) },
+    "sep",
     { label: t("复制", "Copy"), icon: "copy", sub: [
       { label: t("复制链接", "Copy Link"), run: () => void copyLink(c, { t: "doc", path }) },
     ] },
@@ -43,12 +52,6 @@ export function DocView({ path, paneFirst, paneId }: { path: Path; paneFirst: bo
       { label: t("下载", "Download"), run: () => void download(c, path) },
       { label: t("打印", "Print"), run: () => window.print() },
     ] },
-    "sep",
-    { label: t("移动到", "Move To"), icon: "folder-input", run: () => c.ui.moveTo([path]) },
-    { label: e?.pinned ? t("从“置顶”移除", "Remove from Pinned") : t("添加到“置顶”", "Add to Pinned"), icon: e?.pinned ? "pin-off" : "pin", run: () => void pin(c, path, !e?.pinned) },
-    { label: t("新建子文档", "New child page"), icon: "plus", run: () => void make(c, "doc", path) },
-    { label: t("创建副本", "Duplicate"), icon: "copy", run: () => void duplicate(c, path) },
-    { label: t("存为模板", "Save as Template"), icon: "template", run: () => void saveTemplate(c, path) },
     "sep",
     { label: t("文档信息", "Document Info"), icon: "info", run: () => c.ui.info(path) },
     { label: t("版本历史", "Version history"), icon: "history", run: () => c.ui.history(path) },
@@ -59,7 +62,7 @@ export function DocView({ path, paneFirst, paneId }: { path: Path; paneFirst: bo
   const actions = <>
     <ActMenu icon="plus" label={t("新建", "New")} rows={createRows(c, e?.parent ?? s.root(path)?.path ?? path, { newTab: !c.ui.narrow })} testid="doc-new" />
     <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} testid="open-search" />
-    <ActMenu icon="ellipsis" label={t("更多", "More")} rows={rows} testid="doc-more" />
+    <ActMenu icon="ellipsis" label={t("更多", "More")} rows={rows} testid="doc-more" width="lg" />
   </>;
   const dark = isDarkNow();
   const Editor = c.Editor;

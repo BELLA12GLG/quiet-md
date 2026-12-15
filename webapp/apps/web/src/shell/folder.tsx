@@ -3,6 +3,7 @@
 // columns: 4 or more at 240+ each once 4 of 200 fit, else 1–3 at 160+; 24 gutters when folders are
 // among them (they spill past their cell), 16 otherwise; 24 in from the sides, 16 under the header.
 // There is no separate home: a top-level folder's page is its home.
+import { loc, ms as toMs } from "./text";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, ContextMenu, ContextMenuTrigger, DropdownMenu, DropdownMenuTrigger, cn } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
@@ -252,7 +253,7 @@ function FolderCard({ e, w, h }: { e: ShellEntry; w: number; h: number }) {
   );
 }
 
-const fmt = (ms: number) => { const d = new Date(ms), now = new Date(); const same = d.toDateString() === now.toDateString(); return same ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(undefined, { year: d.getFullYear() === now.getFullYear() ? undefined : "numeric", month: "short", day: "numeric" }); };
+const fmt = (at: number) => { const d = new Date(toMs(at)), now = new Date(); const same = d.toDateString() === now.toDateString(); return same ? d.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(loc(), { year: d.getFullYear() === now.getFullYear() ? undefined : "numeric", month: "short", day: "numeric" }); };
 
 function List({ items }: { items: ShellEntry[] }) {
   const c = useCtx();

@@ -18,9 +18,9 @@ export const VERSION = "0.2.12";
 
 export function SETTINGS_PAGES(c: ShellCtx): { id: SettingsPage | "trash"; icon: string; title(): string }[] {
   return [
-    { id: "general", icon: "sliders", title: () => t("通用", "General") },
+    { id: "general", icon: "view-settings", title: () => t("通用", "General") },
     { id: "appearance", icon: "palette", title: () => t("外观", "Appearance") },
-    { id: "editing", icon: "pen", title: () => t("编辑", "Editing") },
+    { id: "editing", icon: "pen-line", title: () => t("编辑", "Editing") },
     { id: "shortcuts", icon: "keyboard", title: () => t("快捷键", "Shortcuts") },
     { id: "sync", icon: "cloud", title: () => t("同步", "Sync") },
     ...(c.backend.listTrash ? [{ id: "trash" as const, icon: "bin", title: () => t("回收站", "Trash") }] : []),

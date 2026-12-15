@@ -1,6 +1,7 @@
 // The pages beside the folders and documents: 回收站 (trash.rs: 标题 / 位置 / 剩余时间, 恢复 and 彻底删除,
 // 清空回收站), 评论 (comments_page.rs: every thread of a top-level folder, 未解决 / 已解决 / 全部), 资源
 // (assets_page.rs: the pictures and files its pages hold) and 模板 (templates.rs: the 模板 folder).
+import { ms as toMs } from "./text";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar, Button, ContextMenu, ContextMenuTrigger, DropdownMenu, DropdownMenuTrigger, Segmented, Spinner, cn, toast } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
@@ -15,23 +16,29 @@ import { KIND_GLYPH, templatesFolder, templatesOf, fromTemplate } from "./action
 import type { Trashed, ShellEntry } from "./backend";
 import { assets } from "./text";
 import { when } from "./search";
-import emptyTrash from "../../../../../assets/illus/empty-trash.svg";
-import emptyPictures from "../../../../../assets/illus/empty-pictures.svg";
-import emptyList from "../../../../../assets/illus/empty-list.svg";
+import emptyTrashL from "../../../../../assets/illus/empty-trash.svg";
+import emptyPicturesL from "../../../../../assets/illus/empty-pictures.svg";
+import emptyListL from "../../../../../assets/illus/empty-list.svg";
+import emptyTrashD from "../../../../../assets/illus/dark/empty-trash.svg";
+import emptyPicturesD from "../../../../../assets/illus/dark/empty-pictures.svg";
+import emptyListD from "../../../../../assets/illus/dark/empty-list.svg";
+import { isDarkNow } from "./theme";
+const ART = { trash: [emptyTrashL, emptyTrashD], pictures: [emptyPicturesL, emptyPicturesD], list: [emptyListL, emptyListD] } as const;
+const emptyTrash = "trash", emptyPictures = "pictures", emptyList = "list";
 
 const TRASH_DAYS = 30;
 
 function Page({ title, actions, paneFirst, children, testid }: { title: string; actions?: React.ReactNode; paneFirst: boolean; children: React.ReactNode; testid: string }) {
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid={testid}>
-      <TopBar crumbs={[{ label: title }]} actions={actions} paneFirst={paneFirst} />
+      <TopBar crumbs={[{ label: title }]} actions={actions} paneFirst={paneFirst} heading />
       <div className="q-scroll min-h-0 flex-1 overflow-y-auto">{children}</div>
     </div>
   );
 }
 
-function Empty({ art, text }: { art: string; text: string }) {
-  return <div className="flex h-[60vh] flex-col items-center justify-center gap-3 text-[13px] text-[var(--q-text-caption)]"><img src={art} alt="" className="w-[160px] opacity-90 dark:opacity-70" />{text}</div>;
+function Empty({ art, text }: { art: keyof typeof ART; text: string }) {
+  return <div className="flex h-[calc(100%-48px)] min-h-[300px] flex-col items-center justify-center gap-3 pb-12 text-[13px] text-[var(--q-text-caption)]"><img src={ART[art][isDarkNow() ? 1 : 0]} alt="" className="w-[120px]" />{text}</div>;
 }
 
 // ---- 回收站
@@ -49,7 +56,7 @@ export function TrashPage({ root, paneFirst }: { root: Path; paneFirst: boolean 
     void Promise.all(all).then((x) => live && setList(x.flat().sort((a, b) => b.deleted - a.deleted)));
     return () => { live = false; };
   }, [c, roots, rev]);
-  const left = (d: number) => { const sec = Math.max(0, d / 1000 + TRASH_DAYS * 86400 - Date.now() / 1000); return sec < 86400 ? t("即将彻底删除", "Deleted soon") : t("{0} 天", "{0} days", [Math.ceil(sec / 86400)]); };
+  const left = (d: number) => { const sec = Math.max(0, toMs(d) / 1000 + TRASH_DAYS * 86400 - Date.now() / 1000); return sec < 86400 ? t("即将彻底删除", "Deleted soon") : t("{0} 天", "{0} days", [Math.ceil(sec / 86400)]); };
   const where = (x: Trashed) => { const p = x.parent && s.entry(x.parent); return p ? p.title : s.root(x.path)?.name ?? t("我的文档", "My Documents"); };
   const restore = async (x: Trashed) => { await c.backend.restore?.(x.path); await s.refresh(); setRev((r) => r + 1); toast(t("恢复成功", "Restored"), {}, "success"); };
   const purge = (xs: Trashed[]) => c.ui.confirm({
@@ -63,6 +70,10 @@ export function TrashPage({ root, paneFirst }: { root: Path; paneFirst: boolean 
   ];
   const actions = <>
     {list && list.length > 0 && <Button variant="ghost" size="sm" className="mr-1" onClick={() => purge(list)}><Glyph name="bin" size={16} />{t("清空回收站", "Empty Trash")}</Button>}
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="mr-1 text-[14px]">{t("{0} 天后自动删除", "Delete after {0} days", [TRASH_DAYS])}<Glyph name="chevron-down" size={14} /></Button></DropdownMenuTrigger>
+      <MenuRows kind="dropdown" align="end" rows={[{ label: t("{0} 天后", "After {0} days", [TRASH_DAYS]), checked: true, run: () => {} }, { label: t("在网页版里由文件夹所在的设备决定", "Set by the folder's own device"), disabled: true }]} />
+    </DropdownMenu>
     <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} />
   </>;
   return (
