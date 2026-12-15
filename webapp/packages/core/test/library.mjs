@@ -65,3 +65,38 @@ const u = other.create("md", "");
 assert.equal(other.list().find((e) => e.id === u).path, "Untitled.md");
 Library.setUntitled("未命名文档");
 console.log("library: reorder / move across top-level folders / saveVersion / untitled pass");
+
+// 导入思源笔记 in the Worker as on the desktop: a database becomes a 数据表 (a .sqlite file through
+// SQLite in wasm, which the table package then opens), not a static table. core's fixture
+// notebook, packed as a .sy.zip the way the native test (web-core tests.rs) packs it.
+{
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, mkdirSync, cpSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const data = here("../../../../crates/core/tests/fixtures/siyuan/data");
+  const tmp = mkdtempSync(join(tmpdir(), "quiet-siyuan-"));
+  const nb = join(tmp, "读书笔记");
+  mkdirSync(nb);
+  cpSync(join(data, "20240101000000-nbnotes"), nb, { recursive: true });
+  cpSync(join(data, "assets"), join(nb, "assets"), { recursive: true });
+  cpSync(join(data, "storage"), join(nb, "storage"), { recursive: true });
+  execFileSync("zip", ["-qr", "x.sy.zip", "读书笔记"], { cwd: tmp });
+  const zip = new Uint8Array(readFileSync(join(tmp, "x.sy.zip")));
+  rmSync(tmp, { recursive: true, force: true });
+  const sy = Library.open("/siyuan");
+  const labels = { attributes: "思源笔记属性", block: "块", name: "属性", value: "值", document: "文档", query: "查询：", note: "文档", end: "（结束）", links: "（链接）" };
+  const r = sy.importSiyuan(zip, "读书笔记.sy.zip", null, labels, "思源笔记");
+  assert.equal(r.docs, 3, JSON.stringify(r));
+  assert.equal(r.tables.length, 1, JSON.stringify(r));
+  const walk = (d) => Library.readDir(d).flatMap((n) => n.endsWith("/") ? walk(d + "/" + n.slice(0, -1)) : [d + "/" + n]);
+  const all = walk("/siyuan");
+  const sheet = all.find((p) => p.endsWith(".sqlite"));
+  assert.ok(sheet, all.join(", "));
+  const loaded = w.tableCall("load", sheet, "{}", new Uint8Array());
+  assert.equal(loaded.status, 200, JSON.stringify(loaded.error));
+  assert.ok(loaded.body.length > 0);
+  const pages = all.filter((p) => p.endsWith(".xml")).map((p) => new TextDecoder().decode(Library.read(p)));
+  assert.ok(pages.some((x) => x.includes("<datatable ")), "a page shows the 数据表");
+  console.log(`library: 思源 import with ${r.tables.length} 数据表 (${sheet.split("/").pop()}) pass`);
+}
