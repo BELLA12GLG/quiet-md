@@ -45,6 +45,9 @@ const OVERLAP: f32 = 2. * FLARE - 6.;
 const FOOT: f32 = 4.;
 /// The strip's own top padding, above the tabs.
 const STRIP_TOP: f32 = 4.;
+/// The line the strip's tabs, its "+" and the sidebar's button stand on (and the traffic lights,
+/// when it holds the window's corner): the middle between its top padding and its foot.
+pub const STRIP_LINE: f32 = STRIP_TOP + (STRIP_H - STRIP_TOP - FOOT) / 2.;
 /// How near either end of the tabs a dragged tab scrolls them, and how far each frame.
 const EDGE: f32 = 32.;
 const EDGE_STEP: f32 = 8.;
@@ -1372,6 +1375,8 @@ impl Workspace {
                 if let Some(el) = self.render_parked_pane(p, strip, tl, widths.get(&p).copied().unwrap_or(total), window, cx) { behind.push((p, el)) }
             }
         }
+        // the traffic lights on the strip's line when it holds the window's corner, else the header's
+        self.set_lights_line(if strip && !self.sidebar_open { STRIP_LINE } else { crate::app::HEADER_H / 2. }, window);
         let f = self.tabs.focus;
         self.tabs.corner.set(!self.sidebar_open && !strip && (!split || tl == f));
         self.tabs.pane_w.set(widths.get(&f).copied().unwrap_or(total));
