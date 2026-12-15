@@ -8,6 +8,7 @@ import type { BlockId, Change, Op, RenderBlock, Span } from "@quiet/core";
 import type { BlockHost, BlocksOp, BlocksSession } from "../src/host";
 import { install } from "../src/index";
 import { mockBackend } from "./backend";
+import { CommentsDemo } from "../src/comments/demo";
 import { withExtras } from "./extras";
 import allBlocks from "../../../../crates/core/tests/fixtures/all-blocks.xml?raw";
 import extra from "./extra.xml?raw";
@@ -119,6 +120,7 @@ function App() {
     }, e => setErr(String(e)));
   }, [doc]);
   const page = useMemo(() => host && <Doc host={host.host} store={host.store} />, [host]);
+  if (q.get("panel") === "comments" && host) return <CommentsDemo editor={host.host} />;
   return <div className="q-editor g-page">{err ? <pre>{err}</pre> : page ?? "载入引擎…"}</div>;
 }
 
