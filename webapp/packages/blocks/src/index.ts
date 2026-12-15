@@ -13,6 +13,7 @@ import * as misc from "./misc/index";
 
 export type * from "./host";
 export { CommentsPanel } from "./comments/panel";
+export { CommentButton, CommentTool, commentShortcut, isCommentShortcut, commentMarkClass, commentsChanged, setActiveComment } from "./comments/index";
 
 export function install(r: Registry) {
   for (const m of [table, image, file, math, code, inline, comments, misc]) m.register(r);
