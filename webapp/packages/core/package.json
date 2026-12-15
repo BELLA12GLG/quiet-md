@@ -6,7 +6,8 @@
     ".": "./src/index.ts",
     "./engine": "./src/engine.ts",
     "./library": "./src/library.ts",
-    "./segment": "./src/segment.ts"
+    "./segment": "./src/segment.ts",
+    "./emoji": "./src/emoji.ts"
   },
   "imports": {
     "#core": {
@@ -21,7 +22,8 @@
   "scripts": {
     "build:wasm": "scripts/build-wasm.sh",
     "dev:wasm": "FAST=1 scripts/build-wasm.sh",
-    "test": "node test/roundtrip.mjs && node test/edits.mjs && node test/library.mjs",
-    "demo": "node demo/serve.mjs"
+    "test": "node test/roundtrip.mjs && node test/edits.mjs && node test/library.mjs && node test/emoji.mjs",
+    "demo": "node demo/serve.mjs",
+    "build:emoji": "node scripts/build-emoji.mjs"
   }
 }
