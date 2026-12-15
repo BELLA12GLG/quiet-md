@@ -176,6 +176,33 @@ pub mod color {
     pub fn disabled() -> Hsla { alpha(muted_foreground(), 0.5) }
     /// shadcn's overlay under a dialog: `black/10`.
     pub fn overlay() -> Hsla { crate::theme::rgbaf(0, 0, 0, 0.1) }
+
+    // shadcn's sidebar names (themes.ts `sidebar-*`), over what Quiet's sidebar does draw: it sits
+    // on the window's own ground (`theme.rs`, CLAUDE.md), so these are `Theme`'s, not shadcn's values.
+    /// `sidebar`: the window's ground the sidebar sits on.
+    pub fn sidebar() -> Hsla { crate::theme::Theme::window() }
+    /// `sidebar-foreground`: a row's label.
+    pub fn sidebar_foreground() -> Hsla { crate::theme::Theme::sidebar_text() }
+    /// `sidebar-primary`: the sidebar has none of its own, so the app's `primary`.
+    pub fn sidebar_primary() -> Hsla { primary() }
+    pub fn sidebar_primary_foreground() -> Hsla { primary_foreground() }
+    /// `sidebar-accent`: the selected row (`data-active`); a row under the pointer is fainter
+    /// (`Theme::sidebar_hover`), where shadcn takes `sidebar-accent` for both.
+    pub fn sidebar_accent() -> Hsla { crate::theme::Theme::sidebar_selected() }
+    /// `sidebar-accent-foreground`: the selected row's label.
+    pub fn sidebar_accent_foreground() -> Hsla { crate::theme::Theme::sidebar_text_on() }
+    /// `sidebar-border`: the sidebar draws none (no panel, border or shadow); the app's `border`.
+    pub fn sidebar_border() -> Hsla { border() }
+    /// `sidebar-ring`: the edge of a row being renamed, the sidebar's one focus mark.
+    pub fn sidebar_ring() -> Hsla { crate::theme::Theme::sidebar_field_edge() }
+
+    // shadcn's chart colours, Neutral (themes.ts `chart-1` … `chart-5`, the same in both looks):
+    // oklch(0.87 0 0), (0.556 0 0), (0.439 0 0), (0.371 0 0), (0.269 0 0), in sRGB by CSS Color 4.
+    pub fn chart_1() -> Hsla { hex(N300) }
+    pub fn chart_2() -> Hsla { hex(N500) }
+    pub fn chart_3() -> Hsla { hex(N600) }
+    pub fn chart_4() -> Hsla { hex(N700) }
+    pub fn chart_5() -> Hsla { hex(N800) }
 }
 
 /// The option colours of 单选 / 多选 (shadcn has none; ours), the twenty slots files store by number:
