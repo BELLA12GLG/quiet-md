@@ -1,0 +1,127 @@
+//! The document library (`fdl_core::store::Store`) for the web: in a Worker over fdl_core's
+//! in-memory file system (`vfs`), which the browser backend fills from OPFS and empties back
+//! (`vfs_*`, `take_journal`). JSON in and out; the TypeScript side is
+//! webapp/packages/core/src/library.ts. A page opened for editing goes to the main thread as
+//! DocxXML whatever its file is (`open_doc`), and comes back the same way (`save_doc`), so
+//! Markdown files keep what only the library knows of them (column widths, folds, comments).
+use fdl_core::store::{DocKind, Entry, Store};
+use serde_json::{Value, json};
+use std::path::PathBuf;
+
+pub struct Library { pub store: Store }
+
+fn err(e: impl std::fmt::Display) -> String { e.to_string() }
+
+fn kind_name(k: DocKind) -> &'static str {
+    match k { DocKind::Doc => "doc", DocKind::Board => "board", DocKind::Table => "table" }
+}
+
+/// Up to `n` characters round the first place `q` is in `body`.
+fn snippet(body: &str, at: usize, n: usize) -> String {
+    let start = body[..at].char_indices().rev().nth(n / 3).map_or(0, |(i, _)| i);
+    body[start..].chars().take(n).collect::<String>().replace('\n', " ")
+}
+
+impl Library {
+    pub fn open(root: &str) -> Result<Library, String> {
+        Ok(Library { store: Store::open_at(PathBuf::from(root)).map_err(err)? })
+    }
+
+    fn entry(&self, e: &Entry) -> Value {
+        json!({
+            "id": e.id, "title": e.title, "icon": e.icon, "kind": kind_name(self.store.kind(&e.id)), "markdown": self.store.is_markdown(&e.id),
+            "folder": e.meta.folder.is_some(), "parent": e.meta.parent, "pinned": e.meta.pinned, "created": e.meta.created, "modified": e.meta.modified,
+            "order": e.meta.order, "note": e.note, "tags": e.tags, "path": e.meta.rel,
+        })
+    }
+
+    /// Every page and folder, in the order the library keeps them.
+    pub fn list(&mut self) -> Value {
+        let es = self.store.list();
+        Value::Array(es.iter().map(|e| self.entry(e)).collect())
+    }
+
+    /// Titles first (also by their pinyin), then bodies; at most `limit`.
+    pub fn search(&mut self, q: &str, limit: usize) -> Value {
+        let q = q.trim();
+        if q.is_empty() { return json!([]) }
+        let lower = q.to_lowercase();
+        let es = self.store.list();
+        let mut titles = vec![];
+        let mut bodies = vec![];
+        for e in &es {
+            if e.title.to_lowercase().contains(&lower) || fdl_core::spell::matches(&e.title, q) {
+                titles.push(json!({ "id": e.id, "title": e.title, "icon": e.icon, "snippet": snippet(&e.body, 0, 80), "in": "title" }));
+            } else if let Some(at) = e.body.to_lowercase().find(&lower) {
+                // `to_lowercase` can move offsets in a few scripts: find the place again in the original if it moved.
+                let at = if e.body.is_char_boundary(at) { at } else { 0 };
+                bodies.push(json!({ "id": e.id, "title": e.title, "icon": e.icon, "snippet": snippet(&e.body, at, 80), "in": "body" }));
+            }
+        }
+        titles.extend(bodies);
+        titles.truncate(limit);
+        Value::Array(titles)
+    }
+
+    /// A page for the editor: DocxXML, whether its file is Markdown, its title and kind.
+    pub fn open_doc(&mut self, id: &str) -> Result<Value, String> {
+        let doc = self.store.load_for_edit(id, false).map_err(err)?;
+        Ok(json!({ "id": id, "docxml": fdl_core::docxml::serialize(&doc), "markdown": self.store.is_markdown(id), "kind": kind_name(self.store.kind(id)), "title": doc.title.text }))
+    }
+
+    /// The editor's page back (DocxXML), saved as the desktop's editor saves: merged with a change
+    /// made outside since it was opened.
+    pub fn save_doc(&mut self, id: &str, docxml: &str) -> Result<Value, String> {
+        let doc = fdl_core::docxml::parse(docxml).map_err(err)?;
+        let m = self.store.save_editor(id, &doc).map_err(err)?;
+        let merged = self.store.take_outside_merge(id).map(|o| fdl_core::docxml::serialize(&o.doc));
+        Ok(json!({ "modified": m.modified, "merged": merged }))
+    }
+
+    /// The editor closed the page.
+    pub fn close_doc(&mut self, id: &str) { self.store.forget_loaded(id) }
+
+    /// A new page in folder `parent`: `kind` doc (DocxXML), md, board, table or folder.
+    pub fn create(&mut self, kind: &str, title: &str, parent: Option<&str>) -> Result<String, String> {
+        let mut doc = fdl_core::model::Document { title: fdl_core::model::RichText::plain(title), ..Default::default() };
+        match kind {
+            "md" => { doc.props = Some(String::new()); self.store.create_markdown_in(&doc, "", parent).map_err(err) }
+            "folder" => self.store.create_folder(title, parent).map_err(err),
+            "board" => self.store.create_board_in(title, &Default::default(), parent).map_err(err),
+            "table" => {
+                let base = fdl_core::table::model::Base::blank_named(fdl_core::time::now_ms() as i64, title, "名称");
+                self.store.create_table_in(title, &base, parent).map_err(err)
+            }
+            _ => self.store.create_from_in(&doc, parent).map_err(err),
+        }
+    }
+
+    pub fn rename(&mut self, id: &str, title: &str) -> Result<(), String> { self.store.rename(id, title).map(|_| ()).map_err(err) }
+    pub fn set_parent(&mut self, id: &str, parent: Option<&str>) -> Result<(), String> { self.store.set_parent(id, parent).map(|_| ()).map_err(err) }
+    pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.set_pinned(id, on).map_err(err) }
+    pub fn trash(&mut self, id: &str) -> Result<(), String> { self.store.delete(id, None).map_err(err) }
+    pub fn restore(&mut self, id: &str) -> Result<bool, String> { self.store.restore(id).map_err(err) }
+    pub fn purge(&mut self, id: &str) -> Result<(), String> { self.store.purge(id).map_err(err) }
+
+    pub fn list_trash(&mut self) -> Value {
+        Value::Array(self.store.list_trash().iter().map(|t| json!({ "id": t.id, "title": t.title, "icon": t.icon, "deleted": t.deleted, "parent": t.parent })).collect())
+    }
+
+    pub fn versions(&self, id: &str) -> Value {
+        Value::Array(self.store.versions(id).iter().map(|v| json!({ "name": v.name, "ms": v.ms, "size": v.size, "label": v.label })).collect())
+    }
+
+    /// A version as DocxXML, to show or to put back with `save_doc`.
+    pub fn version(&self, id: &str, name: &str) -> Result<String, String> {
+        self.store.version_document(id, name).map(|d| fdl_core::docxml::serialize(&d)).map_err(err)
+    }
+
+    /// 恢复 a version: the present kept as a version first; the page as it is now, as DocxXML.
+    pub fn restore_version(&mut self, id: &str, name: &str) -> Result<String, String> {
+        let doc = self.store.restore_version(id, name).map_err(err)?;
+        self.store.save(id, &doc).map_err(err)?;
+        Ok(fdl_core::docxml::serialize(&doc))
+    }
+
+    pub fn warnings(&mut self) -> Vec<String> { std::mem::take(&mut self.store.warnings) }
+}

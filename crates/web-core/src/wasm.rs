@@ -1,0 +1,178 @@
+//! The bindings: JSON strings and byte arrays across, the TypeScript wrapper
+//! (webapp/packages/core/src/engine.ts) parses them into the contract's types.
+use crate::extras;
+#[cfg(feature = "library")]
+use crate::library::Library;
+use crate::session::{Kind, Session};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = console, js_name = error)]
+    fn console_error(s: &str);
+}
+
+/// A panic says what it was in the console before the module traps.
+#[wasm_bindgen(start)]
+pub fn start() {
+    std::panic::set_hook(Box::new(|p| console_error(&format!("quiet engine: {p}"))));
+}
+
+fn js(e: String) -> JsError { JsError::new(&e) }
+fn kind(k: &str) -> Result<Kind, JsError> { Kind::of(k).map_err(js) }
+fn opt(s: &str) -> Option<&str> { Some(s).filter(|s| !s.is_empty()) }
+fn ids(v: Vec<u64>) -> Vec<f64> { v.into_iter().map(|x| x as f64).collect() }
+
+#[wasm_bindgen]
+pub struct DocSession(Session);
+
+/// `Engine.open`.
+#[wasm_bindgen(js_name = openDoc)]
+pub fn open_doc(bytes: &[u8], kind_: &str, name: &str) -> Result<DocSession, JsError> {
+    Ok(DocSession(Session::open(bytes, kind(kind_)?, name).map_err(js)?))
+}
+
+#[wasm_bindgen]
+impl DocSession {
+    pub fn title(&self) -> String { self.0.title().to_string() }
+    pub fn icon(&self) -> Option<String> { self.0.icon() }
+    pub fn cover(&self) -> String { self.0.cover().to_string() }
+    pub fn props(&self) -> Option<String> { self.0.props() }
+    pub fn roots(&self) -> Vec<f64> { ids(self.0.roots()) }
+    pub fn units(&self) -> Vec<f64> { ids(self.0.units()) }
+    pub fn block(&self, id: f64) -> String { self.0.block(id as u64).to_string() }
+    pub fn selection(&self) -> String { self.0.selection().to_string() }
+    pub fn extra(&self) -> String { self.0.extra().to_string() }
+    pub fn generation(&self) -> f64 { self.0.generation() as f64 }
+    pub fn exec(&mut self, op: &str) -> Result<String, JsError> {
+        let op: serde_json::Value = serde_json::from_str(op).map_err(|e| JsError::new(&e.to_string()))?;
+        self.0.exec(&op).map(|c| c.to_string()).map_err(js)
+    }
+    pub fn copy(&self) -> String { self.0.copy().to_string() }
+    pub fn serialize(&mut self) -> Vec<u8> { self.0.serialize().into_bytes() }
+    pub fn docxml(&self) -> String { self.0.docxml() }
+    pub fn receive(&mut self, bytes: &[u8]) -> Result<String, JsError> { self.0.receive(bytes).map(|c| c.to_string()).map_err(js) }
+    #[wasm_bindgen(js_name = setTyping)]
+    pub fn set_typing(&mut self, json: &str) { if let Ok(v) = serde_json::from_str(json) { self.0.set_typing(&v) } }
+    #[wasm_bindgen(js_name = wordAt)]
+    pub fn word_at(&self, id: f64, offset: u32) -> String { self.0.word_at(id as u64, offset as usize).to_string() }
+}
+
+// ---- the library, in a Worker (its own build: feature `library`)
+#[cfg(feature = "library")]
+mod lib {
+use super::*;
+use js_sys::Uint8Array;
+use std::path::Path;
+
+#[wasm_bindgen(js_name = Library)]
+pub struct WasmLibrary(Library);
+
+
+#[wasm_bindgen(js_class = Library)]
+impl WasmLibrary {
+    /// The library at `root` in the in-memory file system; `settings`: where the app's settings live there.
+    pub fn open(root: &str, settings: &str) -> Result<WasmLibrary, JsError> {
+        fdl_core::store::Store::set_web_settings_dir(settings.into());
+        Ok(WasmLibrary(Library::open(root).map_err(js)?))
+    }
+    pub fn list(&mut self) -> String { self.0.list().to_string() }
+    pub fn search(&mut self, q: &str, limit: u32) -> String { self.0.search(q, limit as usize).to_string() }
+    #[wasm_bindgen(js_name = openDoc)]
+    pub fn open_doc(&mut self, id: &str) -> Result<String, JsError> { self.0.open_doc(id).map(|v| v.to_string()).map_err(js) }
+    #[wasm_bindgen(js_name = saveDoc)]
+    pub fn save_doc(&mut self, id: &str, docxml: &str) -> Result<String, JsError> { self.0.save_doc(id, docxml).map(|v| v.to_string()).map_err(js) }
+    #[wasm_bindgen(js_name = closeDoc)]
+    pub fn close_doc(&mut self, id: &str) { self.0.close_doc(id) }
+    pub fn create(&mut self, kind_: &str, title: &str, parent: &str) -> Result<String, JsError> { self.0.create(kind_, title, opt(parent)).map_err(js) }
+    pub fn rename(&mut self, id: &str, title: &str) -> Result<(), JsError> { self.0.rename(id, title).map_err(js) }
+    #[wasm_bindgen(js_name = setParent)]
+    pub fn set_parent(&mut self, id: &str, parent: &str) -> Result<(), JsError> { self.0.set_parent(id, opt(parent)).map_err(js) }
+    #[wasm_bindgen(js_name = setPinned)]
+    pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), JsError> { self.0.set_pinned(id, on).map_err(js) }
+    pub fn trash(&mut self, id: &str) -> Result<(), JsError> { self.0.trash(id).map_err(js) }
+    pub fn restore(&mut self, id: &str) -> Result<bool, JsError> { self.0.restore(id).map_err(js) }
+    pub fn purge(&mut self, id: &str) -> Result<(), JsError> { self.0.purge(id).map_err(js) }
+    #[wasm_bindgen(js_name = listTrash)]
+    pub fn list_trash(&mut self) -> String { self.0.list_trash().to_string() }
+    pub fn versions(&self, id: &str) -> String { self.0.versions(id).to_string() }
+    pub fn version(&self, id: &str, name: &str) -> Result<String, JsError> { self.0.version(id, name).map_err(js) }
+    #[wasm_bindgen(js_name = restoreVersion)]
+    pub fn restore_version(&mut self, id: &str, name: &str) -> Result<String, JsError> { self.0.restore_version(id, name).map_err(js) }
+    pub fn warnings(&mut self) -> Vec<String> { self.0.warnings() }
+}
+
+// ---- the in-memory file system the library runs on
+
+#[wasm_bindgen(js_name = vfsWrite)]
+pub fn vfs_write(path: &str, bytes: &[u8]) -> Result<(), JsError> {
+    let p = Path::new(path);
+    if let Some(d) = p.parent() { fdl_core::vfs::create_dir_all(d).map_err(|e| JsError::new(&e.to_string()))?; }
+    fdl_core::vfs::write(p, bytes).map_err(|e| JsError::new(&e.to_string()))
+}
+/// A file put in as it already is on disk (OPFS): not journaled as a change.
+#[wasm_bindgen(js_name = vfsSeed)]
+pub fn vfs_seed(path: &str, bytes: &[u8]) { fdl_core::vfs::unjournaled(|| fdl_core::vfs::seed(Path::new(path), bytes.to_vec())) }
+#[wasm_bindgen(js_name = vfsRead)]
+pub fn vfs_read(path: &str) -> Option<Uint8Array> { fdl_core::vfs::read(path).ok().map(|b| Uint8Array::from(&b[..])) }
+#[wasm_bindgen(js_name = vfsRemove)]
+pub fn vfs_remove(path: &str) -> bool { fdl_core::vfs::remove_file(path).is_ok() || fdl_core::vfs::remove_dir_all(path).is_ok() }
+/// Names in folder `path`, a folder's ending in `/`.
+#[wasm_bindgen(js_name = vfsList)]
+pub fn vfs_list(path: &str) -> Vec<String> {
+    use fdl_core::vfs::PathExt;
+    fdl_core::vfs::read_dir(path).into_iter().flatten().flatten().map(|e| {
+        let p = e.path();
+        let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if p.fs_is_dir() { n + "/" } else { n }
+    }).collect()
+}
+/// A file left in OPFS (`len` bytes, changed at `modified_ms`): read through the loader when used.
+#[wasm_bindgen(js_name = vfsSeedBacked)]
+pub fn vfs_seed_backed(path: &str, len: f64, modified_ms: f64) { fdl_core::vfs::seed_backed(Path::new(path), Path::new(path), len as u64, modified_ms as u64) }
+/// Files left in OPFS are read by the script's global `quietRead(key)` (synchronous, Uint8Array or null).
+#[wasm_bindgen(js_name = vfsSetLoader)]
+pub fn vfs_set_loader() { fdl_core::vfs::set_loader(load) }
+fn load(key: &Path) -> Option<Vec<u8>> {
+    use wasm_bindgen::JsCast;
+    let f = js_sys::Reflect::get(&js_sys::global(), &"quietRead".into()).ok()?.dyn_into::<js_sys::Function>().ok()?;
+    let v = f.call1(&JsValue::NULL, &key.to_string_lossy().as_ref().into()).ok()?;
+    if v.is_null() || v.is_undefined() { return None }
+    Some(Uint8Array::new(&v).to_vec())
+}
+/// Let go of a file's bytes now kept in OPFS as `path` (not if it changed length or is open).
+#[wasm_bindgen(js_name = vfsEvict)]
+pub fn vfs_evict(path: &str, len: f64) -> bool { fdl_core::vfs::evict(Path::new(path), len as u64) }
+/// The OPFS key of a file not read into memory yet (after a rename or move: where it was).
+#[wasm_bindgen(js_name = vfsBackingKey)]
+pub fn vfs_backing_key(path: &str) -> Option<String> { fdl_core::vfs::backing_key(Path::new(path)).map(|p| p.to_string_lossy().into_owned()) }
+/// Record the files written from now on, for the backend to put back in OPFS (`takeJournal`).
+#[wasm_bindgen(js_name = vfsJournal)]
+pub fn vfs_journal(on: bool) { fdl_core::vfs::journal(on) }
+#[wasm_bindgen(js_name = takeJournal)]
+pub fn take_journal() -> Vec<String> { fdl_core::vfs::take_journal().into_iter().map(|p| p.to_string_lossy().into_owned()).collect() }
+
+}
+
+// ---- boards, exports, 数据表
+
+#[wasm_bindgen(js_name = boardScene)]
+pub fn board_scene(file: &str) -> Result<String, JsError> { extras::board_scene(file).map_err(js) }
+#[wasm_bindgen(js_name = boardFile)]
+pub fn board_file(scene: &str) -> Result<String, JsError> { extras::board_file(scene).map_err(js) }
+#[wasm_bindgen(js_name = boardFromClipboard)]
+pub fn board_from_clipboard(text: &str) -> Option<String> { extras::board_from_clipboard(text) }
+#[wasm_bindgen(js_name = toMarkdown)]
+pub fn to_markdown(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsError> { extras::to_markdown(bytes, kind(kind_)?, name).map_err(js) }
+#[wasm_bindgen(js_name = toHtml)]
+pub fn to_html(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsError> { extras::to_html(bytes, kind(kind_)?, name).map_err(js) }
+#[wasm_bindgen(js_name = plainText)]
+pub fn plain_text(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsError> { extras::plain_text(bytes, kind(kind_)?, name).map_err(js) }
+#[wasm_bindgen(js_name = markdownToDocxml)]
+pub fn markdown_to_docxml(md: &str) -> String { extras::markdown_to_docxml(md) }
+#[wasm_bindgen(js_name = htmlToDocxml)]
+pub fn html_to_docxml(html: &str) -> String { extras::html_to_docxml(html) }
+#[wasm_bindgen(js_name = tableBlank)]
+pub fn table_blank(name: &str, column: &str) -> Vec<u8> { extras::table_blank(name, column) }
+#[wasm_bindgen(js_name = tableQuery)]
+pub fn table_query(wire: &[u8], table: &str, view: &str) -> Result<String, JsError> { extras::table_query(wire, opt(table), opt(view)).map(|v| v.to_string()).map_err(js) }

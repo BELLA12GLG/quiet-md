@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiet engine (wasm) demo</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #1f2329; --muted: #8f959e; --line: #dee0e3; --soft: #f5f6f7; --accent: #3370ff; --caret: #3370ff; --sel: rgba(51,112,255,.18); }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1a1a1a; --fg: #ebebeb; --muted: #8a8a8a; --line: #333; --soft: #242424; --accent: #4c88ff; --caret: #6b9cff; --sel: rgba(76,136,255,.3); } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--bg); font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  header b { color: var(--fg); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; max-width: 1200px; margin: 0 auto; padding: 24px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; padding: 16px; } aside { display: none; } }
+  #doc { outline: none; cursor: text; min-height: 60vh; }
+  #doc h1.title { font-size: 32px; margin: 0 0 16px; }
+  .b { margin: 2px 0; position: relative; white-space: pre-wrap; word-break: break-word; min-height: 1.7em; }
+  .kids { padding-left: 24px; }
+  .h1 { font-size: 26px; font-weight: 600; margin-top: 18px; } .h2 { font-size: 22px; font-weight: 600; margin-top: 14px; } .h3 { font-size: 19px; font-weight: 600; } .h4,.h5,.h6,.h7,.h8,.h9 { font-weight: 600; }
+  .mark { display: inline-block; width: 22px; margin-left: -22px; color: var(--muted); text-align: center; }
+  .todo.done .t { color: var(--muted); text-decoration: line-through; }
+  .code { font: 13px/1.6 ui-monospace, Menlo, monospace; background: var(--soft); border-radius: 6px; padding: 10px 12px; }
+  .quote { border-left: 3px solid var(--line); padding-left: 12px; color: var(--muted); }
+  .callout { border: 1px solid var(--line); background: var(--soft); border-radius: 8px; padding: 8px 12px 8px 40px; }
+  .callout > .emoji { position: absolute; left: 12px; top: 8px; }
+  .atom { color: var(--muted); font-size: 13px; border: 1px dashed var(--line); border-radius: 6px; padding: 6px 10px; }
+  .grid { display: flex; gap: 16px; } .grid > .col { flex: 1; min-width: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 4px 0; } td { border: 1px solid var(--line); padding: 4px 8px; vertical-align: top; }
+  hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
+  .eq { font-family: "Times New Roman", serif; font-style: italic; background: var(--soft); border-radius: 4px; padding: 0 3px; }
+  .chip { background: var(--soft); border-radius: 4px; padding: 0 4px; font-size: 13px; }
+  code.ic { font: 0.88em ui-monospace, Menlo, monospace; background: var(--soft); border-radius: 4px; padding: 1px 4px; }
+  a { color: var(--accent); }
+  .caret { display: inline-block; width: 2px; height: 1.2em; margin: 0 -1px; vertical-align: text-bottom; background: var(--caret); animation: blink 1s steps(1) infinite; }
+  .sel { background: var(--sel); }
+  .bsel { box-shadow: 0 0 0 2px var(--sel); border-radius: 4px; background: var(--sel); }
+  @keyframes blink { 50% { opacity: 0; } }
+  aside { font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 90px); overflow: auto; }
+  aside pre { white-space: pre-wrap; word-break: break-all; background: var(--soft); border-radius: 6px; padding: 8px; margin: 0 0 8px; color: var(--fg); }
+  #ime { position: fixed; left: -1000px; top: 0; width: 10px; height: 10px; opacity: 0; }
+  .c-red { color: #f54a45 } .c-orange { color: #ff8800 } .c-yellow { color: #dc9b04 } .c-green { color: #2ea121 } .c-blue { color: #245bdb } .c-purple { color: #6425d0 } .c-gray { color: #8f959e }
+  .bg-light-red { background: #fde2e2 } .bg-light-orange { background: #feead2 } .bg-light-yellow { background: #ffffd1 } .bg-light-green { background: #d9f5d6 } .bg-light-blue { background: #e1eaff } .bg-light-purple { background: #ece2fe } .bg-light-gray { background: #eff0f1 }
+  @media (prefers-color-scheme: dark) { [class*="bg-light-"] { background: #3a3326; } }
+</style>
+</head>
+<body>
+<header><b>Quiet 引擎 · wasm</b><span id="info">加载中…</span><span id="gen"></span></header>
+<main><div id="doc" tabindex="0"></div><aside><div>最近的 Change</div><div id="log"></div></aside></main>
+<textarea id="ime" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<script type="module" src="./demo.js"></script>
+</body>
+</html>

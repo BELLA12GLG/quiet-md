@@ -1,0 +1,47 @@
+// The library build (quiet_library) in Node, as the Worker runs it: a library in the in-memory
+// file system, a page opened for the editor as DocxXML, edited in a session, saved back.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+const { loadLibrary, Library } = await import("../src/library.ts");
+const w = await loadLibrary(readFileSync(here("../wasm/quiet_library_bg.wasm")));
+
+const lib = Library.open("/lib");
+const id = lib.create("doc", "第一篇");
+const opened = lib.openDoc(id);
+assert.equal(opened.markdown, false);
+const s = w.openDoc(new TextEncoder().encode(opened.docxml), "xml", "第一篇");
+const p = Array.from(s.roots())[0];
+s.exec(JSON.stringify({ op: "select", selection: { anchor: { block: p, offset: 0 }, head: { block: p, offset: 0 } } }));
+s.exec(JSON.stringify({ op: "insertText", text: "正文里的词😀" }));
+lib.saveDoc(id, s.docxml());
+assert.equal(lib.search("正文")[0].id, id);
+const md = lib.create("md", "笔记");
+assert.equal(lib.openDoc(md).markdown, true);
+const folder = lib.create("folder", "资料");
+lib.move(id, folder);
+lib.pin(id, true);
+lib.rename(id, "改名了");
+const e = lib.list().find((e) => e.id === id);
+assert.equal(e.title, "改名了");
+assert.equal(e.pinned, true);
+// The files it wrote are in the in-memory file system, for the backend to put in OPFS.
+const names = Library.readDir("/lib");
+assert.ok(names.some((n) => n.endsWith(".md")), names.join(", "));
+lib.trash(md);
+assert.equal(lib.listTrash()[0].id, md);
+lib.restore(md);
+console.log(`library: ${lib.list().length} entries, create / open / save / search / move / pin / rename / trash / restore pass`);
+
+// Files left in OPFS: read through quietRead when used, the key carried along by a move.
+const stored = new Map([["/opfs-test/big.bin", new Uint8Array([1, 2, 3])]]);
+globalThis.quietRead = (key) => stored.get(key) ?? null;
+Library.setLoader();
+Library.seedBacked("/opfs-test/big.bin", 3, Date.now());
+assert.equal(Library.backingKey("/opfs-test/big.bin"), "/opfs-test/big.bin");
+assert.deepEqual(Array.from(Library.read("/opfs-test/big.bin")), [1, 2, 3]);
+Library.write("/opfs-test/mem.bin", new Uint8Array([9, 9]));
+assert.equal(Library.evict("/opfs-test/mem.bin", 2), true);
+assert.equal(Library.backingKey("/opfs-test/mem.bin"), "/opfs-test/mem.bin");
+console.log("library: lazy files from OPFS pass");

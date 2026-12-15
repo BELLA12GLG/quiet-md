@@ -1,0 +1,103 @@
+// The document library (fdl_core `Store`) in wasm, for the browser backend (L6) to run in its
+// Worker, from its own build (quiet_library: the page's engine without the library is a third
+// smaller). The library lives in fdl_core's in-memory file system, which the backend fills from
+// OPFS (`seed`) and writes back (`journal`). A page goes to the editor as DocxXML whatever its
+// file is (`openDoc`) and comes back so (`saveDoc`, with `DocSessionExt.docxml()`): a Markdown
+// file keeps what only the library knows of it (column widths, folds, comments) as on the desktop.
+import init, * as w from "#library";
+
+export type DocId = string;
+
+export interface LibEntry {
+  id: DocId;
+  title: string;
+  icon: string | null;
+  kind: "doc" | "board" | "table";
+  markdown: boolean;
+  /** A folder (its row opens the folder page). */
+  folder: boolean;
+  parent: DocId | null;
+  pinned: boolean;
+  created: number;
+  modified: number;
+  order: number;
+  /** A folder's 正文, the document of its own name in it. */
+  note: string | null;
+  tags: string[];
+  /** Relative to the library. */
+  path: string;
+}
+
+export interface OpenedDoc { id: DocId; docxml: string; markdown: boolean; kind: LibEntry["kind"]; title: string }
+export interface Saved {
+  modified: number;
+  /** The page was changed outside since it was opened and the two were merged: the editor takes this (`receive`). */
+  merged: string | null;
+}
+export interface Hit { id: DocId; title: string; icon: string | null; snippet: string; in: "title" | "body" }
+export interface Trashed { id: DocId; title: string; icon: string | null; deleted: number; parent: DocId | null }
+export interface LibVersion { name: string; ms: number; size: number; label: string | null }
+
+let ready: Promise<unknown> | null = null;
+
+/** Loads the Worker's wasm (once); `wasm`: a URL, its bytes or a compiled module, default beside the glue. */
+export async function loadLibrary(wasm?: URL | string | BufferSource | WebAssembly.Module): Promise<typeof w> {
+  ready ??= wasm ? init({ module_or_path: wasm }) : init();
+  await ready;
+  return w;
+}
+
+export class Library {
+  private lib: w.Library;
+  private constructor(lib: w.Library) { this.lib = lib }
+
+  /** The library at `root` in the in-memory file system (seed its files first, `seed`); `settings`:
+   *  the app's settings folder there. `loadLibrary` first. */
+  static open(root: string, settings = "/settings"): Library {
+    return new Library(w.Library.open(root, settings));
+  }
+  list(): LibEntry[] { return JSON.parse(this.lib.list()) }
+  search(q: string, limit = 50): Hit[] { return JSON.parse(this.lib.search(q, limit)) }
+  openDoc(id: DocId): OpenedDoc { return JSON.parse(this.lib.openDoc(id)) }
+  saveDoc(id: DocId, docxml: string): Saved { return JSON.parse(this.lib.saveDoc(id, docxml)) }
+  closeDoc(id: DocId): void { this.lib.closeDoc(id) }
+  create(kind: "doc" | "md" | "board" | "table" | "folder", title: string, parent?: DocId | null): DocId { return this.lib.create(kind, title, parent ?? "") }
+  rename(id: DocId, title: string): void { this.lib.rename(id, title) }
+  move(id: DocId, parent: DocId | null): void { this.lib.setParent(id, parent ?? "") }
+  pin(id: DocId, on: boolean): void { this.lib.setPinned(id, on) }
+  trash(id: DocId): void { this.lib.trash(id) }
+  /** Whether it landed at the top because the page it was under is gone. */
+  restore(id: DocId): boolean { return this.lib.restore(id) }
+  purge(id: DocId): void { this.lib.purge(id) }
+  listTrash(): Trashed[] { return JSON.parse(this.lib.listTrash()) }
+  versions(id: DocId): LibVersion[] { return JSON.parse(this.lib.versions(id)) }
+  /** A version as DocxXML. */
+  version(id: DocId, name: string): string { return this.lib.version(id, name) }
+  /** 恢复 a version (the present kept as one first); the page as it now is, as DocxXML. */
+  restoreVersion(id: DocId, name: string): string { return this.lib.restoreVersion(id, name) }
+  /** What went wrong quietly (a file it could not read…), since last asked. */
+  warnings(): string[] { return this.lib.warnings() }
+  dispose(): void { this.lib.free() }
+
+  // ---- the in-memory file system (one per Worker, so static: the library's files go in before `open`)
+
+  /** A file as it is on disk already (from OPFS): not a change to write back. */
+  static seed(path: string, bytes: Uint8Array): void { w.vfsSeed(path, bytes) }
+  static read(path: string): Uint8Array | null { return w.vfsRead(path) ?? null }
+  static write(path: string, bytes: Uint8Array): void { w.vfsWrite(path, bytes) }
+  static remove(path: string): boolean { return w.vfsRemove(path) }
+  /** Names in a folder, a folder's ending in `/`. */
+  static readDir(path: string): string[] { return w.vfsList(path) }
+  /** A file left in OPFS (`len` bytes, changed at `modifiedMs`), read through the loader when used. */
+  static seedBacked(path: string, len: number, modifiedMs: number): void { w.vfsSeedBacked(path, len, modifiedMs) }
+  /** Files left in OPFS are read by the Worker's global `quietRead(key)`: synchronous, a Uint8Array or null. */
+  static setLoader(): void { w.vfsSetLoader() }
+  /** Let go of a file's bytes now kept in OPFS as `path`; false if it changed length or is open. */
+  static evict(path: string, len: number): boolean { return w.vfsEvict(path, len) }
+  /** The OPFS key of a file not read into memory yet (after a rename or move: where it was). */
+  static backingKey(path: string): string | null { return w.vfsBackingKey(path) ?? null }
+  /** Start recording the files the library writes or removes; `journal()` hands them over. */
+  static record(on = true): void { w.vfsJournal(on) }
+  /** The paths written or removed since last asked: read each (`read`; null: removed) into OPFS. */
+  static journal(): string[] { return w.takeJournal() }
+}
