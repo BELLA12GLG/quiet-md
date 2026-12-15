@@ -25,8 +25,15 @@ const sel = p => p.evaluate(() => window.__q.session.selection());
 /** Click at the end of the text of the block whose text contains `text`. */
 async function clickEnd(p, text) {
   const el = p.locator("[data-text]", { hasText: text }).last();
-  await el.scrollIntoViewIfNeeded();
-  const box = await el.boundingBox();
+  // a long document's blocks lay out as they come into view (content-visibility), the target moving
+  // under the scroll: again until it stays put
+  let box = null;
+  for (let i = 0; i < 10; i++) {
+    await el.scrollIntoViewIfNeeded(); await p.waitForTimeout(50);
+    const b = await el.boundingBox();
+    if (box && b && Math.abs(b.y - box.y) < 1 && b.y >= 0 && b.y + b.height <= (p.viewportSize()?.height ?? 900)) { box = b; break }
+    box = b;
+  }
   await p.mouse.click(box.x + box.width - 1, box.y + box.height / 2);
   await p.keyboard.press("End");
 }
@@ -624,7 +631,7 @@ await check("long document: typing stays fast", async () => {
     return (performance.now() - t0) / 50;
   });
   const x = await xml(p);
-  expect(x.includes("x".repeat(50)), "typed text missing");
+  expect(x.includes("x".repeat(50)), "typed text missing " + (x.match(/dog 200\.[^<]{0,80}/)?.[0] ?? "") + " " + JSON.stringify(await sel(p)));
   console.log(`      ${t.toFixed(2)} ms per keystroke over ${await p.locator("[data-kind]").count()} blocks`);
   expect(t < 16, `${t} ms per key`);
 });
