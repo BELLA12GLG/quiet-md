@@ -2,7 +2,7 @@
 // middle of the note — the page's title, then groups under small headings, each group a card of rows
 // (the name and a line under it on the left, the control on the right). What only a desktop has (登录时
 // 启动, 窗口背景, 打开链接's browsers, Agent's CLI, 网络与隐私's proxy, 回滚, 软件更新) is left out here.
-import { useMemo, useState } from "react";
+import { Children, cloneElement, isValidElement, useId, useMemo, useState } from "react";
 import { Avatar, Button, Input, KbdGroup, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, cn, setLook } from "@quiet/ui";
 import { LANGS, LANG_NAMES, getLang, setLang, t, useT, type Lang } from "@quiet/ui/i18n";
 import { useCtx, type ShellCtx } from "./ctx";
@@ -60,21 +60,26 @@ export function Group({ title, children, className }: { title?: string; children
 }
 
 export function Row({ title, desc, children, testid }: { title: React.ReactNode; desc?: React.ReactNode; children?: React.ReactNode; testid?: string }) {
+  const id = useId();
+  // the row's control is named by its title (and described by its caption) unless it has a name of its own:
+  // a switch reads 「Markdown 快捷输入，开」, not just 「开」
+  const named = Children.map(children, (ch) => isValidElement<Record<string, unknown>>(ch) && !ch.props["aria-label"] && !ch.props["aria-labelledby"]
+    ? cloneElement(ch, { "aria-labelledby": `${id}-t`, ...(desc ? { "aria-describedby": `${id}-d` } : {}) }) : ch);
   return (
     <div className="flex min-h-[60px] items-center gap-4 px-4 py-3" data-testid={testid}>
       <div className="min-w-0 flex-1">
-        <div className="text-[14px] leading-6 text-[var(--q-text)]">{title}</div>
-        {desc && <div className="text-[13px] leading-5 text-[var(--q-text-caption)]">{desc}</div>}
+        <div id={`${id}-t`} className="text-[14px] leading-6 text-[var(--q-text)]">{title}</div>
+        {desc && <div id={`${id}-d`} className="text-[13px] leading-5 text-[var(--q-text-caption)]">{desc}</div>}
       </div>
-      {children && <div className="flex flex-none items-center gap-2">{children}</div>}
+      {children && <div className="flex flex-none items-center gap-2">{named}</div>}
     </div>
   );
 }
 
-function Pick<T extends string>({ value, options, set, width }: { value: T; options: { value: T; label: string }[]; set(v: T): void; width?: number }) {
+function Pick<T extends string>({ value, options, set, width, ...aria }: { value: T; options: { value: T; label: string }[]; set(v: T): void; width?: number; "aria-labelledby"?: string; "aria-describedby"?: string }) {
   return (
     <Select value={value} onValueChange={(v) => set(v as T)}>
-      <SelectTrigger size="sm" style={{ minWidth: width }}><SelectValue /></SelectTrigger>
+      <SelectTrigger size="sm" style={{ minWidth: width }} {...aria}><SelectValue /></SelectTrigger>
       <SelectContent align="end">{options.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
     </Select>
   );

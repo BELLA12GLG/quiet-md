@@ -18,7 +18,7 @@ import { t, setLang } from "@quiet/ui/i18n";
 ```
 
 - Light or dark: `setLook("light" | "dark" | "system")` (sets `data-theme` on `<html>`); with none set the system's setting wins. `setDensity(true)` switches to the touch sizes.
-- Popups hang on their trigger (side bottom, align start, sideOffset 4, flipping when they don't fit), 8 from the window and above a phone's keyboard (`hang.ts`); only `ContextMenu` follows the pointer. Menus go two levels deep at most. `AnchoredPopover` hangs one on a rectangle (a selection, the caret) and leaves the keys where they are.
+- Popups hang on their trigger (side bottom, align start, sideOffset 4, flipping when they don't fit), 8 from the window and above a phone's keyboard (`hang.ts`); only `ContextMenu` follows the pointer. Menus go two levels deep at most. `AnchoredPopover` hangs one on a rectangle (a selection, the caret) and leaves the keys where they are; it goes off screen with its anchor (a format bar whose selection scrolled away), and one that must stay in the window (a table's corner cell below the fold) passes `sticky` and `collisionAvoidance={{ side: "flip", align: "shift" }}`.
 - Another element for a part: `render` (Base UI's; Radix's `asChild` is gone): `<DropdownMenuTrigger render={<Button variant="ghost" />}>…</DropdownMenuTrigger>`, `<Button nativeButton={false} render={<a href="…" />}>`.
 - Popups inside a `LookScope` open inside it (`usePortalBox`), so a menu in the gallery's dark half is dark, and a submenu takes its menu's look.
 - States are props: `selected`, `disabled`, `variant="destructive"`; don't restyle hover.
