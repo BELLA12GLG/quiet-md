@@ -245,9 +245,9 @@ export class WebBackend implements Backend {
   signIn(provider: "google" | "apple") { location.href = `/auth/${provider}?next=%2F`; }
   addSignIn(provider: "google" | "apple") { location.href = `/auth/${provider}?link=1`; }
   emailStart(email: string) { return emailStart(email); }
-  async emailVerify(email: string, code: string) { const r = await emailVerify(email, code); if (r.ok) location.reload(); return r; }
+  async emailVerify(email: string, code: string) { const r = await emailVerify(email, code); if (r.ok) location.href = "/"; return r; }
   /** Automated checks only (staging, a local wrangler dev). */
-  async testSignIn(idToken: string) { const ok = await testSignIn(idToken); if (ok) location.reload(); return ok; }
+  async testSignIn(idToken: string) { const ok = await testSignIn(idToken); if (ok) location.href = "/"; return ok; }
   async removeSignIn(provider: string) { const r = await call<{ sign_ins: SignIn[] }>("DELETE", `/v1/me/sign-ins/${provider}`); this.set({ signIns: r.sign_ins }); }
   async revokeDevice(id: string) {
     const mine = this.state.devices.find((d) => d.id === id)?.current;

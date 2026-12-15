@@ -7,7 +7,7 @@ import "./styles.css";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button, Card, CardContent, Input, Separator } from "@quiet/ui";
-import { CloudIcon, FolderIcon, PlusIcon } from "@quiet/ui/icons";
+import { CloudIcon, FolderIcon, LockIcon, PlusIcon } from "@quiet/ui/icons";
 import { setLang, t, useT } from "@quiet/ui/i18n";
 import type { Entry, Root } from "@quiet/backend";
 import { loadEngine, type DocSessionExt, type EngineExt } from "@quiet/core/engine";
@@ -55,7 +55,7 @@ function Sidebar({ go, view }: { go: (v: string) => void; view: string }) {
         {roots.map((r) => <button key={r.path} data-testid="root" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-ghost-hover data-[on=true]:bg-ghost-on" data-on={view === "home" && current.root === r.path}
           onClick={() => { current.root = r.path; go("home"); window.dispatchEvent(new Event("quiet-root")); }}>
           {r.kind === "cloud" ? <CloudIcon className="size-4 text-muted-foreground" /> : <FolderIcon className="size-4 text-muted-foreground" />}
-          <span className="truncate">{r.name || t("加密的文件夹", "Encrypted folder")}</span>{r.locked && <span className="ml-auto text-xs text-muted-foreground">🔒</span>}
+          <span className="truncate">{r.name || t("加密的文件夹", "Encrypted folder")}</span>{r.locked && <LockIcon className="ml-auto size-3.5 shrink-0 text-muted-foreground" />}
         </button>)}
       </nav>
       <div className="mt-auto flex flex-col gap-2 pt-3">

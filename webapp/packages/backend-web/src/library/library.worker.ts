@@ -363,7 +363,8 @@ const api: Record<string, (...a: any[]) => unknown> = {
   asset(doc: string, src: string): { bytes: Uint8Array; type: string } | null {
     const { root, id } = split(doc);
     const base = id ? dirname(`${root}/${find(root, id).path}`) : root;
-    const p = src.startsWith("/") ? normalize(`${root}${src}`) : normalize(`${base}/${decodeURI(src)}`);
+    // The engine gives a picture's place resolved (load_for_edit): the vfs path; a link as written is relative to the page.
+    const p = src.startsWith(root + "/") ? normalize(src) : src.startsWith("/") ? normalize(`${root}${src}`) : normalize(`${base}/${decodeURI(src)}`);
     if (!p.startsWith(root + "/")) return null;
     const b = Library.read(p);
     return b ? { bytes: b, type: mime(p) } : null;

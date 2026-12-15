@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { getLang } from "@quiet/ui/i18n";
 import type { SyncState } from "@quiet/backend";
 import type { WebBackend, WebState } from "../backend";
 
@@ -23,7 +24,7 @@ export function bytes(n: number): string {
 }
 export function ago(ms: number, now = Date.now()): string {
   const s = Math.max(0, (now - ms) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const rtf = new Intl.RelativeTimeFormat(getLang() === "zh" ? "zh-CN" : getLang(), { numeric: "auto" });
   if (s < 60) return rtf.format(0, "minute");
   if (s < 3600) return rtf.format(-Math.round(s / 60), "minute");
   if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");

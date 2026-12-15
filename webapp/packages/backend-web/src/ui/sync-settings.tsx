@@ -30,9 +30,9 @@ export function stateText(s: EngineState | undefined, fetching: boolean): string
 function Section({ title, description, children, action }: { title: React.ReactNode; description?: React.ReactNode; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex items-end justify-between gap-3 px-1">
-        <div className="flex flex-col gap-0.5"><h3 className="text-sm font-medium">{title}</h3>{description && <p className="text-xs text-muted-foreground">{description}</p>}</div>
-        {action}
+      <div className="flex flex-col gap-1 px-1 sm:flex-row sm:items-end sm:justify-between sm:gap-3">
+        <div className="flex min-w-0 shrink-0 flex-col gap-0.5"><h3 className="text-sm font-medium">{title}</h3>{description && <p className="text-xs text-muted-foreground">{description}</p>}</div>
+        {action && <div className="-mx-2 flex flex-wrap items-center gap-1 sm:mx-0 sm:justify-end">{action}</div>}
       </div>
       {children}
     </section>

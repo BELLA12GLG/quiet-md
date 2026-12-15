@@ -3,7 +3,7 @@
 // when this tab reloads (or at once with `apply()`).
 export function registerOffline(o: { url?: string; onUpdate?: (apply: () => void) => void } = {}): void {
   if (!("serviceWorker" in navigator) || import.meta.env?.DEV) return;
-  addEventListener("load", async () => {
+  const go = async () => {
     try {
       const reg = await navigator.serviceWorker.register(o.url ?? "/sw.js", { scope: "/" });
       const ready = (w: ServiceWorker | null) => { if (w && navigator.serviceWorker.controller) o.onUpdate?.(() => { w.postMessage("skipWaiting"); location.reload(); }); };
@@ -13,5 +13,7 @@ export function registerOffline(o: { url?: string; onUpdate?: (apply: () => void
         w?.addEventListener("statechange", () => { if (w.state === "installed") ready(w); });
       });
     } catch (e) { console.warn("offline shell", e); }
-  });
+  };
+  // After the page's load (not to compete with it for the network); a module that awaited past it registers at once.
+  if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true });
 }

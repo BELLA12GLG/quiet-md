@@ -22,7 +22,10 @@
     "demo:build": "vite build --config demo/vite.config.ts",
     "test": "node --test test/*.test.mjs",
     "e2e": "node test/e2e.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "e2ee": "node test/e2ee.mjs",
+    "offline": "node test/offline.mjs",
+    "shots": "node test/shots.mjs"
   },
   "dependencies": {
     "@quiet/backend": "*",
