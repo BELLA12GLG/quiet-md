@@ -1,0 +1,543 @@
+//! One open document (the contract's `DocSession`): an `editor::Core`, the contract's `Op`s mapped
+//! onto it as the desktop's src/editor/view.rs calls it, and each op's `Change` found by comparing
+//! the tree with what the view was last told about (`Shadow`). Plain Rust over JSON values, so it
+//! is tested natively; src/wasm.rs only passes strings.
+use crate::render;
+use crate::utf16::{to8, to16};
+use fdl_core::editor::core::{Core, DropPlace, EditKind, Pos, Selection, TITLE};
+use fdl_core::editor::table_ops::{CellSel, CellSelKind};
+use fdl_core::model::{Align, Block, BlockId, BlockKind, ColorName, Document, FileView, InlineKind, Marks, RichText, Table};
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind { Xml, Md }
+
+impl Kind {
+    pub fn of(s: &str) -> Result<Kind, String> {
+        match s { "xml" => Ok(Kind::Xml), "md" => Ok(Kind::Md), k => Err(format!("unknown document kind {k:?}")) }
+    }
+}
+
+/// A block as the view last drew it, without its children's contents: what tells a changed
+/// block from one left alone.
+struct Shallow {
+    kind: BlockKind,
+    text: RichText,
+    align: Align,
+    bg: Option<ColorName>,
+    folded: bool,
+    comments: Vec<String>,
+    children: Vec<BlockId>,
+    /// A table's cells' blocks, row by row (`kind` keeps its cells empty).
+    cells: Vec<Vec<Vec<BlockId>>>,
+}
+
+fn ids(bs: &[Block]) -> impl Iterator<Item = BlockId> + '_ { bs.iter().map(|b| b.id) }
+
+fn cell_ids(t: &Table) -> Vec<Vec<Vec<BlockId>>> {
+    t.rows.iter().map(|r| r.iter().map(|c| ids(&c.blocks).collect()).collect()).collect()
+}
+
+fn hollow(k: &BlockKind) -> BlockKind {
+    match k {
+        BlockKind::Table(t) => {
+            let mut t2 = Table { rows: vec![], ..t.clone() };
+            t2.rows = t.rows.iter().map(|r| r.iter().map(|c| fdl_core::model::TableCell { blocks: vec![], bg: c.bg.clone(), valign: c.valign.clone(), colspan: c.colspan, rowspan: c.rowspan }).collect()).collect();
+            BlockKind::Table(t2)
+        }
+        k => k.clone(),
+    }
+}
+
+impl Shallow {
+    fn of(b: &Block) -> Shallow {
+        Shallow {
+            kind: hollow(&b.kind), text: b.text.clone(), align: b.align, bg: b.bg.clone(), folded: b.folded, comments: b.comments.clone(),
+            children: ids(&b.children).collect(),
+            cells: match &b.kind { BlockKind::Table(t) => cell_ids(t), _ => vec![] },
+        }
+    }
+
+    /// Whether `b` draws as this did; `layout`: whether its children (or cells) are the same ones.
+    fn same(&self, b: &Block) -> (bool, bool) {
+        let layout = self.children.iter().copied().eq(ids(&b.children)) && match &b.kind {
+            BlockKind::Table(t) => self.cells.len() == t.rows.len() && self.cells.iter().zip(&t.rows).all(|(a, r)| a.len() == r.len() && a.iter().zip(r).all(|(a, c)| a.iter().copied().eq(ids(&c.blocks)))),
+            _ => self.cells.is_empty(),
+        };
+        let kind = match (&self.kind, &b.kind) {
+            (BlockKind::Table(a), BlockKind::Table(t)) => a.col_widths == t.col_widths && a.header_rows == t.header_rows && a.header_col == t.header_col
+                && a.caption == t.caption && a.nowrap == t.nowrap && a.rows.len() == t.rows.len()
+                && a.rows.iter().zip(&t.rows).all(|(x, y)| x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.bg == q.bg && p.valign == q.valign && p.colspan == q.colspan && p.rowspan == q.rowspan)),
+            (BlockKind::Board(a), BlockKind::Board(z)) => std::sync::Arc::ptr_eq(a, z) || a == z,
+            (a, z) => a == z,
+        };
+        (layout && kind && self.text == b.text && self.align == b.align && self.bg == b.bg && self.folded == b.folded && self.comments == b.comments, layout)
+    }
+}
+
+#[derive(Default)]
+struct Shadow {
+    blocks: HashMap<BlockId, Shallow>,
+    roots: Vec<BlockId>,
+    title: RichText,
+    icon: Option<String>,
+    cover: Option<String>,
+}
+
+pub struct Session {
+    pub core: Core,
+    kind: Kind,
+    name: String,
+    /// A Markdown file's text as last read or written: its front matter and link definitions.
+    original: String,
+    /// The version `receive` merges against: as last opened, saved or received.
+    base: Document,
+    shadow: Shadow,
+    /// 设置 › 编辑 › 中英文之间自动加空格.
+    pub cjk_spacing: bool,
+}
+
+fn each(blocks: &[Block], f: &mut impl FnMut(&Block)) {
+    for b in blocks {
+        f(b);
+        each(&b.children, f);
+        if let BlockKind::Table(t) = &b.kind { t.rows.iter().flatten().for_each(|c| each(&c.blocks, f)) }
+    }
+}
+
+pub fn parse(bytes: &[u8], kind: Kind, name: &str) -> Result<Document, String> {
+    let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+    match kind {
+        Kind::Xml => fdl_core::docxml::parse(text).map_err(|e| e.to_string()),
+        Kind::Md => Ok(fdl_core::markdown::parse_file(text, name, None)),
+    }
+}
+
+impl Session {
+    pub fn open(bytes: &[u8], kind: Kind, name: &str) -> Result<Session, String> {
+        let doc = parse(bytes, kind, name)?;
+        let mut core = Core::new(doc.clone());
+        core.markdown = kind == Kind::Md;
+        let mut s = Session { core, kind, name: name.into(), original: String::from_utf8_lossy(bytes).into(), base: doc, shadow: Shadow::default(), cjk_spacing: false };
+        s.diff();
+        Ok(s)
+    }
+
+    pub fn kind(&self) -> Kind { self.kind }
+
+    // ---- reading
+
+    pub fn title(&self) -> Value { render::spans(&self.core.doc.title) }
+    pub fn icon(&self) -> Option<String> { self.core.doc.icon.clone() }
+    pub fn cover(&self) -> Value { self.core.doc.cover.as_ref().map_or(Value::Null, |c| json!({ "src": c.src, "x": c.x, "y": c.y })) }
+    pub fn props(&self) -> Option<String> { self.core.doc.props.clone() }
+    pub fn roots(&self) -> Vec<u64> { self.core.doc.blocks.iter().map(|b| b.id.0).collect() }
+    pub fn units(&self) -> Vec<u64> { self.core.units().iter().map(|u| u.id.0).collect() }
+    pub fn generation(&self) -> u64 { self.core.generation }
+
+    pub fn block(&self, id: u64) -> Value {
+        if id == TITLE.0 {
+            return json!({ "id": 0, "kind": { "t": "text" }, "spans": self.title(), "align": "left", "bg": null, "folded": false, "comments": [], "children": [] });
+        }
+        self.core.block(BlockId(id)).map_or(Value::Null, render::block)
+    }
+
+    fn text(&self, id: BlockId) -> Option<&str> { self.core.text_of(id).map(|t| t.text.as_str()) }
+
+    fn pos_out(&self, p: Pos) -> Value {
+        let off = self.text(p.block).map_or(p.offset, |t| to16(t, p.offset));
+        json!({ "block": p.block.0, "offset": off })
+    }
+
+    fn pos_in(&self, v: &Value) -> Option<Pos> {
+        let id = BlockId(v["block"].as_u64()?);
+        let off = v["offset"].as_u64().unwrap_or(0) as usize;
+        let off = match self.text(id) { Some(t) => to8(t, off), None => off.min(1) };
+        Some(Pos::new(id, off))
+    }
+
+    pub fn selection(&self) -> Value {
+        json!({ "anchor": self.pos_out(self.core.sel.anchor), "head": self.pos_out(self.core.sel.head) })
+    }
+
+    pub fn extra(&self) -> Value {
+        if let Some(c) = &self.core.cell_sel {
+            if let Some(BlockKind::Table(t)) = self.core.kind_of(c.table) {
+                let r = c.raw(t);
+                return json!({ "cells": { "table": c.table.0, "rows": [r.top, r.bottom], "cols": [r.left, r.right] } });
+            }
+        }
+        if self.core.block_sel.is_some() {
+            return json!({ "blocks": self.core.block_sel_ids().iter().map(|b| b.0).collect::<Vec<_>>() });
+        }
+        Value::Null
+    }
+
+    // ---- what changed
+
+    /// The blocks that differ from what the view was last told, which it is now told.
+    fn diff(&mut self) -> Value {
+        let doc = &self.core.doc;
+        let mut changed = vec![];
+        let mut seen = HashSet::new();
+        let mut structure = false;
+        let old = &mut self.shadow.blocks;
+        each(&doc.blocks, &mut |b| {
+            seen.insert(b.id);
+            match old.get(&b.id) {
+                Some(s) => {
+                    let (same, layout) = s.same(b);
+                    if !same { changed.push(b.id); old.insert(b.id, Shallow::of(b)); }
+                    structure |= !layout;
+                }
+                None => { changed.push(b.id); old.insert(b.id, Shallow::of(b)); structure = true; }
+            }
+        });
+        let removed: Vec<BlockId> = old.keys().filter(|id| !seen.contains(id)).copied().collect();
+        for id in &removed { old.remove(id); }
+        structure |= !removed.is_empty() || !self.shadow.roots.iter().copied().eq(ids(&doc.blocks));
+        if structure { self.shadow.roots = ids(&doc.blocks).collect(); }
+        let cover = doc.cover.as_ref().map(|c| format!("{}|{}|{}", c.src, c.x, c.y));
+        let title = self.shadow.title != doc.title || self.shadow.icon != doc.icon || self.shadow.cover != cover;
+        if title { self.shadow.title = doc.title.clone(); self.shadow.icon = doc.icon.clone(); self.shadow.cover = cover; }
+        let mut out = json!({
+            "blocks": changed.iter().map(|b| b.0).collect::<Vec<_>>(),
+            "removed": removed.iter().map(|b| b.0).collect::<Vec<_>>(),
+            "structure": structure,
+            "title": title,
+            "selection": self.selection(),
+            "extra": self.extra(),
+            "generation": self.core.generation,
+        });
+        if let Some(n) = self.core.notice.take() { out["notice"] = n.into(); }
+        out
+    }
+
+    // ---- editing
+
+    fn targets(&self) -> Vec<BlockId> {
+        if self.core.in_block_mode() { self.core.block_sel_ids() } else { self.core.selected_blocks() }
+    }
+
+    fn type_text(&mut self, s: &str) {
+        let c = &mut self.core;
+        c.cell_sel = None;
+        if s.is_empty() { return c.delete_selection() }
+        let s = s.replace("\r\n", "\n").replace('\r', "\n");
+        if s == "\n" { return }
+        // A dead key's mark (` and ~ on AZERTY keyboards) goes in on its own first (#666).
+        if let Some(first) = s.chars().next().filter(|c| matches!(c, '`' | '~')) && s.len() > first.len_utf8() && !s.contains('\n') {
+            let (mark, rest) = s.split_at(first.len_utf8());
+            let rest = rest.to_string();
+            self.type_text(mark);
+            return self.type_text(&rest);
+        }
+        if c.pair_before(&s) { c.markdown_inline_shortcut(); return }
+        c.insert_text(&s);
+        if self.cjk_spacing { c.space_typed(s.len()); }
+        c.smart_typed(&s);
+        c.calc_typed(&s);
+        c.pair_typed(&s);
+        if s == " " { let _ = c.markdown_block_shortcut() || c.markdown_divider() || c.autolink(); } else if s == "-" { c.markdown_divider(); }
+        c.markdown_inline_shortcut();
+    }
+
+    fn enter(&mut self) {
+        let c = &mut self.core;
+        if c.in_block_mode() { return c.enter_from_block_sel() }
+        let h = c.sel.head;
+        if c.is_code(h.block) && c.sel.is_collapsed() {
+            // The new line keeps the current one's indentation.
+            let text = c.text_of(h.block).map(|t| t.text.clone()).unwrap_or_default();
+            let line = text[..h.offset].rfind('\n').map_or(0, |i| i + 1);
+            let indent: String = text[line..h.offset].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+            c.break_coalescing();
+            c.insert_text(&format!("\n{indent}"));
+            c.break_coalescing();
+        } else if !c.markdown_enter_shortcut() {
+            c.enter();
+        }
+    }
+
+    fn indent(&mut self, out: bool) {
+        let c = &mut self.core;
+        if !c.in_block_mode() && c.is_code(c.sel.head.block) {
+            let h = c.sel.head;
+            if !out { let unit = c.typing.indent(); return c.insert_text(unit) }
+            let w = if c.typing.code_indent == 2 { 2 } else { 4 };
+            let text = c.text_of(h.block).map(|t| t.text.clone()).unwrap_or_default();
+            let ls = text[..h.offset].rfind('\n').map_or(0, |i| i + 1);
+            let n = if text[ls..].starts_with('\t') { 1 } else { text[ls..].chars().take(w).take_while(|c| *c == ' ').count() };
+            if n > 0 {
+                c.checkpoint(EditKind::Other);
+                if let Some(t) = c.text_mut(h.block) { t.replace(ls..ls + n, &RichText::default()); }
+                c.sel = Selection::caret(Pos::new(h.block, h.offset.saturating_sub(n).max(ls)));
+            }
+        } else if c.in_block_mode() || !c.cell_step(!out) {
+            if out { c.outdent() } else { c.indent() }
+        }
+    }
+
+    fn delete(&mut self, how: &str) {
+        let c = &mut self.core;
+        if c.cell_sel.is_some() { return c.table_clear_cells() }
+        if c.in_block_mode() { return c.delete_selected_blocks() }
+        match how {
+            "backspace" => if !c.unpair_backspace() { c.backspace() },
+            "deleteForward" => c.delete_forward(),
+            "deleteWordBack" => c.delete_word_back(),
+            _ => c.delete_to_start(),
+        }
+    }
+
+    fn turn_into(&mut self, t: &str, level: Option<u8>) -> Result<(), String> {
+        let kind = render::new_kind(t, level).ok_or_else(|| format!("can't turn into {t:?}"))?;
+        let targets = self.targets();
+        let Some(&first) = targets.first() else { return Ok(()) };
+        let c = &mut self.core;
+        // A callout's own menu acts on its content; 高亮块 again unwraps it.
+        let children: Option<Vec<BlockId>> = (targets.len() == 1).then(|| c.block(first).filter(|b| matches!(b.kind, BlockKind::Callout { .. })).map(|b| ids(&b.children).collect())).flatten();
+        match children {
+            Some(kids) if matches!(kind, BlockKind::Callout { .. }) => c.unwrap_container(&kids),
+            Some(kids) => c.turn_into(&kids, kind),
+            None => c.turn_into(&targets, kind),
+        }
+        Ok(())
+    }
+
+    fn paste(&mut self, op: &Value) {
+        let c = &mut self.core;
+        let over = c.in_block_mode();
+        if over { c.begin_group(); c.paste_over_block_sel(); }
+        let head = c.sel.head.block;
+        let rich = head != TITLE && !c.is_code(head);
+        let md = self.kind == Kind::Md;
+        let keep = |b: Vec<Block>| if md { fdl_core::markdown::keepable(b) } else { b };
+        let text = op["text"].as_str().filter(|s| !s.is_empty());
+        let internal = op["docxml"].as_str().and_then(|x| fdl_core::docxml::parse(x).ok()).map(|d| keep(d.blocks)).filter(|b| !b.is_empty() && rich);
+        if op["plain"].as_bool() == Some(true) {
+            if let Some(s) = text { c.paste_text(s) }
+        } else if let Some(b) = internal {
+            c.paste_blocks(b);
+        } else if let Some(bd) = text.filter(|_| rich && !md).and_then(fdl_core::whiteboard::Board::from_clipboard) {
+            c.paste_blocks(vec![Block::new(BlockKind::Board(std::sync::Arc::new(bd)), RichText::default()), Block::text("")]);
+        } else if let Some(md_text) = op["markdown"].as_str().filter(|s| !s.is_empty()) {
+            if rich { c.paste_markdown(md_text) } else { c.paste_text(md_text) }
+        } else {
+            let html = op["html"].as_str().filter(|_| rich).map(|h| keep(fdl_core::paste::html_to_blocks(h)));
+            let html = fdl_core::paste::rich_paste(html, text, false).map(keep).filter(|b| !b.is_empty());
+            // HTML that only restates the text pastes as the text, so Markdown in it still converts.
+            let restates = |b: &Vec<Block>| match (b.as_slice(), text) {
+                ([one], Some(t)) => matches!(one.kind, BlockKind::Text) && one.children.is_empty() && one.text.text == t.trim()
+                    && one.text.spans().all(|(_, m)| m.link.as_deref().is_none_or(|l| l == t.trim()) && Marks { link: None, ..m.clone() } == Marks::default()),
+                _ => false,
+            };
+            match (html.filter(|b| !restates(b)), text) {
+                (Some(b), _) => c.paste_blocks(b),
+                (None, Some(s)) => if rich { c.paste_markdown(s) } else { c.paste_text(s) },
+                (None, None) => {}
+            }
+        }
+        if over { c.end_group(); }
+    }
+
+    fn insert_inline(&mut self, v: &Value) -> Result<(), String> {
+        let k = render::inline_of(v).ok_or("unknown inline object")?;
+        let c = &mut self.core;
+        match k {
+            InlineKind::Equation(src) => { c.insert_equation(&src); }
+            InlineKind::Button(b) => { c.insert_button(&b); }
+            InlineKind::Reminder(r) => { c.insert_reminder(&r); }
+            InlineKind::DocLink(l) => { c.insert_doc_link(&l); }
+            InlineKind::File(f) => {
+                // As a card first, then into the line: one undo step.
+                c.begin_group();
+                if let Some(id) = c.insert_blocks(vec![Block::new(BlockKind::File(fdl_core::model::FileBlock { view: FileView::Card, ..f }), RichText::default())]) { c.file_to_inline(id); }
+                c.end_group();
+            }
+            _ => return Err("this inline object can't be inserted".into()),
+        }
+        Ok(())
+    }
+
+    fn set_block(&mut self, id: BlockId, v: &Value) -> Result<(), String> {
+        let old = self.core.kind_of(id).ok_or("no such block")?.clone();
+        let kind = render::kind_of(v, &old).ok_or("can't make that kind here")?;
+        if kind == old { return Ok(()) }
+        // A board's own edits join one step while drawing goes on, as on the desktop.
+        if let BlockKind::Board(bd) = kind { self.core.set_board(id, (*bd).clone(), false); return Ok(()) }
+        if let BlockKind::DataTable(t) = kind { self.core.set_table_ref(id, t); return Ok(()) }
+        self.core.checkpoint(EditKind::Other);
+        if let Some(b) = self.core.block_mut(id) { b.kind = kind; }
+        Ok(())
+    }
+
+    fn select(&mut self, op: &Value) -> Result<(), String> {
+        let sel = &op["selection"];
+        let (a, h) = (self.pos_in(&sel["anchor"]).ok_or("bad anchor")?, self.pos_in(&sel["head"]).ok_or("bad head")?);
+        let c = &mut self.core;
+        c.sel = Selection { anchor: a, head: h };
+        c.block_sel = None;
+        c.cell_sel = None;
+        c.fix_selection();
+        let extra = &op["extra"];
+        if let Some(bs) = extra["blocks"].as_array() {
+            let ids: Vec<BlockId> = bs.iter().filter_map(|x| x.as_u64()).map(BlockId).collect();
+            if let (Some(&f), Some(&l)) = (ids.first(), ids.last()) { c.select_blocks(f, l) }
+        } else if let Some(cs) = extra.get("cells").filter(|x| x.is_object()) {
+            let n = |k: &str, i: usize| cs[k][i].as_u64().unwrap_or(0) as usize;
+            c.cell_sel = Some(CellSel { table: BlockId(cs["table"].as_u64().unwrap_or(0)), anchor: (n("rows", 0), n("cols", 0)), head: (n("rows", 1), n("cols", 1)), kind: CellSelKind::Range });
+        }
+        c.break_coalescing();
+        Ok(())
+    }
+
+    /// Runs one `Op` (JSON) and says what it changed.
+    pub fn exec(&mut self, op: &Value) -> Result<Value, String> {
+        let name = op["op"].as_str().ok_or("an op needs `op`")?;
+        let s = |k: &str| op[k].as_str().map(str::to_string);
+        let id = |k: &str| op[k].as_u64().map(BlockId);
+        match name {
+            "select" => self.select(op)?,
+            "insertText" => self.type_text(&s("text").unwrap_or_default()),
+            "replaceInBlock" => {
+                let b = id("block").ok_or("replaceInBlock needs `block`")?;
+                let t = self.text(b).ok_or("not a text block")?.to_string();
+                let (f, e) = (to8(&t, op["from"].as_u64().unwrap_or(0) as usize), to8(&t, op["to"].as_u64().unwrap_or(0) as usize));
+                self.core.replace_in_block(b, f.min(e)..e.max(f), &s("text").unwrap_or_default());
+            }
+            "enter" => self.enter(),
+            "softBreak" => {
+                let c = &mut self.core;
+                if !c.in_block_mode() && c.sel.head.block != TITLE { c.break_coalescing(); c.insert_text("\n"); c.break_coalescing(); }
+            }
+            "backspace" | "deleteForward" | "deleteWordBack" | "deleteToStart" => self.delete(name),
+            "indent" => self.indent(false),
+            "outdent" => self.indent(true),
+            "toggleMark" => {
+                let c = &mut self.core;
+                match op["mark"].as_str() {
+                    Some("bold") => c.toggle_mark(|m| m.bold, |m, v| m.bold = v),
+                    Some("italic") => c.toggle_mark(|m| m.italic, |m, v| m.italic = v),
+                    Some("underline") => c.toggle_mark(|m| m.underline, |m, v| m.underline = v),
+                    Some("strike") => c.toggle_mark(|m| m.strike, |m, v| m.strike = v),
+                    Some("code") => c.toggle_mark(|m| m.code, |m, v| m.code = v),
+                    m => return Err(format!("unknown mark {m:?}")),
+                }
+            }
+            "setLink" => { let href = s("href").filter(|h| !h.is_empty()); let href = &href; self.core.apply_marks(|m| m.link = href.clone()) }
+            "setColor" => {
+                // A key left out keeps that colour; `null` takes it off.
+                let fg = op.get("color").map(|v| v.as_str().map(|c| ColorName(c.into())));
+                let bg = op.get("bg").map(|v| v.as_str().map(|c| ColorName(c.into())));
+                let (fg, bg) = (&fg, &bg);
+                self.core.apply_marks(|m| {
+                    if let Some(c) = fg { m.text_color = c.clone() }
+                    if let Some(c) = bg { m.bg_color = c.clone() }
+                })
+            }
+            "setBlockBg" => { let ids = self.targets(); self.core.set_block_bg(&ids, s("bg").map(ColorName)) }
+            "turnInto" => self.turn_into(&s("kind").unwrap_or_default(), op["level"].as_u64().map(|l| l as u8))?,
+            "setAlign" => { let ids = self.targets(); self.core.set_align(&ids, render::align_of(&s("align").unwrap_or_default())) }
+            "toggleTodo" => self.core.toggle_todo(id("block").ok_or("toggleTodo needs `block`")?),
+            "toggleFold" => self.core.toggle_fold(id("block").ok_or("toggleFold needs `block`")?),
+            "moveBlocks" => {
+                let ids: Vec<BlockId> = op["ids"].as_array().into_iter().flatten().filter_map(|x| x.as_u64()).map(BlockId).collect();
+                let target = id("target").ok_or("moveBlocks needs `target`")?;
+                let c = &mut self.core;
+                match op["place"].as_str() {
+                    Some("left") => { c.move_beside(&ids, target, true); }
+                    Some("right") => { c.move_beside(&ids, target, false); }
+                    Some("inside") => { c.move_blocks(&ids, target, DropPlace::FirstChild); }
+                    Some("before") => { c.move_blocks(&ids, target, DropPlace::Before); }
+                    _ => { c.move_blocks(&ids, target, DropPlace::After); }
+                }
+            }
+            "paste" => self.paste(op),
+            "insertBlocks" => {
+                let doc = fdl_core::docxml::parse(&s("docxml").unwrap_or_default()).map_err(|e| e.to_string())?;
+                let blocks = if self.kind == Kind::Md { fdl_core::markdown::keepable(doc.blocks) } else { doc.blocks };
+                self.core.paste_blocks(blocks);
+            }
+            "insertInline" => self.insert_inline(&op["object"])?,
+            "setBlock" => self.set_block(id("block").ok_or("setBlock needs `block`")?, &op["kind"])?,
+            "deleteBlock" => self.core.delete_block(id("block").ok_or("deleteBlock needs `block`")?),
+            "setTitle" => {
+                let t = s("text").unwrap_or_default();
+                if self.core.doc.title.text != t {
+                    self.core.checkpoint(EditKind::Other);
+                    self.core.doc.title = RichText::plain(&t);
+                    self.core.fix_selection();
+                }
+            }
+            "setIcon" => { self.core.doc.icon = s("icon").filter(|i| !i.is_empty()); self.core.generation += 1; self.core.dirty = true; }
+            "selectAll" => self.core.select_all(),
+            "undo" => { self.core.undo(); }
+            "redo" => { self.core.redo(); }
+            "beginGroup" => self.core.begin_group(),
+            "endGroup" => self.core.end_group(),
+            "breakCoalescing" => self.core.break_coalescing(),
+            o => return Err(format!("unknown op {o:?}")),
+        }
+        Ok(self.diff())
+    }
+
+    /// The selection for the clipboard: plain text, HTML for other programs, DocxXML for Quiet.
+    pub fn copy(&self) -> Value {
+        let Some((text, blocks)) = self.core.copied() else { return Value::Null };
+        let html = fdl_core::clip_html::blocks_to_html(&blocks, std::path::Path::new(""));
+        let doc = Document { blocks, ..Default::default() };
+        json!({ "text": text, "html": html, "docxml": fdl_core::docxml::serialize(&doc) })
+    }
+
+    /// The document as its file holds it. Becomes the base a later `receive` merges against.
+    pub fn serialize(&mut self) -> String {
+        let doc = &self.core.doc;
+        let out = match self.kind {
+            Kind::Xml => fdl_core::docxml::serialize(doc),
+            Kind::Md => {
+                let disk = fdl_core::markdown::front_matter(self.original.trim_start_matches('\u{feff}')).0;
+                let front = match &doc.props { Some(yaml) => fdl_core::markdown::framed_front(yaml, disk), None => disk.to_string() };
+                fdl_core::markdown::write_file_with(doc, &front, &fdl_core::markdown::Options { original: Some(&self.original), ..Default::default() }).text
+            }
+        };
+        self.base = self.core.doc.clone();
+        if self.kind == Kind::Md { self.original = out.clone(); }
+        out
+    }
+
+    /// The document as DocxXML whatever its file is (the library's save path takes it so).
+    pub fn docxml(&self) -> String { fdl_core::docxml::serialize(&self.core.doc) }
+
+    /// Another version of the file arrived: merged with the edits made since the base, as one
+    /// undo step.
+    pub fn receive(&mut self, bytes: &[u8]) -> Result<Value, String> {
+        let theirs = parse(bytes, self.kind, &self.name)?;
+        let merged = fdl_core::merge::merge3(&self.base, &self.core.doc, &theirs).document().clone();
+        self.core.take_revision(merged);
+        self.base = theirs;
+        if self.kind == Kind::Md { self.original = String::from_utf8_lossy(bytes).into(); }
+        Ok(self.diff())
+    }
+
+    /// 设置 › 编辑's typing options.
+    pub fn set_typing(&mut self, v: &Value) {
+        let t = &mut self.core.typing;
+        let b = |k: &str, d: bool| v[k].as_bool().unwrap_or(d);
+        t.md_shortcuts = b("mdShortcuts", t.md_shortcuts);
+        t.auto_pair = b("autoPair", t.auto_pair);
+        t.smart_punct = b("smartPunct", t.smart_punct);
+        t.calc = b("calc", t.calc);
+        if let Some(n) = v["codeIndent"].as_u64() { t.code_indent = n as u8 }
+        self.core.backspace_to_title = b("backspaceToTitle", self.core.backspace_to_title);
+        self.cjk_spacing = b("cjkSpacing", self.cjk_spacing);
+    }
+
+    /// The word round UTF-16 offset `off` of block `id`, as UTF-16 offsets (double-click).
+    pub fn word_at(&self, id: u64, off: usize) -> Value {
+        let Some(t) = self.text(BlockId(id)) else { return Value::Null };
+        let r = fdl_core::editor::core::word_at(t, to8(t, off));
+        json!([to16(t, r.start), to16(t, r.end)])
+    }
+}

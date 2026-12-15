@@ -1,0 +1,667 @@
+[
+ {
+  "name": "chinese, emoji and enter",
+  "doc": "<title>标题</title><p>你好</p>",
+  "ops": [
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 2
+     },
+     "head": {
+      "block": "u1",
+      "offset": 2
+     }
+    }
+   },
+   {
+    "op": "insertText",
+    "text": "世界😀"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "insertText",
+    "text": "第二行👩‍💻"
+   },
+   {
+    "op": "backspace"
+   },
+   {
+    "op": "softBreak"
+   },
+   {
+    "op": "insertText",
+    "text": "软回车后"
+   }
+  ]
+ },
+ {
+  "name": "markdown shortcuts",
+  "doc": "<title>T</title><p></p>",
+  "ops": [
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 0
+     },
+     "head": {
+      "block": "u1",
+      "offset": 0
+     }
+    }
+   },
+   {
+    "op": "insertText",
+    "text": "#"
+   },
+   {
+    "op": "insertText",
+    "text": " "
+   },
+   {
+    "op": "insertText",
+    "text": "标题一"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "insertText",
+    "text": "-"
+   },
+   {
+    "op": "insertText",
+    "text": " "
+   },
+   {
+    "op": "insertText",
+    "text": "项目"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "insertText",
+    "text": "第二项"
+   },
+   {
+    "op": "indent"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "insertText",
+    "text": "[]"
+   },
+   {
+    "op": "insertText",
+    "text": " "
+   },
+   {
+    "op": "insertText",
+    "text": "待办"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "insertText",
+    "text": "这是 **粗体"
+   },
+   {
+    "op": "insertText",
+    "text": "*"
+   },
+   {
+    "op": "insertText",
+    "text": "*"
+   },
+   {
+    "op": "insertText",
+    "text": " 和 `代码"
+   },
+   {
+    "op": "insertText",
+    "text": "`"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "insertText",
+    "text": "```"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "insertText",
+    "text": "let a = 1;"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "insertText",
+    "text": "b"
+   }
+  ]
+ },
+ {
+  "name": "marks, colours, links over a range",
+  "doc": "<title>T</title><p>hello 世界 world</p><p>second</p>",
+  "ops": [
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 6
+     },
+     "head": {
+      "block": "u2",
+      "offset": 3
+     }
+    }
+   },
+   {
+    "op": "toggleMark",
+    "mark": "bold"
+   },
+   {
+    "op": "toggleMark",
+    "mark": "italic"
+   },
+   {
+    "op": "setColor",
+    "color": "red",
+    "bg": "light-yellow"
+   },
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 0
+     },
+     "head": {
+      "block": "u1",
+      "offset": 5
+     }
+    }
+   },
+   {
+    "op": "setLink",
+    "href": "https://quiet.md"
+   },
+   {
+    "op": "toggleMark",
+    "mark": "strike"
+   },
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 9
+     },
+     "head": {
+      "block": "u2",
+      "offset": 2
+     }
+    }
+   },
+   {
+    "op": "insertText",
+    "text": "并"
+   }
+  ]
+ },
+ {
+  "name": "turn into, align, todo, fold",
+  "doc": "<title>T</title><p>a</p><p>b</p><p>c</p>",
+  "ops": [
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 0
+     },
+     "head": {
+      "block": "u2",
+      "offset": 1
+     }
+    }
+   },
+   {
+    "op": "turnInto",
+    "kind": "todo"
+   },
+   {
+    "op": "toggleTodo",
+    "block": "u1"
+   },
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u3",
+      "offset": 0
+     },
+     "head": {
+      "block": "u3",
+      "offset": 0
+     }
+    }
+   },
+   {
+    "op": "turnInto",
+    "kind": "heading",
+    "level": 3
+   },
+   {
+    "op": "setAlign",
+    "align": "center"
+   },
+   {
+    "op": "turnInto",
+    "kind": "quote"
+   },
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u2",
+      "offset": 1
+     },
+     "head": {
+      "block": "u2",
+      "offset": 1
+     }
+    }
+   },
+   {
+    "op": "turnInto",
+    "kind": "code"
+   }
+  ]
+ },
+ {
+  "name": "delete forward, word back, to start",
+  "doc": "<title>T</title><p>one two three</p><p>four</p>",
+  "ops": [
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 13
+     },
+     "head": {
+      "block": "u1",
+      "offset": 13
+     }
+    }
+   },
+   {
+    "op": "deleteForward"
+   },
+   {
+    "op": "deleteWordBack"
+   },
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 4
+     },
+     "head": {
+      "block": "u1",
+      "offset": 4
+     }
+    }
+   },
+   {
+    "op": "deleteToStart"
+   }
+  ]
+ },
+ {
+  "name": "moves and block selection",
+  "doc": "<title>T</title><p>a</p><p>b</p><p>c</p><p>d</p>",
+  "ops": [
+   {
+    "op": "moveBlocks",
+    "ids": [
+     "r3"
+    ],
+    "target": "r0",
+    "place": "before"
+   },
+   {
+    "op": "moveBlocks",
+    "ids": [
+     "r1"
+    ],
+    "target": "r3",
+    "place": "after"
+   },
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 0
+     },
+     "head": {
+      "block": "u1",
+      "offset": 0
+     }
+    },
+    "extra": {
+     "blocks": [
+      "r1",
+      "r2"
+     ]
+    }
+   },
+   {
+    "op": "turnInto",
+    "kind": "bullet"
+   },
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 0
+     },
+     "head": {
+      "block": "u1",
+      "offset": 0
+     }
+    },
+    "extra": {
+     "blocks": [
+      "r0"
+     ]
+    }
+   },
+   {
+    "op": "backspace"
+   }
+  ]
+ },
+ {
+  "name": "paste markdown, html and text",
+  "doc": "<title>T</title><p>前后</p>",
+  "ops": [
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 1
+     },
+     "head": {
+      "block": "u1",
+      "offset": 1
+     }
+    }
+   },
+   {
+    "op": "paste",
+    "text": "## 小标题\n\n1. 一\n2. 二\n\n> 引用"
+   },
+   {
+    "op": "paste",
+    "html": "<p><b>粗</b>和<i>斜</i></p><ul><li>x</li></ul>",
+    "text": "粗和斜\nx"
+   },
+   {
+    "op": "paste",
+    "text": "纯文本 **不转**",
+    "plain": true
+   },
+   {
+    "op": "insertBlocks",
+    "docxml": "<hr/><p>插入的</p>"
+   }
+  ]
+ },
+ {
+  "name": "inline objects",
+  "doc": "<title>T</title><p>ab</p>",
+  "ops": [
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 1
+     },
+     "head": {
+      "block": "u1",
+      "offset": 1
+     }
+    }
+   },
+   {
+    "op": "insertInline",
+    "object": {
+     "t": "equation",
+     "latex": "E=mc^2"
+    }
+   },
+   {
+    "op": "insertText",
+    "text": "😀"
+   },
+   {
+    "op": "insertInline",
+    "object": {
+     "t": "button",
+     "text": "打开",
+     "action": "OpenLink",
+     "src": "https://quiet.md",
+     "color": "light-blue"
+    }
+   },
+   {
+    "op": "insertInline",
+    "object": {
+     "t": "reminder",
+     "expire": 1800000000000,
+     "notify": 1799999000000,
+     "shouldNotify": true,
+     "wholeDay": false
+    }
+   },
+   {
+    "op": "backspace"
+   },
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 0
+     },
+     "head": {
+      "block": "u1",
+      "offset": 3
+     }
+    }
+   },
+   {
+    "op": "toggleMark",
+    "mark": "underline"
+   }
+  ]
+ },
+ {
+  "name": "undo and redo",
+  "doc": "<title>T</title><p>x</p>",
+  "ops": [
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 1
+     },
+     "head": {
+      "block": "u1",
+      "offset": 1
+     }
+    }
+   },
+   {
+    "op": "insertText",
+    "text": "一"
+   },
+   {
+    "op": "breakCoalescing"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "insertText",
+    "text": "二"
+   },
+   {
+    "op": "breakCoalescing"
+   },
+   {
+    "op": "beginGroup"
+   },
+   {
+    "op": "insertText",
+    "text": "三"
+   },
+   {
+    "op": "enter"
+   },
+   {
+    "op": "insertText",
+    "text": "四"
+   },
+   {
+    "op": "endGroup"
+   },
+   {
+    "op": "undo"
+   },
+   {
+    "op": "undo"
+   },
+   {
+    "op": "redo"
+   },
+   {
+    "op": "insertText",
+    "text": "五"
+   }
+  ]
+ },
+ {
+  "name": "indent, outdent, tables of the fixture",
+  "doc": "<title>T</title><ul><li>a</li><li>b</li><li>c</li></ul><table><tbody><tr><td><p>1</p></td><td><p>2</p></td></tr><tr><td><p>3</p></td><td><p>4</p></td></tr></tbody></table>",
+  "ops": [
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u2",
+      "offset": 0
+     },
+     "head": {
+      "block": "u3",
+      "offset": 1
+     }
+    }
+   },
+   {
+    "op": "indent"
+   },
+   {
+    "op": "outdent"
+   },
+   {
+    "op": "indent"
+   },
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u4",
+      "offset": 1
+     },
+     "head": {
+      "block": "u4",
+      "offset": 1
+     }
+    }
+   },
+   {
+    "op": "insertText",
+    "text": "格"
+   },
+   {
+    "op": "indent"
+   },
+   {
+    "op": "insertText",
+    "text": "下一格"
+   },
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u4",
+      "offset": 0
+     },
+     "head": {
+      "block": "u4",
+      "offset": 0
+     }
+    },
+    "extra": {
+     "cells": {
+      "table": "r1",
+      "rows": [
+       0,
+       1
+      ],
+      "cols": [
+       0,
+       0
+      ]
+     }
+    }
+   },
+   {
+    "op": "backspace"
+   }
+  ]
+ }
+]

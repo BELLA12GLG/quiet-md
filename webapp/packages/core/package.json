@@ -2,5 +2,26 @@
   "name": "@quiet/core",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./engine": "./src/engine.ts",
+    "./library": "./src/library.ts",
+    "./segment": "./src/segment.ts"
+  },
+  "imports": {
+    "#core": {
+      "types": "./src/wasm-core.d.ts",
+      "default": "./wasm/quiet_core.js"
+    },
+    "#library": {
+      "types": "./src/wasm-library.d.ts",
+      "default": "./wasm/quiet_library.js"
+    }
+  },
+  "scripts": {
+    "build:wasm": "scripts/build-wasm.sh && python3 scripts/l10n.py",
+    "dev:wasm": "FAST=1 scripts/build-wasm.sh && python3 scripts/l10n.py",
+    "test": "node test/roundtrip.mjs && node test/edits.mjs && node test/library.mjs",
+    "demo": "node demo/serve.mjs"
+  }
 }

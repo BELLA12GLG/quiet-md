@@ -6213,6 +6213,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "quiet_web_core"
+version = "0.2.12"
+dependencies = [
+ "fdl_core",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "quiet_web_parts"
 version = "0.2.9"
 dependencies = [
