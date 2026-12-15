@@ -140,6 +140,9 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
   const text = block.spans.map(s => s.text).join("");
   const folded = block.folded;
   const mermaid = !folded && k.lang === LANG;
+  // 阅读 (a ReadView, a shared page): the code and its name shown, the language, wrap and diagram
+  // switches as labels; only 复制 and folding stay.
+  const ro = !!editor.readOnly;
   const set = (patch: Partial<CodeKind>) => editor.exec({ op: "setBlock", block: id, kind: { ...k, ...patch } });
   const root = useRef<HTMLDivElement>(null);
   const [langOpen, setLangOpen] = useState(false);
@@ -178,7 +181,7 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
     if (look?.t === "failed") { note = tr(editor, "图表有误：") + look.message.split("\n").slice(0, 6).join("\n"); codeToo = !last }
     const below = below0 || codeToo;
     diagram = <Diagram key="d" d={shown} note={note} below={below} avail={avail} editor={editor}
-      onClick={below ? undefined : () => { setReveal(true); const at = { block: id, offset: text.length }; editor.exec({ op: "select", selection: { anchor: at, head: at } }) }} />;
+      onClick={below || ro ? undefined : () => { setReveal(true); const at = { block: id, offset: text.length }; editor.exec({ op: "select", selection: { anchor: at, head: at } }) }} />;
   }
   const showCode = !folded && (!wantDiagram || below0 || codeToo);
 
@@ -197,7 +200,7 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
   const copy = () => { void navigator.clipboard?.writeText(text).catch(() => {}) };
   const toolbar = (
     <div className="qb-code-tools" data-on={editing || langOpen || undefined}>
-      {folded ? <span className="qb-code-tool qb-code-langlabel">{k.lang}</span> : (
+      {folded || ro ? <span className="qb-code-tool qb-code-langlabel">{k.lang}</span> : (
         <Popover open={langOpen} onOpenChange={setLangOpen}>
           <PopoverTrigger asChild>
             <button type="button" className="qb-code-tool qb-code-lang"><span>{k.lang}</span><Icon name="editor/caret-down" size={14} /></button>
@@ -208,8 +211,8 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
           </PopoverContent>}
         </Popover>
       )}
-      {!folded && <button type="button" className="qb-code-tool" onClick={() => set({ wrap: !k.wrap })}><Icon name="editor/wrap-text" size={14} /><span className="qb-code-label">{tr(editor, k.wrap ? "取消换行" : "自动换行")}</span></button>}
-      {mermaid && <button type="button" className="qb-code-tool" onClick={() => set({ showCode: !k.showCode })}><Icon name={k.showCode ? "editor/view-preview" : "editor/code"} size={14} /><span className="qb-code-label">{tr(editor, k.showCode ? "显示图表" : "隐藏图表")}</span></button>}
+      {!folded && !ro && <button type="button" className="qb-code-tool" onClick={() => set({ wrap: !k.wrap })}><Icon name="editor/wrap-text" size={14} /><span className="qb-code-label">{tr(editor, k.wrap ? "取消换行" : "自动换行")}</span></button>}
+      {mermaid && !ro && <button type="button" className="qb-code-tool" onClick={() => set({ showCode: !k.showCode })}><Icon name={k.showCode ? "editor/view-preview" : "editor/code"} size={14} /><span className="qb-code-label">{tr(editor, k.showCode ? "显示图表" : "隐藏图表")}</span></button>}
       <button type="button" className="qb-code-tool" onClick={copy}><Icon name="editor/copy" size={14} /><span className="qb-code-label">{tr(editor, "复制")}</span></button>
     </div>
   );
@@ -235,7 +238,7 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
             // the editor's text, editable inside our non-editable frame; a hidden copy of the lines
             // under it is what the wrapped rows are measured on
             ? <>{k.wrap && <div className="qb-code-text qb-code-mirror" aria-hidden><Lines text={text} lang={k.lang} /></div>}
-                <div className="qb-code-edit" contentEditable suppressContentEditableWarning>{content}</div></>
+                <div className="qb-code-edit" contentEditable={!ro} suppressContentEditableWarning>{content}</div></>
             : <div className="qb-code-text"><Lines text={text} lang={k.lang} /></div>}</div>
         </div>
       )}
@@ -252,6 +255,7 @@ function Caption({ kind, editor, commit }: { kind: CodeKind; editor: BlockHost; 
   const [focus, setFocus] = useState(false);
   useEffect(() => { if (!focus) setV(name) }, [name, focus]);
   const done = () => { setFocus(false); if (v !== name) commit(v) };
+  if (editor.readOnly) return <span className="qb-code-caption">{name}</span>;
   return <input className="qb-code-caption" value={v} placeholder={tr(editor, "请输入代码块名称")} spellCheck={false}
     onFocus={() => setFocus(true)} onBlur={done} onChange={e => setV(e.target.value)}
     onKeyDown={e => { if (e.key === "Enter" || e.key === "Escape" || e.key === "ArrowDown") { e.preventDefault(); (e.target as HTMLInputElement).blur() } }} />;
