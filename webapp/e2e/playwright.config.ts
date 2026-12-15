@@ -4,12 +4,12 @@ const baseURL = process.env.QUIET_WEB_URL || 'https://quiet-web-next-staging.sid
 
 export default defineConfig({
   testDir: './tests',
-  timeout: 45_000,
-  expect: { timeout: 8_000 },
+  timeout: 35_000,
+  expect: { timeout: 6_000 },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: process.env.PW_WORKERS ? Number(process.env.PW_WORKERS) : 4,
+  workers: process.env.PW_WORKERS ? Number(process.env.PW_WORKERS) : 8,
   reporter: [
     ['list'],
     ['json', { outputFile: 'results.json' }],
@@ -21,7 +21,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     headless: true,
-    actionTimeout: 10_000,
+    actionTimeout: 8_000,
     navigationTimeout: 25_000,
   },
   projects: [
