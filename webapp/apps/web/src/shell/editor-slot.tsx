@@ -23,7 +23,7 @@ function once(engine: Engine | null) {
   installLater(slots);
 }
 
-export function EditorSlot({ session, path, dark, look, onChange, rev, outlineOpen, onOutlineOpen, onOutlineAvailable }: EditorSlotProps) {
+export function EditorSlot({ session, path, dark, look, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable }: EditorSlotProps) {
   const c = useCtx();
   once(c.engine ?? c.docs.engineNow);
   const s = c.store;
@@ -55,8 +55,8 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, outlineOp
   // The same element while nothing it shows changed: the shell renders afresh on every store change
   // (a title typed changes the store on each key), and a render of the editor from above writes its
   // text nodes again, the caret going back to the line's start.
-  return useMemo(() => <Editor session={session} backend={c.backend} docPath={path} dark={dark} look={look} lang={lang} hooks={hooks} onChange={onChange} />,
+  return useMemo(() => <Editor session={session} backend={c.backend} docPath={path} dark={dark} look={look} lang={lang} hooks={hooks} onChange={onChange} remote={remote} />,
     // rev: another pane changed this page, drawn afresh here
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [session, c.backend, path, dark, look, lang, hooks, onChange, rev]);
+    [session, c.backend, path, dark, look, lang, hooks, onChange, remote, rev]);
 }

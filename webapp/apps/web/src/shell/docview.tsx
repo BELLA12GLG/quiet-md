@@ -66,12 +66,15 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
     setErr(null);
     c.docs.retain(path);
     c.docs.open(path, e?.title ?? "").then((d) => { if (live) { setDoc(d); setRev(d.rev); } }, (x) => live && setErr(String((x as Error).message ?? x)));
-    const off = c.docs.onEdit((p, from) => { if (p === path && from !== paneId) setRev((r) => r + 1); });
+    // another pane's edits reach the editor as Changes (`remote` below); a page changed from outside redraws afresh
+    const off = c.docs.onEdit((p, from, ch) => { if (p === path && from !== paneId && !ch) setRev((r) => r + 1); });
     return () => { live = false; off(); c.docs.release(path); };
     // c.docs, not c: the context is made afresh on every store change (a title typed changes it each key)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c.docs, path, paneId]);
   const edited = useCallback((ch: Change) => c.docs.edited(path, ch, paneId), [c.docs, path, paneId]);
+  // the same page in another pane: each Change it made to the shared session, for this editor to redraw (Editor.remote)
+  const remote = useCallback((apply: (ch: Change) => void) => c.docs.onEdit((p, from, ch) => { if (p === path && from !== paneId && ch) apply(ch); }), [c.docs, path, paneId]);
   // a phone's 目录: a drawer from the top bar's button, which shows while the page has headings
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [hasOutline, setHasOutline] = useState(false);
@@ -118,7 +121,7 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
       <div className={cn("q-scroll relative min-h-0 flex-1 overflow-y-auto", `q-width-${width}`)} data-testid="doc-scroll">
         {err ? <div className="p-10 text-[14px] text-[var(--q-text-caption)]">{t("无法打开这篇文档", "Couldn't open this document")}: {err}</div>
           : !doc ? <div className="flex h-40 items-center justify-center"><Spinner /></div>
-          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited}
+          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited} remote={remote}
               outlineOpen={outlineOpen} onOutlineOpen={setOutlineOpen} onOutlineAvailable={setHasOutline} />
           : <ThumbBlockView session={doc.session} path={path} />}
       </div>
