@@ -6,7 +6,7 @@
   "exports": { ".": "./src/index.tsx", "./worker": "./src/worker.ts", "./styles.css": "./src/styles.css" },
   "scripts": {
     "playground": "vite --config playground/vite.config.ts",
-    "test": "node tests/engine.mjs",
+    "test": "node tests/engine.mjs && node tests/big.mjs",
     "e2e": "node tests/run.mjs",
     "shots": "node tests/shots.mjs",
     "typecheck": "tsc -b tsconfig.json"
