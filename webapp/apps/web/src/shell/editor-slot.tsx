@@ -44,6 +44,8 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
   const docKey = JSON.stringify(doc);
   const hooks: EditorHooks = useMemo(() => ({
     openDoc: (id) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}` }),
+    // 反向引用's line: the page, scrolled to that block (app.rs open_at; the route's ?block=, DocView)
+    openDocAt: (id, block) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}`, block: String(block) }),
     docTitle: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.title ?? null,
     docIcon: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.icon ?? null,
     duplicatePage: () => void duplicate(cur.current, path),

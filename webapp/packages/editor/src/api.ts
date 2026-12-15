@@ -156,4 +156,7 @@ export interface EditorCommands {
   commentHistory(): void;
   /** 文档内查找 / 查找和替换. */
   find(replace?: boolean): void;
+  /** Scroll to a block and put the caret there: a number is its place in the page (for_each_block order, as
+   *  反向引用's lines and search hits give it), a string its id. The shell calls it for a route's `?block=`. */
+  reveal(block: number | string): void;
 }
