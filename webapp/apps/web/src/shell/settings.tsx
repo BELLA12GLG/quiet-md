@@ -2,7 +2,8 @@
 // middle of the note — the page's title, then groups under small headings, each group a card of rows
 // (the name and a line under it on the left, the control on the right). What only a desktop has (登录时
 // 启动, 窗口背景, 打开链接's browsers, Agent's CLI, 网络与隐私's proxy, 回滚, 软件更新) is left out here.
-import { Children, cloneElement, isValidElement, useId, useMemo, useState } from "react";
+import { Children, cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useState } from "react";
+import type { LocalHistory } from "@quiet/backend";
 import { Avatar, Button, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Input, KbdGroup, Popover, PopoverContent, PopoverTrigger, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, cn, setLook, toast } from "@quiet/ui";
 import { LANGS, LANG_NAMES, getLang, setLang, t, useT, type Lang } from "@quiet/ui/i18n";
 import { useCtx, type ShellCtx } from "./ctx";
@@ -280,6 +281,7 @@ function FontPick({ kind, value, set, ...aria }: { kind: "ui" | "doc" | "code"; 
 // 自动切换输入法 (a page can't switch it), no 打印和 PDF (printing::SUPPORTED is the desktop apps'))
 
 function Editing() {
+  const c = useCtx();
   const [p, set] = usePrefs();
   const tog = (k: keyof Prefs["typing"]) => ({ checked: !!p.typing[k], onCheckedChange: (on: boolean) => set((x) => { (x.typing as Record<string, unknown>)[k] = on; }) });
   const sw = (k: "vim" | "codeWrap" | "smoothCaret" | "typewriter" | "paraFocus", testid: string) => <Switch checked={p[k]} onCheckedChange={(v) => set((x) => { x[k] = v; })} data-testid={testid} />;
@@ -333,8 +335,51 @@ function Editing() {
         <Segmented value={p.commentPane || "always"} onValueChange={(v) => set((x) => { x.commentPane = v === "demand" ? "demand" : ""; })} options={[{ value: "always", label: t("始终显示", "Always") }, { value: "demand", label: t("需要时打开", "When Needed") }]} />
       </Row>
     </Group>
+    {c.backend.localHistory && <History />}
   </>;
 }
+
+// 编辑 › 版本历史 (settings.rs history_rows): every top-level folder's versions kept in this browser
+function History() {
+  const c = useCtx();
+  const b = c.backend;
+  const phone = c.ui.narrow; // a phone is no computer (settings.rs: on Chinese 本机 says either)
+  const [h, setH] = useState<LocalHistory | null>(null);
+  const load = useCallback(() => { void b.localHistory!().then(setH, () => {}); }, [b]);
+  useEffect(load, [load]);
+  const fail = (e: unknown) => toast(String((e as Error)?.message ?? e), {}, "error");
+  if (!h) return null;
+  const keep = (on: boolean) => on ? void b.setKeepsHistory!(true).then(load, fail) : c.ui.confirm({
+    title: phone ? t("不再在这台设备上保存历史版本？", "Stop keeping versions on this device?") : t("不再保存本机历史版本？", "Stop keeping versions on this computer?"),
+    body: phone ? t("以后改文档时，这台设备不再记录旧版本。已经保存的版本会留着，可以在这里手动清除。云同步的历史版本照常保存，不受影响。", "From now on, this device won't keep earlier versions of your documents. The versions already kept stay, and you can clear them here. Cloud sync keeps its own history as before.") : t("以后改文档时，这台电脑不再记录旧版本。已经保存的版本会留着，可以在这里手动清除。云同步的历史版本照常保存，不受影响。", "From now on, this computer won't keep earlier versions of your documents. The versions already kept stay, and you can clear them here. Cloud sync keeps its own history as before."),
+    action: t("不再保存", "Stop keeping"), run: () => void b.setKeepsHistory!(false).then(load, fail),
+  });
+  const limit = (d: number) => void b.setHistoryLimit!(h.limit + d).then((n) => setH({ ...h, limit: n }), fail);
+  const clear = () => c.ui.confirm({
+    title: phone ? t("清除这台设备上的历史版本？", "Clear the versions on this device?") : t("清除本机历史版本？", "Clear the versions on this computer?"),
+    body: t("{} 个版本（{}）将被删除，无法恢复。文档本身和云同步的历史版本不变。", "{} versions ({}) will be deleted. This cannot be undone. Your documents and the cloud's history stay.", [h.count, bytes(h.bytes)]),
+    action: t("清除", "Clear"), destructive: true,
+    run: () => void b.clearLocalHistory!().then(() => { toast(phone ? t("已清除这台设备上的历史版本", "Cleared the versions on this device") : t("已清除本机历史版本", "Cleared the versions on this computer"), {}, "success"); load(); }, fail),
+  });
+  return <Group title={t("版本历史", "Version History")}>
+    <Row title={phone ? t("在这台设备上保存历史版本", "Keep Versions on This Device") : t("保存本机历史版本", "Keep Versions on This Computer")} desc={t("每篇文档的旧版本保存在这个浏览器里。云同步的历史版本另外保存，不受影响。", "Each document's earlier versions are kept in this browser. Cloud sync keeps its own history, which this doesn't change.")}>
+      <Switch checked={h.keep} onCheckedChange={keep} data-testid="pref-local-history" />
+    </Row>
+    {h.keep && <Row title={t("保留份数", "Versions Kept")} desc={t("每篇文档保留的历史版本数（1–30 份）", "Snapshots kept for each document (1–30)")}>
+      <div className="flex items-center gap-3">
+        <Button variant="outline" size="icon-sm" aria-label={t("减少", "Fewer")} disabled={h.limit <= 1} onClick={() => limit(-1)} data-testid="history-minus">−</Button>
+        <span className="w-10 text-center tabular-nums" data-testid="history-limit">{h.limit}</span>
+        <Button variant="outline" size="icon-sm" aria-label={t("增加", "More")} disabled={h.limit >= 30} onClick={() => limit(1)} data-testid="history-plus">+</Button>
+      </div>
+    </Row>}
+    <Row title={phone ? t("清除这台设备上的历史版本", "Clear Versions on This Device") : t("清除本机历史版本", "Clear Versions on This Computer")} desc={phone ? t("删除这台设备上保存的所有版本，包括命名的版本。文档本身和云端历史不变。", "Deletes every version kept on this device, named ones too. Your documents and the cloud's history stay.") : t("删除已经保存的所有本机版本，包括命名的版本。文档本身和云端历史不变。", "Deletes every version kept on this computer, named ones too. Your documents and the cloud's history stay.")}>
+      <Button variant="outline" size="sm" onClick={clear} data-testid="history-clear">{t("清除…", "Clear…")}</Button>
+    </Row>
+  </Group>;
+}
+
+/** A size as 文档信息 words it (docinfo.rs format_size). */
+const bytes = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(2)} KB` : `${(n / 1048576).toFixed(2)} MB`;
 
 // ---- 快捷键
 
@@ -423,10 +468,22 @@ function Notes({ md }: { md: string }) {
 function About() {
   const c = useCtx();
   // 开始指南 › 重新导入 (settings.rs about_page, Workspace::import_guides): this version's guides in a new folder
-  const guides = (c.backend as { importGuides?(): Promise<string> }).importGuides?.bind(c.backend);
+  const guides = c.backend.importGuides?.bind(c.backend);
   const reimport = async () => {
-    try { const at = await guides!(); await c.store.refresh(); c.store.open({ t: "folder", path: at }); }
-    catch (e) { toast(String((e as Error)?.message ?? e), {}, "error"); }
+    const id = toast(t("正在导入…", "Importing…"));
+    try {
+      const at = await guides!();
+      await c.store.refresh();
+      // as transfer.rs: shown in the sidebar, its first page (欢迎使用 Quiet) opened, the toast naming both
+      const first = c.store.children(at).find((e) => e.kind !== "folder");
+      c.store.open(first ? { t: "doc", path: first.path } : { t: "folder", path: at });
+      const root = c.store.root(at);
+      toast.dismiss(id);
+      toast(t("已导入「{}」到「{}」", "Imported “{}” into “{}”", [c.store.byPath.get(at)?.title ?? "", root?.name ?? ""]), { description: t("已有的指南和文档保持原样", "Your existing guides and documents stay as they were") }, "success");
+    } catch (e) {
+      toast.dismiss(id);
+      toast(t("未能导入开始指南", "Couldn’t import the guide"), { description: String((e as Error)?.message ?? e) }, "error");
+    }
   };
   return <>
     <div className="mb-8 flex flex-col items-center pt-6 text-center">
