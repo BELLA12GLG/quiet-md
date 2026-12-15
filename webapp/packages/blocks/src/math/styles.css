@@ -24,6 +24,6 @@
 /* The LaTeX editor (overlays.rs equation_editor): 400 wide, 16 / 16 / 8 padding, a Textarea up to 500
    tall, the hint 12/20 muted. */
 .qb-math-editor.qb-popover { width: min(400px, calc(100vw - 16px)); box-sizing: border-box; padding: 16px 16px 8px; }
-.qb-math-input { display: block; width: 100%; box-sizing: border-box; max-height: 500px; min-height: 64px; resize: none; overflow-y: auto; padding: var(--g-area-pad, 10px); border: 1px solid var(--input); border-radius: var(--g-area-r, 10px); background: transparent; color: var(--foreground); font: 14px/20px var(--q-mono, ui-monospace, "SF Mono", Menlo, monospace); outline: none; }
+.qb-math-input { display: block; width: 100%; box-sizing: border-box; max-height: 500px; min-height: 64px; resize: none; overflow-y: auto; padding: var(--g-area-pad, 10px); border: 1px solid var(--input); border-radius: var(--g-area-r, 10px); background: transparent; color: var(--foreground); font: 14px/20px var(--doc-pre-font, ui-monospace, monospace); outline: none; }
 .qb-math-input:focus { border-color: var(--ring); box-shadow: 0 0 0 3px var(--focus-ring); }
 .qb-math-hint { margin-top: 8px; font-size: 12px; line-height: 20px; color: var(--muted-foreground); }

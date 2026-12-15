@@ -31,11 +31,11 @@ function hex(c: Rgba, under: Rgba) {
   return "#" + ch(c[0], under[0]) + ch(c[1], under[1]) + ch(c[2], under[2]);
 }
 
-/** mermaid.rs `style()` from the variables in force on `el` (Theme::code_bg = --q-code-bg …). */
+/** mermaid.rs `style()` from the variables in force on `el` (Theme::code_bg = --doc-pre-bg, the theme's own code field …). */
 export function style(el: Element) {
   const cs = getComputedStyle(el);
   const v = (n: string) => rgba(cs.getPropertyValue(n));
-  const page = v("--q-code-bg");
+  const page = v("--doc-pre-bg");
   const x = (c: Rgba) => hex(c, page);
   const accent = v("--q-primary");
   const captionC = v("--q-text-caption");

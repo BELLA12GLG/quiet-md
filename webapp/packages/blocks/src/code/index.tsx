@@ -18,8 +18,8 @@ import { cached, draw, LANG, type Drawn, type Look } from "./mermaid";
 
 type CodeKind = Extract<BlockKind, { t: "code" }>;
 export const PLAIN = "Plain Text";
-/** A length the block's look sets in CSS (styles.css: the 飞书 base by default, craft under
- *  [data-doc-theme=craft]), read where layout needs it. */
+/** A length the document theme's tokens set (--doc-pre-*, --doc-code-*: 飞书 by default, craft and
+ *  the rest under [data-doc-theme]), read where layout needs it. */
 const cssLen = (el: Element | null, name: string, d: number) => (el && parseFloat(getComputedStyle(el).getPropertyValue(name))) || d;
 
 /** The registered highlighter: UTF-16 ranges and a class (`qb-hl-<cls>`, coloured by --doc-syntax-*). */
@@ -86,12 +86,13 @@ function LangMenu({ current, editor, pick }: { current: string; editor: BlockHos
   );
 }
 
-/** Bumps when the page's light / dark look changes: diagrams are drawn in it. */
+/** Bumps when the page's light / dark look or document theme changes: diagrams are drawn in it. */
 function useTheme() {
-  const [t, set] = useState(() => document.documentElement.dataset.theme ?? "");
+  const now = () => { const d = document.documentElement.dataset; return `${d.theme ?? ""}/${d.docTheme ?? ""}` };
+  const [t, set] = useState(now);
   useEffect(() => {
-    const o = new MutationObserver(() => set(document.documentElement.dataset.theme ?? ""));
-    o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+    const o = new MutationObserver(() => set(now()));
+    o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-doc-theme", "class"] });
     return () => o.disconnect();
   }, []);
   return t;
@@ -131,11 +132,16 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
   const root = useRef<HTMLDivElement>(null);
   const [langOpen, setLangOpen] = useState(false);
   const [width, setWidth] = useState(0);
+  // The theme's 显示行号 (`--doc-pre-numbers`, themes.rs pre.numbers): off, no numbers on any block.
+  const [themeNumbers, setThemeNumbers] = useState(true);
+  const theme = useTheme();
   useLayoutEffect(() => {
     const el = root.current; if (!el) return;
     const o = new ResizeObserver(() => setWidth(el.clientWidth)); o.observe(el); setWidth(el.clientWidth);
     return () => o.disconnect();
   }, []);
+  useLayoutEffect(() => { if (root.current) setThemeNumbers(getComputedStyle(root.current).getPropertyValue("--doc-pre-numbers").trim() !== "none") }, [theme]);
+  const numbers = k.lines && themeNumbers;
 
   // Mermaid: the gallery (no editor) has no caret, so a click on the diagram reveals the code here
   // until a click elsewhere; in the editor `editing` says so.
@@ -148,7 +154,7 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
   }, [reveal]);
   const wantDiagram = mermaid && !k.showCode && text.trim() !== "";
   // Shrunk to the text column less the diagram's side padding (16 craft, 20 飞书).
-  const avail = Math.max(40, width - 2 * cssLen(root.current, "--qb-dia-side", 20) - 2);
+  const avail = Math.max(40, width - 2 * cssLen(root.current, "--doc-code-pad-right", 20) - 2);
   const { look, last } = useDiagram(text, wantDiagram, root, avail, editor);
   const below0 = editing || reveal;
   let diagram: ReactNode = null, codeToo = false;
@@ -168,7 +174,7 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
   const [rows, setRows] = useState<number[]>([]);
   useLayoutEffect(() => {
     const el = col.current; if (!el || content || !k.wrap) { setRows([]); return }
-    const line = cssLen(el, "--qb-pre-line", 22);
+    const line = cssLen(el, "--doc-pre-line", 22);
     const measure = () => setRows([...el.querySelectorAll<HTMLElement>(":scope > .qb-code-text > .qb-code-line")].map(l => Math.max(1, Math.round(l.offsetHeight / line))));
     const o = new ResizeObserver(measure); o.observe(el); measure();
     return () => o.disconnect();
@@ -196,8 +202,8 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
   );
 
   return (
-    <div ref={root} className="qb-code" data-block-code={id} data-folded={folded || undefined} data-selected={selected || undefined} data-wrap={k.wrap || undefined} data-lines={k.lines || undefined} data-lang={k.lang}>
-      {!folded && k.lines && !diagram && <div className="qb-code-gutterbg" />}
+    <div ref={root} className="qb-code" data-block-code={id} data-folded={folded || undefined} data-selected={selected || undefined} data-wrap={k.wrap || undefined} data-lines={k.lines || undefined} data-numbers={numbers || undefined} data-lang={k.lang}>
+      {!folded && numbers && !diagram && <div className="qb-code-gutterbg" />}
       <div className="qb-code-head">
         <Caption key={id} kind={k} editor={editor} commit={c => set({ caption: c })} />
         {toolbar}
@@ -208,9 +214,9 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
       {folded && <div className="qb-code-folded" />}
       {showCode && (
         <div className="qb-code-body">
-          {k.lines && diagram && <div className="qb-code-gutterbg qb-code-gutterbg-top" />}
-          {k.lines && <div className="qb-code-gutter" aria-hidden>
-            {Array.from({ length: hard }, (_, i) => <div key={i} style={{ height: `calc(var(--qb-pre-line) * ${rows[i] ?? 1})` }}>{i + 1}</div>)}
+          {numbers && diagram && <div className="qb-code-gutterbg qb-code-gutterbg-top" />}
+          {numbers && <div className="qb-code-gutter" aria-hidden>
+            {Array.from({ length: hard }, (_, i) => <div key={i} style={{ height: `calc(var(--doc-pre-line) * ${rows[i] ?? 1})` }}>{i + 1}</div>)}
           </div>}
           <div ref={col} className="qb-code-col">{content ?? <div className="qb-code-text"><Lines text={text} lang={k.lang} /></div>}</div>
         </div>
