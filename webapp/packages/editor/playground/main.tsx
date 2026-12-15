@@ -72,6 +72,8 @@ function Playground({ engine }: { engine: Engine }) {
   useEffect(() => { (window as unknown as { __React: unknown }).__React = React; (window as unknown as { __q: unknown }).__q = { session, slots, get view() { return probe.view }, get controller() { return probe.controller }, trace: probe.trace,
       texts: () => session.roots().map(id => session.block(id).spans.map(s => s.marks.inline ? "\uFFFC" : s.text).join("")), serialize: () => new TextDecoder().decode(session.serialize()) } }, [session]);
   document.body.classList.toggle("dark", dark);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.dataset.docTheme = look;
   return (
     <>
       <Editor key={docName} session={session} backend={mockBackend} docPath="playground/doc.xml" hooks={HOOKS} input={input} dark={dark} look={look} keyBar={new URLSearchParams(location.search).has("keybar") ? "force" : undefined} />

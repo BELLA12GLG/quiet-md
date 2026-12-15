@@ -53,7 +53,7 @@ export function Popover({ anchor, side = "bottom", align = "start", offset = 4, 
     return () => { clearTimeout(t); window.removeEventListener("pointerdown", down, true); window.removeEventListener("keydown", key, true) };
   }, [onClose]);
   return createPortal(
-    <div ref={ref} className={`q-editor-portal q-look-${look ?? "feishu"}${dark ? " q-dark" : ""}`} style={{ position: "fixed", left: pos?.x ?? -9999, top: pos?.y ?? -9999, zIndex: 60 }} onMouseDown={e => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault() }}>
+    <div ref={ref} className={`q-editor-portal q-look-${look ?? "feishu"}${dark ? " q-dark" : ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look ?? "feishu"} style={{ position: "fixed", left: pos?.x ?? -9999, top: pos?.y ?? -9999, zIndex: 60 }} onMouseDown={e => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault() }}>
       <div className={`q-pop ${className ?? ""}`} style={{ width, ...style }}>{children}</div>
     </div>,
     document.body,

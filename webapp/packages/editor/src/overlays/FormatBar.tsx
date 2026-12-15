@@ -71,7 +71,7 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
   const [ki, kc] = b ? kindIcon(b.kind) : ["type", "#336df4"];
   return (
     <>
-      <div ref={ref} className={`q-editor-portal q-look-${api.look}${api.dark ? " q-dark" : ""}`} style={{ position: "fixed", left: pos?.x ?? -9999, top: pos?.y ?? -9999, zIndex: 55 }} onMouseDown={e => e.preventDefault()}>
+      <div ref={ref} className={`q-editor-portal q-look-${api.look}${api.dark ? " q-dark" : ""}`} data-theme={api.dark ? "dark" : "light"} data-doc-theme={api.look} style={{ position: "fixed", left: pos?.x ?? -9999, top: pos?.y ?? -9999, zIndex: 55 }} onMouseDown={e => e.preventDefault()}>
         <div className="q-toolbar" role="toolbar" style={{ height: BAR_H }}>
           {b && <>
             <ToolButton label={t("转换为")} width={44} onClick={e => open("turn", e)} pressed={menu === "turn"}><Icon name={ki} size={16} color={kc} /><Icon name="chevron-down" size={12} style={{ opacity: 0.6 }} /></ToolButton>
