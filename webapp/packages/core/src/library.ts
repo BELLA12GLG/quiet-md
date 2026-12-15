@@ -116,4 +116,18 @@ export class Library {
   static record(on = true): void { w.vfsJournal(on) }
   /** The paths written or removed since last asked: read each (`read`; null: removed) into OPFS. */
   static journal(): string[] { return w.takeJournal() }
+
+  // ---- what sync left to settle (fdl_core `remote::cloud::conflict`, records under `local_data_dir()`)
+
+  /** 待确认的改动 of the top-level folder at `root`, `key` its cloud library's id, oldest first. */
+  static conflicts(key: string, root: string): ConflictPending[] { return JSON.parse(w.conflicts(key, root)) }
+  /** A document's records (`path` in its folder): what was kept and the other side's blocks, for the bars over it. */
+  static conflictsOf(key: string, path: string): ConflictRecord[] { return JSON.parse(w.conflictsOf(key, path)) }
+  /** A pick on a record (its `record` path) of the folder at `root`: applied to the file, the record gone. */
+  static settle(root: string, record: string, pick: "mine" | "theirs" | "both"): void { w.settleConflict(root, record, pick) }
 }
+
+/** fdl_core `conflict::Pending`: a record on its file as it is now. */
+export interface ConflictPending { record: string; path: string; device: string; time: number; places: number; reverse: boolean; outside: boolean; gone: boolean }
+/** fdl_core `conflict::Conflict` with where it is kept (`record`): `theirs` the other side's whole file, base64. */
+export interface ConflictRecord { record: string; path: string; theirs: string; theirs_device: string; regions: { parent: number[]; start: number; len: number; ours: string; theirs: string; head?: boolean }[]; time: number; reverse?: boolean; outside?: boolean }

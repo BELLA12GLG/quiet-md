@@ -445,6 +445,16 @@ const api: Record<string, (...a: any[]) => unknown> = {
     if (!e) throw new Error(`not in the library: ${file}`);
     return pathOf(root, e.id);
   },
+  /** A page's file written as it is (导入 Markdown 文件: transfer.rs copies the file, its lines and
+   *  spelling kept, where `save` would write the page's DocxXML back as Markdown). */
+  writeFile(path: string, bytes: Uint8Array) {
+    const { root, id } = split(path);
+    const e = find(root, id!);
+    const file = `${root}/${e.path}`;
+    Library.write(file, bytes);
+    changed(new Set([file])); pump();
+    return find(root, id!).modified;
+  },
   saveVersion(path: string) { const { root, id } = split(path); return libOf(root).saveVersion(id!); },
   trash(paths: string[]) { for (const p of paths) { const { root, id } = split(p); libOf(root).trash(id!); } pump(); },
   listTrash(root: string) { return libOf(root).listTrash().map((t) => ({ ...t, path: pathOf(root, t.id), parent: t.parent ? pathOf(root, t.parent) : null })); },
@@ -488,6 +498,23 @@ const api: Record<string, (...a: any[]) => unknown> = {
   async rescan() { for (const r of devices.keys()) await rescan(r); },
   warnings() { return [...folders.values()].flatMap((f) => f.lib?.warnings() ?? []); },
   /** The library's raw files, for tests: what the vfs holds at `path`. */
+  /** 待确认的改动: each cloud folder's conflict records, on their files as they are now. */
+  conflicts() {
+    return [...folders.values()].filter((f) => f.kind === "cloud").map((f) => ({ root: f.path, name: f.name, key: f.key, pending: Library.conflicts(f.key, f.path).map((c) => ({ ...c, path: `${f.path}/${c.path}` })) })).filter((x) => x.pending.length);
+  },
+  /** A document's records (the bars over it). */
+  conflictsOf(path: string) {
+    const f = [...folders.values()].find((x) => x.kind === "cloud" && path.startsWith(x.path + "/"));
+    return f ? Library.conflictsOf(f.key, path.slice(f.path.length + 1)) : [];
+  },
+  /** A pick on a record: the file changed, the record gone, both sent to the sync worker. */
+  settle(record: string, pick: "mine" | "theirs" | "both") {
+    const f = [...folders.values()].find((x) => x.kind === "cloud" && record.includes(`/roots/${x.key}/`));
+    if (!f) throw new Error("that folder isn't open here");
+    Library.settle(f.path, record, pick);
+    pump();
+    changed(new Set([f.path + "/"]));
+  },
   read(path: string) { return Library.read(path); },
   files(dir: string) { return filesUnder(dir); },
 };

@@ -4,7 +4,7 @@
 // chevron that only folds), its tree under it, 14 a level. Folders open only when the person opens
 // them. 置顶 above, 设置 at the foot; in 设置 the list is 设置's pages.
 import { useEffect, useRef, useState } from "react";
-import { Button, ContextMenu, ContextMenuTrigger, DropdownMenu, DropdownMenuTrigger, Tip, cn } from "@quiet/ui";
+import { Button, ContextMenu, ContextMenuTrigger, DropdownMenu, DropdownMenuTrigger, Spinner, StatusDot, Tip, cn } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { Glyph } from "./glyph";
@@ -94,6 +94,7 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
             {c.ui.renaming === path ? <RenameField path={path} title={root.name} heading /> : <>
               <span className="min-w-0 shrink truncate pl-0.5 text-[length:var(--ui-font)] leading-[30px] font-semibold text-[var(--q-sidebar-section)]">{root.name}</span>
               {root.locked && <Glyph name="lock" size={12} className="ml-1 text-[var(--q-icon)]" />}
+              <SyncMark path={path} />
               <button aria-label={open ? t("点击折叠", "Click to collapse") : t("点击展开", "Click to expand")} data-testid="root-fold"
                 className="ml-0.5 flex size-[18px] flex-none items-center justify-center rounded-[5px] hover:bg-[var(--q-sidebar-hover)]"
                 onClick={(e) => { e.stopPropagation(); s.setPrefs((p) => { p.folded = open ? [...p.folded, path] : p.folded.filter((x) => x !== path); }); }}>
@@ -107,6 +108,33 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
       </ContextMenu>
       {open && s.sorted(path).map((e) => <Branch key={e.path} e={e} depth={0} />)}
     </div>
+  );
+}
+
+/** A long sync's age before the row shows it: shorter ones would only flicker (sidebar.rs `SETTLE`). */
+const SETTLE = 2000;
+const since = new Map<Path, number>();
+
+/** The 12pt mark right of a synced top-level folder's name, only when it wants a look (cloud/ui/sidebar.rs
+ *  `mark`): a ring turning while it syncs (once that has gone on for SETTLE; a cloud with an arrow down on a
+ *  first download), a cloud with a slash offline, an amber dot when it needs the person. Up to date,
+ *  nothing. A click opens 设置 › 同步. */
+function SyncMark({ path }: { path: Path }) {
+  const c = useCtx();
+  const r = c.store.sync.roots?.[path];
+  const [, tick] = useState(0);
+  const syncing = r?.state === "syncing";
+  if (!syncing) since.delete(path); else if (!since.has(path)) since.set(path, Date.now());
+  const young = syncing && Date.now() - since.get(path)! < SETTLE;
+  useEffect(() => { if (!young) return; const h = setTimeout(() => tick((n) => n + 1), SETTLE + 50 - (Date.now() - since.get(path)!)); return () => clearTimeout(h); }, [young, path]);
+  if (!r || young) return null;
+  const mark = r.state === "syncing" ? <Spinner size={12} /> : r.state === "attention" ? <StatusDot className="size-[7px]" />
+    : <Glyph name={r.state === "downloading" ? "cloud-download" : r.state === "offline" ? "cloud-slash" : "sync-ring"} size={12} className="text-[var(--q-icon)]" />;
+  return (
+    <Tip label={r.line}>
+      <button type="button" data-testid="sync-mark" data-state={r.state} aria-label={r.line} className="ml-1 flex size-[18px] flex-none items-center justify-center rounded-[5px] hover:bg-[var(--q-sidebar-hover)]"
+        onClick={(e) => { e.stopPropagation(); c.store.open({ t: "settings", page: "sync" }); }}>{mark}</button>
+    </Tip>
   );
 }
 

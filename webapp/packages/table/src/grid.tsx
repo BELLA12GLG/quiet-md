@@ -453,7 +453,8 @@ export function Grid(p: GridProps) {
                   onCopy={() => { const ids = rangeIds(); if (ids) void navigator.clipboard.writeText(session.csv(tb.id, v.id, "\t", ids.rows, ids.fields)) }}
                   onPaste={() => void navigator.clipboard.readText().then(text => { if (range) exec({ op: "paste", t: tb.id, rows: shown.records.slice(range.r0), fields: fields.slice(range.f0).map(f => f.id), text }) })}
                   onDuplicate={() => exec({ op: "duplicateRecords", t: tb.id, ids: rowsOf(l) })}
-                  onDelete={() => { exec({ op: "removeRecords", t: tb.id, ids: rowsOf(l) }); setSel(null); setChecked(new Set()) }} />
+                  onDelete={() => { exec({ op: "removeRecords", t: tb.id, ids: rowsOf(l) }); setSel(null); setChecked(new Set()) }}
+                  onClosed={() => { const a = document.activeElement; if (!a || a === document.body || a.closest(".qt-c")) focus() }} />
               </ContextMenu>
             );
           })}
@@ -572,11 +573,14 @@ function FillChoice({ onPick, onClose }: { onPick: (copy: boolean) => void; onCl
 const lastPointer = { x: 0, y: 0 };
 if (typeof window !== "undefined") window.addEventListener("pointerup", e => { lastPointer.x = e.clientX; lastPointer.y = e.clientY }, true);
 
-function CellMenu({ n, manual, onInsert, onOpen, onCopy, onPaste, onDuplicate, onDelete }: {
+function CellMenu({ n, manual, onInsert, onOpen, onCopy, onPaste, onDuplicate, onDelete, onClosed }: {
   n: number; manual: boolean; onInsert: (d: -1 | 1) => void; onOpen: () => void; onCopy: () => void; onPaste: () => void; onDuplicate: () => void; onDelete: () => void;
+  onClosed: () => void;
 }) {
+  // shut: the keys go back to the grid (as the desktop's, where ⌘Z undoes what the menu did), not to
+  // the cell Base UI would focus (finalFocus: nothing returned, focus stays put); a cell being edited or a panel opened keeps its own focus
   return (
-    <ContextMenuContent width="sm">
+    <ContextMenuContent width="sm" finalFocus={() => { onClosed() }}>
       {manual && <><ContextMenuItem icon={<RowAbove />} label={t("向上插入 1 行", "Insert 1 row above")} onClick={() => onInsert(-1)} />
         <ContextMenuItem icon={<RowBelow />} label={t("向下插入 1 行", "Insert 1 row below")} onClick={() => onInsert(1)} />
         <ContextMenuSeparator /></>}

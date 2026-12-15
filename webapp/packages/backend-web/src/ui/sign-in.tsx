@@ -21,13 +21,16 @@ export function signInErrorText(code: string | null): string | null {
 }
 
 export function SignIn({ backend, onSkip, onServer, error = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("error") }: { backend: WebBackend; onSkip?: () => void; onServer?: () => void; error?: string | null }) {
-  const [mode, setMode] = useState<"pick" | "email" | "code">("pick");
+  const [mode, setMode] = useState<"pick" | "email" | "code">(() => typeof location !== "undefined" && new URLSearchParams(location.search).get("with") === "email" ? "email" : "pick");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(signInErrorText(error));
 
   const send = async () => {
+    // as email.rs: no '@' or too short is said under the field, the button stays live
+    const e = email.trim();
+    if (!e.includes("@") || e.length < 3) { setErr(t("这不像是一个邮箱地址，请检查一下。", "That doesn’t look like an email address. Please check it.")); return; }
     setBusy(true); setErr(null);
     const r = await backend.emailStart(email.trim());
     setBusy(false);
@@ -48,7 +51,7 @@ export function SignIn({ backend, onSkip, onServer, error = typeof location === 
           <h1 className="text-xl font-semibold tracking-tight">{t("登录 Quiet", "Sign in to Quiet")}</h1>
           <p className="text-sm text-muted-foreground">{t("登录后，云端的文件夹就在这个浏览器里打开，和电脑、手机上的保持同步。", "Sign in to open your cloud folders right here, in step with your computers and phones.")}</p>
         </div>
-        {err && <Notice className="text-destructive" plain>{err}</Notice>}
+        {err && mode === "pick" && <Notice className="text-destructive" plain>{err}</Notice>}
         <Card>
           <CardContent className="flex flex-col gap-3">
             {mode === "pick" && <>
@@ -56,10 +59,11 @@ export function SignIn({ backend, onSkip, onServer, error = typeof location === 
               <Button variant="outline" size="lg" className="w-full" onClick={() => backend.signIn("apple")}><AppleMark />{t("用 Apple 登录", "Continue with Apple")}</Button>
               <Button variant="outline" size="lg" className="w-full" onClick={() => { setMode("email"); setErr(null); }}><EmailMark />{t("用邮箱验证码登录", "Continue with Email")}</Button>
             </>}
-            {mode === "email" && <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            {mode === "email" && <form noValidate className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
               <Field><Label htmlFor="qe">{t("邮箱", "Email")}</Label>
-                <Input id="qe" type="email" autoComplete="email" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></Field>
-              <Button type="submit" size="lg" disabled={busy || !email.includes("@")}>{busy && <Spinner />}{t("发送验证码", "Send Code")}</Button>
+                <Input id="qe" type="email" autoComplete="email" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" data-testid="email-address" aria-invalid={!!err || undefined} /></Field>
+              {err && <FieldError data-testid="email-error">{err}</FieldError>}
+              <Button type="submit" size="lg" data-testid="email-send" disabled={busy || !email.trim()}>{busy && <Spinner />}{t("发送验证码", "Send Code")}</Button>
               <Button type="button" variant="ghost" onClick={() => setMode("pick")}>{t("换一种方式", "Other Ways to Sign In")}</Button>
             </form>}
             {mode === "code" && <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void verify(); }}>

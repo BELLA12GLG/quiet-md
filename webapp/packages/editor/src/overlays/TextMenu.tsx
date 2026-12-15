@@ -102,6 +102,7 @@ export function TextMenu({ api, openLink, sync, children }: { api: EditorApi; op
   }
 
   return (
+    // Base UI (@quiet/ui): `disabled` on the root, `render` for asChild, the keys back on close (back), rows onClick
     <ContextMenu disabled={off} onOpenChange={o => { if (!o) { setKind(null); back() } }}>
       <ContextMenuTrigger render={children}
         onPointerDownCapture={e => {

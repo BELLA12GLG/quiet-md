@@ -92,7 +92,7 @@ function FilterPanel(p: PanelProps) {
   const f = p.view.opts.filter;
   const setConds = (conds: Cond[]) => edit(o => ({ filter: { ...o.filter, conds } }));
   return (
-    <div className="flex w-[560px] max-w-[calc(100vw-32px)] flex-col gap-3 p-1" data-testid="panel-filter">
+    <div className="flex w-[560px] max-w-[calc(100vw-48px)] flex-col gap-3 p-1" data-testid="panel-filter">
       <Title>{t("设置筛选条件", "Filter")}</Title>
       {f.conds.length > 1 && (
         <div className="flex items-center gap-2 text-sm">
@@ -193,7 +193,7 @@ function OrderPanel(p: PanelProps & { group?: boolean }) {
   const put = (l: SortBy[]) => edit(() => p.group ? { groups: l } : { sorts: l });
   const free = p.table.fields.filter(f => !list.some(s => s.field === f.id) && (!p.group || p.meta.types.find(x => x.ty === f.ty)?.keyable !== false));
   return (
-    <div className="flex w-[420px] max-w-[calc(100vw-32px)] flex-col gap-3 p-1" data-testid={p.group ? "panel-group" : "panel-sort"}>
+    <div className="flex w-[420px] max-w-[calc(100vw-48px)] flex-col gap-3 p-1" data-testid={p.group ? "panel-group" : "panel-sort"}>
       <div className="flex items-center"><Title>{p.group ? t("设置分组条件", "Group") : t("设置排序条件", "Sort")}</Title>
         {p.group && list.length > 0 && <span className="ml-auto flex gap-1">
           <Button size="xs" variant="ghost" onClick={() => edit(() => ({ folded: [] }))}>{t("全部展开", "Expand all")}</Button>
@@ -237,7 +237,7 @@ function ColorPanel(p: PanelProps) {
   const [palette, setPalette] = React.useState<number | null>(null);
   const put = (l: ViewOpts["colors"]) => edit(() => ({ colors: l }));
   return (
-    <div className="flex w-[560px] max-w-[calc(100vw-32px)] flex-col gap-3 p-1" data-testid="panel-color">
+    <div className="flex w-[560px] max-w-[calc(100vw-48px)] flex-col gap-3 p-1" data-testid="panel-color">
       <Title>{t("设置填色条件", "Row colours")}</Title>
       {rules.map((r, i) => (
         <React.Fragment key={i}>

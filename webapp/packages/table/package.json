@@ -7,7 +7,7 @@
   "scripts": {
     "playground": "vite --config playground/vite.config.ts",
     "test": "node tests/engine.mjs && node tests/big.mjs",
-    "e2e": "node tests/run.mjs",
+    "e2e": "node tests/run.mjs && node tests/cases.mjs",
     "shots": "node tests/shots.mjs",
     "typecheck": "tsc -b tsconfig.json"
   },
