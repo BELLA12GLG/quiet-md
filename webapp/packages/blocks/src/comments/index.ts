@@ -1,8 +1,13 @@
 // 评论: the pane, the new-comment card, the format bar's button, and what the editor (L2) reads to
 // draw commented words. No block of its own: comments ride on text marks and blocks' `comments`.
-import type { Registry } from "../host";
+import type { BlockHost, Registry } from "../host";
+import { commentMarkClass } from "./state";
+import { CommentTool } from "./button";
 
-export function register(_r: Registry) {}
+export function register(r: Registry) {
+  r.registerFormatTool?.(CommentTool);
+  r.registerMarkClass?.((e: BlockHost, ids: string[]) => commentMarkClass(e, ids));
+}
 export { CommentsPanel, CommentHistory, PageComments, UnfoldTab, useOpenCount, COLUMN, COLUMN_MIN_PANE } from "./panel";
-export { CommentButton, isCommentShortcut } from "./button";
+export { CommentButton, CommentTool, commentShortcut, isCommentShortcut } from "./button";
 export { useCommentState, getCommentState, setCommentState, setActiveComment, commentsChanged, commentMarkClass, commentAt, liveComments, draftRange, startComment, startPageComment, readComments } from "./state";

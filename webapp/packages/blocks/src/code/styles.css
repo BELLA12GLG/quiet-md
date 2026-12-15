@@ -57,6 +57,15 @@
 .qb-code[data-wrap] .qb-code-text { white-space: pre-wrap; overflow-wrap: anywhere; width: auto; }
 .qb-code-line { min-height: var(--doc-pre-line); }
 .qb-hl-comment { font-style: italic; }
+/* the editor's spans (L2 colours nothing itself): the class's --doc-syntax-* (highlight.ts CLASS_VAR) */
+.qb-hl-comment { color: var(--doc-syntax-comment); } .qb-hl-keyword { color: var(--doc-syntax-keyword); } .qb-hl-tag { color: var(--doc-syntax-tag); }
+.qb-hl-literal { color: var(--doc-syntax-literal); } .qb-hl-number { color: var(--doc-syntax-number); } .qb-hl-string { color: var(--doc-syntax-string); }
+.qb-hl-type { color: var(--doc-syntax-type); } .qb-hl-attr { color: var(--doc-syntax-attr); } .qb-hl-builtin, .qb-hl-title { color: var(--doc-syntax-function); }
+/* the editor's editable text: set as the read-only lines (font, colour, wrapping) */
+.qb-code-edit { outline: none; }
+.qb-code-edit > pre, .qb-code-edit > * { margin: 0; padding: 0; background: none; border: 0; font: var(--doc-pre-size)/var(--doc-pre-line) var(--doc-pre-font); color: var(--doc-pre-color); white-space: pre; width: max-content; min-width: 100%; tab-size: 4; }
+.qb-code[data-wrap] .qb-code-edit > * { white-space: pre-wrap; overflow-wrap: anywhere; width: auto; }
+.qb-code-mirror { position: absolute; inset: 0 0 auto 0; visibility: hidden; pointer-events: none; }
 
 /* Mermaid: the diagram in place of the code (clear of the toolbar), or under it past a divider while
    the caret is in the block. */

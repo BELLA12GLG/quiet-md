@@ -31,6 +31,8 @@ export function setCommentState(e: BlockHost, patch: Partial<CommentState>) {
   const next = { ...st.s, ...patch };
   if ((Object.keys(patch) as (keyof CommentState)[]).every(k => st.s[k] === next[k])) return;
   st.s = next; st.ls.forEach(l => l());
+  // commented words take their class from commentMarkClass: the editor redraws them
+  if (patch.active !== undefined || patch.hover !== undefined || patch.rev !== undefined) e.redraw?.();
 }
 /** The document changed (an edit took commented words away, another device's version arrived): the
  *  editor calls this after a Change so the panel re-reads its threads. */

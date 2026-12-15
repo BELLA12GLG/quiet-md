@@ -122,6 +122,18 @@ export interface CodeBlockProps extends BlockProps {
   editing?: boolean;
 }
 
+/** The page's caret is inside `root` (the editor's text: L2 passes no `editing`). */
+function useCaretIn(root: React.RefObject<HTMLElement | null>, on: boolean) {
+  const [inside, setInside] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const check = () => { const a = document.getSelection()?.anchorNode; setInside(!!a && !!root.current?.contains(a)) };
+    document.addEventListener("selectionchange", check); check();
+    return () => document.removeEventListener("selectionchange", check);
+  }, [on, root]);
+  return inside;
+}
+
 export function CodeBlock({ block, editor, selected, content, editing = false }: CodeBlockProps) {
   const k = block.kind as CodeKind;
   const id = block.id;
@@ -156,7 +168,8 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
   // Shrunk to the text column less the diagram's side padding (16 craft, 20 飞书).
   const avail = Math.max(40, width - 2 * cssLen(root.current, "--doc-code-pad-right", 20) - 2);
   const { look, last } = useDiagram(text, wantDiagram, root, avail, editor);
-  const below0 = editing || reveal;
+  const caretIn = useCaretIn(root, !!content);
+  const below0 = editing || caretIn || reveal;
   let diagram: ReactNode = null, codeToo = false;
   if (wantDiagram) {
     const shown = look?.t === "ready" ? look.d : last;
@@ -173,12 +186,12 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
   const col = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState<number[]>([]);
   useLayoutEffect(() => {
-    const el = col.current; if (!el || content || !k.wrap) { setRows([]); return }
+    const el = col.current; if (!el || !k.wrap) { setRows([]); return }
     const line = cssLen(el, "--doc-pre-line", 22);
     const measure = () => setRows([...el.querySelectorAll<HTMLElement>(":scope > .qb-code-text > .qb-code-line")].map(l => Math.max(1, Math.round(l.offsetHeight / line))));
     const o = new ResizeObserver(measure); o.observe(el); measure();
     return () => o.disconnect();
-  }, [text, k.wrap, k.lang, content, showCode]);
+  }, [text, k.wrap, k.lang, !!content, showCode]);
   const hard = text.split("\n").length;
 
   const copy = () => { void navigator.clipboard?.writeText(text).catch(() => {}) };
@@ -202,7 +215,7 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
   );
 
   return (
-    <div ref={root} className="qb-code" data-block-code={id} data-folded={folded || undefined} data-selected={selected || undefined} data-wrap={k.wrap || undefined} data-lines={k.lines || undefined} data-numbers={numbers || undefined} data-lang={k.lang}>
+    <div ref={root} className="qb-code" contentEditable={false} data-block-code={id} data-folded={folded || undefined} data-selected={selected || undefined} data-wrap={k.wrap || undefined} data-lines={k.lines || undefined} data-numbers={numbers || undefined} data-lang={k.lang}>
       {!folded && numbers && !diagram && <div className="qb-code-gutterbg" />}
       <div className="qb-code-head">
         <Caption key={id} kind={k} editor={editor} commit={c => set({ caption: c })} />
@@ -218,7 +231,12 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
           {numbers && <div className="qb-code-gutter" aria-hidden>
             {Array.from({ length: hard }, (_, i) => <div key={i} style={{ height: `calc(var(--doc-pre-line) * ${rows[i] ?? 1})` }}>{i + 1}</div>)}
           </div>}
-          <div ref={col} className="qb-code-col">{content ?? <div className="qb-code-text"><Lines text={text} lang={k.lang} /></div>}</div>
+          <div ref={col} className="qb-code-col">{content
+            // the editor's text, editable inside our non-editable frame; a hidden copy of the lines
+            // under it is what the wrapped rows are measured on
+            ? <>{k.wrap && <div className="qb-code-text qb-code-mirror" aria-hidden><Lines text={text} lang={k.lang} /></div>}
+                <div className="qb-code-edit" contentEditable suppressContentEditableWarning>{content}</div></>
+            : <div className="qb-code-text"><Lines text={text} lang={k.lang} /></div>}</div>
         </div>
       )}
       {!folded && diagram}

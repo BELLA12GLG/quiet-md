@@ -20,3 +20,16 @@ export function CommentButton({ editor, onStart, onEmpty, className }: { editor:
       onClick={() => (startComment(editor) ? onStart?.() : onEmpty?.())}><Icon name="editor/comment" size={16} /></Button>
   </Tooltip>;
 }
+
+/** The format bar's tool as the editor registers it (L2 `registerFormatTool`): nothing selected says
+ *  so in a toast, a started draft shows the pane. */
+export function CommentTool({ editor }: { editor: BlockHost }) {
+  return <CommentButton editor={editor} onEmpty={() => editor.toast?.(tr(editor, "先选中文字或块"), "info")} onStart={() => editor.focusComment?.(null)} />;
+}
+/** For the editor's keymap: ⌘⌥M starts a comment on the selection; true when it was the shortcut. */
+export function commentShortcut(editor: BlockHost, e: KeyboardEvent | React.KeyboardEvent): boolean {
+  if (!isCommentShortcut(e)) return false;
+  e.preventDefault();
+  if (!startComment(editor)) editor.toast?.(tr(editor, "先选中文字或块"), "info"); else editor.focusComment?.(null);
+  return true;
+}

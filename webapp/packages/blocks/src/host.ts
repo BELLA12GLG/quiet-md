@@ -92,6 +92,8 @@ export interface BlockHost {
   /** 阅读模式 / a read-only page: the blocks show no editing affordances. */
   readonly readOnly?: boolean;
   /** A short notice (复制成功, 已删除 with undo). */
+  /** Redraw blocks (all when `ids` is left out): commented words after the comment state changes. */
+  redraw?(ids?: BlockId[]): void;
   toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }): void;
   /** A block's parent (store.parents), null at the top. */
   parentOf?(id: BlockId): BlockId | null;
@@ -118,6 +120,10 @@ export interface Registry {
   registerBlock(t: string, C: ComponentType<any>): void;
   registerInline(t: string, C: ComponentType<any>): void;
   registerHighlighter?(h: Highlighter): void;
+  /** A button in the format bar after the editor's own (L2 `registerFormatTool`). */
+  registerFormatTool?(C: ComponentType<{ editor: any }>): void;
+  /** The class of commented words (L2 `registerMarkClass`); call `redraw` when it changes. */
+  registerMarkClass?(f: (editor: any, comments: string[]) => string | null): void;
 }
 
 /** A UI string in the interface language (Chinese is the key). */

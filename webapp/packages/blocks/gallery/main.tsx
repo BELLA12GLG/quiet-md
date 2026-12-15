@@ -70,6 +70,15 @@ function Spans({ b, host }: { b: RenderBlock; host: BlockHost }) {
   return <>{out}</>;
 }
 
+function L2Code({ b }: { b: any }) {
+  const text = b.spans.map((x: any) => x.text).join("");
+  const hl = highlighter?.(text, b.kind.lang) ?? [];
+  const out: React.ReactNode[] = []; let p = 0;
+  for (const h of hl) { if (h.from > p) out.push(text.slice(p, h.from)); out.push(<span key={h.from} className={`qb-hl qb-hl-${h.cls}`}>{text.slice(h.from, h.to)}</span>); p = h.to }
+  out.push(text.slice(p));
+  return <pre className="q-text" data-text>{out}</pre>;
+}
+
 function Block({ id, host, store }: { id: BlockId; host: BlockHost; store: Store }) {
   const [, redraw] = useReducer((x: number) => x + 1, 0);
   useEffect(() => store.subscribe(id, redraw), [id, store]);
@@ -77,7 +86,9 @@ function Block({ id, host, store }: { id: BlockId; host: BlockHost; store: Store
   const renderBlocks = (ids: BlockId[]) => ids.map(c => <Block key={c} id={c} host={host} store={store} />);
   const C = blocks.get(b.kind.t);
   const kids = b.children.length > 0 && b.kind.t !== "grid" ? <div className="g-children">{renderBlocks(b.children)}</div> : null;
-  if (C) return <div className="g-block g-rich" data-block={id} data-kind={b.kind.t}><C block={b} editor={host} renderBlocks={renderBlocks} selected={false} />{kids}</div>;
+  // ?l2: code blocks get their text as L2 gives it (`content`: a <pre> of the highlighter's spans)
+  const content = q.has("l2") && b.kind.t === "code" ? <L2Code b={b} /> : undefined;
+  if (C) return <div className="g-block g-rich" data-block={id} data-kind={b.kind.t}><C block={b} editor={host} renderBlocks={renderBlocks} selected={false} content={content} />{kids}</div>;
   const k = b.kind;
   const style = { textAlign: b.align, background: b.bg ? `var(--p-block-${b.bg}, ${b.bg})` : undefined } as const;
   switch (k.t) {
