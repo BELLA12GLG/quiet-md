@@ -48,12 +48,9 @@ pub struct Focus {
     since: Instant,
     /// The traffic lights' alpha last given to AppKit.
     lights: std::cell::Cell<f32>,
-    /// The line their middle sits on, from the window's top: the header's, or the tab strip's when
-    /// it holds the window's top-left corner (`set_lights_line`).
-    line: std::cell::Cell<f32>,
 }
 impl Default for Focus {
-    fn default() -> Self { Focus { saved: None, pending: false, reveal: false, from: 0., since: Instant::now(), lights: std::cell::Cell::new(1.), line: std::cell::Cell::new(HEADER_H / 2.) } }
+    fn default() -> Self { Focus { saved: None, pending: false, reveal: false, from: 0., since: Instant::now(), lights: std::cell::Cell::new(1.) } }
 }
 impl Focus {
     pub fn on(&self) -> bool { self.saved.is_some() }
@@ -84,14 +81,12 @@ impl Focus {
 }
 
 /// Where the traffic lights sit: the middle of the header row (`HEADER_H`), 20pt in.
-pub fn lights_at() -> Point<Pixels> { lights_on(HEADER_H / 2.) }
-/// The traffic lights (14pt high) with their middle on `line`, 20pt in.
-fn lights_on(line: f32) -> Point<Pixels> { point(px(20.), px(line - 7.)) }
+pub fn lights_at() -> Point<Pixels> { point(px(20.), px(HEADER_H / 2. - 7.)) }
 
 /// Give the traffic lights `alpha` (macOS; elsewhere the app draws its own controls). At 0
 /// they are hidden as well, so an unseen 关闭 takes no click. Showing or hiding them has AppKit
-/// lay out its title bar again, at its own height: they are put back on their line.
-fn lights(window: &Window, alpha: f32, line: f32) {
+/// lay out its title bar again, at its own height: they are put back on the header's middle.
+fn lights(window: &Window, alpha: f32) {
     #[cfg(target_os = "macos")]
     unsafe {
         use objc::runtime::{NO, Object, YES};
@@ -107,10 +102,10 @@ fn lights(window: &Window, alpha: f32, line: f32) {
             let _: () = msg_send![b, setHidden: if alpha <= 0. { YES } else { NO }];
             let _: () = msg_send![b, setAlphaValue: alpha as f64];
         }
-        window.set_traffic_light_position(lights_on(line));
+        window.set_traffic_light_position(lights_at());
     }
     #[cfg(not(target_os = "macos"))]
-    let _ = (window, alpha, line);
+    let _ = (window, alpha);
 }
 
 /// ✕ 退出: the button the strip shows at the right, on the header row's line (a ghost, as the
@@ -120,17 +115,6 @@ pub fn exit_button(id: impl Into<ElementId>) -> crate::design::Button {
 }
 
 impl Workspace {
-    /// Put the traffic lights' middle on `line` (macOS): the header's, or the tab strip's when the
-    /// strip holds the window's top-left corner with the sidebar closed, so they stand in a row with
-    /// the sidebar's button and the tabs.
-    pub(crate) fn set_lights_line(&self, line: f32, window: &Window) {
-        if self.focus_mode.line.replace(line) == line { return }
-        #[cfg(target_os = "macos")]
-        window.set_traffic_light_position(lights_on(line));
-        #[cfg(not(target_os = "macos"))]
-        let _ = window;
-    }
-
     /// Whether 专注模式 can start here: a document's own page (not a 数据库 or 画板 file).
     pub fn can_focus(&self, cx: &App) -> bool {
         self.view == crate::app::View::Doc && self.current.is_some()
@@ -173,7 +157,7 @@ impl Workspace {
         self.sidebar_auto_hidden = saved.sidebar_auto_hidden;
         self.focus_mode.reveal = false;
         self.focus_mode.lights.set(1.);
-        lights(window, 1., self.focus_mode.line.get());
+        lights(window, 1.);
         if let Some(ed) = &self.editor { ed.update(cx, |e, cx| { e.focus_mode = false; cx.notify(); }); }
         cx.notify();
     }
@@ -189,7 +173,7 @@ impl Workspace {
         let alpha = if window.is_fullscreen() { 1. } else { self.focus_mode.opacity() };
         if (alpha - self.focus_mode.lights.get()).abs() > 0.004 {
             self.focus_mode.lights.set(alpha);
-            lights(window, alpha, self.focus_mode.line.get());
+            lights(window, alpha);
         }
         if self.focus_mode.moving() { window.request_animation_frame(); }
     }

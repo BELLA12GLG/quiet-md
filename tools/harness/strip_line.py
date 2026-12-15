@@ -1,6 +1,6 @@
-"""The traffic lights on the tab strip's line (user report, 2026-12-15): with the sidebar closed and
-the strip in the window's top-left corner (two tabs, or 向右分屏), the lights' middle stands level
-with the sidebar's button and the tabs; with one tab, on the header's middle as before.
+"""The tab strip on the header's line (user report, 2026-12-15): with the sidebar closed and the strip
+in the window's top-left corner (two tabs, or 向右分屏), the sidebar's button and the tabs stand level
+with the traffic lights, which stay where a one-tab page's header has them.
 
 Each case (light, dark) runs in a temporary library (Alpha, Bravo). It takes `winshot`s, the
 window as the system composes it, lights included: closed with one tab, two tabs, split right,
@@ -17,7 +17,7 @@ from PIL import Image
 from hlib import scratch_dir
 
 here = Path(__file__).resolve().parent
-work = scratch_dir("quiet-lights-strip-")
+work = scratch_dir("quiet-strip-line-")
 PLACE = os.environ.get("PLACE", "1935 -300")
 
 
@@ -33,7 +33,7 @@ def library(src, look):
 def middle(img, x0, x1, scale):
     """The vertical middle (points) of what differs from the window's top row, between x0 and x1 (points)."""
     px, ys = img.load(), []
-    for y in range(2, 32 * scale):
+    for y in range(2, 40 * scale):
         for x in range(x0 * scale, x1 * scale):
             if sum(abs(a - b) for a, b in zip(px[x, y], px[x, 4])) > 40: ys.append(y)
     return (min(ys) + max(ys)) / 2 / scale
