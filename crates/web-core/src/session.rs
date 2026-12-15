@@ -165,7 +165,8 @@ impl Session {
         if let Some(c) = &self.core.cell_sel {
             if let Some(BlockKind::Table(t)) = self.core.kind_of(c.table) {
                 let r = c.raw(t);
-                return json!({ "cells": { "table": c.table.0, "rows": [r.top, r.bottom], "cols": [r.left, r.right] } });
+                let kind = match c.kind { CellSelKind::Rows => "rows", CellSelKind::Cols => "cols", _ => "range" };
+                return json!({ "cells": { "table": c.table.0, "rows": [r.top, r.bottom], "cols": [r.left, r.right], "kind": kind } });
             }
         }
         if self.core.block_sel.is_some() {
@@ -217,7 +218,13 @@ impl Session {
     // ---- editing
 
     fn targets(&self) -> Vec<BlockId> {
-        if self.core.in_block_mode() { self.core.block_sel_ids() } else { self.core.selected_blocks() }
+        self.whole().unwrap_or_else(|| self.core.selected_blocks())
+    }
+
+    /// Blocks formatted as a whole (src/editor/view.rs `whole_blocks`): the text in the selected
+    /// table cells, or the selected blocks in block mode; None for a text selection.
+    fn whole(&self) -> Option<Vec<BlockId>> {
+        if self.core.cell_sel.is_some() { Some(self.core.cell_text_blocks()) } else if self.core.in_block_mode() { Some(self.core.block_sel_ids()) } else { None }
     }
 
     fn type_text(&mut self, s: &str) {
@@ -417,14 +424,22 @@ impl Session {
             "indent" => self.indent(false),
             "outdent" => self.indent(true),
             "toggleMark" => {
-                let c = &mut self.core;
-                match op["mark"].as_str() {
-                    Some("bold") => c.toggle_mark(|m| m.bold, |m, v| m.bold = v),
-                    Some("italic") => c.toggle_mark(|m| m.italic, |m, v| m.italic = v),
-                    Some("underline") => c.toggle_mark(|m| m.underline, |m, v| m.underline = v),
-                    Some("strike") => c.toggle_mark(|m| m.strike, |m, v| m.strike = v),
-                    Some("code") => c.toggle_mark(|m| m.code, |m, v| m.code = v),
+                let (get, set): (fn(&Marks) -> bool, fn(&mut Marks, bool)) = match op["mark"].as_str() {
+                    Some("bold") => (|m| m.bold, |m, v| m.bold = v),
+                    Some("italic") => (|m| m.italic, |m, v| m.italic = v),
+                    Some("underline") => (|m| m.underline, |m, v| m.underline = v),
+                    Some("strike") => (|m| m.strike, |m, v| m.strike = v),
+                    Some("code") => (|m| m.code, |m, v| m.code = v),
                     m => return Err(format!("unknown mark {m:?}")),
+                };
+                match self.whole() {
+                    // As view.rs: on when any is off; code takes no marks, so it has no say.
+                    Some(ids) => {
+                        let c = &mut self.core;
+                        let all = ids.iter().filter(|id| !c.is_code(**id)).all(|id| c.text_of(*id).is_none_or(|t| t.all_marks(0..t.len(), get)));
+                        c.apply_marks_to_blocks(&ids, move |m| set(m, !all));
+                    }
+                    None => self.core.toggle_mark(get, set),
                 }
             }
             "setLink" => { let href = s("href").filter(|h| !h.is_empty()); let href = &href; self.core.apply_marks(|m| m.link = href.clone()) }
@@ -433,10 +448,11 @@ impl Session {
                 let fg = op.get("color").map(|v| v.as_str().map(|c| ColorName(c.into())));
                 let bg = op.get("bg").map(|v| v.as_str().map(|c| ColorName(c.into())));
                 let (fg, bg) = (&fg, &bg);
-                self.core.apply_marks(|m| {
+                let f = |m: &mut Marks| {
                     if let Some(c) = fg { m.text_color = c.clone() }
                     if let Some(c) = bg { m.bg_color = c.clone() }
-                })
+                };
+                match self.whole() { Some(ids) => self.core.apply_marks_to_blocks(&ids, f), None => self.core.apply_marks(f) }
             }
             "setBlockBg" => { let ids = self.targets(); self.core.set_block_bg(&ids, s("bg").map(ColorName)) }
             "turnInto" => self.turn_into(&s("kind").unwrap_or_default(), op["level"].as_u64().map(|l| l as u8))?,
@@ -480,6 +496,11 @@ impl Session {
             "endGroup" => self.core.end_group(),
             "breakCoalescing" => self.core.break_coalescing(),
             name if name.starts_with("table") => self.table_op(name, op)?,
+            "fileToInline" => self.core.file_to_inline(id("block").ok_or("fileToInline needs `block`")?),
+            "inlineToFile" => {
+                let p = self.pos_in(&op["at"]).ok_or("inlineToFile needs `at`")?;
+                self.core.inline_to_file(p, if op["view"] == "preview" { FileView::Preview } else { FileView::Card });
+            }
             "setInline" => {
                 // An inline object edited in place (formula, button, reminder): its marks kept, one undo step.
                 let p = self.pos_in(&json!({ "block": op["block"], "offset": op["offset"] })).ok_or("setInline needs `block` and `offset`")?;
@@ -513,6 +534,7 @@ impl Session {
             "tableMerge" => c.table_merge(),
             "tableUnmerge" => c.table_unmerge(),
             "tableClear" => c.table_clear_cells(),
+            "tableToEquations" => { c.cells_to_equations(); }
             "tableCellBg" => c.table_set_bg(op["bg"].as_str().filter(|s| !s.is_empty()).map(|s| ColorName(s.into()))),
             "tableValign" => c.table_set_valign(op["valign"].as_str().filter(|v| *v != "top")),
             "tableAlignColumns" => c.table_align_columns(render::align_of(op["align"].as_str().unwrap_or_default())),

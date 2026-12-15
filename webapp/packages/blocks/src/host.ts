@@ -14,7 +14,7 @@ export type BlocksOp =
   | { op: "setBlockBg"; bg: string | null }
   | { op: "deleteBlock"; block: BlockId }
   | { op: "tableInsert"; table: BlockId; cols: boolean; at: number }
-  | { op: "tableDelete" } | { op: "tableMerge" } | { op: "tableUnmerge" } | { op: "tableClear" }
+  | { op: "tableDelete" } | { op: "tableMerge" } | { op: "tableUnmerge" } | { op: "tableClear" } | { op: "tableToEquations" }
   | { op: "tableCellBg"; bg: string | null }
   | { op: "tableValign"; valign: "top" | "middle" | "bottom" }
   | { op: "tableAlignColumns"; align: "left" | "center" | "right" }
@@ -32,6 +32,8 @@ export type BlocksOp =
   | { op: "deleteComment"; id: string }
   | { op: "editReply"; id: string; reply: string; spans: Span[] }
   | { op: "deleteReply"; id: string; reply: string }
+  | { op: "fileToInline"; block: BlockId }
+  | { op: "inlineToFile"; at: { block: BlockId; offset: number }; view: "card" | "preview" }
   /** An equation, button or reminder replaced in place, its marks kept (one undo step). */
   | { op: "setInline"; block: BlockId; offset: number; object: InlineObject };
 
@@ -78,6 +80,12 @@ export interface BlockHost {
   readonly user?: string;
   /** Ask the editor to show the comment panel at a thread (the panel itself is ours). */
   focusComment?(id: string | null): void;
+  /** 阅读模式 / a read-only page: the blocks show no editing affordances. */
+  readonly readOnly?: boolean;
+  /** A short notice (复制成功, 已删除 with undo). */
+  toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }): void;
+  /** A block's parent (store.parents), null at the top. */
+  parentOf?(id: BlockId): BlockId | null;
   /** Interface language strings (src/l10n, keyed by the Chinese source). */
   t?(zh: string): string;
 }

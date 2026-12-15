@@ -372,3 +372,32 @@ fn inline_objects_edited_in_place() {
     run(&mut s, json!({ "op": "undo" }));
     assert_eq!(s.block(p)["spans"][1]["marks"]["inline"]["latex"], "x");
 }
+
+#[test]
+fn files_between_block_and_inline() {
+    let mut s = open("<title>T</title><p>see </p><source path=\".assets/a.pdf\" name=\"a.pdf\"/>");
+    let f = s.roots()[1];
+    run(&mut s, json!({ "op": "fileToInline", "block": f }));
+    assert_eq!(s.block(f)["kind"]["t"], "text");
+    let p = f;
+    let spans = s.block(p)["spans"].clone();
+    let at = spans.as_array().unwrap().iter().take_while(|sp| sp["marks"].get("inline").is_none()).map(|sp| sp["text"].as_str().unwrap().encode_utf16().count()).sum::<usize>();
+    run(&mut s, json!({ "op": "inlineToFile", "at": { "block": p, "offset": at }, "view": "preview" }));
+    assert_eq!(s.block(f)["kind"]["file"]["view"], "preview");
+}
+
+#[test]
+fn marks_and_colours_on_selected_cells() {
+    let mut s = open("<title>T</title><table><tbody><tr><td><p>a</p></td><td><p>b</p></td></tr></tbody></table>");
+    let t = s.roots()[0];
+    let sel = s.selection();
+    run(&mut s, json!({ "op": "select", "selection": sel, "extra": { "cells": { "table": t, "rows": [0, 0], "cols": [0, 1], "kind": "rows" } } }));
+    assert_eq!(s.extra()["cells"]["kind"], "rows");
+    run(&mut s, json!({ "op": "toggleMark", "mark": "bold" }));
+    run(&mut s, json!({ "op": "setColor", "color": "red" }));
+    let cell = |s: &Session, c: usize| s.block(s.block(t)["kind"]["rows"][0][c]["blocks"][0].as_u64().unwrap())["spans"][0]["marks"].clone();
+    assert_eq!(cell(&s, 0)["bold"], true);
+    assert_eq!(cell(&s, 1)["color"], "red");
+    run(&mut s, json!({ "op": "toggleMark", "mark": "bold" }));
+    assert!(cell(&s, 1).get("bold").is_none());
+}
