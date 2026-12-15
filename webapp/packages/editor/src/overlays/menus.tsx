@@ -1,9 +1,10 @@
 // The handle's block menu, the slash menu, the colour panel and the link field.
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { BlockId, Op, RenderBlock } from "@quiet/core";
 import type { EditorApi } from "../api";
 import { DrillIn, Icon, MenuItem, MenuLabel, MenuSep, Popover, type Anchor, type HangOn } from "../ui";
 import { t } from "../strings";
+import { applyColor } from "../colors";
 import { ALIGNS, HUES, SLASH_BASIC, SLASH_GROUPS, TURN_INTO, type Action } from "./actions";
 import { kindIcon } from "../blocks";
 import { registry } from "../registry";
@@ -65,17 +66,17 @@ export function ColorPanel({ api, onDone }: { api: EditorApi; onDone: () => void
     <div className="q-colors">
       <MenuLabel>{t("字体颜色")}</MenuLabel>
       <div className="q-swatches">
-        {sw("c-none", { color: "var(--q-text)" }, () => api.exec({ op: "setColor", color: null, bg: undefined as unknown as null }), t("默认"))}
-        {HUES.map(h => sw(`c-${h}`, { color: `var(--q-c-${h})` }, () => api.exec({ op: "setColor", color: h, bg: undefined as unknown as null }), h))}
+        {sw("c-none", { color: "var(--q-text)" }, () => applyColor(api, null, undefined), t("默认"))}
+        {HUES.map(h => sw(`c-${h}`, { color: `var(--q-c-${h})` }, () => applyColor(api, h, undefined), h))}
       </div>
       <MenuLabel>{t("背景颜色")}</MenuLabel>
       <div className="q-swatches">
-        {sw("b-none", { background: "transparent", boxShadow: "inset 0 0 0 1px var(--q-line-border)" }, () => api.exec({ op: "setColor", color: undefined as unknown as null, bg: null }), t("默认"))}
-        {HUES.map(h => sw(`b-${h}`, { background: `var(--q-h-${h})`, color: "transparent" }, () => api.exec({ op: "setColor", color: undefined as unknown as null, bg: `light-${h}` }), h))}
+        {sw("b-none", { background: "transparent", boxShadow: "inset 0 0 0 1px var(--q-line-border)" }, () => applyColor(api, undefined, null), t("默认"))}
+        {HUES.map(h => sw(`b-${h}`, { background: `var(--q-h-${h})`, color: "transparent" }, () => applyColor(api, undefined, `light-${h}`), h))}
         <span />
-        {HUES.map(h => sw(`B-${h}`, { background: `var(--q-H-${h})`, color: "transparent" }, () => api.exec({ op: "setColor", color: undefined as unknown as null, bg: h }), h))}
+        {HUES.map(h => sw(`B-${h}`, { background: `var(--q-H-${h})`, color: "transparent" }, () => applyColor(api, undefined, h), h))}
       </div>
-      <button type="button" className="q-reset" onMouseDown={e => e.preventDefault()} onClick={() => { api.exec({ op: "setColor", color: null, bg: null }); onDone() }}>{t("恢复默认")}</button>
+      <button type="button" className="q-reset" onMouseDown={e => e.preventDefault()} onClick={() => { applyColor(api, null, null); onDone() }}>{t("恢复默认")}</button>
     </div>
   );
 }
@@ -84,7 +85,9 @@ export function ColorPanel({ api, onDone }: { api: EditorApi; onDone: () => void
 export function BlockMenu({ api, ids, anchor, onClose }: { api: EditorApi; ids: BlockId[]; anchor: HangOn; onClose: () => void }) {
   // drawn again when its block changes (a switch flipped with the menu open)
   useSyncExternalStore(l => api.subscribe(ids[0]!, l), () => api.store.version(ids[0]!));
-  const b = api.session.block(ids[0]!);
+  // its block deleted (删除, 剪切) before the menu closes: nothing to draw
+  let b: RenderBlock;
+  try { b = api.session.block(ids[0]!) } catch { return null }
   const textual = TEXTUAL.has(b.kind.t);
   const copy = (cut: boolean) => {
     api.selectBlocks(ids);
@@ -183,17 +186,19 @@ export function slashItems(query: string) {
 
 export function SlashMenu({ api, anchor, query, onPick, onClose, index, setIndex }: { api: EditorApi; anchor: HangOn; query: string; onPick: (a: Action) => void; onClose: () => void; index: number; setIndex: (i: number) => void }) {
   const { q, basic, groups, flat } = useMemo(() => slashItems(query), [query]);
-  useEffect(() => { if (!flat.length) onClose() }, [flat.length]);
-  if (!flat.length) return null;
   let n = basic.length;
+  const on = flat[index];
   return (
     <Popover anchor={anchor} side="bottom" align="start" width={256} onClose={onClose} className="q-slash" dark={api.dark} look={api.look}>
+      {/* nothing matched: the menu stays, saying so (overlays.rs 未能找到相关结果); Backspace brings the items back */}
+      {!flat.length && <div className="q-slash-none">{t("未能找到相关结果")}</div>}
+      {on?.sized && <SizePicker key={on.id} api={api} a={on} index={index} onPick={onPick} />}
       {basic.length > 0 && <>
         <MenuLabel>{t("基础")}</MenuLabel>
-        {q ? basic.map((a, i) => <Row key={a.id} a={a} on={index === i} pick={onPick} hover={() => setIndex(i)} />) : (
+        {q ? basic.map((a, i) => <Row key={a.id} idx={i} a={a} on={index === i} pick={onPick} hover={() => setIndex(i)} />) : (
           <div className="q-slash-grid">
             {basic.map((a, i) => (
-              <button key={a.id} type="button" className={`q-turn${index === i ? " q-turn-on" : ""}`} title={t(a.label)} aria-label={t(a.label)} onMouseEnter={() => setIndex(i)} onMouseDown={e => e.preventDefault()} onClick={() => onPick(a)}>
+              <button key={a.id} type="button" data-idx={i} aria-selected={index === i} className={`q-turn${index === i ? " q-turn-on" : ""}`} title={t(a.label)} aria-label={t(a.label)} onMouseEnter={() => setIndex(i)} onMouseDown={e => e.preventDefault()} onClick={() => onPick(a)}>
                 <Icon name={a.icon} size={16} color={a.color} />
               </button>
             ))}
@@ -204,21 +209,67 @@ export function SlashMenu({ api, anchor, query, onPick, onClose, index, setIndex
         <div key={g.title}>
           <MenuSep />
           <MenuLabel>{t(g.title)}</MenuLabel>
-          {g.items.map(a => { const i = n++; return <Row key={a.id} a={a} on={index === i} pick={onPick} hover={() => setIndex(i)} /> })}
+          {g.items.map(a => { const i = n++; return <Row key={a.id} idx={i} a={a} on={index === i} pick={onPick} hover={() => setIndex(i)} /> })}
         </div>
       ))}
     </Popover>
   );
 }
-function Row({ a, on, pick, hover }: { a: Action; on: boolean; pick: (a: Action) => void; hover: () => void }) {
-  return <div onMouseEnter={hover}><MenuItem icon={a.icon} iconColor={a.color} label={t(a.label)} active={on} onSelect={() => pick(a)} /></div>;
+/** The size picker (overlays.rs size_picker): beside the slash menu, 4 off it, centred on the 表格 or
+ *  分栏 row while that row is the highlighted one. Hovering a cell picks rows × cols, leaving the grid
+ *  resets it; a click inserts unless the pick is within the defaults (分栏: more than one column). */
+function SizePicker({ api, a, index, onPick }: { api: EditorApi; a: Action; index: number; onPick: (a: Action) => void }) {
+  const z = a.sized!;
+  const [[r, c], setPick] = useState<[number, number]>([0, 0]);
+  const [at, setAt] = useState<Anchor | null>(null);
+  useLayoutEffect(() => {
+    const row = document.querySelector<HTMLElement>(`.q-slash [data-idx="${index}"]`), menu = row?.closest(".q-pop");
+    if (!row || !menu) return;
+    const m = menu.getBoundingClientRect(), b = row.getBoundingClientRect(), mid = b.top + b.height / 2;
+    setAt({ left: m.left, right: m.right, top: mid, bottom: mid });
+  }, [index]);
+  if (!at) return null;
+  const off = r <= z.def[0] && c <= z.def[1];
+  const cellH = z.rows === 1 ? 80 : 24;
+  const width = Math.min(312, 12 + z.cols * 24 + (z.cols - 1) * 6 + 12);
+  return (
+    <Popover anchor={at} side="right" align="center" offset={4} fallback={["left"]} width={width} className="q-sub-pop q-size-picker" dark={api.dark} look={api.look}>
+      <div className="q-size-head"><span>{t(z.title)}</span><span className="q-size-count" style={{ opacity: off ? 0 : 1 }}>{z.rows > 1 ? `${c} x ${r}` : c}</span></div>
+      <div className="q-size-grid" role="grid" onPointerLeave={() => setPick([0, 0])} onClick={e => {
+        // the cell clicked, not the last pick drawn (a pointer move may not have rendered yet)
+        const m = /^(\d+)x(\d+)$/.exec((e.target as HTMLElement).dataset.gridCell ?? "");
+        const [ri, cj] = m ? [+m[1]!, +m[2]!] : [r, c];
+        if (ri > z.def[0] || cj > z.def[1]) onPick({ ...a, run: x => z.run(x, ri, cj) });
+      }}>
+        {Array.from({ length: z.rows }, (_, i) => (
+          <div key={i} className="q-size-line" style={{ height: cellH }}>
+            {Array.from({ length: z.cols }, (_, j) => {
+              const ri = i + 1, cj = j + 1, def = ri <= z.def[0] && cj <= z.def[1];
+              return <div key={j} role="gridcell" data-grid-cell={`${ri}x${cj}`} className={`q-size-cell${def ? " q-size-def" : !off && ri <= r && cj <= c ? " q-size-on" : ""}`} onPointerMove={() => { if (r !== ri || c !== cj) setPick([ri, cj]) }} />;
+            })}
+          </div>
+        ))}
+      </div>
+    </Popover>
+  );
+}
+
+function Row({ a, on, pick, hover, idx }: { a: Action; on: boolean; pick: (a: Action) => void; hover: () => void; idx: number }) {
+  return <div onMouseEnter={hover} data-idx={idx}><MenuItem icon={a.icon} iconColor={a.color} label={t(a.label)} active={on} sub={!!a.sized} onSelect={() => pick(a)} /></div>;
 }
 
 export function LinkField({ api, anchor, initial, onClose }: { api: EditorApi; anchor: HangOn; initial: string; onClose: () => void }) {
   const [v, setV] = useState(initial);
   return (
     <Popover anchor={anchor} side="bottom" align="start" width={320} onClose={onClose} dark={api.dark} look={api.look}>
-      <form className="q-link-form" onSubmit={e => { e.preventDefault(); api.exec({ op: "setLink", href: v.trim() ? (/^[a-z]+:|^#|^\//i.test(v.trim()) ? v.trim() : `https://${v.trim()}`) : null }); onClose(); api.focus() }}>
+      <form className="q-link-form" onSubmit={e => {
+        e.preventDefault();
+        const sel = api.session.selection();
+        api.exec({ op: "setLink", href: v.trim() ? (/^[a-z]+:|^#|^\//i.test(v.trim()) ? v.trim() : `https://${v.trim()}`) : null });
+        // the caret after the link (link.rs: Selection::caret at its end), so the format bar doesn't cover it
+        if (sel.anchor.block === sel.head.block) { const end = { block: sel.head.block, offset: Math.max(sel.anchor.offset, sel.head.offset) }; api.exec({ op: "select", selection: { anchor: end, head: end } }) }
+        onClose(); api.focus();
+      }}>
         <Icon name="link" size={16} />
         <input autoFocus className="q-link-input" placeholder={t("粘贴或输入链接")} value={v} onChange={e => setV(e.target.value)} onKeyDown={e => { if (e.key === "Escape") { onClose(); api.focus() } }} />
         {initial && <button type="button" className="q-tb" aria-label={t("取消链接")} title={t("取消链接")} onClick={() => { api.exec({ op: "setLink", href: null }); onClose(); api.focus() }}><Icon name="x" size={16} /></button>}

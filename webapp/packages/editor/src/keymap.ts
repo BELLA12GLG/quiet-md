@@ -5,6 +5,9 @@
 import type { BlockId, BlockKind, Op, Pos } from "@quiet/core";
 import { TITLE } from "@quiet/core";
 import type { EditorApi } from "./api";
+import { formatJsonSelection } from "./json";
+import { applyColor, lastColors } from "./colors";
+import { insertReminder, insertTable } from "./overlays/actions";
 import { BLOCK_SEL, inTableCell, textEl } from "./positions";
 
 const collapsed = (s: { anchor: Pos; head: Pos }) => s.anchor.block === s.head.block && s.anchor.offset === s.head.offset;
@@ -209,7 +212,8 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
       }
       return ex({ op: "select", selection: { anchor: { block: head, offset: 0 }, head: { block: head, offset: t.length } } });
     }
-    case "Enter": if (inCode) { const t = blockText(api, head).slice(0, sel.head.offset); const ind = /[^\n]*$/.exec(t)![0].match(/^[ \t]*/)![0]; return ex({ op: "insertText", text: "\n" + ind }) } return ex({ op: "enter" });
+    // in a code block the core's enter is a new line keeping the line's indentation (view.rs on_enter)
+    case "Enter": return ex({ op: "enter" });
     case "Shift-Enter": return head === TITLE ? true : ex({ op: "softBreak" });
     // inside a block the browser deletes (spelling and autocorrect state kept) and the input layer reads
     // it back; at a block's edge, or over a selection, the core does
@@ -221,11 +225,12 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
     case "Ctrl-h": if (isMac) return ex({ op: "backspace" }); return false;
     case "Ctrl-d": if (isMac) return ex({ op: "deleteForward" }); return false;
     case "Tab":
-      if (inCode) return ex({ op: "insertText", text: "    " });
+      // a code block: the core's indent unit (设置 › 代码缩进: 2, 4 or a tab), as the desktop
+      if (inCode) return ex({ op: "indent" });
       if (cell) return cellStep(api, cell, true);
       return head === TITLE ? true : ex({ op: "indent" });
     case "Shift-Tab":
-      if (inCode) { const t = blockText(api, head), ls = t.lastIndexOf("\n", sel.head.offset - 1) + 1, m = /^(\t| {1,4})/.exec(t.slice(ls)); if (m) api.exec({ op: "replaceInBlock", block: head, from: ls, to: ls + m[0].length, text: "" }); return true }
+      if (inCode) return ex({ op: "outdent" });
       if (cell) return cellStep(api, cell, false);
       return head === TITLE ? true : ex({ op: "outdent" });
     case "ArrowUp": case "ArrowDown":
@@ -250,6 +255,11 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
     case "Mod-Shift-8": toggleTurn(api, "bullet"); return true;
     case "Mod-Alt-t": toggleTurn(api, "todo"); return true;
     case "Mod-Alt-c": toggleTurn(api, "code"); return true;
+    case "Mod-Alt-w": if (head === TITLE || inCode) return true; insertReminder(api); return true;
+    case "Mod-Alt-h": { if (head === TITLE || inCode) return true; const c = lastColors(api); applyColor(api, c.text, c.bg); return true }
+    case "Mod-Alt-a": if (head === TITLE) return true; insertTable(api); return true;
+    case "Alt-Shift-m": return formatJsonSelection(api, true);
+    case "Alt-Shift-n": return formatJsonSelection(api, false);
     case "Mod-Shift-.": toggleTurn(api, "quote"); return true;
     case "Mod-Alt-s": api.exec({ op: "insertBlocks", docxml: "<hr/><p></p>" }); return true;
     case "Mod-Shift-l": return ex({ op: "setAlign", align: "left" });
@@ -267,6 +277,8 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
     case "Mod-s": api.exec({ op: "breakCoalescing" }); return false;
   }
   // ⌘⌥1–9: headings (toggle back to text)
+  const preset = /^Ctrl-Alt-([1-8])$/.exec(k);
+  if (preset && isMac) { const c = api.colorPresets?.()[+preset[1]! - 1]; if (c && head !== TITLE && !inCode) applyColor(api, c.text, c.bg); return true }
   const h = /^Mod-Alt-([1-9])$/.exec(k);
   if (h) { toggleTurn(api, "heading", +h[1]!); return true }
   // Windows / Linux move-block keys are Ctrl+Shift+↑/↓, which keyName calls Mod-Shift-Arrow…

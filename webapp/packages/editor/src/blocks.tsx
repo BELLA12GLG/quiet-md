@@ -175,7 +175,7 @@ function alpha(n: number) { let s = ""; while (n > 0) { n--; s = String.fromChar
 /** Ordered-list label by depth: 1. → a. → i. (core.rs ordered_label). */
 export function orderedLabel(n: number, depth: number) { return (depth % 3 === 0 ? String(n) : depth % 3 === 1 ? alpha(n) : roman(n)) + "." }
 
-export interface Item { id: BlockId; hidden: boolean; label?: string }
+export interface Item { id: BlockId; hidden: boolean; label?: string; body?: boolean }
 /** Fold-hidden siblings, list numbers and heading numbers for one list of siblings. */
 export function layoutList(api: EditorApi, ids: BlockId[], listDepth: number): Item[] {
   const s = api.session;
@@ -187,6 +187,9 @@ export function layoutList(api: EditorApi, ids: BlockId[], listDepth: number): I
   return blocks.map(b => {
     const it: Item = { id: b.id, hidden: false };
     if (b.kind.t === "heading") {
+      // what follows it, for its fold control (the heading itself isn't redrawn when a line is added below)
+      const n = blocks[blocks.indexOf(b) + 1];
+      it.body = !!n && !(n.kind.t === "heading" && n.kind.level <= b.kind.level);
       if (hideBelow && b.kind.level > hideBelow) it.hidden = true;
       else hideBelow = b.folded ? b.kind.level : 0;
       if (b.kind.seqAuto && !it.hidden) {
@@ -208,7 +211,7 @@ export function BlockList({ ids, depth }: { ids: BlockId[]; depth: number }) {
   useRegistry();
   // `ids` is the parent's children array at the parent's render; read them fresh from the store
   const items = layoutList(api, ids, depth);
-  return <div className="q-blocks">{items.map(it => <BlockView key={it.id} id={it.id} depth={depth} label={it.label} hidden={it.hidden} />)}</div>;
+  return <div className="q-blocks">{items.map(it => <BlockView key={it.id} id={it.id} depth={depth} label={it.label} hidden={it.hidden} body={it.body} />)}</div>;
 }
 
 const KIND_ICON: Record<string, [string, string]> = {
@@ -244,7 +247,7 @@ function headingHasBody(api: EditorApi, id: BlockId): boolean {
   return !(n.kind.t === "heading" && n.kind.level <= b.kind.level);
 }
 
-const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: BlockId; depth: number; label?: string; hidden: boolean }) {
+const BlockView = memo(function BlockView({ id, depth, label, hidden, body }: { id: BlockId; depth: number; label?: string; hidden: boolean; body?: boolean }) {
   const api = useContext(Ctx);
   useVersion(api, id);
   const b = api.session.block(id);
@@ -255,7 +258,7 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: Bl
   if (bg) cls.push("q-has-bg");
   const style = bg ? ({ "--q-bg": bg } as CSSProperties) : undefined;
   const kids = b.children.length > 0 && !b.folded ? <div className="q-children"><BlockList ids={b.children} depth={depth + 1} /></div> : null;
-  const foldable = (b.children.length > 0 && k.t !== "quote" && k.t !== "callout" && k.t !== "grid" && k.t !== "column") || (k.t === "heading" && (b.folded || headingHasBody(api, id)));
+  const foldable = (b.children.length > 0 && k.t !== "quote" && k.t !== "callout" && k.t !== "grid" && k.t !== "column") || (k.t === "heading" && (b.folded || (body ?? headingHasBody(api, id))));
   const common = { "data-block": id, "data-kind": k.t, style } as const;
   switch (k.t) {
     case "text":

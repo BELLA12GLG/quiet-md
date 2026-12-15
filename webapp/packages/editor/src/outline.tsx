@@ -62,7 +62,7 @@ function words(o: InlineObject): string {
     case "button": return o.text;
     case "docLink": return o.title;
     case "footnote": return `[^${o.id}]`;
-    case "reminder": return new Date(o.expire * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    case "reminder": return new Date(o.expire).toLocaleDateString(undefined, { month: "short", day: "numeric" });
     default: return "";
   }
 }
