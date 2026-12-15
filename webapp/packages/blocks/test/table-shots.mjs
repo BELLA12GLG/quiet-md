@@ -73,6 +73,39 @@ for (const theme of ["light", "dark"]) {
     await page.waitForTimeout(200);
     t = await T();
     check("valign middle", t.k.rows[0][0].valign === "middle", t.k.rows[0][0].valign);
+    const spans0 = async () => page.evaluate(() => { const h = window.__host; const id = h.session.roots().find(r => h.session.block(r).kind.t === "table"); return h.session.block(h.session.block(id).kind.rows[0][0].blocks[0]).spans });
+    await page.click("[data-tb=bold]");
+    await page.waitForTimeout(200);
+    check("bold on the selected cells", (await spans0()).every(x => x.marks.bold), await spans0());
+    await shot(`d-${theme}-5b-bold`, true);
+    await page.click("[data-tb=color]");
+    await page.waitForTimeout(200);
+    check("A: the last colours (yellow highlight)", (await spans0()).every(x => x.marks.bg === "light-yellow"), await spans0());
+    await page.click("[data-tb=color-more]");
+    await page.waitForTimeout(250);
+    await shot(`d-${theme}-5c-colorpanel`, true);
+    await page.click("[data-font=red]");
+    await page.waitForTimeout(200);
+    check("font colour red", (await spans0()).every(x => x.marks.color === "red"), await spans0());
+    await page.keyboard.press("Escape");
+    await page.click("[data-tb=turn]");
+    await page.waitForTimeout(250);
+    await shot(`d-${theme}-5d-turn`, true);
+    await page.getByRole("menuitem", { name: "二级标题" }).click();
+    await page.waitForTimeout(200);
+    const k0 = await page.evaluate(() => { const h = window.__host; const id = h.session.roots().find(r => h.session.block(r).kind.t === "table"); return h.session.block(h.session.block(id).kind.rows[0][0].blocks[0]).kind });
+    check("转换为 二级标题", k0.t === "heading" && k0.level === 2, k0);
+    await shot(`d-${theme}-5e-turned`, true);
+    await page.evaluate(() => window.__host.exec({ op: "undo" }));
+    // (an undo from outside drops the cell selection, as the engine does: select A:B again)
+    const [ax2, ay2] = await center(".qb-table-cell[data-r='0'][data-c='0']"), [bx2, by2] = await center(".qb-table-cell[data-r='0'][data-c='1']");
+    await m.move(ax2, ay2); await m.down(); await m.move(bx2, by2, { steps: 5 }); await m.up();
+    await page.waitForTimeout(200);
+    await page.click("[data-tb=equation]");
+    await page.waitForTimeout(200);
+    const eq = await spans0();
+    check("转为公式", eq.some(x => x.marks.inline?.t === "equation"), eq);
+    await page.evaluate(() => { window.__host.exec({ op: "undo" }); window.__host.exec({ op: "undo" }); window.__host.exec({ op: "undo" }) });
   }
   // right-click a cell: the cell menu
   await page.click(".qb-table-cell[data-r='3'][data-c='2']", { button: "right" });
@@ -172,6 +205,18 @@ for (const theme of ["light", "dark"]) {
     t = await T();
     check("header column on", t.k.headerCol === true);
     await page.keyboard.press("Escape");
+    // 表格菜单 › 编辑标题: the 表注 field, typed in, Enter
+    await page.click("[data-corner]");
+    await page.waitForTimeout(250);
+    await page.click("[data-menu=caption]");
+    await page.waitForTimeout(250);
+    await page.fill("[data-caption]", "新表注 $a+b$");
+    await shot(`d-${theme}-16b-caption-edit`);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(250);
+    t = await T();
+    check("表注 set through setBlock", t.k.caption === "新表注 $a+b$" && t.k.rows.length === 5, [t.k.caption, t.k.rows.length]);
+    await shot(`d-${theme}-16c-caption`);
     await page.mouse.click(5, 5);
     await page.waitForTimeout(200);
     await shot(`d-${theme}-17-after`);

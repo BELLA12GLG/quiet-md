@@ -1,1 +1,102 @@
-/* inline */
+/* inline: 按钮, 日期提醒, @文档, footnotes, unknown inline elements (src/editor/text.rs geometry). */
+
+/* 按钮: `.docx-button-component__wrapper { margin: 2px 4px }` around `padding: 0 8px`, a 13px label as
+   tall as the line (20 in small text, 22 in body), radius 5; level 1 shadow at rest, level 2 lifted. */
+.qb-inline-anchor { display: inline; }
+.qb-inline-btn-wrap { display: inline-block; max-width: calc(100% - 8px); margin: 0 4px; vertical-align: top; line-height: inherit; }
+.qb-inline-btn-wrap[data-selected] { background: var(--q-selection); }
+.qb-inline-btn { display: inline-block; max-width: 100%; box-sizing: border-box; height: 22px; padding: 0 8px; margin: 0; vertical-align: middle; overflow: hidden; white-space: nowrap; text-overflow: clip;
+  font: 400 13px/22px var(--ui-font, inherit); border-radius: 5px; color: var(--qb-btn-fg); background: var(--qb-btn-bg); box-shadow: var(--shadow-rest); cursor: default; user-select: none; outline: none; transition: background .1s, box-shadow .1s; }
+.qb-inline-btn:hover:not([data-disabled]) { color: var(--qb-btn-hfg); background: var(--qb-btn-hbg); box-shadow: var(--shadow-toast); }
+.qb-inline-btn:active:not([data-disabled]) { color: var(--qb-btn-afg); background: var(--qb-btn-abg); box-shadow: var(--shadow-toast); }
+.qb-inline-btn[data-lifted] { box-shadow: var(--shadow-toast); }
+:is(.g-table, table, [data-size=small]) .qb-inline-btn { height: 20px; line-height: 20px; }
+/* in a heading: a semibold label scaled with it (`metrics`: 21→16, 19→15, 18→14, 16→13) */
+:is(h1, h2, h3, h4, h5, h6) .qb-inline-btn { height: 1.3em; font-size: max(13px, .76em); font-weight: 600; line-height: 1.3em; }
+/* a done to-do: a line through it and 70% (`.todo-line-through .docx-button-component`) */
+:is(s, del, [data-done]) .qb-inline-btn { opacity: .7; text-decoration: line-through; }
+
+.qb-inline-bcard { display: flex; gap: 4px; padding: 4px; }
+.qb-inline-bp { width: 270px; max-width: calc(100vw - 16px); max-height: min(500px, var(--radix-popover-content-available-height, 500px)); padding: 0; display: flex; flex-direction: column; font-size: 13px; }
+.qb-inline-bp-in { display: flex; flex-direction: column; min-height: 0; }
+.qb-inline-bp-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 12px 0; }
+.qb-inline-bp-item { margin-bottom: 16px; }
+.qb-inline-bp-item[data-last] { margin-bottom: 0; }
+.qb-inline-bp-label { padding-bottom: 6px; line-height: 20px; }
+.qb-inline-bp-error { padding-top: 4px; font-size: 12px; line-height: 18px; color: var(--q-danger); }
+.qb-inline-bp-swatches { display: flex; flex-direction: column; gap: 6px; }
+.qb-inline-bp-swrow { display: flex; justify-content: space-between; }
+/* colour chips: radius 6, a hairline inside; the chosen one ringed in the accent */
+.qb-inline-bp-sw { position: relative; width: 23px; height: 23px; padding: 0; border-radius: 6px; border: 1px solid var(--q-swatch-border); background-clip: padding-box; cursor: default; }
+.qb-inline-bp-sw[data-on]::after { content: ""; position: absolute; inset: -4px; border-radius: 8px; border: 2px solid var(--q-primary); }
+.qb-inline-bp-footer { flex: none; display: flex; justify-content: flex-end; gap: 8px; padding: 16px 12px 12px; }
+
+/* a small field (design::Field, FieldSize::Sm) and a select drawn as one */
+.qb-inline-field { display: flex; align-items: center; gap: 6px; box-sizing: border-box; width: 100%; height: var(--g-field-sm-h, 32px); padding: 0 var(--g-field-px, 10px); border: 1px solid var(--input); border-radius: var(--g-field-sm-r, 10px);
+  background: transparent; color: var(--foreground); font: inherit; font-size: 13px; line-height: 20px; outline: none; box-shadow: var(--shadow-xs); }
+.qb-inline-field:focus, .qb-inline-field:focus-within, .qb-inline-field[data-state=open], .qb-inline-field[data-open] { border-color: var(--ring); box-shadow: 0 0 0 3px var(--focus-ring); }
+.qb-inline-field[data-error] { border-color: var(--q-danger); }
+.qb-inline-field::placeholder { color: var(--q-text-placeholder); }
+.qb-inline-select { justify-content: space-between; text-align: left; cursor: default; }
+.qb-inline-select > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qb-inline-select .qb-icon { color: var(--muted-foreground); }
+.qb-inline-select input { flex: 1; min-width: 0; border: 0; padding: 0; background: none; color: inherit; font: inherit; outline: none; }
+
+/* a checkbox row (design::Checkbox: 16px, radius 4) */
+.qb-inline-check-row { display: flex; align-items: center; gap: 8px; height: 22px; margin-bottom: 8px; padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; line-height: 22px; cursor: default; }
+.qb-inline-check { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: var(--g-checkbox, 16px); height: var(--g-checkbox, 16px); border-radius: var(--g-checkbox-r, 4px); border: 1px solid var(--input); box-shadow: var(--shadow-xs); }
+.qb-inline-check[data-on] { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+
+/* Calendar (design::Calendar): padding 12, a 28 caption, 12.8 heads, 32px days */
+.qb-inline-cal { padding: 12px; width: 248px; box-sizing: border-box; }
+.qb-inline-cal-caption { position: relative; height: 28px; display: flex; align-items: center; justify-content: center; }
+.qb-inline-cal-title { font-size: 14px; font-weight: 500; color: var(--foreground); }
+.qb-inline-cal-prev, .qb-inline-cal-next { position: absolute; top: 0; }
+.qb-inline-cal-prev { left: 0; } .qb-inline-cal-next { right: 0; }
+.qb-inline-cal-grid { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.qb-inline-cal-row { display: flex; }
+.qb-inline-cal-head { width: 32px; height: 18px; display: flex; align-items: center; justify-content: center; font-size: 12.8px; color: var(--muted-foreground); }
+.qb-inline-cal-day { width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--g-button-r, 10px); background: none; font: inherit; font-size: 14px; color: var(--foreground); cursor: default; }
+.qb-inline-cal-day[data-outside] { color: var(--muted-foreground); }
+.qb-inline-cal-day:hover, .qb-inline-cal-day[data-today] { background: var(--accent); color: var(--accent-foreground); }
+.qb-inline-cal-day[data-on] { background: var(--primary); color: var(--primary-foreground); }
+
+/* 日期提醒: margin-left .25em, padding .125em .25em .125em 1.125em with the .875em clock at 0 56% */
+.qb-inline-reminder { position: relative; display: inline; margin-left: .25em; padding: .125em .25em .125em 1.125em; border-radius: 4px; color: var(--qb-inline-rm-fg); cursor: default; user-select: none; outline: none; }
+.qb-inline-reminder[data-selected], .qb-inline-reminder[data-open] { background: var(--q-selection); }
+.qb-inline-reminder-clock { position: absolute; left: 0; top: 56%; transform: translateY(-50%); color: var(--qb-inline-rm-clock); }
+.qb-inline-reminder-clock, .qb-inline-reminder-clock svg { width: .875em !important; height: .875em !important; }
+.qb-inline-rm-card { width: 280px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 0 16px; height: 42px; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+.qb-inline-rm-pop { width: 314px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 0; font-size: 13px; }
+.qb-inline-rm-cal { margin-top: 8px; display: flex; justify-content: center; }
+.qb-inline-rm-options { border-top: 1px solid var(--q-line-divider); padding: 0 24px 24px; }
+.qb-inline-rm-opt { margin-top: 16px; } .qb-inline-rm-opt:first-child { margin-top: 20px; }
+.qb-inline-rm-select { width: 174px; }
+.qb-inline-rm-list { min-width: 174px; width: auto; padding: 0; }
+.qb-inline-rm-list.qb-menu { padding: var(--g-menu-pad, 4px); max-height: 240px; }
+.qb-inline-rm-scroll { max-height: 240px; overflow-y: auto; padding: var(--g-menu-pad, 4px); box-sizing: border-box; }
+.qb-inline-rm-slot:hover { background: var(--accent); color: var(--accent-foreground); }
+
+/* @文档: the 1em page glyph and the title (weight 500) in the link colour, padding 0 2px */
+.qb-inline-mention { display: inline; padding: 0 2px; border-radius: 4px; color: var(--q-link); font-weight: 500; cursor: pointer; word-break: break-word; }
+.qb-inline-mention:hover { color: var(--q-link-hover); }
+.qb-inline-mention[data-deleted] { color: var(--q-text-disabled); cursor: default; }
+.qb-inline-mention[data-selected] { background: var(--q-selection); }
+.qb-inline-mention-icon { position: relative; display: inline-block; width: 1em; height: 1em; margin-right: 2px; vertical-align: -.15em; color: var(--q-primary-500); }
+.qb-inline-mention[data-deleted] .qb-inline-mention-icon { color: var(--q-text-disabled); }
+.qb-inline-mention-icon .qb-icon, .qb-inline-mention-icon svg { position: absolute; inset: 0; width: 1em !important; height: 1em !important; }
+.qb-inline-mention-lines { color: var(--q-bg-body); }
+
+/* footnote reference: the id at .75em, raised, in the link colour, 1px either side */
+.qb-inline-footnote { padding: 0 1px; font-size: .75em; line-height: 0; vertical-align: .45em; color: var(--q-link); cursor: pointer; user-select: none; }
+.qb-inline-footnote:hover { color: var(--q-link-hover); }
+.qb-inline-footnote[data-selected] { background: var(--q-selection); }
+.qb-inline-note-card { max-width: min(320px, calc(100vw - 16px)); padding: 10px 12px; font-size: 13px; line-height: 20px; }
+.qb-inline-note-head { font-size: 12px; color: var(--muted-foreground); }
+.qb-inline-note-text { margin-top: 2px; white-space: pre-wrap; word-break: break-word; }
+.qb-inline-note-text[data-empty] { color: var(--muted-foreground); }
+.qb-inline-note-jump { margin-top: 8px; }
+
+/* an inline element this client doesn't show: its tag, muted */
+.qb-inline-other { display: inline-block; padding: 0 4px; margin: 0 1px; border-radius: 4px; background: var(--q-bg-overlay); color: var(--q-text-caption); font-size: 12px; line-height: 18px; vertical-align: 1px; user-select: none; }
+.qb-inline-other[data-selected] { background: var(--q-selection); }

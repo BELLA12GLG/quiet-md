@@ -72,8 +72,17 @@ export interface BlockHost {
   subscribe?(id: BlockId, l: () => void): () => void;
   /** Open another document: a mention, a sub-page. */
   openDoc?(id: string): void;
-  /** A document's title now (mentions show it live), null when unknown. */
+  /** A document's title now (mentions show it live); null: the document is gone (此文档已被删除).
+   *  Without this method a mention shows the title it was saved with. */
   docTitle?(id: string): string | null;
+  /** A document's icon (emoji), null for none. */
+  docIcon?(id: string): string | null;
+  /** 按钮 › 复制页面: duplicate the open page. */
+  duplicatePage?(): void;
+  /** Open a web link (the app may confirm first); default: a new tab. */
+  openLink?(href: string): void;
+  /** Scroll a block into view and put the caret there (a footnote's definition). */
+  revealBlock?(id: BlockId): void;
   /** The document's sub-pages for 子页面列表. */
   subPages?(): { id: string; title: string; icon: string | null }[];
   /** Who comments: the signed-in name, or the device's. */

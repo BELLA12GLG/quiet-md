@@ -1,5 +1,5 @@
 <title>画廊补充</title>
-<p>按钮 <button action="OpenLink" src="https://quiet.md" background-color="blue">打开官网</button> 和 <button action="DuplicatePage" background-color="green">复制页面</button></p>
+<p>按钮 <button action="OpenLink" src="https://quiet.md" background-color="light-blue">打开官网</button> 和 <button action="DuplicatePage" background-color="light-green">复制页面</button></p>
 <p>提醒 <time expire-time="1797000000000" notify-time="1796999700000" should-notify="true">x</time> 全天 <time expire-time="1797033599000" notify-time="1797033599000" should-notify="false" is-whole-day="true">x</time></p>
 <p>提到 <cite type="doc" doc-id="d-guide" file-type="docx">入门指南</cite> 和脚注<footnote-ref id="1"/>，行内附件 <source path=".assets/报告.pdf" name="报告.pdf"/></p>
 <p>行内公式 <latex>E = mc^2</latex>，块级公式见下</p>
@@ -7,7 +7,7 @@
 <source path=".assets/季度报告.pdf" name="季度报告.pdf"/>
 <figure view-type="preview"><source path=".assets/clip.mp4" name="clip.mp4"/></figure>
 <figure view-type="preview"><source path=".assets/voice.m4a" name="voice.m4a"/></figure>
-<countdown duration="3600000" start-time="1797000000000" notify="true" color="#4E83FD" timing="duration" days="0" hours="1" minutes="0" seconds="0"/>
+<countdown duration="3600" start-time="1797000000000" notify="true" color="#4E83FD" timing="duration" days="0" hours="1" minutes="0" seconds="0"/>
 <sub-page-list/>
 <pre lang="typescript" caption="TypeScript"><code>// 注释
 export async function load(id: number): Promise&lt;Doc&gt; {
