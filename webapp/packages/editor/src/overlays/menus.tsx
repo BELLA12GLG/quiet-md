@@ -5,7 +5,7 @@ import type { EditorApi } from "../api";
 import { DrillIn, Icon, MenuItem, MenuLabel, MenuSep, Popover, type Anchor, type HangOn } from "../ui";
 import { t } from "../strings";
 import { applyColor } from "../colors";
-import { ALIGNS, HUES, SLASH_BASIC, SLASH_GROUPS, TURN_INTO, type Action } from "./actions";
+import { ALIGNS, HUES, mdOk, SLASH_BASIC, SLASH_GROUPS, TURN_INTO, type Action } from "./actions";
 import { kindIcon } from "../blocks";
 import { registry } from "../registry";
 
@@ -14,7 +14,7 @@ const TEXTUAL = new Set(["text", "heading", "bullet", "ordered", "todo"]);
 function TurnGrid({ api, current, onDone }: { api: EditorApi; current?: RenderBlock; onDone: () => void }) {
   return (
     <div className="q-turn-grid">
-      {TURN_INTO.map(a => {
+      {TURN_INTO.filter(a => mdOk(api, a)).map(a => {
         const on = current && (a.id === current.kind.t || (current.kind.t === "heading" && a.id === `h${current.kind.level}`));
         return (
           <button key={a.id} type="button" className={`q-turn${on ? " q-turn-on" : ""}`} title={t(a.label)} aria-label={t(a.label)} onMouseDown={e => e.preventDefault()} onClick={() => { a.run(api); onDone() }}>
@@ -129,14 +129,14 @@ export function BlockMenu({ api, ids, anchor, onClose }: { api: EditorApi; ids: 
   return (
     <Popover anchor={anchor} side="bottom" align="start" onClose={onClose} width={256} dark={api.dark} look={api.look}>
       {(textual || b.kind.t === "code" || b.kind.t === "quote" || b.kind.t === "callout") && <><TurnGrid api={api} current={b} onDone={onClose} /><MenuSep /></>}
-      <Sub label={textual ? "缩进和对齐" : "缩进"} icon="indent-increase">
-        {textual && ALIGNS.map(a => <MenuItem key={a.id} icon={a.icon} label={t(a.label)} selected={b.align === a.id} onSelect={() => { api.exec({ op: "setAlign", align: a.id }); onClose() }} />)}
-        {textual && <MenuSep />}
+      <Sub label={textual && !api.markdown ? "缩进和对齐" : "缩进"} icon="indent-increase">
+        {textual && !api.markdown && ALIGNS.map(a => <MenuItem key={a.id} icon={a.icon} label={t(a.label)} selected={b.align === a.id} onSelect={() => { api.exec({ op: "setAlign", align: a.id }); onClose() }} />)}
+        {textual && !api.markdown && <MenuSep />}
         <MenuItem icon="indent-increase" label={t("增加缩进")} onSelect={() => { api.exec({ op: "indent" }); onClose() }} />
         <MenuItem icon="indent-decrease" label={t("减少缩进")} onSelect={() => { api.exec({ op: "outdent" }); onClose() }} />
       </Sub>
       {b.kind.t === "code" && <MenuItem icon="list-ordered" label={t("显示行号")} selected={b.kind.lines} onSelect={() => { api.exec({ op: "setBlock", block: b.id, kind: { ...b.kind, lines: !(b.kind as { lines: boolean }).lines } as typeof b.kind }); onClose() }} />}
-      {textual && <Sub label="颜色" icon="palette"><ColorPanel api={api} onDone={onClose} /></Sub>}
+      {textual && !api.markdown && <Sub label="颜色" icon="palette"><ColorPanel api={api} onDone={onClose} /></Sub>}
       <MenuSep />
       <MenuItem icon="scissors" label={t("剪切")} onSelect={() => copy(true)} />
       <MenuItem icon="copy" label={t("复制")} onSelect={() => copy(false)} />
@@ -152,7 +152,7 @@ export function BlockMenu({ api, ids, anchor, onClose }: { api: EditorApi; ids: 
 function AddBelow({ api, ids, onClose }: { api: EditorApi; ids: BlockId[]; onClose: () => void }) {
   return (
     <Sub label="在下方添加" icon="plus">
-      {[...TURN_INTO.slice(0, 4), ...TURN_INTO.slice(6), ...SLASH_GROUPS[0]!.items.slice(1, 5)].map(a => (
+      {[...TURN_INTO.slice(0, 4), ...TURN_INTO.slice(6), ...SLASH_GROUPS[0]!.items.slice(1, 5)].filter(a => mdOk(api, a)).map(a => (
         <MenuItem key={a.id} icon={a.icon} iconColor={a.color} label={t(a.label)} onSelect={() => {
           const last = ids[ids.length - 1]!;
           api.group(() => {
@@ -179,16 +179,16 @@ export const TABLE_CAPTION_EVENT = "quiet:table-caption";
 
 /** "/" menu: a 6-column grid of the basic kinds, then the groups; typing after "/" filters. */
 /** The slash menu's items for a query, in the order ↑ / ↓ walk them. */
-export function slashItems(query: string) {
+export function slashItems(query: string, markdown = false) {
   const q = query.trim().toLowerCase();
-  const match = (a: Action) => !q || t(a.label).toLowerCase().includes(q) || a.label.includes(q) || (a.keywords ?? "").includes(q);
+  const match = (a: Action) => mdOk({ markdown }, a) && (!q || t(a.label).toLowerCase().includes(q) || a.label.includes(q) || (a.keywords ?? "").includes(q));
   const basic = SLASH_BASIC.filter(match);
   const groups = SLASH_GROUPS.map(g => ({ ...g, items: g.items.filter(match) })).filter(g => g.items.length);
   return { q, basic, groups, flat: [...basic, ...groups.flatMap(g => g.items)] };
 }
 
 export function SlashMenu({ api, anchor, query, onPick, onClose, index, setIndex }: { api: EditorApi; anchor: HangOn; query: string; onPick: (a: Action) => void; onClose: () => void; index: number; setIndex: (i: number) => void }) {
-  const { q, basic, groups, flat } = useMemo(() => slashItems(query), [query]);
+  const { q, basic, groups, flat } = useMemo(() => slashItems(query, api.markdown), [query, api.markdown]);
   let n = basic.length;
   const on = flat[index];
   return (

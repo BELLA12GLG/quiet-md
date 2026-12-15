@@ -12,12 +12,12 @@ import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger, ContextMenuTrigger,
 } from "@quiet/ui";
 import type { EditorApi } from "../api";
-import { blockSelection, handleKey, isMac, moveBy } from "../keymap";
+import { blockSelection, copyMarkdown, handleKey, isMac, moveBy } from "../keymap";
 import { copyToClipboard, pasteFromClipboard } from "../clipboard";
 import { registry } from "../registry";
 import { t } from "../strings";
 import { Icon } from "../ui";
-import { ALIGNS, insertReminder, insertTable, SLASH_BASIC, TURN_INTO } from "./actions";
+import { ALIGNS, insertReminder, insertTable, mdOk, SLASH_BASIC, TURN_INTO } from "./actions";
 
 type Kind = { t: "selection" } | { t: "caret" } | { t: "title" } | { t: "read"; sel: boolean };
 
@@ -38,7 +38,7 @@ export function TextMenu({ api, openLink, sync, children }: { api: EditorApi; op
   const [kind, setKind] = useState<Kind | null>(null);
   // a right-click in a field (a code block's name, a caption) keeps the browser's own menu
   const [off, setOff] = useState(false);
-  const md = !!api.docPath?.toLowerCase().endsWith(".md");
+  const md = !!api.markdown;
   // the keyboard's own path for a shortcut, so the menu row and the key do the same
   const press = (key: string, code: string, mods: { shift?: boolean; alt?: boolean } = {}) =>
     handleKey(new KeyboardEvent("keydown", { key, code, metaKey: isMac, ctrlKey: !isMac, shiftKey: !!mods.shift, altKey: !!mods.alt }),
@@ -78,6 +78,7 @@ export function TextMenu({ api, openLink, sync, children }: { api: EditorApi; op
     item("copy", "复制", () => void copyToClipboard(api, false)),
     ...paste,
     rule("r1"),
+    ...(api.toMarkdown ? [item("export", "复制为 Markdown", () => copyMarkdown(api))] : []),
     all,
     rule("r2"),
     item("link", "插入链接", openLink),
@@ -86,14 +87,14 @@ export function TextMenu({ api, openLink, sync, children }: { api: EditorApi; op
     item("trash-2", "删除", () => api.exec({ op: "backspace" }), true),
   ];
   else if (kind?.t === "read") rows = [
-    ...(kind.sel ? [item("copy", "复制", () => void copyToClipboard(api, false)), ...(registry.commenter() ? [item("comment", "评论", comment)] : [])] : []),
+    ...(kind.sel ? [item("copy", "复制", () => void copyToClipboard(api, false)), ...(api.toMarkdown ? [item("export", "复制为 Markdown", () => copyMarkdown(api))] : []), ...(registry.commenter() ? [item("comment", "评论", comment)] : [])] : []),
     all,
   ];
   else if (kind) {
     rows = [...paste, all, rule("r1"), insert];
     if (kind.t === "caret") rows.push(
       rule("r2"),
-      sub("type", "转换为", TURN.map(a => item(a.icon, a.label, () => a.run(api)))),
+      sub("type", "转换为", TURN.filter(a => mdOk(api, a)).map(a => item(a.icon, a.label, () => a.run(api)))),
       ...(md ? [] : [sub("align-left", "对齐", ALIGNS.filter(a => a.id !== "justify").map(a => item(a.icon, a.label, () => api.exec({ op: "setAlign", align: a.id }))))]),
       item("caret-up", "上移块", () => moveBy(api, -1)),
       item("caret-down", "下移块", () => moveBy(api, 1)),

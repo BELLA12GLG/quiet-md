@@ -47,6 +47,11 @@ export interface EditorHooks extends OutlineHooks {
   focusComment?(id: string | null): void;
   readonly readOnly?: boolean;
   toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }, description?: string): void;
+  /** The page is a Markdown file: what Markdown can't keep isn't offered (menus.rs markdown_ok) — colours,
+   *  alignment, 高亮块, objects without a Markdown form. */
+  readonly markdown?: boolean;
+  /** DocxXML (a copied selection, or the page) as Markdown, through the engine's export (复制为 Markdown). */
+  toMarkdown?(docxml: string, title: string): string | null;
   /** 我的配色 (设置 › 编辑): ⌃⌥1–8 apply them in order; none set, the keys do nothing. */
   colorPresets?(): { text: string | null; bg: string | null }[];
   /** The colours last applied, kept with the preferences (⌘⌥H); without it this browser keeps them. */

@@ -33,6 +33,7 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
   // editor under the caret (a title typed changes the store on each key)
   const cur = useRef(c); cur.current = c;
   const pinned = s.prefs.outlinePinned.includes(path);
+  const md = s.entry(path)?.kind === "md";
   const hooks: EditorHooks = useMemo(() => ({
     openDoc: (id) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}` }),
     docTitle: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.title ?? null,
@@ -51,7 +52,13 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
     outlinePinned: pinned,
     onOutlinePinned: (p) => s.setPrefs((x) => { x.outlinePinned = [...x.outlinePinned.filter((q) => q !== path), ...(p ? [path] : [])]; }),
     outlineOpen, onOutlineOpen, onOutlineAvailable,
-  }), [s, path, root, s.prefs.name, pinned, outlineOpen, onOutlineOpen, onOutlineAvailable]);
+    // a Markdown file offers only what Markdown keeps (menus.rs markdown_ok); 复制为 Markdown through the engine's export
+    markdown: md,
+    toMarkdown: (xml, title) => {
+      const w = (cur.current.engine ?? cur.current.docs.engineNow) as (Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } }) | null;
+      return w?.wasm ? w.wasm.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;
+    },
+  }), [s, path, root, s.prefs.name, pinned, md, outlineOpen, onOutlineOpen, onOutlineAvailable]);
   const lang = getLang() === "zh" ? "zh-CN" : getLang();
   // The same element while nothing it shows changed: the shell renders afresh on every store change
   // (a title typed changes the store on each key), and a render of the editor from above writes its
