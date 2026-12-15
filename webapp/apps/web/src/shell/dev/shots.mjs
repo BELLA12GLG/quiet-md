@@ -28,6 +28,9 @@ const desktop = {
     await p.keyboard.press("Meta+\\"); await wait(p, 1500);
   },
   ...Object.fromEntries(["general", "appearance", "editing", "shortcuts", "sync", "changelog", "about"].map((k) => [`settings-${k}`, async (p) => { await p.getByTestId("open-settings").click(); await wait(p, 500); await p.getByTestId(`settings-${k}`).click(); await wait(p, 900); }])),
+  comments: async (p) => { await p.goto(`${URL}/comments/Quiet%20Notes`); await wait(p, 2500); },
+  assets: async (p) => { await p.goto(`${URL}/assets/Quiet%20Notes`); await wait(p, 2500); },
+  templates: async (p) => { await p.goto(`${URL}/templates`); await wait(p, 1500); },
   trash: async (p) => { await p.getByTestId("open-settings").click(); await wait(p, 400); await p.getByTestId("settings-trash").click(); await wait(p, 900); },
 };
 const phone = {
