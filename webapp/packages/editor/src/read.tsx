@@ -92,7 +92,7 @@ export interface ReadViewProps {
   backend?: Backend | null;
   docPath?: string | null;
   dark?: boolean;
-  look?: "feishu" | "craft";
+  look?: "feishu" | "craft" | "notion" | "obsidian";
   lang?: string;
   /** Mentions, links, sub-pages: what the page around the reader offers (all optional). */
   hooks?: Omit<EditorHooks, "readOnly">;

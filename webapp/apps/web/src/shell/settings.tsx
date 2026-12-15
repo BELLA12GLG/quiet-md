@@ -3,7 +3,7 @@
 // (the name and a line under it on the left, the control on the right). What only a desktop has (登录时
 // 启动, 窗口背景, 打开链接's browsers, Agent's CLI, 网络与隐私's proxy, 回滚, 软件更新) is left out here.
 import { Children, cloneElement, isValidElement, useId, useMemo, useState } from "react";
-import { Avatar, Button, Input, KbdGroup, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, cn, setLook } from "@quiet/ui";
+import { Avatar, Button, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Input, KbdGroup, Popover, PopoverContent, PopoverTrigger, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, cn, setLook, toast } from "@quiet/ui";
 import { LANGS, LANG_NAMES, getLang, setLang, t, useT, type Lang } from "@quiet/ui/i18n";
 import { useCtx, type ShellCtx } from "./ctx";
 import { useShell } from "./store";
@@ -12,7 +12,8 @@ import { Glyph } from "./glyph";
 import { SHORTCUTS, keysOf } from "./keys";
 import type { SettingsPage } from "./routes";
 import { SETTINGS_PAGES } from "./settings-pages";
-import type { Prefs } from "./prefs";
+import type { DocLook, Prefs } from "./prefs";
+import { families, stack } from "./fonts";
 import icon from "../../../../../assets/branding/app-icon-352.png";
 
 export const VERSION = "0.2.12";
@@ -61,9 +62,9 @@ export function Group({ title, children, className }: { title?: string; children
 
 export function Row({ title, desc, children, testid }: { title: React.ReactNode; desc?: React.ReactNode; children?: React.ReactNode; testid?: string }) {
   const id = useId();
-  // the row's control is named by its title (and described by its caption) unless it has a name of its own:
-  // a switch reads 「Markdown 快捷输入，开」, not just 「开」
-  const named = Children.map(children, (ch) => isValidElement<Record<string, unknown>>(ch) && !ch.props["aria-label"] && !ch.props["aria-labelledby"]
+  // the row's control is named by its title (and described by its caption) unless it has a name of its own
+  // or text (a button's 「打开」): a switch reads 「Markdown 快捷输入，开」, not just 「开」
+  const named = Children.map(children, (ch) => isValidElement<Record<string, unknown>>(ch) && !ch.props["aria-label"] && !ch.props["aria-labelledby"] && !ch.props.children
     ? cloneElement(ch, { "aria-labelledby": `${id}-t`, ...(desc ? { "aria-describedby": `${id}-d` } : {}) }) : ch);
   return (
     <div className="flex min-h-[60px] items-center gap-4 px-4 py-3" data-testid={testid}>
@@ -146,48 +147,143 @@ function Privacy() {
   </Group>;
 }
 
-// ---- 外观
+// ---- 外观 (settings.rs appearance_page: 外观 / 动画 / 表情样式, then 界面, then 文档 — each font before
+// its size, the theme last; no 窗口背景 in a browser, no 主题 CSS: the theme files live with the desktop's library)
 
 function Appearance() {
   const [p, set] = usePrefs();
+  const seg = <K extends keyof Prefs>(k: K, opts: [Prefs[K] & string, string][]) => (
+    <Segmented value={p[k] as string} onValueChange={(v) => set((x) => { (x as unknown as Record<string, unknown>)[k] = v; })} options={opts.map(([value, label]) => ({ value, label }))} />
+  );
   return <>
     <Group>
       <Row title={t("外观", "Appearance")}>
         <Segmented value={p.look} onValueChange={(v) => { set((x) => { x.look = v; }); setLook(v); }} data-testid="look"
           options={[{ value: "system", label: t("跟随系统", "System") }, { value: "light", label: t("浅色", "Light") }, { value: "dark", label: t("深色", "Dark") }]} />
       </Row>
-      <Row title={t("动画", "Motion")} desc={t("克制：切换即时，只有拖拽带动画。丰富：侧栏开合、展开收起、选中和悬停也带动画。", "Calm: switches are instant, only drags animate. Rich: the sidebar, folding, selection and hover animate too.")}>
-        <Segmented value={p.motion} onValueChange={(v) => set((x) => { x.motion = v; })} options={[{ value: "calm", label: t("克制", "Calm") }, { value: "rich", label: t("丰富", "Rich") }]} />
+      <Row title={t("动画", "Motion")} desc={t("克制：切换即时，只有拖拽带动画。丰富：侧栏开合、展开收起、选中和悬停也带动画。", "Calm: switches are instant, only dragging animates. Rich: the sidebar, folding, selection and hover animate too.")}>
+        {seg("motion", [["calm", t("克制", "Calm")], ["rich", t("丰富", "Rich")]])}
       </Row>
       <Row title={t("表情样式", "Emoji")} desc={t("Fluent：最常用的表情在各个系统上画得一样，其余仍用系统的。", "Fluent: the common emoji look the same everywhere; the rest are the system's.")}>
-        <Segmented value={p.emoji} onValueChange={(v) => set((x) => { x.emoji = v; })} options={[{ value: "fluent", label: "Fluent" }, { value: "system", label: t("系统", "System") }]} />
+        {seg("emoji", [["fluent", "Fluent"], ["system", t("系统", "System")]])}
       </Row>
     </Group>
     <Group title={t("界面", "Interface")}>
+      <Row title={t("界面字体", "Interface Font")} desc={t("侧栏、菜单和设置页用这个字体；文档用下面的「文档字体」。", "The sidebar, menus and settings use it; the note has its own below.")}>
+        <FontPick kind="ui" value={p.uiFont} set={(v) => set((x) => { x.uiFont = v; })} />
+      </Row>
       <Row title={t("界面字号", "Interface Size")}>
-        <Segmented value={p.uiSize} onValueChange={(v) => set((x) => { x.uiSize = v; })} options={[{ value: "small", label: t("小", "Small") }, { value: "standard", label: t("标准", "Standard") }, { value: "large", label: t("大", "Large") }]} />
+        {seg("uiSize", [["small", t("小", "Small")], ["standard", t("标准", "Standard")], ["large", t("大", "Large")]])}
       </Row>
     </Group>
-    <Group title={t("文档", "Documents")}>
-      <Row title={t("文档风格", "Document Style")} desc={t("飞书：紧凑、蓝色强调；Craft：宽松、柔和。", "Feishu: compact with blue accents; Craft: airy and soft.")}>
-        <Segmented value={p.docLook} onValueChange={(v) => set((x) => { x.docLook = v; })} options={[{ value: "feishu", label: t("飞书", "Feishu") }, { value: "craft", label: "Craft" }]} />
+    <Group title={t("文档", "Document")}>
+      <Row title={t("文档字体", "Document Font")} desc={t("正文和标题用这个字体；代码用下面的「代码字体」。", "Body text and headings use it; code has its own below.")}>
+        <FontPick kind="doc" value={p.docFont} set={(v) => set((x) => { x.docFont = v; })} />
+      </Row>
+      <Row title={t("代码字体", "Code Font")} desc={t("行内代码和代码块用这个字体，建议选等宽字体。", "Inline code and code blocks use it; a monospace face suits best.")}>
+        <FontPick kind="code" value={p.codeFont} set={(v) => set((x) => { x.codeFont = v; })} />
       </Row>
       <Row title={t("正文字号", "Text Size")}>
-        <Segmented value={String(p.fontSize)} onValueChange={(v) => set((x) => { x.fontSize = Number(v); })}
-          options={[{ value: "14", label: t("小", "Small") }, { value: "15", label: t("标准", "Standard") }, { value: "17", label: t("大", "Large") }, { value: "19", label: t("特大", "X-Large") }]} />
+        <Custom value={p.docSize} presets={[["small", t("小", "Small")], ["", t("标准", "Default")], ["large", t("大", "Large")], ["xlarge", t("特大", "Extra Large")]]}
+          step={1} min={12} max={28} unit=" pt" start={DOC_PT} set={(v) => set((x) => { x.docSize = v; })} testid="doc-size" />
       </Row>
-      <Row title={t("页面宽度", "Page Width")} desc={t("新打开的文档用这个宽度；每篇也可以在「…」› 页面设置里单独改。", "For pages you open; each can change it under … › Page Setup.")}>
-        <Segmented value={p.pageWidth} onValueChange={(v) => set((x) => { x.pageWidth = v; })} options={[{ value: "standard", label: t("标准", "Standard") }, { value: "wide", label: t("较宽", "Wide") }, { value: "full", label: t("全宽", "Full") }]} />
+      <Row title={t("行高", "Line Height")} desc={t("正文行与行之间的距离，所有文档统一生效。", "Space between lines of body text, in every note.")}>
+        <Custom value={p.lineHeight} presets={[["compact", t("紧凑", "Compact")], ["", t("标准", "Default")], ["loose", t("宽松", "Relaxed")]]}
+          step={0.1} min={1.2} max={2.5} unit="" start={LINE_F} set={(v) => set((x) => { x.lineHeight = v; })} testid="line-height" />
+      </Row>
+      <Row title={t("段间距", "Paragraph Spacing")} desc={t("段落、列表项之间的距离，所有文档统一生效。", "Space between paragraphs and list items, in every note.")}>
+        <Custom value={p.paraGap} presets={[["compact", t("紧凑", "Compact")], ["", t("标准", "Default")], ["loose", t("宽松", "Relaxed")]]}
+          step={2} min={0} max={40} unit=" pt" start={GAP_PT} set={(v) => set((x) => { x.paraGap = v; })} testid="para-gap" />
+      </Row>
+      <Row title={t("默认页宽", "Default Page Width")} desc={t("文档的正文宽度。在单篇文档的「…」菜单里选过页宽的，按它自己的。", "How wide a note's text runs. A note given its own width in its … menu keeps it.")}>
+        {seg("pageWidth", [["standard", t("标准", "Standard")], ["wide", t("较宽", "Wide")], ["full", t("全宽", "Full Width")]])}
+      </Row>
+      <Row title={t("标题", "Title")} desc={t("文档顶部的大标题。隐藏后只在光标移到标题时显示，标题和文件名不受影响。", "The large title at the top of a note. When hidden it shows only when the caret is on it; the title and file name stay.")}>
+        {seg("titleSize", [["", t("标准", "Default")], ["small", t("小", "Small")], ["hidden", t("隐藏", "Hidden")]])}
+      </Row>
+      <Row title={t("文档信息", "Document Info")} desc={t("在标题下方显示创建时间和最近修改时间。", "Shows when a note was created and last modified, under its title.")}>
+        <Switch checked={p.docInfo} onCheckedChange={(v) => set((x) => { x.docInfo = v; })} data-testid="pref-doc-info" />
+      </Row>
+      <Row title={t("文档属性", "Document Properties")} desc={t("在标题下方显示文档的属性，可以从标题的「添加属性」添加。关闭后属性仍保留在文件里。", "Shows a note's properties under its title; add them from the title's Add property. Off, they stay in the file.")}>
+        <Switch checked={p.docProps} onCheckedChange={(v) => set((x) => { x.docProps = v; })} data-testid="pref-doc-props" />
+      </Row>
+      <Row title={t("文档大纲", "Outline")} desc={t("在正文旁显示标题目录。", "Shows the headings beside the text.")}>
+        {seg("outline", [["left", t("左侧", "Left")], ["right", t("右侧", "Right")], ["off", t("关闭", "Off")]])}
+      </Row>
+      <Row title={t("文档主题", "Document Theme")}>
+        <Pick value={p.docLook} width={120} options={THEMES()} set={(v) => set((x) => { x.docLook = v; })} />
       </Row>
     </Group>
   </>;
 }
 
-// ---- 编辑
+/** 文档主题: themes.rs BUNDLED, by the names their CSS gives. */
+const THEMES = (): { value: DocLook; label: string }[] => [{ value: "craft", label: "Craft" }, { value: "feishu", label: t("飞书", "Feishu") }, { value: "notion", label: "Notion" }, { value: "obsidian", label: "Obsidian" }];
+
+// 自定义's starting values where a preset was in force: the default theme's (飞书: 16 / 26, gap 8)
+const DOC_PT = 16, LINE_F = 1.6, GAP_PT = 8;
+
+/** 正文字号 / 行高 / 段间距: the presets and 自定义, which shows − value + under them (settings.rs). */
+function Custom({ value, presets, step, min, max, unit, start, set, testid, ...aria }: { value: string; presets: [string, string][]; step: number; min: number; max: number; unit: string; start: number; set(v: string): void; testid: string; "aria-labelledby"?: string; "aria-describedby"?: string }) {
+  const preset = presets.some(([v]) => v === value);
+  const [custom, setCustom] = useState(!preset);
+  const n = preset ? start : Number(value);
+  const go = (d: number) => { const next = Math.round(Math.min(max, Math.max(min, n + d)) * 10) / 10; set(String(next)); };
+  return (
+    <div className={cn("flex flex-col gap-2.5", useCtx().ui.narrow ? "items-start" : "items-end")}>
+      <Segmented {...aria} value={custom ? "custom" : value} data-testid={testid}
+        onValueChange={(v) => { if (v === "custom") { setCustom(true); set(String(n)); } else { setCustom(false); set(v); } }}
+        options={[...presets.map(([v, label]) => ({ value: v, label })), { value: "custom", label: t("自定义", "Custom") }]} />
+      {custom && <div className="flex items-center gap-3">
+        <Button variant="outline" size="icon-sm" aria-label={t("减小", "Less")} disabled={n <= min} onClick={() => go(-step)} data-testid={`${testid}-minus`}>−</Button>
+        <span className="w-14 text-center text-[length:var(--ui-font)] text-[var(--q-text)]">{step < 1 ? n.toFixed(1) : n}{unit}</span>
+        <Button variant="outline" size="icon-sm" aria-label={t("增大", "More")} disabled={n >= max} onClick={() => go(step)} data-testid={`${testid}-plus`}>+</Button>
+      </div>}
+    </div>
+  );
+}
+
+/** A font: shadcn's combobox (a button, then a list to search), as the desktop's font menu with its
+ *  search field. 跟随系统字体 / 跟随主题 first; a family set here that this machine lacks still shows,
+ *  with the row saying the default stands in. */
+function FontPick({ kind, value, set, ...aria }: { kind: "ui" | "doc" | "code"; value: string; set(v: string): void; "aria-labelledby"?: string; "aria-describedby"?: string }) {
+  const [open, setOpen] = useState(false);
+  const list = useMemo(() => open ? families(kind) : [], [open, kind]);
+  const reset = kind === "ui" ? t("跟随系统字体", "System font") : t("跟随主题", "Theme default");
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={<Button variant="outline" size="sm" role="combobox" aria-expanded={open} className="min-w-[140px] max-w-[200px] justify-between" {...aria} data-testid={`${kind}-font-picker`} />}>
+        <span className="truncate" style={value ? { fontFamily: stack(value, "inherit") } : undefined}>{value || reset}</span>
+        <Glyph name="chevron-down" size={14} className="flex-none opacity-60" />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[240px] p-0">
+        <Command>
+          <CommandInput placeholder={t("搜索字体", "Search fonts")} />
+          <CommandList>
+            <CommandEmpty>{t("没有找到字体", "No font found")}</CommandEmpty>
+            <CommandGroup>
+              <CommandItem value={reset} data-checked={!value || undefined} onSelect={() => { set(""); setOpen(false); }}>{reset}</CommandItem>
+              {list.map((f) => (
+                <CommandItem key={f} value={f} data-checked={value === f || undefined} onSelect={() => { set(f); setOpen(false); }}>
+                  <span style={{ fontFamily: stack(f, "inherit") }}>{f}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+// ---- 编辑 (settings.rs editing_page, its groups in its order; no 快速笔记 (a desktop's window), no
+// 自动切换输入法 (a page can't switch it), no 打印和 PDF (printing::SUPPORTED is the desktop apps'))
 
 function Editing() {
   const [p, set] = usePrefs();
   const tog = (k: keyof Prefs["typing"]) => ({ checked: !!p.typing[k], onCheckedChange: (on: boolean) => set((x) => { (x.typing as Record<string, unknown>)[k] = on; }) });
+  const sw = (k: "vim" | "codeWrap" | "smoothCaret" | "typewriter" | "paraFocus", testid: string) => <Switch checked={p[k]} onCheckedChange={(v) => set((x) => { x[k] = v; })} data-testid={testid} />;
+  const phone = useCtx().ui.narrow;
   return <>
     <Group>
       <Row title={t("退格键回到标题", "Backspace to Title")} desc={t("在正文开头按退格键时回到标题，第一段文字并入标题。关闭后光标留在正文。", "Backspace at the start of the body goes back to the title. Off: the caret stays in the body.")}><Switch {...tog("backspaceToTitle")} /></Row>
@@ -199,13 +295,42 @@ function Editing() {
       <Row title={t("插入菜单样式", "Insert Menu")} desc={t("输入「/」或点块左侧的「+」时，可插入的块按列表显示，或按类别分列平铺、一屏看全。", "What / and a block's + show: a list, or tiles in columns by kind, all on one screen.")}>
         <Segmented value={p.insert} onValueChange={(v) => set((x) => { x.insert = v; })} options={[{ value: "list", label: t("列表", "List") }, { value: "tiles", label: t("平铺", "Tiles") }]} />
       </Row>
+      {!phone && <Row title={t("Vim 编辑模式", "Vim Mode")} desc={t("在正文里使用 Vim 的按键：普通、插入和可视模式，按 Esc 回到普通模式。按 ⌘⇧J 随时开关。", "Use Vim keys in the document: Normal, Insert and Visual modes, Esc back to Normal. ⌘⇧J turns it on or off.")}>{sw("vim", "pref-vim")}</Row>}
     </Group>
-    <Group title={t("新建", "New")}>
+    {!phone && <Group title={t("新建", "New")}>
       <Row title={t("快捷新建默认类型", "Quick New Makes")} desc={t("⌥N 新建时创建的类型；「记住上次」沿用你上次从新建菜单选的类型。", "What ⌥N makes; 'Last used' follows your last pick in the New menu.")}>
         <Pick value={p.quickNew} options={[{ value: "last", label: t("记住上次", "Last used") }, { value: "doc", label: t("文档", "Document") }, { value: "md", label: "Markdown" }]} set={(v) => set((x) => { x.quickNew = v; })} />
       </Row>
-      <Row title={t("代码缩进", "Code Indent")} desc={t("代码块里按 Tab 插入的空格数；0 表示插入制表符。", "Spaces Tab puts in a code block; 0 inserts a tab.")}>
-        <Segmented value={String(p.typing.codeIndent)} onValueChange={(v) => set((x) => { x.typing.codeIndent = Number(v) as 0 | 2 | 4; })} options={[{ value: "2", label: "2" }, { value: "4", label: "4" }, { value: "0", label: "Tab" }]} />
+    </Group>}
+    <Group title={t("代码块", "Code Blocks")}>
+      <Row title={t("代码块自动换行", "Wrap Code Blocks")} desc={t("新建和粘贴的代码块把长行折到下一行显示，Markdown 文件里的代码块也是。单个代码块仍可在它的菜单里改。", "New and pasted code blocks wrap long lines, as do Markdown files' blocks. Each block can still change it in its menu.")}>{sw("codeWrap", "pref-code-wrap")}</Row>
+      <Row title={t("代码缩进", "Code Indent")} desc={t("在代码块里按 Tab 插入的内容。", "What Tab puts in a code block.")}>
+        <Segmented value={String(p.typing.codeIndent)} onValueChange={(v) => set((x) => { x.typing.codeIndent = Number(v) as 0 | 2 | 4; })}
+          options={[{ value: "4", label: t("4 个空格", "4 spaces") }, { value: "2", label: t("2 个空格", "2 spaces") }, { value: "0", label: t("制表符", "Tab") }]} />
+      </Row>
+    </Group>
+    <Group title={t("粘贴", "Paste")}>
+      <Row title={t("粘贴其他应用的内容", "Pasting from Other Apps")} desc={t("从网页和其他应用复制的内容，保留标题、列表、粗体等格式，或只粘贴文字。从 Quiet 复制的和图片照原样粘贴。", "What's copied from web pages and other apps keeps its headings, lists and bold, or comes as text alone. What's copied from Quiet, and pictures, paste as they are.")}>
+        <Segmented value={p.pastePlain ? "plain" : "rich"} onValueChange={(v) => set((x) => { x.pastePlain = v === "plain"; })} options={[{ value: "rich", label: t("保留格式", "Keep Formatting") }, { value: "plain", label: t("只粘贴文字", "Text Only") }]} />
+      </Row>
+    </Group>
+    <Group title={t("专注写作", "Focused Writing")}>
+      <Row title={t("平滑光标", "Smooth Caret")} desc={t("光标移动时滑到新位置，不直接跳过去。系统开启“减弱动态效果”时不滑动。", "The caret slides to where it goes instead of jumping; not with the system's Reduce Motion on.")}>{sw("smoothCaret", "pref-smooth-caret")}</Row>
+      <Row title={t("打字机模式", "Typewriter Mode")} desc={t("正在输入的一行始终停在页面中间。", "The line you're typing stays in the middle of the page.")}>{sw("typewriter", "pref-typewriter")}</Row>
+      <Row title={t("段落聚焦", "Paragraph Focus")} desc={t("正在写的段落保持清晰，其余变淡。", "The paragraph you're writing stays clear; the rest fade.")}>{sw("paraFocus", "pref-paragraph-focus")}</Row>
+    </Group>
+    <Group title={t("图片", "Pictures")}>
+      <Row title={t("插入图片的默认宽度", "Width of New Pictures")} desc={t("拖入、粘贴或选取的图片插入时的宽度。之后仍可拖动图片边缘调整；把图片拖到另一张图片的左右两侧，可以并排放在一行。", "How wide a dropped, pasted or picked picture comes in. You can still drag its edge; drop it beside another picture to set them in a row.")}>
+        <Pick value={p.imageWidth || "orig"} width={140} set={(v) => set((x) => { x.imageWidth = (v === "orig" ? "" : v) as Prefs["imageWidth"]; })}
+          options={[{ value: "orig", label: t("原始大小", "Original Size") }, { value: "25", label: t("页宽的 25%", "25% of the Page") }, { value: "half", label: t("页宽的 50%", "50% of the Page") }, { value: "75", label: t("页宽的 75%", "75% of the Page") }, { value: "fit", label: t("页宽的 100%", "100% of the Page") }]} />
+      </Row>
+      <Row title={t("插入图片的对齐方式", "Alignment of New Pictures")} desc={t("拖入、粘贴或选取的图片插入时的位置。之后仍可在图片工具条上改。", "Where a dropped, pasted or picked picture sits. You can still change it on its toolbar.")}>
+        <Segmented value={p.imageAlign || "center"} onValueChange={(v) => set((x) => { x.imageAlign = v === "left" ? "left" : ""; })} options={[{ value: "center", label: t("居中", "Center") }, { value: "left", label: t("靠左", "Left") }]} />
+      </Row>
+    </Group>
+    <Group title={t("评论", "Comments")}>
+      <Row title={t("评论栏", "Comments Pane")} desc={t("需要时打开：文档不再自动展开评论栏，点顶栏的评论按钮打开；鼠标停在评论的文字上可以快速查看。", "When needed: documents no longer open the comments pane by themselves; the top bar's comments button opens it, and hovering commented text shows the comment.")}>
+        <Segmented value={p.commentPane || "always"} onValueChange={(v) => set((x) => { x.commentPane = v === "demand" ? "demand" : ""; })} options={[{ value: "always", label: t("始终显示", "Always") }, { value: "demand", label: t("需要时打开", "When Needed") }]} />
       </Row>
     </Group>
   </>;
@@ -296,6 +421,13 @@ function Notes({ md }: { md: string }) {
 // ---- 关于
 
 function About() {
+  const c = useCtx();
+  // 开始指南 › 重新导入 (settings.rs about_page, Workspace::import_guides): this version's guides in a new folder
+  const guides = (c.backend as { importGuides?(): Promise<string> }).importGuides?.bind(c.backend);
+  const reimport = async () => {
+    try { const at = await guides!(); await c.store.refresh(); c.store.open({ t: "folder", path: at }); }
+    catch (e) { toast(String((e as Error)?.message ?? e), {}, "error"); }
+  };
   return <>
     <div className="mb-8 flex flex-col items-center pt-6 text-center">
       <img src={icon} alt="" className="size-[72px]" />
@@ -303,6 +435,11 @@ function About() {
       <div className="mt-1.5 text-[13px] text-[var(--q-text-caption)]">{t("版本 {0}", "Version {0}", [VERSION])}</div>
       <div className="mt-2 text-[13px] text-[var(--q-text-caption)]">{t("本地优先的笔记应用：无需账号，文档就是你电脑上的文件。", "A local-first notes app: no account needed; your documents are files on your computer.")}</div>
     </div>
+    {guides && <Group>
+      <Row title={t("开始指南", "Getting Started")} desc={t("把这个版本的开始指南放进一个新文件夹，已有的指南和文档不变。", "Puts this version's guides in a new folder; the guides and documents you have stay as they are.")}>
+        <Button variant="outline" size="sm" onClick={() => void reimport()} data-testid="import-guide">{t("重新导入", "Re-import")}</Button>
+      </Row>
+    </Group>}
     <Group>
       <Row title={t("官网", "Website")} desc="quiet.md"><Button variant="outline" size="sm" onClick={() => window.open("https://quiet.md", "_blank")}>{t("打开", "Open")}</Button></Row>
       <Row title={t("项目主页", "Project")} desc="github.com/s1dashu/quiet-md"><Button variant="outline" size="sm" onClick={() => window.open("https://github.com/s1dashu/quiet-md", "_blank")}>{t("打开", "Open")}</Button></Row>

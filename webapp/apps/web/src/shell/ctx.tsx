@@ -45,7 +45,7 @@ export interface ShellCtx {
 
 export interface FileViewProps { path: string; kind: "board" | "table"; dark: boolean }
 
-export interface EditorSlotProps { session: import("@quiet/core").DocSession; path: string; dark: boolean; look: "feishu" | "craft"; onChange(c: import("@quiet/core").Change): void; rev: number;
+export interface EditorSlotProps { session: import("@quiet/core").DocSession; path: string; dark: boolean; look: import("./prefs").DocLook; onChange(c: import("@quiet/core").Change): void; rev: number;
   /** A phone's 目录 drawer, opened from the top bar; whether the page has one (the button shows then). */
   outlineOpen?: boolean; onOutlineOpen?(open: boolean): void; onOutlineAvailable?(has: boolean): void;
   /** Another pane's edits to this page: `apply` subscribed to each Change it made to the shared session. */

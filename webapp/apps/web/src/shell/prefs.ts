@@ -3,7 +3,8 @@
 // it, each folder page's view, the tabs and splits to come back to.
 import { LANGS, type Lang } from "@quiet/ui/i18n";
 export type Look = "light" | "dark" | "system";
-export type DocLook = "feishu" | "craft";
+/** 文档主题 (themes.rs BUNDLED): the four the desktop ships, by its ids. */
+export type DocLook = "craft" | "feishu" | "notion" | "obsidian";
 /** 显示 › 视图 (folder_header.rs `view_menu`): 宫格 ("card"), 列表, 表格. */
 export type FolderView = "card" | "list" | "table";
 /** 排序 (folder_page.rs `SORTS`, in its order). */
@@ -21,10 +22,25 @@ export interface Prefs {
   look: Look;
   lang: string | null;
   docLook: DocLook;
-  /** 字号: the document's body size (15 is the desktop's). */
-  fontSize: number;
-  /** 页面宽度: standard, wide or full. */
+  /** 外观 › 文档 as the desktop's Preferences keeps them (settings.rs appearance_page, themes.rs):
+   *  正文字号 "" (the theme's), "small" / "large" / "xlarge" (−1 / +2 / +4 on it) or a size in pt
+   *  ("17", 12–28); 行高 "" / "compact" (1.4) / "loose" (1.85) or a multiple ("1.7", 1.2–2.5); 段间距 "" /
+   *  "compact" / "loose" or pt ("12", 0–40); 标题 "" / "small" / "hidden". */
+  docSize: string;
+  lineHeight: string;
+  paraGap: string;
+  /** 默认页宽: standard, wide or full. */
   pageWidth: "standard" | "wide" | "full";
+  titleSize: "" | "small" | "hidden";
+  /** 文档信息 / 文档属性 under the title, both off as the desktop's. */
+  docInfo: boolean;
+  docProps: boolean;
+  /** 文档大纲: its side, or none (hide_outline / outline_right). */
+  outline: "left" | "right" | "off";
+  /** 界面字体 / 文档字体 / 代码字体: a family's name, "" the system's (界面) or the theme's. */
+  uiFont: string;
+  docFont: string;
+  codeFont: string;
   sidebarWidth: number;
   sidebarOpen: boolean;
   /** Sections folded in the sidebar: "pinned", or a top-level folder's path. */
@@ -62,15 +78,29 @@ export interface Prefs {
   /** 编辑: 插入菜单样式, 快捷新建默认类型. */
   insert: "list" | "tiles";
   quickNew: "last" | "doc" | "md";
+  /** 编辑 as settings.rs editing_page, the desktop's names and defaults: Vim, 代码块自动换行, 粘贴其他应用的
+   *  内容 (只粘贴文字), 平滑光标 / 打字机模式 / 段落聚焦, 插入图片的默认宽度 ("" 原始大小, "25", "half",
+   *  "75", "fit") and 对齐 ("" 居中, "left"), 评论栏 ("" 始终显示, "demand" 需要时打开). */
+  vim: boolean;
+  codeWrap: boolean;
+  pastePlain: boolean;
+  smoothCaret: boolean;
+  typewriter: boolean;
+  paraFocus: boolean;
+  imageWidth: "" | "25" | "half" | "75" | "fit";
+  imageAlign: "" | "left";
+  commentPane: "" | "demand";
 }
 
 export const DEFAULTS: Prefs = {
-  look: "system", lang: null, docLook: "feishu", fontSize: 15, pageWidth: "standard",
+  look: "system", lang: null, docLook: "feishu", docSize: "", lineHeight: "", paraGap: "", pageWidth: "standard",
+  titleSize: "", docInfo: false, docProps: false, outline: "left", uiFont: "", docFont: "", codeFont: "",
   sidebarWidth: 280, sidebarOpen: true, folded: [], expanded: [], folders: {},
   pageSort: { sort: "manual", desc: false, foldersFirst: true, hiddenCols: [] }, visited: {},
   typing: { mdShortcuts: true, autoPair: false, smartPunct: false, cjkSpacing: false, calc: false, codeIndent: 4, backspaceToTitle: true },
   spellCheck: false, recent: [], keys: {}, order: {}, outlinePinned: [],
   name: "", avatar: null, start: "last", webSearch: "google", remoteImages: true, motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last",
+  vim: false, codeWrap: false, pastePlain: false, smoothCaret: false, typewriter: false, paraFocus: false, imageWidth: "", imageAlign: "", commentPane: "",
 };
 
 /** The direction an order sorts by the first time it is picked (`PageSort::default_dir`). */
@@ -84,6 +114,10 @@ export function loadPrefs(storage: Storage | null = globalThis.localStorage ?? n
     if (!raw) return structuredClone(DEFAULTS);
     const p = JSON.parse(raw) as Partial<Prefs>;
     const out = { ...structuredClone(DEFAULTS), ...p, typing: { ...DEFAULTS.typing, ...p.typing }, pageSort: { ...DEFAULTS.pageSort, ...p.pageSort } };
+    // 字号 before 2026-12-16, a size in px (14 / 15 / 17 / 19): the desktop's presets by name
+    const old = (p as { fontSize?: number }).fontSize;
+    if (old !== undefined && p.docSize === undefined) out.docSize = ({ 14: "small", 17: "large", 19: "xlarge" } as Record<number, string>)[old] ?? "";
+    delete (out as { fontSize?: number }).fontSize;
     // a folder's prefs before 2026-12-16 ({view, sort, desc, foldersFirst}): its sort became its own
     for (const [k, v] of Object.entries(out.folders) as [string, FolderPrefs & { sort?: SortKey; desc?: boolean }][]) {
       if (v.sort === undefined) continue;
