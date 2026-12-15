@@ -1,0 +1,37 @@
+@import "tailwindcss";
+@source "../..";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Bench only, until @quiet/ui's exported tokens (L4) land: the values of crate::design::color
+   (src/design/mod.rs, `neutral` N0…N950, shadcn Nova's neutral) for the names the keyboard bar uses. */
+:root {
+  --background: #ffffff; --foreground: #0a0a0a; --popover: #ffffff; --popover-foreground: #0a0a0a;
+  --accent: #f5f5f5; --muted-foreground: #737373; --border: #e5e5e5; --ring: #a1a1a1;
+}
+.dark {
+  --background: #171717; --foreground: #fafafa; --popover: #262626; --popover-foreground: #fafafa;
+  --accent: #404040; --muted-foreground: #a1a1a1; --border: rgb(255 255 255 / 0.10); --ring: #737373;
+}
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-accent: var(--accent); --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border); --color-ring: var(--ring);
+}
+html, body { background: var(--background); color: var(--foreground); margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Noto Sans CJK SC", system-ui, sans-serif; }
+#editor { outline: none; font-size: 16px; line-height: 1.6; padding-bottom: calc(var(--keyboard-inset, 0px) + 60px); caret-color: var(--foreground); }
+#editor [data-text] { white-space: pre-wrap; word-break: break-word; min-height: 1.6em; }
+#editor .blk { padding: 2px 0; }
+#editor [data-kind=h1] [data-text] { font-size: 26px; font-weight: 600; }
+#editor [data-kind=h2] [data-text] { font-size: 22px; font-weight: 600; }
+#editor [data-kind=h3] [data-text] { font-size: 19px; font-weight: 600; }
+#editor [data-kind=bullet] { display: flex; gap: 8px; }
+#editor [data-kind=bullet]::before { content: "•"; color: var(--muted-foreground); }
+#editor [data-kind=todo] { display: flex; gap: 8px; }
+#editor [data-kind=todo]::before { content: "☐"; color: var(--muted-foreground); }
+#editor [data-kind=ordered]::before { content: "1."; color: var(--muted-foreground); margin-right: 8px; }
+#editor [data-kind=ordered] { display: flex; }
+#editor [data-kind=quote] { border-left: 3px solid var(--border); padding-left: 12px; }
+#editor code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; background: var(--accent); border-radius: 4px; padding: 0 3px; }
+#editor a { color: inherit; text-decoration: underline; }
