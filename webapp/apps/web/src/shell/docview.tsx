@@ -12,7 +12,7 @@ import { useShell } from "./store";
 import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
 import { createRows, type MenuRow } from "./menus";
 import { boardImage, boardScene } from "./transfer";
-import { askDelete, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate } from "./actions";
+import { askDelete, askRefs, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate } from "./actions";
 import type { OpenDoc } from "./docs";
 import { ThumbBlockView } from "./readonly";
 import { isDarkNow } from "./theme";
@@ -97,6 +97,10 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
     { label: t("页面设置", "Page Setup"), icon: "page-width", sub: [
       ...(["standard", "wide", "full"] as const).map((w) => ({ label: { standard: t("标准", "Standard"), wide: t("较宽", "Wide"), full: t("全宽", "Full Width") }[w], checked: width === w, run: () => s.setPrefs((p) => { p.pageWidth = w; }) })),
     ] },
+    // 视图 › 显示引用列表 (docmenu.rs Item::Refs, a switch; asked either way)
+    ...(c.backend.setRefsHidden ? [{ label: t("视图", "View"), icon: "eye", sub: [
+      { label: t("显示引用列表", "Show References"), icon: "list", checked: !e?.refsHidden, run: () => askRefs(c, path, !!e?.refsHidden), testid: "dm-refs" },
+    ] }] : []),
     "sep",
     { label: t("移动到", "Move To"), icon: "folder-input", run: () => c.ui.moveTo([path]) },
     { label: e?.pinned ? t("从“置顶”移除", "Remove from Pinned") : t("添加到“置顶”", "Add to Pinned"), icon: e?.pinned ? "pin-off" : "pin", run: () => void pin(c, path, !e?.pinned) },

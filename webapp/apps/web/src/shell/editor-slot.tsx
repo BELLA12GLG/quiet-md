@@ -11,7 +11,7 @@ import { toast } from "@quiet/ui";
 import { useCtx, type EditorSlotProps } from "./ctx";
 import { rootOf } from "./routes";
 import { fromUrl } from "./routes";
-import { duplicate } from "./actions";
+import { askRefs, duplicate } from "./actions";
 
 let installed = false;
 function once(engine: Engine | null) {
@@ -34,6 +34,7 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
   const cur = useRef(c); cur.current = c;
   const pinned = s.prefs.outlinePinned.includes(path);
   const md = s.entry(path)?.kind === "md";
+  const refsHidden = !!s.entry(path)?.refsHidden;
   // setPrefs changes prefs in place: the typing helpers compared by value
   const typingKey = JSON.stringify(s.prefs.typing);
   // 设置 › 外观 › 文档 and 编辑, the editor's DocPrefs (compared by value too)
@@ -45,6 +46,9 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
   const hooks: EditorHooks = useMemo(() => ({
     openDoc: (id) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}` }),
     // 反向引用's line: the page, scrolled to that block (app.rs open_at; the route's ?block=, DocView)
+    // 显示引用列表 (the page's meta): the list's × asks to hide it
+    refsHidden,
+    hideRefs: () => askRefs(c, path, false),
     openDocAt: (id, block) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}`, block: String(block) }),
     docTitle: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.title ?? null,
     docIcon: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.icon ?? null,
@@ -93,7 +97,7 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
       const w = (cur.current.engine ?? cur.current.docs.engineNow) as (Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } }) | null;
       return w?.wasm ? w.wasm.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;
     },
-  }), [s, path, root, s.prefs.name, typingKey, docKey, s.prefs.outline, pinned, md, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands]);
+  }), [s, path, root, s.prefs.name, typingKey, docKey, s.prefs.outline, pinned, md, refsHidden, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands]);
   const lang = getLang() === "zh" ? "zh-CN" : getLang();
   // The same element while nothing it shows changed: the shell renders afresh on every store change
   // (a title typed changes the store on each key), and a render of the editor from above writes its
