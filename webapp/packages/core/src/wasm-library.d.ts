@@ -9,6 +9,9 @@ export class Library {
     [Symbol.dispose](): void;
     closeDoc(id: string): void;
     create(kind_: string, title: string, parent: string): string;
+    /**
+     * 导入思源笔记: a `.sy.zip` export under `parent` (JSON: where to look, and the report).
+     */
     importSiyuan(zip: Uint8Array, name: string, parent: string, labels: string, wrap: string): string;
     listTrash(): string;
     list(): string;
@@ -106,6 +109,7 @@ export interface InitOutput {
     readonly conflictsOf: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_closeDoc: (a: number, b: number, c: number) => void;
     readonly library_create: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly library_importSiyuan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
     readonly library_list: (a: number, b: number) => void;
     readonly library_listTrash: (a: number, b: number) => void;
     readonly library_moveAcross: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
