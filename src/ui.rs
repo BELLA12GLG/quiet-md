@@ -110,8 +110,10 @@ impl Render for Tooltip {
             .flex()
             .flex_col()
             .children(lines.iter().map(|l| ui_text(l.clone())));
+        // `.cn-tooltip-content`: fades in over 150ms, 8 in from the trigger's side (`design::motion`)
+        let enter = |el: Div, side| crate::design::motion::Enter::new("tip-enter", el, crate::design::motion::TIP).side(side).into_any_element();
         let Some(anchor) = self.anchor else {
-            return div().pl(px(8.)).pt(px(10.)).child(bubble).into_any_element();
+            return enter(div().pl(px(8.)).pt(px(10.)).child(bubble), None);
         };
         // 10px from the trigger with an arrow pointing at it, on the preferred
         // side unless it doesn't fit, and kept inside the window.
@@ -130,14 +132,15 @@ impl Render for Tooltip {
         let gap = px(TIP_GAP);
         let s = px(TIP_ARROW);
         // (bubble origin, arrow base centre, arrow direction)
-        let (x, y, arrow): (Pixels, Pixels, Box<dyn Fn(&mut PathBuilder)>) = if self.side == TipSide::Right
+        use crate::design::motion::Side;
+        let (x, y, at, arrow): (Pixels, Pixels, Side, Box<dyn Fn(&mut PathBuilder)>) = if self.side == TipSide::Right
             && (anchor.right() + gap + w <= vp.width || anchor.left() - gap - w < px(0.))
         {
             let x = anchor.right() + gap;
             let cy = anchor.center().y;
             let y = (cy - h / 2.).min(vp.height - h).max(px(0.));
             let tip_y = cy.max(y + px(10.)).min(y + h - px(10.));
-            (x, y, Box::new(move |p: &mut PathBuilder| {
+            (x, y, Side::Right, Box::new(move |p: &mut PathBuilder| {
                 p.move_to(point(x, tip_y - s));
                 p.line_to(point(x - s * 0.88, tip_y - px(0.8)));
                 p.line_to(point(x - s * 0.88, tip_y + px(0.8)));
@@ -149,7 +152,7 @@ impl Render for Tooltip {
             let y = (cy - h / 2.).min(vp.height - h).max(px(0.));
             let tip_y = cy.max(y + px(10.)).min(y + h - px(10.));
             let bx = x + w;
-            (x, y, Box::new(move |p: &mut PathBuilder| {
+            (x, y, Side::Left, Box::new(move |p: &mut PathBuilder| {
                 p.move_to(point(bx, tip_y - s));
                 p.line_to(point(bx + s * 0.88, tip_y - px(0.8)));
                 p.line_to(point(bx + s * 0.88, tip_y + px(0.8)));
@@ -164,7 +167,7 @@ impl Render for Tooltip {
             let y = if below { anchor.bottom() + gap } else { anchor.top() - gap - h };
             let tip_x = cx.max(x + px(10.)).min(x + w - px(10.));
             let (base, apex) = if below { (y, y - s) } else { (y + h, y + h + s) };
-            (x, y, Box::new(move |p: &mut PathBuilder| {
+            (x, y, if below { Side::Bottom } else { Side::Top }, Box::new(move |p: &mut PathBuilder| {
                 p.move_to(point(tip_x - s, base));
                 p.line_to(point(tip_x - px(0.8), apex + (base - apex) * 0.12));
                 p.line_to(point(tip_x + px(0.8), apex + (base - apex) * 0.12));
@@ -185,11 +188,7 @@ impl Render for Tooltip {
         )
         .absolute()
         .size(px(1.));
-        div()
-            .size(px(1.))
-            .child(div().absolute().left(x - o.x).top(y - o.y).child(bubble))
-            .child(arrow)
-            .into_any_element()
+        enter(div().size(px(1.)).child(div().absolute().left(x - o.x).top(y - o.y).child(bubble)).child(arrow), Some(at))
     }
 }
 

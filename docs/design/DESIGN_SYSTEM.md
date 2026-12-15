@@ -80,6 +80,10 @@ shadcn Neutral 主题的语义色，浅色、深色各一套，用 `theme::dark(
 - **焦点环画成空心的一圈**：shadcn 的 `ring-3 ring/50` 是盒子外面 3px 的 box-shadow。GPUI 把阴影整块画在元素底下，透明底的控件（ghost、link）会被涂成一块灰，深色输入框的半透明底（`input/30`）也会透出整块光晕，所以焦点环、输入框的聚焦和出错光晕、`aria-invalid` 的环都是叠在控件上的空心圆角框（`focus::ring` / `focus::halo`），颜色、宽度照旧，从边框外沿往外量（GPUI 按内边距盒摆绝对定位的子元素，有 1px 边的控件让出这 1px）。什么时候显示照 `:focus-visible`，见 [FOCUS.md](FOCUS.md)。
 - **悬停、焦点、选中没有 150ms 过渡**（shadcn 的 `transition-all` / `transition-colors` / `transition-[color,box-shadow]`：按钮、输入框、多行输入框、复选框、分段、滑块）。GPUI 的 `hover()`、`group_hover()`、`active()` 是绘制时按指针位置直接套上的样式（vendor gpui `elements/div.rs` 里 `hover_style` 那一段），中间没有插值；`with_animation`（如 `status.rs` 的 Spinner）只从元素出现时起算，不跟状态变化。要渐变，每个控件得自己记住悬停 / 焦点状态（`use_keyed_state` 加 `on_hover`），把声明式的 `hover` 换成按状态算出的颜色，再逐帧重画所在的视图（`Switch` 的滑动、滚动条的悬停就是这样各自做的）。六类控件、每类三四种属性都这样改，代价太大，所以直接切换。开关的滑动照旧是 150ms。
 
+- **弹层的进出动画只有进场，也没有 0.95 的缩放。** shadcn 的菜单、Popover、Dialog、Tooltip 打开时 `fade-in-0 zoom-in-95`，再按弹出方向 `slide-in-from-*-2`（8），菜单、弹窗、对话框 `duration-100`，提示气泡没写时长（tw-animate 默认 150ms）；关上时 `fade-out-0 zoom-out-95` 反着走。我们照做淡入和 8 的位移（`design::motion::Enter`，CSS 的 `ease`；方向取打开时指针在弹层哪一侧：按钮的菜单从上往下、子菜单和右键菜单从左往右；提示气泡按它实际放的那一侧），对话框的遮罩同样 100ms 淡入。两样做不了：
+  - **缩放**：GPUI 只有图标和文字的字形精灵带变换矩阵（vendor gpui `scene.rs` 里只有 `MonochromeSprite`、`SubpixelSprite` 有 `transformation`），矩形、阴影、路径都没有，整张卡片缩不了。
+  - **退场**：GPUI 每一帧由各个视图的 `render` 重新给出元素，弹层只在调用方还返回它的那几帧存在。设计层既不能在调用方不再返回它以后接着画（元素里有调用方的点击闭包，不能复制，上一帧画好的东西也没有办法留下来重放），要做就得每个调用方把「关着」改成「正在关、100ms 后再拿掉」，菜单、弹层的调用方有六十多处。所以关上是直接消失。Toast 例外：它的显隐由 `toast.rs` 自己管，进出都照 Sonner 做了（见下面尺寸表）。
+  - 系统打开「减弱动态效果」时不动；UI 脚本里也不动（点完马上截图不会截到半透明的一帧），设了 `FDL_ANIMATE` 时照常动，方便录帧。
 - **只有图标的 xs 按钮，图标 16。** shadcn 的 icon-xs 是 `size-3`（12）。侧栏行上的 …、新建、关闭 × 这些地方原来都是 15–16，缩到 12 又小又细（维护者 2026-11-24）。带文字的 xs 仍是 12。
 
 **待维护者决定（不在上面三类里，这次没改）：** 工具栏按钮 28 高（`ButtonSize::Tool`）。shadcn 只有 24（icon-xs）和 32（icon-sm）。应用里约 37 处默认用它，改高会动到多处按固定尺寸算的位置。

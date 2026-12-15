@@ -16,8 +16,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// which GPUI cannot), filling its parent, the dialog centred. It takes the pointer: nothing under it
 /// lights up or answers a click (#472: the header's 搜索 under the search dialog opened it again).
 /// A phone's keyboard up, the dialog is centred in what is left above it: its buttons stay in sight
-/// (用恢复码找回's 找回 sat under the keyboard).
-pub fn scrim() -> Div { div().absolute().inset_0().bg(color::overlay()).flex().items_center().justify_center().occlude().pb(px(f32::from_bits(KEYBOARD.load(Ordering::Relaxed)))) }
+/// (用恢复码找回's 找回 sat under the keyboard). The black fades in over 100ms (`.cn-dialog-overlay`
+/// `fade-in-0 duration-100`): it is its first child, under the dialog.
+pub fn scrim() -> Div {
+    let veil = super::motion::Enter::new("scrim-veil", div().absolute().inset_0().bg(color::overlay()), super::motion::MENU).side(None);
+    div().absolute().inset_0().flex().items_center().justify_center().occlude().pb(px(f32::from_bits(KEYBOARD.load(Ordering::Relaxed)))).child(veil)
+}
 
 /// The keyboard's height over the window's bottom edge (0 without one), as the window last laid out.
 static KEYBOARD: AtomicU32 = AtomicU32::new(0);
@@ -27,7 +31,8 @@ pub fn set_keyboard(h: f32) { KEYBOARD.store(h.max(0.).to_bits(), Ordering::Rela
 /// footer, `sm:max-w-md`) on the popover's edge over a deeper drop. Title (text-sm, `leading-none`)
 /// and description (text-sm, `muted-foreground`), gap-2, make its header; the caller's children its
 /// body; `footer` its buttons (gap-2, at the end). `Dialog::alert` is shadcn's `AlertDialog`: no ✕,
-/// `sm:max-w-lg`, a text-lg title over the description at gap-1.5.
+/// `sm:max-w-lg`, a text-lg title over the description at gap-1.5. It fades in over 100ms
+/// (`.cn-dialog-content` `fade-in-0 duration-100`; the zoom is GPUI's to leave out, `motion`).
 #[derive(IntoElement)]
 pub struct Dialog {
     base: Stateful<Div>, title: Option<SharedString>, description: Option<SharedString>, footer: Option<AnyElement>, children: Vec<AnyElement>,
@@ -88,7 +93,7 @@ impl RenderOnce for Dialog {
         let header = (title.is_some() || description.is_some()).then(|| div().flex().flex_col().gap(px(if alert { 6. } else { 8. }))
             .when_some(title, |d, t| d.child(div().text_size(px(title_size)).line_height(px(title_line)).text_color(color::foreground()).child(crate::ui::ui_para(t))))
             .when_some(description, |d, t| d.child(div().text_size(px(g.text)).line_height(px(super::text::SM_LINE)).text_color(color::muted_foreground()).child(crate::ui::ui_para(t)))));
-        let d = under(base, |d| {
+        let mut d = under(base, |d| {
             d.occlude().w(px(if alert { 512. } else { 448. })).max_w(px(room)).bg(color::popover()).rounded(px(g.dialog_r)).shadow(shadow::dialog()).p(px(g.dialog_pad)).flex().flex_col().gap(px(g.dialog_gap))
                 .font_family(crate::theme::ui_family()).text_size(px(g.text)).line_height(px(super::text::SM_LINE)).text_color(color::foreground())
                 .children(header).children(children).children(footer)
@@ -98,6 +103,7 @@ impl RenderOnce for Dialog {
                     if let Some(f) = f { cx.stop_propagation(); f(window, cx); }
                 }))
         });
-        super::base::Raised(d.into_any_element())
+        let id = d.interactivity().element_id.clone().unwrap_or_else(|| "dialog".into());
+        super::motion::Enter::new((id, "enter"), super::base::Raised(d.into_any_element()), super::motion::MENU).side(None)
     }
 }

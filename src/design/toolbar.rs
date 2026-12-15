@@ -236,7 +236,7 @@ impl RenderOnce for ButtonGroupSeparator {
 pub struct Toolbar { pop: super::Popover, items: Vec<AnyElement>, over: Vec<AnyElement> }
 
 impl Toolbar {
-    pub fn new(id: impl Into<ElementId>) -> Self { Toolbar { pop: super::Popover::new(id), items: vec![], over: vec![] } }
+    pub fn new(id: impl Into<ElementId>) -> Self { Toolbar { pop: super::Popover::new(id).still(), items: vec![], over: vec![] } }
     pub fn overlay(mut self, e: impl IntoElement) -> Self { self.over.push(e.into_any_element()); self }
     pub fn overlays(mut self, e: impl IntoIterator<Item = impl IntoElement>) -> Self { self.over.extend(e.into_iter().map(|e| e.into_any_element())); self }
 }

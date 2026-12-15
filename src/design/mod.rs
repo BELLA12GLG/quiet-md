@@ -23,6 +23,7 @@ pub mod dialog;
 pub mod field;
 pub mod focus;
 pub mod menu;
+pub mod motion;
 pub mod scroll;
 pub mod status;
 pub mod toast;

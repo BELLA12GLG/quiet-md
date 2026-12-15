@@ -117,11 +117,11 @@ pub const MIN_W: f32 = 128.;
 /// It has an opaque ground, which the shadow-drawn edge needs. `menu()` makes it a column of rows
 /// (`DropdownMenuContent`: p-1, at least 128 wide).
 #[derive(IntoElement)]
-pub struct Popover { id: ElementId, base: Stateful<Div>, menu: bool, padded: bool, fit: Option<f32>, handle: Option<ScrollHandle>, inset: Option<f32>, sub: bool, keys: Option<Rc<dyn Fn(&mut Window, &mut App)>> }
+pub struct Popover { id: ElementId, base: Stateful<Div>, menu: bool, padded: bool, fit: Option<f32>, handle: Option<ScrollHandle>, inset: Option<f32>, sub: bool, keys: Option<Rc<dyn Fn(&mut Window, &mut App)>>, still: bool }
 element!(Popover, parent);
 
 impl Popover {
-    pub fn new(id: impl Into<ElementId>) -> Self { let id = id.into(); Popover { base: div().id(id.clone()), id, menu: false, padded: false, fit: None, handle: None, inset: None, sub: false, keys: None } }
+    pub fn new(id: impl Into<ElementId>) -> Self { let id = id.into(); Popover { base: div().id(id.clone()), id, menu: false, padded: false, fit: None, handle: None, inset: None, sub: false, keys: None, still: false } }
     /// A column of menu rows, `PAD` above and below them (rows keep `PAD` from the sides), `min-w-32`.
     pub fn menu(mut self) -> Self { self.menu = true; self }
     /// A popover holding a form: padded 16 (p-4), a column with 16 between its fields (gap-4).
@@ -144,6 +144,9 @@ impl Popover {
     /// first row, ← and Esc on a submenu shut it (`close`) back to its row, Esc on a menu runs
     /// `close`; Tab stays put. Once it is gone the focus goes back where it was (`focus::restore`).
     pub fn keyboard(mut self, close: impl Fn(&mut Window, &mut App) + 'static) -> Self { self.keys = Some(Rc::new(close)); self }
+    /// It doesn't come in (`motion::Enter`): a popover's face on something that isn't a layer
+    /// opening (a floating toolbar following the selection).
+    pub fn still(mut self) -> Self { self.still = true; self }
 }
 
 impl RenderOnce for Popover {
@@ -192,7 +195,9 @@ impl RenderOnce for Popover {
                 .on_key_down(move |ev, window, cx| menu_key(ev, &rows, &handle, sub, &close, &k, window, cx)),
             _ => d,
         };
-        MenuScope { id: self.id, child: d.into_any_element(), rows }
+        let scope = MenuScope { id: self.id.clone(), child: d.into_any_element(), rows };
+        // `data-open:animate-in`, from the side the pointer that opened it is on
+        if self.still { scope.into_any_element() } else { super::motion::Enter::new((self.id, "enter"), scope, super::motion::MENU).into_any_element() }
     }
 }
 

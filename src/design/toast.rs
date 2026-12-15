@@ -2,8 +2,9 @@
 //! description under it in `muted-foreground`, an optional action (「撤销」), cancel (「稍后」) and close button. Each
 //! window keeps its own stack, the newest in front: three show, the ones behind peeking out under
 //! the front one until the pointer comes onto the stack, which spreads them out and stops every
-//! clock. A toast shows 4s (6s with an action, to leave time to reach it) and fades over its last
-//! .3s. Esc closes the front one only while the keyboard is on the stack (Radix: "When focus is on a
+//! clock. A toast shows 4s (6s with an action, to leave time to reach it). It comes in from the
+//! edge, a whole card's height, fading in, and goes back out the same way over its last .4s (Sonner's
+//! `translateY(100%)`, 400ms). Esc closes the front one only while the keyboard is on the stack (Radix: "When focus is on a
 //! Toast, Escape closes it"; Sonner's Toaster): a click on it takes the focus, and it goes back to
 //! whoever had it once no toast is left. Esc elsewhere stays with the editor, the menus and so on.
 //!
@@ -37,7 +38,8 @@ const LIFE: f32 = 4.;
 const LIFE_ACTION: f32 = 6.;
 /// `lasting`: until a button closes it (Sonner's `duration: Infinity`), an hour in effect.
 const LIFE_LASTING: f32 = 3600.;
-const FADE: f32 = 0.3;
+/// Sonner's 400ms out (`motion::TOAST`).
+const FADE: f32 = 0.4;
 /// A phone's: below the window's header (and the status bar above it), clear of the path in it (a toast over the breadcrumbs hid
 /// where a move went), above the keyboard.
 const TOP: f32 = crate::app::HEADER_H + 8.;
@@ -284,10 +286,16 @@ pub fn toaster(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     if s.live.iter().any(|l| l.clock.fading()) { window.request_animation_frame(); }
     let shown: Vec<_> = s.live.iter().take(SHOWN).map(|l| (l.id, l.toast.clone(), l.clock.opacity())).collect();
     let closer = |id: u64| -> Run { Rc::new(move |window, cx| close(window, id, cx)) };
+    // in from the edge and back out to it, a whole card's way, fading (Sonner's `translateY(100%)`)
+    let side = if BOTTOM.is_some() { super::motion::Side::Top } else { super::motion::Side::Bottom };
+    let moving = |id: u64, card: Stateful<Div>, op: f32| {
+        let e = super::motion::Enter::new(("toast-in", id as usize), card, super::motion::TOAST).side(Some(side)).whole();
+        if op < 1. { e.at(op) } else { e }
+    };
     let stack_el = if over {
         // spread out: each whole, the newest nearest the edge
         div().flex().map(|d| if BOTTOM.is_some() { d.flex_col_reverse() } else { d.flex_col() }).gap(px(GAP))
-            .children(shown.into_iter().map(|(id, t, op)| t.card(id, Some(closer(id)), window).opacity(op)))
+            .children(shown.into_iter().map(|(id, t, op)| moving(id, t.card(id, Some(closer(id)), window), op)))
     } else {
         // the ones behind as bare cards peeking out past the front one (away from the edge), drawn first so it covers them
         let mut it = shown.into_iter();
@@ -299,7 +307,7 @@ pub fn toaster(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
                 div().id(("toast-behind", id as usize)).absolute().top(px(dy)).bottom(px(-dy)).left(px(dx)).right(px(dx)).rounded(px(geo().toast_r))
                     .bg(color::popover()).shadow(shadow::toast()).opacity(op)
             }))
-            .child(front.card(fid, Some(closer(fid)), window).opacity(fop))
+            .child(moving(fid, front.card(fid, Some(closer(fid)), window), fop))
     };
     let vw = window.viewport_size().width;
     let area = div().id("toaster").track_focus(&focus).occlude().on_hover(move |on, _, cx| hover(handle, *on, cx))
