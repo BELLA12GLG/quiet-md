@@ -7,6 +7,10 @@ export class Library {
     private constructor();
     free(): void;
     [Symbol.dispose](): void;
+    /**
+     * 反向引用: the pages pointing at `id` (JSON, `Library::backlinks`).
+     */
+    backlinks(id: string): string;
     closeDoc(id: string): void;
     create(kind_: string, title: string, parent: string): string;
     /**
@@ -107,6 +111,7 @@ export interface InitOutput {
     readonly __wbg_library_free: (a: number, b: number) => void;
     readonly conflicts: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly conflictsOf: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_backlinks: (a: number, b: number, c: number, d: number) => void;
     readonly library_closeDoc: (a: number, b: number, c: number) => void;
     readonly library_create: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly library_importSiyuan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;

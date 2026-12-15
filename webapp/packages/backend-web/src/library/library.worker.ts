@@ -492,6 +492,17 @@ const api: Record<string, (...a: any[]) => unknown> = {
     pump();
     return `.assets/${encodeURI(n)}`;
   },
+  /** 反向引用 across every top-level folder (a mention is by id, as the desktop's entries have it). */
+  backlinks(path: string) {
+    const { id } = split(path);
+    const roots = [...folders.values()].map((f) => f.path);
+    const where = new Map<string, string>();
+    for (const r of roots) for (const e of libOf(r).list()) where.set(e.id, r);
+    return roots.flatMap((r) => libOf(r).backlinks(id!).map((b) => ({
+      path: pathOf(r, b.id), title: b.title, icon: b.icon, kind: b.kind, snippet: b.snippet,
+      lines: b.lines.map((l) => ({ block: l.block, text: l.text, parts: l.parts.map((p) => ({ text: p.text, link: p.link && where.has(p.link) ? pathOf(where.get(p.link)!, p.link) : null })) })),
+    })));
+  },
   search(q: string, limit = 50) {
     const out: { path: string; title: string; snippet: string; in: string }[] = [];
     for (const f of folders.values()) for (const h of libOf(f.path).search(q, limit)) out.push({ path: pathOf(f.path, h.id), title: h.title, snippet: h.snippet, in: h.in });

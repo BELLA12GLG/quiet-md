@@ -100,3 +100,19 @@ console.log("library: reorder / move across top-level folders / saveVersion / un
   assert.ok(pages.some((x) => x.includes("<datatable ")), "a page shows the 数据表");
   console.log(`library: 思源 import with ${r.tables.length} 数据表 (${sheet.split("/").pop()}) pass`);
 }
+
+// 反向引用: by id through a rename, a line's titles as they are now (web-core tests.rs has the rest)
+{
+  const bl = Library.open("/backlinks");
+  const target = bl.create("doc", "目标");
+  const from = bl.create("doc", "引用方");
+  bl.saveDoc(from, `<title>引用方</title><p>见 <cite type="doc" doc-id="${target}" file-type="docx">目标</cite></p>`);
+  bl.rename(target, "新目标");
+  const b = bl.backlinks(target);
+  assert.equal(b.length, 1);
+  assert.equal(b[0].id, from);
+  assert.equal(b[0].snippet, "见 新目标");
+  assert.deepEqual(b[0].lines[0].parts[1], { text: "新目标", link: target });
+  assert.deepEqual(bl.backlinks(from), []);
+  console.log("library: backlinks pass");
+}

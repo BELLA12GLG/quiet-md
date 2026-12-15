@@ -49,6 +49,12 @@ export interface SyncState {
 }
 
 /** What 导入思源笔记 did (fdl_core `siyuan::Report`), `top` the folder to show. */
+/** A page linking to another (`Backend.backlinks`). */
+export interface Backlink {
+  path: Path; title: string; icon: string | null; kind: string; snippet: string;
+  lines: { block: number; text: string; parts: { text: string; link: Path | null }[] }[];
+}
+
 export interface SiyuanImport {
   top: Path | null; docs: number; failed: string[]; degraded: Record<string, number>;
   block_refs: { doc: string; page: string; text: string }[]; broken_refs: { doc: string; page: string; text: string }[];
@@ -88,6 +94,11 @@ export interface Backend {
   importSiyuan?(at: Path, name: string, zip: Uint8Array, labels: Record<string, string>, wrap: string): Promise<SiyuanImport>;
   /** A page's file written as it is, not as the page (导入 Markdown 文件 keeps the file's own text). */
   writeFile?(path: Path, bytes: Uint8Array): Promise<number>;
+  /** 反向引用: the pages whose @文档 mentions (or 数据表 笔记 cells) point at `path`, in the library's order,
+   *  as the desktop lists them (app.rs `sync_links`). Found by id, so a renamed or moved page still is; a
+   *  line's titles are the pages' titles now. `lines`: one per block, `block` its place in the page (to
+   *  open it there); a part with `link` is a mention of that page. */
+  backlinks?(path: Path): Promise<Backlink[]>;
   /** Titles and text; `block`: the block that matched, where the host knows it. */
   search(query: string, limit?: number): Promise<{ path: Path; title: string; snippet: string; block?: string }[]>;
   versions(path: Path): Promise<Version[]>;
