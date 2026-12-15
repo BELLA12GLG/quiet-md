@@ -19,7 +19,7 @@ import { onCopy, onPaste, insertFiles } from "./clipboard";
 import { dropAt, indicatorFor, type Drop, type Indicator } from "./drag";
 import { BlockMenu, LinkField, SlashMenu, slashItems } from "./overlays/menus";
 import { FormatBar } from "./overlays/FormatBar";
-import { Icon, type Anchor } from "./ui";
+import { follow, Icon, type Anchor, type HangOn } from "./ui";
 import { t } from "./strings";
 import { attachInput, KeyBar, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
 import { pickFiles } from "./overlays/actions";
@@ -81,9 +81,11 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
   // overlays
   const [hover, setHover] = useState<{ id: BlockId; left: number; top: number; empty: boolean; kind: string } | null>(null);
-  const [menu, setMenu] = useState<{ ids: BlockId[]; anchor: Anchor } | null>(null);
-  const [slash, setSlash] = useState<{ block: BlockId; offset: number; anchor: Anchor; index: number; q?: string } | null>(null);
-  const [link, setLink] = useState<{ anchor: Anchor; initial: string } | null>(null);
+  const [menu, setMenu] = useState<{ ids: BlockId[]; anchor: HangOn } | null>(null);
+  const [slash, setSlash] = useState<{ block: BlockId; offset: number; anchor: HangOn; index: number; q?: string } | null>(null);
+  const [link, setLink] = useState<{ anchor: HangOn; initial: string } | null>(null);
+  /** A block's element, what a menu on it moves with (follow). */
+  const blockEl = (id: BlockId | undefined) => id == null ? null : id === TITLE ? rootRef.current?.querySelector(".q-title-row") : rootRef.current?.querySelector(`[data-block="${id}"]`);
   const [barRects, setBarRects] = useState<DOMRect[] | null>(null);
   const [drag, setDrag] = useState<{ ids: BlockId[]; x: number; y: number; drop: Drop | null; ind: Indicator | null; label: string } | null>(null);
   const [fileOver, setFileOver] = useState(false);
@@ -382,7 +384,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         const b = session.block(sel.head.block);
         if (b.kind.t === "code") return;
         const r = caretRect();
-        if (r && blockText(api, sel.head.block)[sel.head.offset - 1] === "/") setSlash({ block: sel.head.block, offset: sel.head.offset - 1, anchor: rectOf(r), index: 0 });
+        if (r && blockText(api, sel.head.block)[sel.head.offset - 1] === "/") setSlash({ block: sel.head.block, offset: sel.head.offset - 1, anchor: follow(rectOf(r), blockEl(sel.head.block)), index: 0 });
       });
     }
   };
@@ -403,7 +405,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     const lo = Math.min(sel.anchor.offset, sel.head.offset);
     for (const x of sp) { if (lo >= at && lo < at + x.text.length && x.marks.link) href = x.marks.link; at += x.text.length }
     setBarRects(null);
-    setLink({ anchor: rectOf(r), initial: href });
+    setLink({ anchor: follow(rectOf(r), blockEl(sel.head.block)), initial: href });
   };
   useEffect(() => {
     const root = rootRef.current!;
@@ -481,7 +483,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         // a click: select the block and open its menu, hung on the handle
         api.selectBlocks(sel);
         const r = handle.getBoundingClientRect();
-        setMenu({ ids: sel, anchor: rectOf(r) });
+        setMenu({ ids: sel, anchor: follow(rectOf(r), blockEl(sel[0])) });
         return;
       }
       setDrag(cur => {
@@ -598,7 +600,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
               api.caretTo({ block: hover.id, offset: 0 });
               exec({ op: "insertText", text: "/" });
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-              setSlash({ block: hover.id, offset: 0, anchor: rectOf(r), index: 0 });
+              setSlash({ block: hover.id, offset: 0, anchor: follow(rectOf(r), blockEl(hover.id)), index: 0 });
             }}><Icon name="plus" size={12} /></button>
           : <div className={`q-handle${menu?.ids.includes(hover.id) ? " q-open" : ""}`} style={{ left: hover.left, top: hover.top, width: 42 }} onPointerDown={onHandleDown} role="button" aria-label={t("拖动或点击打开菜单")}>
               <span className="q-kind"><Icon name={hIcon} size={12} color={hColor} /></span>
@@ -618,14 +620,14 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
             if (at.block === TITLE) return;
             exec({ op: "insertText", text: "/" });
             const r = caretRect();
-            if (r) setSlash({ block: at.block, offset: at.offset, anchor: rectOf(r), index: 0 });
+            if (r) setSlash({ block: at.block, offset: at.offset, anchor: follow(rectOf(r), blockEl(at.block)), index: 0 });
           }}
           onImage={() => pickFiles("image/*")(api)}
           onBlockMenu={() => {
             const b = session.selection().head.block, el = b === TITLE ? null : rootRef.current?.querySelector(`[data-block="${b}"]`);
             if (!el) return;
             api.selectBlocks([b]);
-            setMenu({ ids: [b], anchor: rectOf((caretRect() ?? el.getBoundingClientRect())) });
+            setMenu({ ids: [b], anchor: follow(rectOf((caretRect() ?? el.getBoundingClientRect())), el) });
           }} />}
         <AsideHost api={api} wrap={wrapRef} root={rootRef} changed={changed.current} room={room} setRoom={setRoom} />
         {barRects && !mouseDown.current && !link && !slash && !menu && <FormatBar api={api} rects={barRects} onLink={openLink} />}
