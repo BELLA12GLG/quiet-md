@@ -56,9 +56,16 @@ export class Library {
 
 export function boardFile(scene: string): string;
 
+export function boardFiles(scene: string): string;
+
 export function boardFromClipboard(text: string): string | undefined;
 
 export function boardScene(file: string): string;
+
+/**
+ * `measure(text, size, family)` → width in px: the page's canvas with the board fonts.
+ */
+export function boardSvg(scene: string, dark: boolean, hrefs: string, measure: Function): string | undefined;
 
 /**
  * `Engine.highlight`: a code block's tokens (UTF-16 ranges and classes) as JSON.
@@ -139,8 +146,10 @@ export interface InitOutput {
     readonly __wbg_docsession_free: (a: number, b: number) => void;
     readonly __wbg_library_free: (a: number, b: number) => void;
     readonly boardFile: (a: number, b: number) => [number, number, number, number];
+    readonly boardFiles: (a: number, b: number) => [number, number];
     readonly boardFromClipboard: (a: number, b: number) => [number, number];
     readonly boardScene: (a: number, b: number) => [number, number, number, number];
+    readonly boardSvg: (a: number, b: number, c: number, d: number, e: number, f: any) => [number, number];
     readonly docsession_block: (a: number, b: number) => [number, number];
     readonly docsession_copy: (a: number) => [number, number];
     readonly docsession_cover: (a: number) => [number, number];

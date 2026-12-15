@@ -39,6 +39,8 @@ export interface EditorProps {
   keyBar?: boolean | "force";
   /** What the app shell knows (opening documents, titles, the user, toasts), for the blocks (L3). */
   hooks?: EditorHooks;
+  /** The interface language, for UI the editor does not translate itself (L8's Excalidraw). */
+  lang?: string;
   onChange?: (c: Change) => void;
   className?: string;
 }
@@ -48,7 +50,7 @@ const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.t
 /** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
 const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
 
-export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", input = attachInput, keyBar, hooks, onChange, className }: EditorProps) {
+export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", lang = "zh-CN", input = attachInput, keyBar, hooks, onChange, className }: EditorProps) {
   const store = useMemo(() => new EditorStore(session), [session]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -184,7 +186,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
   const api: EditorApi = useMemo(() => ({
     ...hooks,
-    store, session, backend, docPath, dark, look, path: docPath ?? "", t,
+    store, session, backend, docPath, dark, look, path: docPath ?? "", t, lang,
     subscribe: (id, l) => store.subscribeBlock(id, l),
     parentOf: id => store.parents.get(id) ?? null,
     root: () => rootRef.current,
@@ -200,7 +202,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       if (rootRef.current?.contains(document.activeElement)) decorate(session.selection(), true);
       for (const l of changed.current) l();
     },
-  }), [store, session, backend, docPath, dark, look, exec, decorate, hooks]);
+  }), [store, session, backend, docPath, dark, look, lang, exec, decorate, hooks]);
 
   // —— selection from the DOM ——
   useEffect(() => {

@@ -392,6 +392,16 @@ await check("L3's blocks on the engine: code coloured by fdl_core's lexer, ⌘�
   if (shots) await p.screenshot({ path: `${shots}/l3-comment-pane.png` });
 });
 
+await check("L8's board in the editor: the static picture, double-click opens Excalidraw over the page", async () => {
+  const p = await page("all-blocks&unfold=1");
+  const el = p.locator('.q-root [data-kind="board"]').first();
+  await el.scrollIntoViewIfNeeded();
+  await p.waitForFunction(() => !!document.querySelector('.q-root [data-kind="board"] svg'), null, { timeout: 15000 });
+  await el.dblclick();
+  await p.waitForSelector(".excalidraw canvas", { timeout: 20000 });
+  expect(await p.locator(".excalidraw").count() === 1, "excalidraw");
+});
+
 await check("block menu: a table's own (标题行 switch, no turning into), 评论 on a block opens L3's draft", async () => {
   const p = await page("tables-zh");
   const tb = p.locator('.q-root [data-kind="table"]').first();

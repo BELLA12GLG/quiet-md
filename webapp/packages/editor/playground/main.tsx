@@ -32,6 +32,8 @@ import { mockEngine } from "./mock/session";
 import { loadEngine } from "@quiet/core/engine";
 import { install } from "@quiet/blocks";
 import "@quiet/blocks/styles.css";
+import { install as installBoard } from "@quiet/board";
+import "@quiet/board/styles.css";
 import "../../blocks/gallery/tokens.snapshot.css";
 import { mockBackend } from "./backend";
 import extra from "../../blocks/gallery/extra.xml?raw";
@@ -43,7 +45,7 @@ import tablesZh from "../../../../shared-mock/guides/src/zh/03-tables.xml?raw";
 const q = new URLSearchParams(location.search);
 type Engine = { open(bytes: Uint8Array, kind: "xml" | "md", name: string): DocSession; highlight(code: string, lang: string): { from: number; to: number; cls: string }[] };
 const enginePromise: Promise<Engine> = (q.get("engine") === "mock" ? Promise.resolve(mockEngine) : loadEngine().catch(e => { console.warn("wasm engine unavailable, on the mock", e); return mockEngine }))
-  .then(e => { if (q.get("blocks") !== "0") install(slots, { engine: e }); return e });
+  .then(e => { if (q.get("blocks") !== "0") { install(slots, { engine: e }); installBoard(slots) } return e });
 const DOCS: Record<string, () => string> = {
   "all-blocks": () => allBlocks,
   extra: () => extra,

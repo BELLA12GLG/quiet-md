@@ -29,6 +29,8 @@ export interface EditorApi extends EditorHooks {
   redraw(ids?: BlockId[]): void;
   /** Interface strings, keyed by the Chinese source. */
   t(zh: string): string;
+  /** The interface language (BCP 47, "zh-CN" by default): for third-party UI such as Excalidraw's. */
+  readonly lang: string;
 }
 
 /** What only the app shell knows, handed through the editor to the blocks (L3's BlockHost): all optional. */
