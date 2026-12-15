@@ -33,8 +33,12 @@ fn colours() -> Vec<Pair> {
     let mut v = ds!(foreground, background, popover, card, primary, primary_foreground, secondary, secondary_foreground,
         muted, muted_foreground, placeholder, accent, accent_hover, accent_foreground, destructive, destructive_soft,
         destructive_hover, warning, warning_foreground, warning_soft, success, success_foreground, border, input, ring,
-        field, field_hover, muted_half, primary_hover, secondary_hover, focus_ring, switch_off, disabled, overlay);
+        field, field_hover, muted_half, primary_hover, secondary_hover, focus_ring, switch_off, disabled, overlay,
+        sidebar, sidebar_foreground, sidebar_primary, sidebar_primary_foreground, sidebar_accent, sidebar_accent_foreground,
+        sidebar_border, sidebar_ring, chart_1, chart_2, chart_3, chart_4, chart_5);
     // `base::raised()`'s ghost-on-a-raised-surface rule: the popover's colour, so menus can test it
+    // shadcn's `sidebar`: the browser has no window glass, so the sidebar's colour opaque (as `window-opaque`)
+    if let Some(s) = v.iter_mut().find(|p| p.0 == "sidebar") { *s = both("sidebar", || css(theme::ca(theme::craft::WINDOW, 1.))) }
     v.push(both("popover-foreground", || css(color::foreground())));
     v.push(both("card-foreground", || css(color::foreground())));
     v
@@ -261,6 +265,21 @@ fn web_tokens() {
     let (c, t) = render();
     std::fs::write(out().join("tokens.css"), c).unwrap();
     std::fs::write(out().join("tokens.ts"), t).unwrap();
+}
+
+/// Every variable shadcn's own components read (the theme's names, globals.css): the web UI is shadcn's
+/// Base UI version, so a name missing here is a component drawn without its colour.
+const SHADCN: [&str; 32] = ["background", "foreground", "card", "card-foreground", "popover", "popover-foreground", "primary",
+    "primary-foreground", "secondary", "secondary-foreground", "muted", "muted-foreground", "accent", "accent-foreground",
+    "destructive", "border", "input", "ring", "chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "sidebar",
+    "sidebar-foreground", "sidebar-primary", "sidebar-primary-foreground", "sidebar-accent", "sidebar-accent-foreground",
+    "sidebar-border", "sidebar-ring", "radius"];
+
+#[test]
+fn web_tokens_have_shadcn_names() {
+    let (c, _) = render();
+    let missing: Vec<_> = SHADCN.iter().filter(|n| !c.contains(&format!("\n  --{n}: "))).collect();
+    assert!(missing.is_empty(), "tokens.css lacks shadcn's {missing:?}: give design::color the name and list it in colours()");
 }
 
 #[test]
