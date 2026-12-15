@@ -137,13 +137,13 @@ export function FileBlock({ block, editor, selected }: BlockProps) {
   const preview = f.view === "preview" && pk && !asset.failed ? pk : null;
   const t = (s: string) => tr(editor, s);
   const video = useRef<HTMLVideoElement>(null);
-  const ro = !!(editor as { readOnly?: boolean }).readOnly;
+  const ro = !!editor.readOnly;
 
   // A click on the selected attachment opens it; the first selects it.
   const click = (e: React.MouseEvent) => { if ((e.target as Element).closest("video, .qb-file-audio, button")) return; if (on || ro) open(asset.url); else select() };
   const setView = (view: "card" | "preview") => editor.exec({ op: "setBlock", block: id, kind: { t: "file", file: { ...f, view } } as never });
   const toInline = () => {
-    try { editor.exec({ op: "fileToInline", block: id } as never) } catch (err) { console.warn("fileToInline is not in the engine yet", err) }
+    try { editor.exec({ op: "fileToInline", block: id }) } catch (err) { console.warn("fileToInline", err) }
   };
   const ring = on ? " on" : hover ? " hover" : "";
 
@@ -249,7 +249,7 @@ export function FileChip({ object, block, offset, editor }: InlineProps) {
   useEffect(() => () => clearTimeout(timer.current), []);
   const toFile = (view: "card" | "preview") => {
     setCard(false);
-    try { editor.exec({ op: "inlineToFile", at: { block, offset }, view } as never) } catch (err) { console.warn("inlineToFile is not in the engine yet", err) }
+    try { editor.exec({ op: "inlineToFile", at: { block, offset }, view }) } catch (err) { console.warn("inlineToFile", err) }
   };
   return <Popover open={card} onOpenChange={setCard}>
     <PopoverAnchor asChild>

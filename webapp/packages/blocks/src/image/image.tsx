@@ -63,7 +63,7 @@ export function ImageBlock({ block, editor, selected }: BlockProps) {
   const [cropDrag, setCropDrag] = useState<CropDrag | null>(null);
   const [captioning, setCaptioning] = useState(false);
   const [viewer, setViewer] = useState(false);
-  const ro = !!(editor as { readOnly?: boolean }).readOnly;
+  const ro = !!editor.readOnly;
   const row = inPictureRow(editor, id);
   const on = (selected || active) && !viewer;
   const cropping = crop != null;
@@ -379,9 +379,9 @@ function Toolbar(p: ToolbarProps) {
   }
   if (!cropping && ok) {
     out.push(<Sep key="s4" />);
-    out.push(<Tool key="copy" tip={t("复制")} icon="editor/copy" cls="sq" onPress={() => { if (p.url) void copyImage(p.url) }} />);
+    out.push(<Tool key="copy" tip={t("复制")} icon="editor/copy" cls="sq" onPress={() => { if (p.url) void copyImage(p.url).then(img => editor.toast?.(tr(editor, img ? "已复制图片" : "已复制链接"), "success")) }} />);
     // A web picture: 复制链接. The browser has no Finder: 下载 stands in for 复制图片路径 / 在访达中显示.
-    if (/^https?:/i.test(k.src)) out.push(<Tool key="link" tip={t("复制链接")} icon="editor/link" cls="sq" onPress={() => void navigator.clipboard?.writeText(k.src)} />);
+    if (/^https?:/i.test(k.src)) out.push(<Tool key="link" tip={t("复制链接")} icon="editor/link" cls="sq" onPress={() => void navigator.clipboard?.writeText(k.src).then(() => editor.toast?.(tr(editor, "已复制链接"), "success"))} />);
     else if (!tight) out.push(<Tool key="dl" tip={t("下载")} icon="editor/download" cls="sq" onPress={() => p.url && download(p.url, baseName(k.src))} />);
   }
   // (upright on a phone there is no room: the block handle's menu deletes it there)
@@ -390,7 +390,7 @@ function Toolbar(p: ToolbarProps) {
 }
 
 /** 复制: the picture on the clipboard as PNG (the one image type every browser takes), else its address. */
-async function copyImage(url: string) {
+async function copyImage(url: string): Promise<boolean> {
   try {
     const blob = await fetch(url).then(r => r.blob());
     const png = blob.type === "image/png" ? blob : await new Promise<Blob>((res, rej) => {
@@ -401,7 +401,8 @@ async function copyImage(url: string) {
       im.src = URL.createObjectURL(blob);
     });
     await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-  } catch { await navigator.clipboard?.writeText(url).catch(() => {}) }
+    return true;
+  } catch { await navigator.clipboard?.writeText(url).catch(() => {}); return false }
 }
 
 export const isTouch = touchFirst;

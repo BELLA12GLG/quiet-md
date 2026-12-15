@@ -9,7 +9,7 @@ export interface ImageKind { t: "image"; src: string; srcKind?: string; width: n
 
 export const MIN = 32;
 export const FULL: Rect = [0, 0, 1, 1];
-/** A picture whose size isn't known yet. */
+/** A picture whose size isn't known (yet, or a failed one): 480×270 whatever width is set, as image.rs. */
 const FALLBACK: [number, number] = [480, 270];
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
@@ -37,8 +37,6 @@ export function geometry(k: ImageKind, inRow: boolean, natural: [number, number]
   if (width && height && width > 0 && height > 0) [w, h] = [width, height];
   else if (width && width > 0 && natural && natural[0] > 0) [w, h] = [width, width * (natural[1] * frh) / (natural[0] * frw)];
   else if (natural && natural[0] > 0 && natural[1] > 0) [w, h] = [natural[0] * frw, natural[1] * frh];
-  // (not loaded yet: its set width at the fallback's shape, so the page doesn't jump sideways)
-  else if (width && width > 0) [w, h] = [width, width * FALLBACK[1] / FALLBACK[0]];
   else [w, h] = FALLBACK;
   const dw = shownWidth(w, k.share, null, container, inRow) ?? w;
   const dh = h * dw / w;
@@ -83,8 +81,8 @@ function tree(editor: BlockHost) {
 
 /** In a row of pictures (fdl_core::picture::picture_row): each fills its column. */
 export function inPictureRow(editor: BlockHost, id: BlockId): boolean {
-  const t = tree(editor);
-  const col = t.parent.get(id), grid = col != null ? t.parent.get(col) : undefined;
+  const up = editor.parentOf ? (x: BlockId) => editor.parentOf!(x) ?? undefined : (x: BlockId) => tree(editor).parent.get(x);
+  const col = up(id), grid = col != null ? up(col) : undefined;
   if (grid == null) return false;
   const s = editor.session, g = s.block(grid);
   return g.kind.t === "grid" && g.children.length >= 2 && g.children.every(c => {

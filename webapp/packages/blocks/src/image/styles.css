@@ -1,31 +1,4 @@
-/* image (src/editor/image.rs): sizes from there; colours are tokens.
-   The desktop's default document look is 飞书 (settings `feishu`); the snapshot's --q-* are craft's.
-   Until L4 exports the 飞书 tokens, its light values (src/feishu_theme.rs, the UD palette) are local
-   here; dark and craft take the snapshot's (feishu dark is `theme::adapt` of these, not exported yet).
-   The file block (src/file) uses the same variables. */
-.q-editor, .qb-image, .qb-file, .qb-file-chip {
-  --qbm-overlay: #f5f6f7;            /* bg_overlay  ud::N50 */
-  --qbm-border: #dee0e3;             /* line_border ud::N300 */
-  --qbm-divider: rgb(31 35 41 / 15%);/* line_divider */
-  --qbm-text: #1f2329;               /* text ud::N900 */
-  --qbm-text-caption: #646a73;       /* text_caption ud::N600 */
-  --qbm-placeholder: #8f959e;        /* text_placeholder ud::N500 */
-  --qbm-disabled: #bbbfc4;           /* text_disabled ud::N400 */
-  --qbm-link: #336df4;               /* link ud::B500 */
-  --qbm-link-hover: #245bdb;         /* link_hover ud::old::B600 */
-  --qbm-primary: #1456f0;            /* primary ud::B600 */
-  --qbm-shadow: rgb(31 35 41 / 10%); /* shadow */
-  --qbm-fill-hover: rgb(31 35 41 / 8%); /* fill_hover */
-  --qbm-hover-ring: #c2d4ff;         /* code_hover_ring ud::B200 */
-  --qbm-danger: #f54a45;             /* danger ud::R400 */
-}
-[data-theme=dark] :is(.q-editor, .qb-image, .qb-file, .qb-file-chip),
-[data-doc-theme=craft] :is(.q-editor, .qb-image, .qb-file, .qb-file-chip), :is(.q-editor, .qb-image, .qb-file, .qb-file-chip)[data-doc-theme=craft] {
-  --qbm-overlay: var(--q-bg-overlay); --qbm-border: var(--q-line-border); --qbm-divider: var(--q-line-divider); --qbm-text: var(--q-text);
-  --qbm-text-caption: var(--q-text-caption); --qbm-placeholder: var(--q-text-placeholder); --qbm-disabled: var(--q-text-disabled);
-  --qbm-link: var(--q-link); --qbm-link-hover: var(--q-link-hover); --qbm-primary: var(--q-primary); --qbm-shadow: var(--q-shadow);
-  --qbm-fill-hover: var(--q-fill-hover); --qbm-hover-ring: var(--q-code-hover-ring); --qbm-danger: var(--q-danger);
-}
+/* image (src/editor/image.rs): sizes from there; colours are the document tokens (--q-*, the 飞书 look by default). */
 .qb-image { display: flex; width: 100%; font-family: var(--q-ui-font, inherit); }
 .qb-image[data-align=center] { justify-content: center; }
 .qb-image[data-align=right] { justify-content: flex-end; }
@@ -35,26 +8,26 @@
 .qb-image-img { position: absolute; display: block; max-width: none; transition: opacity .15s; }
 .qb-image-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 /* `.loading`: a grey spinner turning every 2 s. */
-.qb-image-spin { display: inline-flex; color: var(--qbm-disabled); animation: qb-image-turn 2s linear infinite; }
+.qb-image-spin { display: inline-flex; color: var(--q-text-disabled); animation: qb-image-turn 2s linear infinite; }
 @keyframes qb-image-turn { to { transform: rotate(360deg); } }
 /* `.img:after`: inside the picture, a 2pt accent ring once selected, a quiet darker hairline under the pointer. */
-.qb-image-ring { position: absolute; inset: 0; pointer-events: none; border: 1px solid color-mix(in srgb, var(--qbm-text) 16%, transparent); }
-.qb-image-ring.on { border: 2px solid var(--qbm-primary); }
+.qb-image-ring { position: absolute; inset: 0; pointer-events: none; border: 1px solid color-mix(in srgb, var(--q-text) 16%, transparent); }
+.qb-image-ring.on { border: 2px solid var(--q-primary); }
 /* The handles: white dots (gpui::white() on the desktop, in either look) with a soft drop, the accent rim once selected. */
 .qb-image-handle { position: absolute; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; left: auto; right: -9px; bottom: -9px; touch-action: none; z-index: 2; }
 .qb-image-handle[data-left] { left: -9px; right: auto; }
 .qb-image-handle[data-top] { top: -9px; bottom: auto; }
-.qb-image-handle i { width: 10px; height: 10px; border-radius: 50%; background: white; border: 1px solid color-mix(in srgb, var(--qbm-text) 24%, transparent); box-shadow: 0 1px 2px var(--qbm-shadow); }
-.qb-image-handle.on i { border-color: var(--qbm-primary); }
+.qb-image-handle i { width: 10px; height: 10px; border-radius: 50%; background: white; border: 1px solid color-mix(in srgb, var(--q-text) 24%, transparent); box-shadow: 0 1px 2px var(--q-shadow); }
+.qb-image-handle.on i { border-color: var(--q-primary); }
 @media (hover: none) { .qb-image-handle { width: 32px; height: 32px; right: -15px; bottom: -15px; } .qb-image-handle[data-left] { left: -15px; } .qb-image-handle[data-top] { top: -15px; } }
 /* The failure box: a quiet fill in a hairline, 13pt secondary text and a link-coloured 点击重试. */
-.qb-image-err { position: absolute; inset: 0; border-radius: 5px; border: 1px solid var(--qbm-border); background: var(--qbm-overlay); padding: 0 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; color: var(--qbm-text-caption); }
+.qb-image-err { position: absolute; inset: 0; border-radius: 5px; border: 1px solid var(--q-line-border); background: var(--q-bg-overlay); padding: 0 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; color: var(--q-text-caption); }
 .qb-image-err-icon { color: var(--q-icon); margin-bottom: 8px; }
 .qb-image-err-text { font-size: 13px; line-height: 24px; margin: 4px 0; white-space: nowrap; }
-.qb-image-retry { color: var(--qbm-link); cursor: pointer; }
+.qb-image-retry { color: var(--q-link); cursor: pointer; }
 /* `.caption-editor-area`: 6px below, as wide as the picture; 13pt light, the caption grey, centred. */
 .qb-image-caption { margin-top: 6px; max-width: 100%; box-sizing: border-box; border: 0; outline: none; background: transparent; padding: 0; font: 300 13px/20px var(--q-ui-font, inherit); color: var(--q-caption); text-align: center; }
-.qb-image-caption::placeholder { color: var(--qbm-placeholder); }
+.qb-image-caption::placeholder { color: var(--q-text-placeholder); }
 
 /* The toolbar (design::toolbar): a popover's face, p-1, gap-1, sm (h-8) items. */
 .qb-pop.qb-image-bar { padding: 4px; max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
@@ -98,3 +71,6 @@
 .qb-image-cbar { position: absolute; top: 0; bottom: 0; left: calc(100% + 10px); width: 3px; border-radius: 1.5px; background: var(--q-comment-bg-active); cursor: pointer; }
 .qb-image-cbar:hover { background: var(--q-comment-line); }
 [data-theme=dark] .qb-image-tool[data-selected] { background: var(--accent); }
+/* A phone's page keeps a narrow margin: the bar 6pt out. (The desktop's narrow page adds a count badge in
+   the gutter: the comment layer's, not drawn here.) */
+@media (max-width: 600px) { .qb-image-cbar { left: calc(100% + 6px); } }
