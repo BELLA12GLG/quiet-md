@@ -307,3 +307,97 @@ fn edit_scripts_match_expected() {
     assert_eq!(got.len(), want.len());
     for (g, w) in got.iter().zip(&want) { assert_eq!(g, w, "{}", w["name"]); }
 }
+
+#[test]
+fn table_ops_on_the_cell_selection() {
+    let mut s = open("<title>T</title><table><colgroup><col width=\"100\"/><col width=\"100\"/></colgroup><tbody><tr><td><p>a</p></td><td><p>b</p></td></tr><tr><td><p>c</p></td><td><p>d</p></td></tr></tbody></table>");
+    let t = s.roots()[0];
+    let rows = |s: &Session| s.block(t)["kind"]["rows"].as_array().unwrap().clone();
+    run(&mut s, json!({ "op": "tableInsert", "table": t, "cols": false, "at": 1 }));
+    assert_eq!(rows(&s).len(), 3);
+    { let sel = s.selection(); run(&mut s, json!({ "op": "select", "selection": sel, "extra": { "cells": { "table": t, "rows": [1, 1], "cols": [0, 1], "kind": "rows" } } })); }
+    assert_eq!(s.extra()["cells"]["rows"], json!([1, 1]));
+    run(&mut s, json!({ "op": "tableDelete" }));
+    assert_eq!(rows(&s).len(), 2);
+    { let sel = s.selection(); run(&mut s, json!({ "op": "select", "selection": sel, "extra": { "cells": { "table": t, "rows": [0, 1], "cols": [0, 0] } } })); }
+    run(&mut s, json!({ "op": "tableMerge" }));
+    assert_eq!(rows(&s)[0][0]["rowspan"], 2);
+    run(&mut s, json!({ "op": "tableUnmerge" }));
+    assert_eq!(rows(&s)[0][0]["rowspan"], 1);
+    run(&mut s, json!({ "op": "tableCellBg", "bg": "light-blue" }));
+    assert_eq!(rows(&s)[0][0]["bg"], "light-blue");
+    run(&mut s, json!({ "op": "tableHeaderRow", "table": t }));
+    assert_eq!(s.block(t)["kind"]["headerRows"], 1);
+    run(&mut s, json!({ "op": "tableWidth", "table": t, "col": 1, "width": 180, "avail": 820 }));
+    assert_eq!(s.block(t)["kind"]["colWidths"][1], 180.0);
+    run(&mut s, json!({ "op": "undo" }));
+    assert_eq!(s.block(t)["kind"]["colWidths"][1], 100.0);
+}
+
+#[test]
+fn comments_threads_and_replies() {
+    let mut s = open("<title>T</title><p>hello world</p>");
+    let p = s.roots()[0];
+    run(&mut s, json!({ "op": "select", "selection": { "anchor": { "block": p, "offset": 0 }, "head": { "block": p, "offset": 5 } } }));
+    let c = run(&mut s, json!({ "op": "addComment", "author": "韩梅梅", "spans": [{ "text": "改一下", "marks": {} }] }));
+    let id = c["comment"].as_str().unwrap().to_string();
+    assert!(c["blocks"].as_array().unwrap().contains(&json!(p)));
+    assert_eq!(s.block(p)["spans"][0]["marks"]["comments"], json!([id]));
+    run(&mut s, json!({ "op": "replyComment", "id": id, "author": "李雷", "spans": [{ "text": "好", "marks": { "bold": true } }] }));
+    let th = s.threads();
+    assert_eq!(th[0]["quote"], "hello");
+    assert_eq!(th[0]["anchored"], true);
+    assert_eq!(th[0]["replies"][1]["spans"][0]["marks"]["bold"], true);
+    let r = th[0]["replies"][0]["id"].as_str().unwrap().to_string();
+    run(&mut s, json!({ "op": "reactComment", "id": id, "reply": r, "who": "李雷", "emoji": "👍" }));
+    run(&mut s, json!({ "op": "solveComment", "id": id, "by": "李雷" }));
+    assert_eq!(s.threads()[0]["solved"]["by"], "李雷");
+    assert_eq!(s.threads()[0]["replies"][0]["reactions"], json!([["👍", "李雷"]]));
+    run(&mut s, json!({ "op": "deleteComment", "id": id }));
+    assert_eq!(s.threads(), json!([]));
+    assert!(s.block(p)["spans"][0]["marks"].get("comments").is_none());
+    let page = run(&mut s, json!({ "op": "addPageComment", "author": "韩梅梅", "spans": [{ "text": "全文", "marks": {} }] }));
+    assert!(page["comment"].is_string());
+    assert_eq!(s.threads()[0]["whole"], true);
+}
+
+#[test]
+fn inline_objects_edited_in_place() {
+    let mut s = open("<title>T</title><p>a <b><latex>x</latex></b> b</p>");
+    let p = s.roots()[0];
+    run(&mut s, json!({ "op": "setInline", "block": p, "offset": 2, "object": { "t": "equation", "latex": "y^2" } }));
+    let sp = &s.block(p)["spans"][1];
+    assert_eq!(sp["marks"]["inline"]["latex"], "y^2");
+    assert_eq!(sp["marks"]["bold"], true);
+    run(&mut s, json!({ "op": "undo" }));
+    assert_eq!(s.block(p)["spans"][1]["marks"]["inline"]["latex"], "x");
+}
+
+#[test]
+fn files_between_block_and_inline() {
+    let mut s = open("<title>T</title><p>see </p><source path=\".assets/a.pdf\" name=\"a.pdf\"/>");
+    let f = s.roots()[1];
+    run(&mut s, json!({ "op": "fileToInline", "block": f }));
+    assert_eq!(s.block(f)["kind"]["t"], "text");
+    let p = f;
+    let spans = s.block(p)["spans"].clone();
+    let at = spans.as_array().unwrap().iter().take_while(|sp| sp["marks"].get("inline").is_none()).map(|sp| sp["text"].as_str().unwrap().encode_utf16().count()).sum::<usize>();
+    run(&mut s, json!({ "op": "inlineToFile", "at": { "block": p, "offset": at }, "view": "preview" }));
+    assert_eq!(s.block(f)["kind"]["file"]["view"], "preview");
+}
+
+#[test]
+fn marks_and_colours_on_selected_cells() {
+    let mut s = open("<title>T</title><table><tbody><tr><td><p>a</p></td><td><p>b</p></td></tr></tbody></table>");
+    let t = s.roots()[0];
+    let sel = s.selection();
+    run(&mut s, json!({ "op": "select", "selection": sel, "extra": { "cells": { "table": t, "rows": [0, 0], "cols": [0, 1], "kind": "rows" } } }));
+    assert_eq!(s.extra()["cells"]["kind"], "rows");
+    run(&mut s, json!({ "op": "toggleMark", "mark": "bold" }));
+    run(&mut s, json!({ "op": "setColor", "color": "red" }));
+    let cell = |s: &Session, c: usize| s.block(s.block(t)["kind"]["rows"][0][c]["blocks"][0].as_u64().unwrap())["spans"][0]["marks"].clone();
+    assert_eq!(cell(&s, 0)["bold"], true);
+    assert_eq!(cell(&s, 1)["color"], "red");
+    run(&mut s, json!({ "op": "toggleMark", "mark": "bold" }));
+    assert!(cell(&s, 1).get("bold").is_none());
+}

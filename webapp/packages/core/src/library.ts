@@ -2,7 +2,7 @@
 // Worker, from its own build (quiet_library: the page's engine without the library is a third
 // smaller). The library lives in fdl_core's in-memory file system, which the backend fills from
 // OPFS (`seed`) and writes back (`journal`). A page goes to the editor as DocxXML whatever its
-// file is (`openDoc`) and comes back so (`saveDoc`, with `DocSessionExt.docxml()`): a Markdown
+// file is (`openDoc`) and comes back so (`saveDoc`, with `DocSession.docxml()`): a Markdown
 // file keeps what only the library knows of it (column widths, folds, comments) as on the desktop.
 import init, * as w from "#library";
 

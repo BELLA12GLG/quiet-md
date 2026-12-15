@@ -2,40 +2,18 @@
 // crosses the boundary; ids are plain numbers (fdl_core counts them up from 1, far below 2^53).
 // Offsets are UTF-16 on this side: the Rust side converts every one.
 import init, * as w from "#core";
-import type { BlockId, Change, Copied, DocSession, Engine, Extra, Op, RenderBlock, Selection, Span } from "./index";
+import type { BlockId, Change, Copied, DocSession, Engine, Extra, Op, RenderBlock, Selection, Span, Thread, Typing } from "./index";
 
-/** 设置 › 编辑: how typing behaves (`editor::core::Typing`). */
-export interface Typing {
-  mdShortcuts?: boolean; autoPair?: boolean; smartPunct?: boolean; calc?: boolean;
-  /** 2 or 4 spaces, or 0 for a tab, in code blocks. */
-  codeIndent?: 0 | 2 | 4;
-  backspaceToTitle?: boolean;
-  /** 中英文之间自动加空格. */
-  cjkSpacing?: boolean;
-}
+export type { Typing } from "./index";
 
-/** What a session offers beyond the contract (proposed to L0 for index.ts). */
-export interface DocSessionExt extends DocSession {
-  /** The front matter's YAML (属性), null when the page has no say. */
-  props(): string | null;
-  extra(): Extra;
-  setTyping(t: Typing): void;
-  /** The word round `offset` (double-click), in UTF-16 offsets; UAX #29, so a run of 汉字 is
-   *  one word a character: use `wordAt` from ./segment for Chinese and Japanese. */
-  wordAt(block: BlockId, offset: number): [number, number] | null;
-  /** The document as DocxXML whatever its file is: what `Library.saveDoc` takes. */
-  docxml(): string;
-}
-
+/** The contract's session and engine; the engine also hands out the raw bindings (the library in a
+ *  Worker, boards, exports, 数据表). */
+export type DocSessionExt = DocSession;
 export interface EngineExt extends Engine {
-  open(bytes: Uint8Array, kind: "xml" | "md", name: string): DocSessionExt;
-  /** Fetch a language's strings for `strings` (zh needs none: the keys are its text). */
-  loadStrings(lang: string): Promise<Record<string, string>>;
-  /** The raw bindings: the library (in a Worker), boards, exports, 数据表. */
   readonly wasm: typeof w;
 }
 
-class Session implements DocSessionExt {
+class Session implements DocSession {
   private s: w.DocSession;
   constructor(s: w.DocSession) { this.s = s }
   title(): Span[] { return JSON.parse(this.s.title()) }
@@ -52,6 +30,7 @@ class Session implements DocSessionExt {
   extra(): Extra { return JSON.parse(this.s.extra()) }
   exec(op: Op): Change { return JSON.parse(this.s.exec(JSON.stringify(op))) }
   copy(): Copied | null { return JSON.parse(this.s.copy()) }
+  threads(): Thread[] { return JSON.parse(this.s.threads()) }
   units(): BlockId[] { return Array.from(this.s.units()) }
   generation(): number { return this.s.generation() }
   serialize(): Uint8Array { return this.s.serialize() }

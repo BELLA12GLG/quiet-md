@@ -10,8 +10,10 @@ export const TITLE: BlockId = 0;
 
 export interface Pos { block: BlockId; offset: number }
 export interface Selection { anchor: Pos; head: Pos }
+/** Table cells selected (`CellSel`): `kind` says a row or column bar chose them; `range` when left out. */
+export interface CellSelection { table: BlockId; rows: [number, number]; cols: [number, number]; kind?: "range" | "rows" | "cols" }
 /** Whole blocks selected (Esc / drag handle), or table cells. */
-export type Extra = { blocks: BlockId[] } | { cells: { table: BlockId; rows: [number, number]; cols: [number, number] } } | null;
+export type Extra = { blocks: BlockId[] } | { cells: CellSelection } | null;
 
 /** A palette colour as DocxXML names it (`red`, `light-blue`, `medium-gray`…); CSS comes from @quiet/ui tokens. */
 export type ColorName = string;
@@ -34,7 +36,8 @@ export type InlineObject =
   | { t: "footnote"; id: string }
   | { t: "other"; tag: string };
 
-export interface FileInfo { src: string; name: string; size?: number; mime?: string; view?: "card" | "preview" | "inline" }
+/** `srcKind`: `path` (beside the document, in its .assets), `url` or `data`, as DocxXML writes it. */
+export interface FileInfo { src: string; srcKind?: string; name: string; size?: number; mime?: string; view?: "card" | "preview" | "inline" }
 
 export interface Span { text: string; marks: Marks }
 
@@ -46,18 +49,19 @@ export type BlockKind =
   | { t: "todo"; done: boolean }
   | { t: "code"; lang: string; caption: string | null; wrap: boolean; showCode: boolean; raw: boolean; lines: boolean }
   | { t: "quote" }
-  | { t: "callout"; emoji: string; bg: ColorName | null; border: ColorName | null; textColor: ColorName | null }
+  | { t: "callout"; emoji: string; bg: ColorName | null; border: ColorName | null; textColor: ColorName | null; /** a Markdown admonition's type (`note`, `warning`…), null for Quiet's own */ md: string | null }
   | { t: "divider" }
-  | { t: "image"; src: string; width: number | null; height: number | null; caption: string | null; crop: [number, number, number, number] | null; share: number | null }
-  | { t: "table"; colWidths: number[]; headerRows: number; headerCol: boolean; caption: string | null; nowrap: boolean; rows: TableCell[][] }
+  | { t: "image"; src: string; srcKind: string; width: number | null; height: number | null; caption: string | null; crop: [number, number, number, number] | null; share: number | null }
+  | { t: "table"; colWidths: number[]; headerRows: number; headerCol: boolean; caption: string | null; /** per column */ nowrap: boolean[]; rows: TableCell[][] }
   | { t: "grid" }
   | { t: "column"; ratio: number }
   | { t: "subPageList" }
-  | { t: "countdown"; [k: string]: unknown }
+  | { t: "countdown"; duration: number; start: number | null; notify: boolean; color: string; byDate: boolean; dhms: boolean; date: string | null; time: string | null }
   | { t: "file"; file: FileInfo }
   | { t: "board"; height: number; /** compact Excalidraw scene JSON, as `whiteboard` writes it */ scene: string }
-  | { t: "dataTable"; src: string; view: string | null }
-  | { t: "raw"; tag: string };
+  | { t: "dataTable"; src: string; view: string | null; table: string | null; docId: string | null; height: number | null; width: number | null }
+  /** A block this version doesn't know, kept as written; `summary` is what to show for it. */
+  | { t: "raw"; tag: string; summary: string };
 
 /** A cell holds blocks; `colspan == 0` marks a cell covered by a merge. */
 export interface TableCell { blocks: BlockId[]; bg: ColorName | null; valign: string | null; colspan: number; rowspan: number }
@@ -85,6 +89,10 @@ export interface Change {
   extra: Extra;
   /** Bumped on every change; the view and the save loop compare it. */
   generation: number;
+  /** A short message from the core to show (当前位置不支持粘贴表格…), in Chinese: look it up in `strings`. */
+  notice?: string;
+  /** addComment / addPageComment / replyComment: the new thread's (or reply's) id. */
+  comment?: string;
 }
 
 export type Mark = "bold" | "italic" | "underline" | "strike" | "code";
@@ -100,17 +108,76 @@ export type Op =
   | { op: "indent" } | { op: "outdent" }
   | { op: "toggleMark"; mark: Mark }
   | { op: "setLink"; href: string | null }
-  | { op: "setColor"; color: ColorName | null; bg: ColorName | null }
+  /** A key left out keeps that colour; null clears it. */
+  | { op: "setColor"; color?: ColorName | null; bg?: ColorName | null }
+  | { op: "setBlockBg"; bg: ColorName | null }
   | { op: "turnInto"; kind: BlockKind["t"]; level?: number }
   | { op: "setAlign"; align: RenderBlock["align"] }
   | { op: "toggleTodo"; block: BlockId } | { op: "toggleFold"; block: BlockId }
   | { op: "moveBlocks"; ids: BlockId[]; target: BlockId; place: "before" | "after" | "inside" | "left" | "right" }
-  | { op: "paste"; html?: string; text?: string; markdown?: string }
+  /** `docxml`: Quiet's own clipboard (wins over the rest); `plain`: ⌘⇧V, the text as it is. */
+  | { op: "paste"; html?: string; text?: string; markdown?: string; docxml?: string; plain?: boolean }
   | { op: "insertBlocks"; docxml: string }
   | { op: "insertInline"; object: InlineObject }
   | { op: "setBlock"; block: BlockId; kind: BlockKind }
+  | { op: "deleteBlock"; block: BlockId }
+  | { op: "setTitle"; text: string } | { op: "setIcon"; icon: string | null }
+  | { op: "selectAll" }
   | { op: "undo" } | { op: "redo" }
-  | { op: "beginGroup" } | { op: "endGroup" } | { op: "breakCoalescing" };
+  | { op: "beginGroup" } | { op: "endGroup" } | { op: "breakCoalescing" }
+  /** An equation, button or reminder replaced in place, its marks kept (one undo step). */
+  | { op: "setInline"; block: BlockId; offset: number; object: InlineObject }
+  | { op: "fileToInline"; block: BlockId }
+  | { op: "inlineToFile"; at: Pos; view: "card" | "preview" }
+  | TableOp | CommentOp;
+
+/** 表格 (src/editor/table.rs): on the cells `select` chose with `extra.cells`, or the caret's cell. */
+export type TableOp =
+  | { op: "tableInsert"; table: BlockId; cols: boolean; at: number }
+  | { op: "tableDelete" } | { op: "tableMerge" } | { op: "tableUnmerge" } | { op: "tableClear" } | { op: "tableToEquations" }
+  | { op: "tableCellBg"; bg: ColorName | null }
+  | { op: "tableValign"; valign: "top" | "middle" | "bottom" }
+  | { op: "tableAlignColumns"; align: "left" | "center" | "right" }
+  | { op: "tableWidth"; table: BlockId; col: number; width: number; avail: number }
+  | { op: "tableNowrap"; table: BlockId; cols: [number, number]; nowrap: boolean }
+  | { op: "tableDistribute"; table: BlockId }
+  | { op: "tableHeaderRow"; table: BlockId } | { op: "tableHeaderCol"; table: BlockId }
+  | { op: "tableMove"; to: number }
+  | { op: "tableFill"; to: [number, number]; copy?: boolean };
+
+/** 评论: `addComment` anchors on the selection (or the selected blocks). */
+export type CommentOp =
+  | { op: "addComment"; author: string; spans: Span[] }
+  | { op: "addPageComment"; author: string; spans: Span[] }
+  | { op: "replyComment"; id: string; author: string; spans: Span[] }
+  | { op: "editReply"; id: string; reply: string; spans: Span[] }
+  | { op: "deleteReply"; id: string; reply: string }
+  | { op: "reactComment"; id: string; reply: string; who: string; emoji: string }
+  | { op: "solveComment"; id: string; by: string | null }
+  | { op: "deleteComment"; id: string };
+
+export interface Reply { id: string; author: string; at: number; edited: number | null; spans: Span[]; reactions: [who: string, emoji: string][] }
+export interface Thread {
+  id: string;
+  /** The words it is about, as last seen. */
+  quote: string;
+  /** 全文评论. */
+  whole: boolean;
+  solved: { by: string; at: number } | null;
+  /** False: its anchor is gone (原文已删除). */
+  anchored: boolean;
+  replies: Reply[];
+}
+
+/** 设置 › 编辑: how typing behaves (`editor::core::Typing`); a key left out keeps its value. */
+export interface Typing {
+  mdShortcuts?: boolean; autoPair?: boolean; smartPunct?: boolean; calc?: boolean;
+  /** 2 or 4 spaces, or 0 for a tab, in code blocks. */
+  codeIndent?: 0 | 2 | 4;
+  backspaceToTitle?: boolean;
+  /** 中英文之间自动加空格. */
+  cjkSpacing?: boolean;
+}
 
 export interface Copied { text: string; html: string; docxml: string }
 
@@ -122,13 +189,25 @@ export interface DocSession {
   roots(): BlockId[];
   block(id: BlockId): RenderBlock;
   selection(): Selection;
+  /** Blocks or table cells selected as a whole, beside `selection()`. */
+  extra(): Extra;
   exec(op: Op): Change;
   copy(): Copied | null;
+  /** 评论: the threads, oldest first. */
+  threads(): Thread[];
+  /** The front matter's YAML (属性), null when the page has none. */
+  props(): string | null;
+  setTyping(t: Typing): void;
+  /** The word round `offset` (double-click), UAX #29: a run of 汉字 is a word a character, so use
+   *  `wordAt` from @quiet/core/segment (Intl.Segmenter) for Chinese and Japanese. */
+  wordAt(block: BlockId, offset: number): [number, number] | null;
   /** Blocks in document order that a caret can stop in (`editor::core::units`). */
   units(): BlockId[];
   generation(): number;
-  /** The document as saved: DocxXML for `.xml`, Markdown for `.md`. */
+  /** The document as saved: DocxXML for `.xml`, Markdown for `.md`; also the base the next `receive` merges against. */
   serialize(): Uint8Array;
+  /** The document as DocxXML whatever its file is: what `Library.saveDoc` takes. */
+  docxml(): string;
   /** Another device's (or the sync's) version arrived: three-way merged in by the core. */
   receive(bytes: Uint8Array): Change;
   dispose(): void;
@@ -136,6 +215,11 @@ export interface DocSession {
 
 export interface Engine {
   open(bytes: Uint8Array, kind: "xml" | "md", name: string): DocSession;
-  /** UI strings for a language, keyed by the Chinese source string (src/l10n). */
+  /** UI strings for a language, keyed by the Chinese source string (src/l10n); `loadStrings` it first. */
   strings(lang: string): Record<string, string>;
+  /** Fetch a language's strings for `strings` (zh needs none: the keys are its text). */
+  loadStrings(lang: string): Promise<Record<string, string>>;
+  /** 代码块: highlight.rs's tokens, UTF-16 ranges; `cls` is comment, keyword, literal, string, number,
+   *  builtin, type, title, tag or attr (colours from --doc-syntax-*). */
+  highlight?(code: string, lang: string): { from: number; to: number; cls: string }[];
 }

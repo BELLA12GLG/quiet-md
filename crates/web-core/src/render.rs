@@ -78,6 +78,19 @@ pub fn spans(t: &RichText) -> Value {
     Value::Array(t.spans().map(|(r, m)| json!({ "text": &t.text[r], "marks": marks(m) })).collect())
 }
 
+/// Spans as RichText (a comment's text): the plain marks and links; inline objects are dropped.
+pub fn rich_of(v: &Value) -> RichText {
+    let mut t = RichText::default();
+    for s in v.as_array().into_iter().flatten() {
+        let m = &s["marks"];
+        let on = |k: &str| m[k].as_bool() == Some(true);
+        if m.get("inline").is_some_and(|i| !i.is_null()) { continue }
+        let marks = Marks { bold: on("bold"), italic: on("italic"), underline: on("underline"), strike: on("strike"), code: on("code"), link: m["link"].as_str().map(str::to_string), ..Default::default() };
+        t.push(s["text"].as_str().unwrap_or_default(), marks);
+    }
+    t
+}
+
 pub fn kind(k: &BlockKind) -> Value {
     match k {
         BlockKind::Text => json!({ "t": "text" }),

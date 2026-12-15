@@ -21,6 +21,7 @@ export class DocSession {
     selection(): string;
     serialize(): Uint8Array;
     setTyping(json: string): void;
+    threads(): string;
     title(): string;
     units(): Float64Array;
     wordAt(id: number, offset: number): string;
@@ -78,6 +79,7 @@ export interface InitOutput {
     readonly docsession_selection: (a: number, b: number) => void;
     readonly docsession_serialize: (a: number, b: number) => void;
     readonly docsession_setTyping: (a: number, b: number, c: number) => void;
+    readonly docsession_threads: (a: number, b: number) => void;
     readonly docsession_title: (a: number, b: number) => void;
     readonly docsession_units: (a: number, b: number) => void;
     readonly docsession_wordAt: (a: number, b: number, c: number, d: number) => void;
