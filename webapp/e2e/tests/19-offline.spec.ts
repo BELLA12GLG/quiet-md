@@ -118,7 +118,7 @@ test.describe('离线 (OF)', () => {
     const sw = page.getByTestId('pref-remote');
     await expect(sw).toBeVisible();
     await sw.click();
-    await expect(sw).toHaveAttribute('data-state', 'unchecked');
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
     // a page with a web picture (导入 a Markdown file that shows one)
     const asked: string[] = [];
     page.on('request', (r) => { if (r.url().includes('picture.example.com')) asked.push(r.url()); });
