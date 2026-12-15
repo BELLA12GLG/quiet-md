@@ -344,7 +344,8 @@ export function Grid(p: GridProps) {
   const catcherAt = sel && cursorLine ? { left: (sel.hf < frozen ? port.left : 0) + lefts[sel.hf]!, top: HEAD_H + cursorLine.y } : { left: port.left, top: port.top };
 
   return (
-    <div ref={scroller} className="qt-scroll qt-grid" style={{ height: inlineH ?? "100%", maxHeight: inlineH }} data-testid="table-grid"
+    <div className="qt-gridbox" style={{ height: inlineH ?? "100%", maxHeight: inlineH }}>
+    <div ref={scroller} className="qt-scroll qt-grid" style={{ height: "100%" }} data-testid="table-grid"
       onPointerDown={e => { if (e.target === scroller.current) { setSel(null); focus() } }}>
       <div style={{ position: "relative", width: totalW, minWidth: "100%" }}>
         {/* the header */}
@@ -423,10 +424,17 @@ export function Grid(p: GridProps) {
                           onPointerDown={e => {
                             if (e.button !== 0) return;
                             if ((e.target as HTMLElement).closest("button, a, [role=checkbox]")) return;
+                            // a finger may be starting a scroll: it selects on the tap (click), which a scroll never gives
+                            if (e.pointerType === "touch") return;
                             e.preventDefault();
                             if (editing) setEditing(null);
                             if (e.shiftKey && sel) setSel({ ...sel, hr: l.i, hf: j }); else { setSel({ ar: l.i, af: j, hr: l.i, hf: j }); drag.current = { kind: "range" } }
                             setColSel([]); focus();
+                          }}
+                          onClick={e => {
+                            if ((e.nativeEvent as PointerEvent).pointerType !== "touch" || (e.target as HTMLElement).closest("button, a, [role=checkbox]")) return;
+                            if (editing) setEditing(null);
+                            setSel({ ar: l.i, af: j, hr: l.i, hf: j }); setColSel([]); focus();
                           }}
                           onDoubleClick={() => beginEdit(l.i, j, null)}>
                           <CellContent field={f} cell={cell} wrap={wrapped(f)}
@@ -479,6 +487,9 @@ export function Grid(p: GridProps) {
       })()}
       {fillMenu && <FillChoice onPick={copy => { exec({ op: "undo" }); exec({ op: "fillSeries", t: tb.id, ...fillMenu, copy }); setFillMenu(null) }} onClose={() => setFillMenu(null)} />}
       {dragShow?.ghost && <div className="qt-ghost" style={{ left: dragShow.ghost.x, top: dragShow.ghost.y }}>{dragShow.ghost.text}</div>}
+    </div>
+    <Thumbs scroller={scroller} port={port} width={totalW} height={HEAD_H + lines.height + FOOT_H}
+      frozenW={lefts.slice(0, frozen).reduce((a, _, j) => a + widths[j]!, GUTTER_W)} />
     </div>
   );
   function rowsOf(l: Extract<Line, { k: "r" }>) {
@@ -588,6 +599,39 @@ function lowerBoundX(lefts: number[], widths: number[], x: number) { let j = 0; 
 function wide(s: string) { let n = 0; for (const c of s) n += c.charCodeAt(0) > 0x2e80 ? 2 : 1; return n }
 function hasStats(v: View) { return Object.keys(v.opts.stats).length > 0 }
 function scrollbarX(total: number, port: number) { return total > port }
+
+/** The grid's scroll thumbs, as the desktop's (src/table/grid.rs `scrollbars`, drawn as the shared
+ *  ScrollArea's): the native bars hidden, one across along the bottom from past the frozen columns,
+ *  always there while the columns are wider than their room (a mouse wheel on Windows scrolls only
+ *  down, and macOS hides its bars until a scroll, so a bar that waited was never found), and one down
+ *  from under the header, shown while the pointer is over the grid. Both dragged to scroll. */
+function Thumbs({ scroller, port, width, height, frozenW }: {
+  scroller: React.RefObject<HTMLDivElement | null>; port: { top: number; h: number; left: number; w: number };
+  width: number; height: number; frozenW: number;
+}) {
+  const PAD = 1, MIN = 24, BAR = 10;
+  const maxX = Math.max(0, width - port.w), maxY = Math.max(0, height - port.h);
+  const thumb = (across: boolean) => {
+    const max = across ? maxX : maxY;
+    if (max <= 0) return null;
+    const from = (across ? frozenW : HEAD_H) + PAD, to = (across ? port.w : port.h) - (across ? (maxY > 0 ? BAR : PAD) : (maxX > 0 ? BAR : PAD));
+    const track = Math.max(MIN, to - from), len = Math.min(track, Math.max(MIN, track * track / (track + max)));
+    const at = from + (track - len) * Math.min(1, (across ? port.left : port.top) / max);
+    const per = max / Math.max(1, track - len);
+    const down = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const el = scroller.current!, p0 = across ? e.clientX : e.clientY, s0 = across ? el.scrollLeft : el.scrollTop;
+      const bar = e.currentTarget; bar.setPointerCapture(e.pointerId); bar.dataset.held = "";
+      const move = (m: PointerEvent) => { const d = ((across ? m.clientX : m.clientY) - p0) * per; if (across) el.scrollLeft = s0 + d; else el.scrollTop = s0 + d };
+      const up = () => { bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up); delete bar.dataset.held };
+      bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
+    };
+    return <div className={"qt-thumb " + (across ? "qt-thumb-x" : "qt-thumb-y")} data-testid={across ? "thumb-x" : "thumb-y"} onPointerDown={down}
+      style={across ? { left: at, width: len } : { top: at, height: len }}><i /></div>;
+  };
+  return <>{thumb(true)}{thumb(false)}</>;
+}
 /** 填色's row tint (style.rs `row_tint`): the option fill at 55%. */
 export function tint(slot: number) { return `color-mix(in srgb, var(--p-chip-${slot % 10}) 55%, transparent)` }
 export type { Cell, Rec };
