@@ -1,7 +1,7 @@
 // A page in a pane: its header (the path, 新建, 搜索, "…" with docmenu.rs's rows) over the editor (L2's
 // `<Editor>`, handed in by the app as `Editor`); without one, the page read-only. The session is the
 // Docs' (one per page), so two panes on one page edit as one and each redraws on the other's change.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Change } from "@quiet/core";
 import { t, useT } from "@quiet/ui/i18n";
 import { Spinner, cn } from "@quiet/ui";
@@ -67,7 +67,10 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
     c.docs.open(path, e?.title ?? "").then((d) => { if (live) { setDoc(d); setRev(d.rev); } }, (x) => live && setErr(String((x as Error).message ?? x)));
     const off = c.docs.onEdit((p, from) => { if (p === path && from !== paneId) setRev((r) => r + 1); });
     return () => { live = false; off(); c.docs.release(path); };
-  }, [c, path, paneId]);
+    // c.docs, not c: the context is made afresh on every store change (a title typed changes it each key)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.docs, path, paneId]);
+  const edited = useCallback((ch: Change) => c.docs.edited(path, ch, paneId), [c.docs, path, paneId]);
   const width = s.prefs.pageWidth;
   const rows: MenuRow[] = [
     { label: t("页面设置", "Page Setup"), icon: "page-width", sub: [
@@ -109,7 +112,7 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
       <div className={cn("q-scroll relative min-h-0 flex-1 overflow-y-auto", `q-width-${width}`)} data-testid="doc-scroll">
         {err ? <div className="p-10 text-[14px] text-[var(--q-text-caption)]">{t("无法打开这篇文档", "Couldn't open this document")}: {err}</div>
           : !doc ? <div className="flex h-40 items-center justify-center"><Spinner /></div>
-          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={(ch: Change) => c.docs.edited(path, ch, paneId)} />
+          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited} />
           : <ThumbBlockView session={doc.session} path={path} />}
       </div>
     </div>

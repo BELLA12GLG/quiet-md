@@ -55,7 +55,16 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel }: Requir
   const docs = useMemo(() => new Docs(backend, loading), [backend, loading]);
   const s = useShell(store);
   // the sidebar, tabs and breadcrumbs follow the title as it is typed
-  useEffect(() => docs.onEdit((p) => { const t = docs.titleOf(p); if (t !== null) store.retitle(p, t); }), [docs, store]);
+  // (after the key's handling: the editor reports a change before it has put the caret back, and a
+  // render then would take the caret to the line's start)
+  useEffect(() => {
+    const due = new Set<Path>(); let frame = 0;
+    const off = docs.onEdit((p) => {
+      due.add(p);
+      frame ||= requestAnimationFrame(() => { frame = 0; for (const q of due) { const t = docs.titleOf(q); if (t !== null) store.retitle(q, t); } due.clear(); });
+    });
+    return () => { off(); cancelAnimationFrame(frame); };
+  }, [docs, store]);
   const [narrow, setNarrow] = useState(() => innerWidth < NARROW);
   const [search, setSearch] = useState<{ open: boolean; q?: string }>({ open: false });
   const [drawer, setDrawer] = useState(false);
