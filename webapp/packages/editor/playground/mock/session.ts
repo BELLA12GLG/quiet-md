@@ -42,6 +42,21 @@ function marksAt(spans: Span[], at: number): Marks {
 
 interface Snap { doc: MDoc; sel: Selection; extra: Extra }
 
+const graphemes = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+/** Where the grapheme cluster before `at` starts (UTF-16). */
+function graphemeBefore(t: string, at: number): number {
+  if (!graphemes) return at - ((t.codePointAt(at - 2) ?? 0) > 0xffff && at >= 2 ? 2 : 1);
+  let start = 0;
+  for (const g of graphemes.segment(t)) { if (g.index >= at) break; start = g.index }
+  return start;
+}
+/** Where the grapheme cluster at `at` ends. */
+function graphemeAfter(t: string, at: number): number {
+  if (!graphemes) return at + ((t.codePointAt(at) ?? 0) > 0xffff ? 2 : 1);
+  for (const g of graphemes.segment(t)) if (g.index + g.segment.length > at) return g.index + g.segment.length;
+  return t.length;
+}
+
 export class MockSession implements DocSession {
   doc: MDoc;
   sel: Selection = { anchor: { block: TITLE, offset: 0 }, head: { block: TITLE, offset: 0 } };
@@ -123,8 +138,9 @@ export class MockSession implements DocSession {
   }
   private caret(p: Pos) { this.sel = { anchor: { ...p }, head: { ...p } }; this.extra = null }
   private remove(id: BlockId) {
-    const sib = this.siblings(id);
-    sib.splice(sib.indexOf(id), 1);
+    // (already out of its list when a merge moved its children up: indexOf -1 would drop the last one)
+    const sib = this.siblings(id), at = sib.indexOf(id);
+    if (at >= 0) sib.splice(at, 1);
     const drop = (i: number) => { const b = this.b(i); b.children.forEach(drop); if (b.kind.t === "table") b.kind.rows.flat().forEach(c => c.blocks.forEach(drop)); this.doc.blocks.delete(i); this.removedSet.add(i); this.touched.delete(i) };
     drop(id);
     this.structural = true;
@@ -266,9 +282,8 @@ export class MockSession implements DocSession {
   private backspace() {
     const p = this.sel.head;
     if (p.offset > 0) {
-      const t = textOf(this.spansOf(p.block));
-      const cp = t.codePointAt(p.offset - 2) ?? 0;
-      const step = p.offset >= 2 && cp > 0xffff ? 2 : 1;
+      // a whole grapheme cluster (👍🏽, 👨‍👩‍👧, é), as core.rs
+      const step = p.offset - graphemeBefore(textOf(this.spansOf(p.block)), p.offset);
       this.setSpans(p.block, splice(this.spansOf(p.block), p.offset - step, p.offset, []));
       this.caret({ block: p.block, offset: p.offset - step });
       return;
@@ -303,7 +318,7 @@ export class MockSession implements DocSession {
 
   private deleteForward() {
     const p = this.sel.head, n = len(this.spansOf(p.block));
-    if (p.offset < n) { const t = textOf(this.spansOf(p.block)); const step = (t.codePointAt(p.offset) ?? 0) > 0xffff ? 2 : 1; this.setSpans(p.block, splice(this.spansOf(p.block), p.offset, p.offset + step, [])); return }
+    if (p.offset < n) { const step = graphemeAfter(textOf(this.spansOf(p.block)), p.offset) - p.offset; this.setSpans(p.block, splice(this.spansOf(p.block), p.offset, p.offset + step, [])); return }
     const u = this.units(), i = p.block === TITLE ? -1 : u.indexOf(p.block);
     const next = u[i + 1];
     if (next == null) return;

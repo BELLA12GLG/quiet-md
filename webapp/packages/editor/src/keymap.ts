@@ -7,6 +7,8 @@ import { TITLE } from "@quiet/core";
 import type { EditorApi } from "./api";
 import { BLOCK_SEL, textEl } from "./positions";
 
+const collapsed = (s: { anchor: Pos; head: Pos }) => s.anchor.block === s.head.block && s.anchor.offset === s.head.offset;
+
 export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
 
 export interface KeyCtx {
@@ -201,8 +203,10 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
     }
     case "Enter": if (inCode) { const t = blockText(api, head).slice(0, sel.head.offset); const ind = /[^\n]*$/.exec(t)![0].match(/^[ \t]*/)![0]; return ex({ op: "insertText", text: "\n" + ind }) } return ex({ op: "enter" });
     case "Shift-Enter": return head === TITLE ? true : ex({ op: "softBreak" });
-    case "Backspace": case "Shift-Backspace": return ex({ op: "backspace" });
-    case "Delete": return ex({ op: "deleteForward" });
+    // inside a block the browser deletes (spelling and autocorrect state kept) and the input layer reads
+    // it back; at a block's edge, or over a selection, the core does
+    case "Backspace": case "Shift-Backspace": if (collapsed(sel) && sel.head.offset > 0) return false; return ex({ op: "backspace" });
+    case "Delete": if (collapsed(sel) && sel.head.offset < blockText(api, head).length) return false; return ex({ op: "deleteForward" });
     case "Alt-Backspace": if (!isMac) return false; return ex({ op: "deleteWordBack" });
     case "Ctrl-Backspace": if (isMac) return ex({ op: "backspace" }); return false;
     case "Mod-Backspace": if (isMac) return ex({ op: "deleteToStart" }); return ex({ op: "deleteWordBack" });
