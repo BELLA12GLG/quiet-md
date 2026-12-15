@@ -3,9 +3,12 @@ import {
   ensureSidebar,
   expect,
   newBlankDoc,
+  newFolder,
   openApp,
   openRowMenu,
+  leaveSettings,
   openSettings,
+  settingsPage,
   treeRow,
   waitForSave,
 } from './helpers';
@@ -21,7 +24,7 @@ async function deleteDocByName(page: import('@playwright/test').Page, name: stri
 
 async function openTrash(page: import('@playwright/test').Page) {
   await openSettings(page);
-  await page.getByTestId('settings-trash').click();
+  await settingsPage(page, 'trash');
   await page.waitForTimeout(700);
 }
 
@@ -46,21 +49,14 @@ test.describe('回收站 (TR)', () => {
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
     await page.waitForTimeout(600);
-    await page.getByTestId('settings-back').click();
+    await leaveSettings(page);
     await ensureSidebar(page);
     await expect(page.getByTestId('tree')).toContainText('回收站恢复测试');
   });
 
   test('TR-003 原父文件夹已删除时恢复文档落至顶层目录', async ({ page }) => {
     await openApp(page);
-    await ensureSidebar(page);
-    await page.getByTestId('new-folder').click();
-    const field = page.getByTestId('rename-field');
-    if (await field.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await field.fill('临时父夹');
-      await field.press('Enter');
-      await page.waitForTimeout(500);
-    }
+    await newFolder(page, '临时父夹');
     await (await treeRow(page, '临时父夹')).click();
     await page.waitForTimeout(400);
     await newBlankDoc(page, '孤儿恢复文档');
@@ -72,7 +68,7 @@ test.describe('回收站 (TR)', () => {
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
     await page.waitForTimeout(600);
-    await page.getByTestId('settings-back').click();
+    await leaveSettings(page);
     await ensureSidebar(page);
     await expect(page.getByTestId('tree')).toContainText('孤儿恢复文档');
   });
@@ -110,14 +106,7 @@ test.describe('回收站 (TR)', () => {
 
   test('TR-006 删除整个文件夹后可在回收站恢复文件夹及其子文档', async ({ page }) => {
     await openApp(page);
-    await ensureSidebar(page);
-    await page.getByTestId('new-folder').click();
-    const field = page.getByTestId('rename-field');
-    if (await field.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await field.fill('待删整夹');
-      await field.press('Enter');
-      await page.waitForTimeout(500);
-    }
+    await newFolder(page, '待删整夹');
     await deleteDocByName(page, '待删整夹');
     await openTrash(page);
     const trashed = page.getByTestId('trash-row').filter({ hasText: '待删整夹' }).first();
@@ -125,7 +114,7 @@ test.describe('回收站 (TR)', () => {
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
     await page.waitForTimeout(600);
-    await page.getByTestId('settings-back').click();
+    await leaveSettings(page);
     await ensureSidebar(page);
     await expect(page.getByTestId('tree')).toContainText('待删整夹');
   });

@@ -59,8 +59,20 @@ export async function openDoc(page: Page, title: string, waitForEditor = true): 
 }
 
 /** Create a new blank rich document and wait for its .q-root to mount. */
+/** A phone's drawer put away (a tap on the scrim beside it): open, it covers the page's top bar and 新建. */
+export async function closeDrawer(page: Page): Promise<void> {
+  if (!isPhone(page)) return;
+  const d = page.getByTestId('drawer');
+  if ((await d.getAttribute('aria-hidden').catch(() => 'true')) !== 'true') {
+    const w = page.viewportSize()?.width ?? 390;
+    await page.getByTestId('drawer-scrim').click({ position: { x: w - 10, y: 200 } });
+    await page.waitForTimeout(300);
+  }
+}
+
 export async function newBlankDoc(page: Page, title?: string): Promise<void> {
   if (isPhone(page)) {
+    await closeDrawer(page);
     const phoneNew = page.getByTestId('phone-new');
     if (await phoneNew.isVisible().catch(() => false)) {
       await phoneNew.click();
@@ -116,6 +128,44 @@ export function bodyBlocks(page: Page): Locator {
 export async function openSettings(page: Page): Promise<void> {
   await ensureSidebar(page);
   await page.getByTestId('open-settings').click();
+  await page.waitForTimeout(400);
+  await settingsList(page);
+}
+
+/** 设置's list of pages in sight: on a phone it is in the drawer, which closes as a page opens. */
+export async function settingsList(page: Page): Promise<void> {
+  if (!isPhone(page)) return;
+  if ((await page.getByTestId('drawer').getAttribute('aria-hidden').catch(() => 'true')) === 'true') {
+    await page.getByTestId('open-sidebar').click();
+    await page.waitForTimeout(350);
+  }
+}
+
+/** One of 设置's pages, by its id (settings-pages.ts), from its list (in the drawer on a phone). */
+export async function settingsPage(page: Page, id: string): Promise<void> {
+  await settingsList(page);
+  await page.getByTestId(`settings-${id}`).click();
+  await page.waitForTimeout(300);
+}
+
+/** Out of 设置 (返回 at the top of its list). */
+export async function leaveSettings(page: Page): Promise<void> {
+  await settingsList(page);
+  await page.getByTestId('settings-back').click();
+}
+
+/** 新建文件夹 from the sidebar, named `name` in its field: the button at the sidebar's top on a wide
+ *  screen; a phone's drawer has none (sidebar.tsx `!drawer`), so the top-level folder heading's ⋯. */
+export async function newFolder(page: Page, name: string): Promise<void> {
+  await ensureSidebar(page);
+  if (isPhone(page)) {
+    await page.getByTestId('root-heading').first().getByTestId('row-more').click();
+    await page.getByRole('menuitem', { name: '新建文件夹' }).click();
+  } else await page.getByTestId('new-folder').click();
+  const field = page.getByTestId('rename-field');
+  await expect(field).toBeVisible();
+  await field.fill(name);
+  await field.press('Enter');
   await page.waitForTimeout(400);
 }
 

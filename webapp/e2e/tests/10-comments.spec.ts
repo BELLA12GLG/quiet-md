@@ -2,6 +2,7 @@ import { test } from '@playwright/test';
 import {
   MOD,
   expect,
+  isPhone,
   newBlankDoc,
   openApp,
   openDocMore,
@@ -168,8 +169,13 @@ test.describe('评论 (CM)', () => {
     await page.waitForTimeout(400);
     await expect(page.locator('.q-root')).toBeVisible();
     // 原文删掉后评论不在评论栏（comments.rs pane_threads 只列还锚在正文上的），「原文已删除」在评论列表页；⌘Z 带回原文和评论
-    await expect(page.locator('.qb-comments-card')).toHaveCount(0);
-    await expect(page.locator('body')).toContainText('评论的原文已删除');
+    if (isPhone(page)) {
+      // 手机上评论在底部面板（不是评论栏），开着的这条留在面板里，标出「原文已删除」
+      await expect(page.locator('.qb-comments-card').first()).toContainText('原文已删除');
+    } else {
+      await expect(page.locator('.qb-comments-card')).toHaveCount(0);
+      await expect(page.locator('body')).toContainText('评论的原文已删除');
+    }
     await page.keyboard.press(`${MOD}+z`);
     await expect(page.locator('.qb-comments-card').first()).toContainText('锚点评论');
   });
@@ -196,6 +202,8 @@ test.describe('评论 (CM)', () => {
     await waitForSave(page, 1800);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('.q-root').first().waitFor({ state: 'visible', timeout: 20_000 });
+    // 手机没有评论栏：点被评论的文字打开底部面板
+    if (isPhone(page)) await page.locator('[data-comments]').first().click();
     await expect(page.locator('body')).toContainText('刷新后仍在');
   });
 

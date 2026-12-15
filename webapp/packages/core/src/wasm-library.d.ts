@@ -9,6 +9,7 @@ export class Library {
     [Symbol.dispose](): void;
     closeDoc(id: string): void;
     create(kind_: string, title: string, parent: string): string;
+    importSiyuan(zip: Uint8Array, name: string, parent: string, labels: string, wrap: string): string;
     listTrash(): string;
     list(): string;
     moveAcross(to: Library, id: string, parent: string, before: string): void;

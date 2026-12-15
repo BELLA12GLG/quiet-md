@@ -5,6 +5,7 @@ import {
   expect,
   isPhone,
   newBlankDoc,
+  newFolder,
   openApp,
   openDoc,
   openRowMenu,
@@ -69,15 +70,8 @@ test.describe('侧栏 (SB)', () => {
 
   test('SB-006 点击侧栏顶部「新建文件夹」创建文件夹并内联命名', async ({ page }) => {
     await openApp(page);
-    await ensureSidebar(page);
-    await page.getByTestId('new-folder').click();
-    await page.waitForTimeout(300);
-    const field = page.getByTestId('rename-field');
-    if (await field.isVisible().catch(() => false)) {
-      await field.fill('测试目录');
-      await field.press('Enter');
-      await page.waitForTimeout(500);
-    }
+    // 手机抽屉里没有顶部的按钮，newFolder 走顶层文件夹标题的 ⋯；改名框要接住焦点（菜单关闭不把焦点抢回 ⋯）
+    await newFolder(page, '测试目录');
     await expect(page.getByTestId('tree')).toContainText('测试目录');
   });
 
@@ -156,14 +150,7 @@ test.describe('侧栏 (SB)', () => {
 
   test('SB-012 文件夹置顶后在置顶区显示文件夹图标并可打开', async ({ page }) => {
     await openApp(page);
-    await ensureSidebar(page);
-    await page.getByTestId('new-folder').click();
-    const field = page.getByTestId('rename-field');
-    if (await field.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await field.fill('置顶夹');
-      await field.press('Enter');
-      await page.waitForTimeout(500);
-    }
+    await newFolder(page, '置顶夹');
     const row = await treeRow(page, '置顶夹');
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: '置顶' }).click();
@@ -190,14 +177,7 @@ test.describe('侧栏 (SB)', () => {
 
   test('SB-014 文档行右键「移动到」将文档移入子文件夹', async ({ page }) => {
     await openApp(page);
-    await ensureSidebar(page);
-    await page.getByTestId('new-folder').click();
-    const field = page.getByTestId('rename-field');
-    if (await field.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await field.fill('目标夹');
-      await field.press('Enter');
-      await page.waitForTimeout(500);
-    }
+    await newFolder(page, '目标夹');
     await newBlankDoc(page, '待移动文档');
     await waitForSave(page, 600);
     const row = await treeRow(page, '待移动文档');
