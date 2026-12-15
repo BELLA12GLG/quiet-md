@@ -62,7 +62,11 @@ type Failure = "Empty" | "TooMuchText" | "NoSize" | "Unsupported" | "NotMermaid"
 
 type Mod = { default: () => Promise<unknown>; diagram: (s: string, style: string, frame: string) => string };
 let mod: Promise<Mod> | null = null;
-const load = () => mod ??= import("../../wasm/quiet_mermaid.js").then(async m => { await m.default(); return m as unknown as Mod });
+const load = () => mod ??= (
+  // built into wasm/ by scripts/build-parts.sh (not in git): typed as `Mod` here, so the package checks
+  // with or without it (@ts-ignore, not @ts-expect-error, which fails once it is built)
+  // @ts-ignore
+  import("../../wasm/quiet_mermaid.js") as Promise<Mod>).then(async m => { await m.default(); return m });
 
 const done = new Map<string, Look>();
 const flying = new Map<string, Promise<Look>>();
