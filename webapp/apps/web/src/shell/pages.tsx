@@ -1,7 +1,6 @@
 // The pages beside the folders and documents: 回收站 (trash.rs: 标题 / 位置 / 剩余时间, 恢复 and 彻底删除,
 // 清空回收站), 评论 (comments_page.rs: every thread of a top-level folder, 未解决 / 已解决 / 全部), 资源
 // (assets_page.rs: the pictures and files its pages hold) and 模板 (templates.rs: the 模板 folder).
-import { ms as toMs } from "./text";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar, Button, ContextMenu, ContextMenuTrigger, DropdownMenu, DropdownMenuTrigger, Segmented, Spinner, cn, toast } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
@@ -56,7 +55,7 @@ export function TrashPage({ root, paneFirst }: { root: Path; paneFirst: boolean 
     void Promise.all(all).then((x) => live && setList(x.flat().sort((a, b) => b.deleted - a.deleted)));
     return () => { live = false; };
   }, [c, roots, rev]);
-  const left = (d: number) => { const sec = Math.max(0, toMs(d) / 1000 + TRASH_DAYS * 86400 - Date.now() / 1000); return sec < 86400 ? t("即将彻底删除", "Deleted soon") : t("{0} 天", "{0} days", [Math.ceil(sec / 86400)]); };
+  const left = (d: number) => { const sec = Math.max(0, d / 1000 + TRASH_DAYS * 86400 - Date.now() / 1000); return sec < 86400 ? t("即将彻底删除", "Deleted soon") : t("{0} 天", "{0} days", [Math.ceil(sec / 86400)]); };
   const where = (x: Trashed) => { const p = x.parent && s.entry(x.parent); return p ? p.title : s.root(x.path)?.name ?? t("我的文档", "My Documents"); };
   const restore = async (x: Trashed) => { await c.backend.restore?.(x.path); await s.refresh(); setRev((r) => r + 1); toast(t("恢复成功", "Restored"), {}, "success"); };
   const purge = (xs: Trashed[]) => c.ui.confirm({

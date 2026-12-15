@@ -7,7 +7,7 @@ import type { Backend, Entry, Opened, Path } from "@quiet/backend";
 
 export interface ShellEntry extends Entry {
   /** The manual order among siblings (fdl_core `order`); absent: the host's list order. */
-  order?: number | string;
+  order?: number;
   /** A folder's 正文: the page of its own name in it, opened with the folder. */
   note?: Path | null;
   tags?: string[];

@@ -16,6 +16,43 @@ import { ThumbBlockView } from "./readonly";
 import { isDarkNow } from "./theme";
 
 export function DocView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean; paneId: string }) {
+  const c = useCtx();
+  const kind = c.store.entry(path)?.kind;
+  if (c.FileView && (kind === "board" || kind === "table")) return <FileView path={path} kind={kind} paneFirst={paneFirst} />;
+  return <PageView path={path} paneFirst={paneFirst} paneId={paneId} />;
+}
+
+/** A board or 数据库 file: the same header (path, 新建, 搜索, "…"), the file's own view filling the rest. */
+function FileView({ path, kind, paneFirst }: { path: Path; kind: "board" | "table"; paneFirst: boolean }) {
+  useT();
+  const c = useCtx();
+  const s = useShell(c.store);
+  const e = s.entry(path);
+  const View = c.FileView!;
+  const rows: MenuRow[] = [
+    { label: t("移动到", "Move To"), icon: "folder-input", run: () => c.ui.moveTo([path]) },
+    { label: e?.pinned ? t("从“置顶”移除", "Remove from Pinned") : t("添加到“置顶”", "Add to Pinned"), icon: e?.pinned ? "pin-off" : "pin", run: () => void pin(c, path, !e?.pinned) },
+    "sep",
+    { label: t("创建副本", "Duplicate"), icon: "copy", run: () => void duplicate(c, path) },
+    { label: t("复制链接", "Copy Link"), icon: "copy", run: () => void copyLink(c, { t: "doc", path }) },
+    { label: t("下载", "Download"), icon: "export", run: () => void download(c, path) },
+    "sep",
+    { label: t("删除", "Delete"), icon: "bin", destructive: true, run: () => askDelete(c, [path]) },
+  ];
+  const actions = <>
+    <ActMenu icon="plus" label={t("新建", "New")} rows={createRows(c, e?.parent ?? s.root(path)?.path ?? path, { newTab: !c.ui.narrow })} testid="doc-new" />
+    <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} testid="open-search" />
+    <ActMenu icon="ellipsis" label={t("更多", "More")} rows={rows} testid="doc-more" width="lg" />
+  </>;
+  return (
+    <div className="flex h-full min-h-0 flex-col" data-testid="file-view" data-kind={kind} data-path={path}>
+      <TopBar crumbs={crumbsFor(c, path)} actions={actions} paneFirst={paneFirst} />
+      <div className="relative min-h-0 flex-1">{e ? <View key={path} path={path} kind={kind} dark={isDarkNow()} /> : null}</div>
+    </div>
+  );
+}
+
+function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean; paneId: string }) {
   useT();
   const c = useCtx();
   const s = useShell(c.store);

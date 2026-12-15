@@ -14,5 +14,6 @@ const lang = savedLang() ?? preferredLang();
 await setLang(lang);
 const backend = new WebBackend({ lang, guides: "/guides/{lang}.bin", library: q.get("library") });
 if (import.meta.env.PROD) registerOffline();
+else Object.assign(window, { quiet: backend });
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App backend={backend} /></StrictMode>);

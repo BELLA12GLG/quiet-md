@@ -6,10 +6,10 @@
 // `Editor` is L2's editor in a wrapper (EditorSlotProps), `syncPanel` L6's 同步 settings.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Toaster, TooltipProvider, cn, setLook } from "@quiet/ui";
-import { getLang, setLang, preferredLang, useT, type Lang } from "@quiet/ui/i18n";
+import { getLang, setLang, preferredLang, strings, useT, type Lang } from "@quiet/ui/i18n";
 import type { Engine } from "@quiet/core";
 import type { Path } from "@quiet/backend";
-import { Ctx, useCtx, type EditorSlotProps, type ShellCtx, type ShellUi } from "./ctx";
+import { Ctx, useCtx, type EditorSlotProps, type FileViewProps, type ShellCtx, type ShellUi } from "./ctx";
 import { ShellStore, useShell } from "./store";
 import { Docs } from "./docs";
 import type { ShellBackend } from "./backend";
@@ -30,24 +30,26 @@ export interface ShellProps {
   /** The document engine (`loadEngine()` from @quiet/core/engine); loaded here when not given. */
   engine?: Engine | null;
   Editor?: React.ComponentType<EditorSlotProps>;
+  /** Boards and 数据库 files (FileViewProps). */
+  FileView?: React.ComponentType<FileViewProps>;
   syncPanel?: React.ReactNode;
 }
 
 const NARROW = 768;
 
-export function Shell({ backend, engine: given, Editor, syncPanel }: ShellProps) {
+export function Shell({ backend, engine: given, Editor, FileView, syncPanel }: ShellProps) {
   const [engine, setEngine] = useState<Engine | null>(given ?? null);
   useEffect(() => {
     if (given !== undefined) { setEngine(given); return; }
     let live = true;
-    void import("@quiet/core/engine").then((m) => m.loadEngine()).then((e) => live && setEngine(e), (e) => console.error("engine", e));
+    void import("@quiet/core/engine").then((m) => m.loadEngine({ l10n: strings })).then((e) => live && setEngine(e), (e) => console.error("engine", e));
     return () => { live = false; };
   }, [given]);
   if (!engine) return <div className="q-shell h-dvh" />;
-  return <Ready backend={backend} engine={engine} Editor={Editor} syncPanel={syncPanel} />;
+  return <Ready backend={backend} engine={engine} Editor={Editor} FileView={FileView} syncPanel={syncPanel} />;
 }
 
-function Ready({ backend, engine, Editor, syncPanel }: Required<Pick<ShellProps, "backend">> & { engine: Engine } & Pick<ShellProps, "Editor" | "syncPanel">) {
+function Ready({ backend, engine, Editor, FileView, syncPanel }: Required<Pick<ShellProps, "backend">> & { engine: Engine } & Pick<ShellProps, "Editor" | "FileView" | "syncPanel">) {
   useT();
   const store = useMemo(() => new ShellStore(backend), [backend]);
   const docs = useMemo(() => new Docs(backend, engine), [backend, engine]);
@@ -77,7 +79,7 @@ function Ready({ backend, engine, Editor, syncPanel }: Required<Pick<ShellProps,
     search: (open, q) => setSearch({ open, q }), drawer: setDrawer, rename: setRenaming, renaming,
     confirm: setConfirm, moveTo: setMoving, info: setInfo, history: setHistory, narrow,
   };
-  const ctx: ShellCtx = { store, docs, engine, backend, ui, syncPanel, Editor };
+  const ctx: ShellCtx = { store, docs, engine, backend, ui, syncPanel, Editor, FileView };
 
   useKeys(ctx);
   const width = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.min(s.prefs.sidebarWidth, innerWidth - SIDEBAR_MIN_CONTENT)));

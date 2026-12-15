@@ -1,7 +1,7 @@
 // What opens over a page: the confirmation before something can't be undone, 移动到 (a folder picker),
 // 文档信息 (docinfo.rs: 概览, 文档统计, 存储位置) and 版本历史 (history.rs: the versions down the right,
 // the one picked in the page's place, 显示改动 against the one before it, 返回当前 / 恢复到此版本).
-import { loc, ms as toMs } from "./text";
+import { loc } from "./text";
 import { useEffect, useMemo, useState } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Segmented, Spinner, Switch, cn, toast } from "@quiet/ui";
@@ -121,7 +121,7 @@ export function InfoDialog({ path, close }: { path: Path | null; close(): void }
           </nav>}
           {!e ? null : <div className="q-scroll min-w-0 flex-1 overflow-y-auto px-6 pt-6 pb-6">
             {head(t("概览", "Overview"))}
-            <div className="grid grid-cols-2 gap-3">{tile(t("创建时间", "Created"), e.created ? new Date(toMs(e.created)).toLocaleDateString(loc(), { year: "numeric", month: "long", day: "numeric" }) : "—")}{tile(t("最近修改", "Modified"), when(e.modified) || "—")}</div>
+            <div className="grid grid-cols-2 gap-3">{tile(t("创建时间", "Created"), e.created ? new Date(e.created).toLocaleDateString(loc(), { year: "numeric", month: "long", day: "numeric" }) : "—")}{tile(t("最近修改", "Modified"), when(e.modified) || "—")}</div>
             <div className="mt-6">{head(t("文档统计", "Statistics"))}</div>
             {stat ? <div className="grid grid-cols-2 gap-3">{tile(t("总字数", "Words"), String(stat.words), true)}{tile(t("总字符数", "Characters"), String(stat.chars), true)}{tile(t("大小", "Size"), size(stat.size), true)}</div> : <Spinner />}
             <div className="mt-6">{head(t("存储位置", "Location"))}</div>
@@ -147,11 +147,19 @@ export function HistoryView({ path, close }: { path: Path; close(): void }) {
   const [pick, setPick] = useState<string | null>(null);
   const [changes, setChanges] = useState(true);
   const [view, setView] = useState<{ title: string; ops: Op[] } | null>(null);
+  const [n, reload] = useState(0);
   useEffect(() => {
     let live = true;
     c.backend.versions(path).then((v) => { if (!live) return; const sorted = [...v].sort((a, b) => b.at - a.at); setList(sorted); setPick((p) => p ?? sorted[0]?.id ?? null); }, () => live && setList([]));
     return () => { live = false; };
-  }, [c, path]);
+  }, [c, path, n]);
+  // 保存当前版本 (history.rs): what is open saved first, so the version is what the page shows
+  const saveNow = async () => {
+    await c.docs.saveAll();
+    const made = await c.backend.saveVersion!(path);
+    toast(made ? t("已保存当前版本", "Version saved") : t("和最新的版本一样，没有再存", "Same as the newest version"));
+    reload((x) => x + 1);
+  };
   useEffect(() => {
     if (!pick || !list || !c.engine) return;
     let live = true;
@@ -178,7 +186,7 @@ export function HistoryView({ path, close }: { path: Path; close(): void }) {
   const days = useMemo(() => {
     const g = new Map<string, Version[]>();
     for (const v of list ?? []) {
-      const d = new Date(toMs(v.at)), now = new Date();
+      const d = new Date(v.at), now = new Date();
       const key = d.toDateString() === now.toDateString() ? t("今天", "Today") : new Date(now.getTime() - 86400000).toDateString() === d.toDateString() ? t("昨天", "Yesterday") : d.toLocaleDateString(loc(), { month: "long", day: "numeric" });
       g.set(key, [...(g.get(key) ?? []), v]);
     }
@@ -191,7 +199,7 @@ export function HistoryView({ path, close }: { path: Path; close(): void }) {
       {looking && (
         <div className="pointer-events-auto absolute inset-y-0 left-0 right-[316px] flex flex-col bg-[var(--q-bg-body)]" data-testid="history-view">
           <div className="flex h-12 flex-none items-center gap-2 px-4">
-            <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--q-text-caption)]">{list && pick ? new Date(toMs(list.find((v) => v.id === pick)!.at)).toLocaleString(loc(), { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</span>
+            <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--q-text-caption)]">{list && pick ? new Date(list.find((v) => v.id === pick)!.at).toLocaleString(loc(), { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</span>
             <label className="flex items-center gap-2 text-[13px] text-[var(--q-text)]"><Switch checked={changes} onCheckedChange={setChanges} />{t("显示改动", "Show changes")}</label>
             <Button variant="outline" size="sm" onClick={() => setPick(latest ?? null)} data-testid="history-back">{t("返回当前", "Back to now")}</Button>
             {c.backend.restoreVersion && <Button size="sm" onClick={() => c.ui.confirm({ title: t("恢复到此版本？", "Restore this version?"), body: t("当前内容会先存成一个版本，之后仍可在历史里找回。", "What's there now is kept as a version first, so it can be found again."), action: t("恢复到此版本", "Restore this version"), run: () => void restore() })} data-testid="history-restore">{t("恢复到此版本", "Restore this version")}</Button>}
@@ -228,13 +236,16 @@ export function HistoryView({ path, close }: { path: Path; close(): void }) {
                 {vs.map((v) => (
                   <button key={v.id} onClick={() => setPick(v.id)} data-testid="history-row"
                     className={cn("flex w-full flex-col rounded-[9px] px-3 py-2 text-left", pick === v.id ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}>
-                    <span className="text-[13px] text-[var(--q-text)]">{new Date(toMs(v.at)).toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" })}{v.id === latest && <span className="ml-2 text-[12px] text-[var(--q-text-caption)]">{t("当前版本", "Current")}</span>}</span>
+                    <span className="text-[13px] text-[var(--q-text)]">{new Date(v.at).toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" })}{v.id === latest && <span className="ml-2 text-[12px] text-[var(--q-text-caption)]">{t("当前版本", "Current")}</span>}</span>
                     <span className="text-[12px] text-[var(--q-text-caption)]">{v.device || t("你", "You")}</span>
                   </button>
                 ))}
               </div>
             ))}
         </div>
+        {c.backend.saveVersion && <div className="flex flex-none items-center border-t-[0.5px] border-[var(--q-line-sheet)] px-3 py-2.5">
+          <Button variant="outline" size="sm" onClick={() => void saveNow()} data-testid="history-save">{t("保存当前版本", "Save this version")}</Button>
+        </div>}
       </aside>
     </div>
   );
