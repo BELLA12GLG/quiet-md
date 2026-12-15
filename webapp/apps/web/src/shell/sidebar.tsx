@@ -15,7 +15,7 @@ import { createRows, MenuRows, rowRows } from "./menus";
 import { aimAt, pressToCarry, useCarry, type Carry } from "./drag";
 import { rootOf, type SettingsPage } from "./routes";
 import type { ShellEntry } from "./backend";
-import { SETTINGS_PAGES } from "./settings";
+import { SETTINGS_PAGES } from "./settings-pages";
 
 export const ROW = "h-[30px] rounded-[9px]";
 

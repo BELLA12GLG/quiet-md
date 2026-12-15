@@ -12,7 +12,9 @@ import { savedLang } from "./shell";
 const q = new URLSearchParams(location.search);
 const lang = savedLang() ?? preferredLang();
 await setLang(lang);
-const backend = new WebBackend({ lang, guides: "/guides/{lang}.bin", library: q.get("library") });
+// the library worker index.html made already, its wasm and the guides on their way (vite.config.ts `earlyLibrary`)
+const early = (window as { quietLibrary?: Worker }).quietLibrary;
+const backend = new WebBackend({ lang, guides: "/guides/{lang}.bin", library: q.get("library"), ...(early && { libraryWorker: () => early }) });
 // the offline shell's worker fetches the whole build into its cache: only once the library is up
 // (its wasm and the guides fetched), so a first visit doesn't wait behind it
 if (import.meta.env.PROD) void backend.ready().then(() => registerOffline(), () => registerOffline());

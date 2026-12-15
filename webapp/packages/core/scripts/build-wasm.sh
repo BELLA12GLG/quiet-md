@@ -29,7 +29,9 @@ for name features in quiet_core "" quiet_library library; do
   nice -n 10 cargo build --profile $profile --target wasm32-unknown-unknown -p quiet_web_core --lib ${features:+--features=$features}
   "$wb" --target web --out-name $name --out-dir "$out" "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/$profile/quiet_web_core.wasm"
   if [ -z "$FAST" ] && command -v wasm-opt > /dev/null; then
-    wasm-opt -Oz --enable-bulk-memory --enable-simd --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types \
+    # --strip-debug: the name section (function names, a third of the file raw) goes; a panic's
+    # message stays, its stack shows indexes.
+    wasm-opt -Oz --strip-debug --strip-producers --enable-bulk-memory --enable-simd --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types \
       "$out/${name}_bg.wasm" -o "$out/${name}_bg.wasm.opt" && mv "$out/${name}_bg.wasm.opt" "$out/${name}_bg.wasm"
   fi
   # The bindings' types, kept in src/ so the package typechecks before anything is built.

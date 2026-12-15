@@ -5,8 +5,7 @@
 // the LaTeX editor hung under it (400 wide, 按 ESC 完成输入); the formula follows the typing in
 // place, as the desktop's does, and the source is written back (setInline) when the editor closes.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import katex from "katex";
-import "katex/dist/katex.min.css";
+import { useKatex } from "./katex";
 import type { InlineProps, Registry } from "../host";
 import { tr } from "../host";
 import { Popover, PopoverAnchor, PopoverContent } from "../ui";
@@ -19,7 +18,7 @@ export function isBlock(src: string) {
 }
 
 /** KaTeX's HTML for `src`, null when it rejects it (math.rs `katex_out`). */
-export function renderMath(src: string, display: boolean): string | null {
+export function renderMath(katex: NonNullable<ReturnType<typeof useKatex>>, src: string, display: boolean): string | null {
   try { return katex.renderToString("\\displaystyle " + src.trim(), { displayMode: display, throwOnError: true }) }
   catch { return null }
 }
@@ -31,8 +30,10 @@ export function Equation({ object, block, offset, editor, selected }: InlineProp
   useEffect(() => { if (!open) setDraft(latex) }, [latex, open]);
   const src = open ? draft : latex;
   const display = isBlock(src);
-  const html = useMemo(() => src.trim() ? renderMath(src, display) : null, [src, display]);
-  const state = !src.trim() ? "empty" : html == null ? "error" : "ok";
+  const katex = useKatex();
+  const html = useMemo(() => src.trim() && katex ? renderMath(katex, src, display) : null, [katex, src, display]);
+  // KaTeX still on its way: the source, plainly, for a moment
+  const state = !src.trim() ? "empty" : !katex ? "loading" : html == null ? "error" : "ok";
 
   const close = (o: boolean) => {
     setOpen(o);
@@ -45,6 +46,7 @@ export function Equation({ object, block, offset, editor, selected }: InlineProp
     <span className="qb-math" data-display={display || undefined} data-state={state} data-selected={selected || open || undefined}
       role={editor.readOnly ? undefined : "button"} tabIndex={-1} onClick={editor.readOnly ? undefined : e => { e.stopPropagation(); setDraft(latex); setOpen(true) }}>
       {state === "ok" ? <span className="qb-math-tex" dangerouslySetInnerHTML={{ __html: html! }} />
+        : state === "loading" ? <span className="qb-math-ph">{src}</span>
         : state === "error" ? <span className="qb-math-ph"><Icon name="editor/equation-error" size={14} className="qb-math-warn" />{tr(editor, "无效公式")}</span>
         : <span className="qb-math-ph">{tr(editor, "添加 LaTeX 公式")}</span>}
     </span>

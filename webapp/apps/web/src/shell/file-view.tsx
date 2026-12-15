@@ -1,8 +1,7 @@
 // Boards and 数据库 files on their own page (the app passes `FileView={FileSlot}` to `<Shell>`):
 // L8's BoardFileView reads and writes the .excalidraw through the backend, L7's TablePage the
 // .sqlite through `backend.table`.
-import { BoardFileView } from "@quiet/board";
-import { TablePage } from "@quiet/table";
+import { BoardFileView, TablePage } from "./lazy";
 import { getLang } from "@quiet/ui/i18n";
 import { useCtx, type FileViewProps } from "./ctx";
 

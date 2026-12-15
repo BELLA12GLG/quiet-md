@@ -17,7 +17,7 @@ import * as LibWasm from "@quiet/core/library";
 import { answerTable, type RawTableCall } from "@quiet/table/worker";
 import type { LibEntry } from "@quiet/core/library";
 import type { Call, FromLib, LibEvent, OpenedLib, Reply, ToLib, WireFile } from "../protocol";
-import { CLOUD, DATA, DEVICE, LOCAL, OPFS_ROOT } from "../protocol";
+import { CLOUD, DATA, DEVICE, LOCAL, OPFS_ROOT, deviceName } from "../protocol";
 import { basename, dirname, isPicture, mime, normalize, pathOf, split } from "./paths";
 import type { Entry, Root } from "@quiet/backend";
 
@@ -206,12 +206,39 @@ const guideName = () => (lang.startsWith("zh") ? "Quiet 指南" : "Quiet Guide")
 const guideUrl = () => guidesUrl!.replace("{lang}", lang.startsWith("zh") ? "zh" : "en");
 /** The guides fetched while the library starts, on a first visit (nothing of this browser's kept
  *  yet): they come with the rest instead of after the sync worker has answered. */
-let early: Promise<Response | null> | null = null;
-async function firstVisit() {
+let early: Promise<Response | null> | null = null, earlyUrl = "";
+const prefetch = (u: string) => { if (earlyUrl !== u) { earlyUrl = u; early = fetch(u).catch(() => null); } };
+let visit: Promise<boolean> | null = null;
+/** Nothing of this browser's kept yet: asked once, before `freshStart` keeps the device. */
+const firstVisit = () => visit ??= (async () => {
   try { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle(OPFS_ROOT); for await (const _ of (d as any).keys()) return false; return true; }
   catch { return true; }
-}
+})();
 const mark = (name: string) => `${LOCAL}/.whole-${name}`;
+
+/** A first visit (nothing of this browser's kept yet) opens at once on the guides, not after the
+ *  sync worker's wasm and its /v1/me (some seconds): this worker names the device itself, in OPFS
+ *  where the sync worker finds it (`DATA/device.json`, fdl_core `meta::device()`, so both say the
+ *  same id), and the page starts the sync worker once this one is ready (its wasm doesn't hold up
+ *  this one's). The guides go to the sync worker as edits, waiting on the port until it is up;
+ *  signing in later takes them away (`guides`). False: no OPFS, the usual way. */
+async function freshStart(): Promise<boolean> {
+  const me = { id: crypto.randomUUID(), name: deviceName(), platform: "web" };
+  const bytes = new TextEncoder().encode(JSON.stringify(me));
+  try {
+    let d = await (await navigator.storage.getDirectory()).getDirectoryHandle(OPFS_ROOT, { create: true });
+    for (const p of DATA.split("/").filter(Boolean)) d = await d.getDirectoryHandle(p, { create: true });
+    const h = await (await d.getFileHandle("device.json", { create: true }) as any).createSyncAccessHandle();
+    try { h.truncate(0); h.write(bytes, { at: 0 }); h.flush(); } finally { h.close(); }
+  } catch (e) { console.warn("first visit: no OPFS", e); return false; }
+  device = { id: me.id, name: me.name };
+  Library.seed(`${DATA}/device.json`, bytes);
+  loaded = true;
+  await guides();
+  refreshFolders();
+  started();
+  return true;
+}
 
 async function guides() {
   if (signedIn === true) {
@@ -228,8 +255,8 @@ async function guides() {
   if (here || Library.read(mark(name))) return;
   seeding = true;
   try {
-    const r = (early && await early) || await fetch(guideUrl());
-    early = null;
+    const r = (earlyUrl === guideUrl() && early && await early) || await fetch(guideUrl());
+    early = null; earlyUrl = "";
     if (!r.ok) throw new Error(`guides: ${r.status}`);
     for (const [rel, bytes] of unpack(new Uint8Array(await r.arrayBuffer()))) Library.write(`${LOCAL}/${name}/${rel}`, bytes);
     pump();
@@ -336,12 +363,21 @@ const api: Record<string, (...a: any[]) => unknown> = {
     if (op === "save" || op === "create" || op === "replace" || op === "rewrite") pump();
     return r;
   },
-  async init(o: { lang?: string; guides?: string | null; untitled?: string }) {
+  /** From the page's first script (apps/web's index.html), before its app script has loaded: the
+   *  wasm, and on a first visit the guides in the browser's language, start coming now. */
+  warm(o: { lang: string; guides: string }) {
+    lang = o.lang; guidesUrl = o.guides;
+    void loadLibrary();
+    void firstVisit().then((yes) => { if (yes) prefetch(guideUrl()); });
+  },
+  async init(o: { lang?: string; guides?: string | null; untitled?: string }): Promise<{ fresh: boolean }> {
     lang = o.lang ?? lang; guidesUrl = o.guides ?? null;
-    void firstVisit().then((yes) => { if (yes && guidesUrl) early = fetch(guideUrl()).catch(() => null); });
+    const first = await firstVisit();
+    if (first && guidesUrl) prefetch(guideUrl());
     await loadLibrary(); Library.setLoader(); Library.record(true);
     // a new page's file name before it has a title, in the interface's language (未命名文档)
     if (o.untitled) Library.setUntitled(o.untitled);
+    return { fresh: first && await freshStart() };
   },
   port(p: MessagePort) { sync = p; p.onmessage = (e: MessageEvent<ToLib>) => void later(() => fromSync(e.data)); },
   async ready() { await ready; },
@@ -466,10 +502,11 @@ async function answer({ id, m, a }: Call) {
 }
 
 // Calls keep their order and wait for the sync worker's first word (the folders, this browser's
-// device), and for files it sent before them; `init`, `port` and `ready` don't wait.
+// device), and for files it sent before them; `warm`, `init`, `port` and `ready` don't wait.
 self.onmessage = (e: MessageEvent<Call>) => {
   const c = e.data;
-  if (c.m === "init" || c.m === "port") void later(() => answer(c));
+  if (c.m === "warm") void answer(c);
+  else if (c.m === "init" || c.m === "port") void later(() => answer(c));
   else if (c.m === "ready") void ready.then(() => answer(c));
   else void ready.then(() => later(() => answer(c)));
 };

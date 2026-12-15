@@ -41,7 +41,9 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   e.respondWith((async () => {
-    const hit = await caches.match(r, { ignoreSearch: false });
+    // ignoreVary: a build's file is the same whoever asks; a server's Vary: Origin (vite preview's)
+    // would leave what install cached (no Origin) unmatched by a module script's request (one).
+    const hit = await caches.match(r, { ignoreSearch: false, ignoreVary: true });
     if (hit) return hit;
     const res = await fetch(r);
     if (res.ok && FILES.includes(url.pathname.slice(SCOPE.length))) (await caches.open(CACHE)).put(r, res.clone());

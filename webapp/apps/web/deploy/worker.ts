@@ -7,11 +7,23 @@
 interface Env { ASSETS: { fetch(r: Request): Promise<Response> }; CLOUD: string }
 
 const PASSED = /^\/(v1|auth)(\/|$)|^\/(terms|privacy)$/;
+const TYPES: Record<string, string> = { js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", wasm: "application/wasm" };
+
+/** A build file the build compressed itself (vite.config.ts `precompress`), as it is, to a browser
+ *  that takes br; anything else (no `.br`, no br) the assets as usual. */
+async function precompressed(req: Request, env: Env, url: URL): Promise<Response | null> {
+  const ext = /^\/assets\/[^/]+\.(js|css|wasm)$/.exec(url.pathname)?.[1];
+  if (!ext || req.method !== "GET" || !/\bbr\b/.test(req.headers.get("accept-encoding") ?? "")) return null;
+  const r = await env.ASSETS.fetch(new Request(new URL(url.pathname + ".br", url)));
+  // a missing one is the app's page (single-page-application), not a 404
+  if (!r.ok || (r.headers.get("content-type") ?? "").startsWith("text/html")) return null;
+  return new Response(r.body, { encodeBody: "manual", headers: { "content-type": TYPES[ext], "content-encoding": "br", "cache-control": "public, max-age=31536000, immutable", vary: "accept-encoding" } } as ResponseInit);
+}
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (!PASSED.test(url.pathname)) return env.ASSETS.fetch(req);
+    if (!PASSED.test(url.pathname)) return (await precompressed(req, env, url)) ?? env.ASSETS.fetch(req);
     const to = new URL(url.pathname + url.search, env.CLOUD);
     const headers = new Headers(req.headers);
     if (headers.has("origin")) headers.set("origin", to.origin);

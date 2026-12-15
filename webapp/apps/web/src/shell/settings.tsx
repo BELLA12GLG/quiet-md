@@ -11,23 +11,11 @@ import { TopBar } from "./topbar";
 import { Glyph } from "./glyph";
 import { SHORTCUTS, keysOf } from "./keys";
 import type { SettingsPage } from "./routes";
+import { SETTINGS_PAGES } from "./settings-pages";
 import type { Prefs } from "./prefs";
 import icon from "../../../../../assets/branding/app-icon-352.png";
 
 export const VERSION = "0.2.12";
-
-export function SETTINGS_PAGES(c: ShellCtx): { id: SettingsPage | "trash"; icon: string; title(): string }[] {
-  return [
-    { id: "general", icon: "view-settings", title: () => t("通用", "General") },
-    { id: "appearance", icon: "palette", title: () => t("外观", "Appearance") },
-    { id: "editing", icon: "pen-line", title: () => t("编辑", "Editing") },
-    { id: "shortcuts", icon: "keyboard", title: () => t("快捷键", "Shortcuts") },
-    { id: "sync", icon: "cloud", title: () => t("同步", "Sync") },
-    ...(c.backend.listTrash ? [{ id: "trash" as const, icon: "bin", title: () => t("回收站", "Trash") }] : []),
-    { id: "changelog", icon: "list-ordered", title: () => t("更新日志", "Changelog") },
-    { id: "about", icon: "info", title: () => t("关于", "About") },
-  ];
-}
 
 export function SettingsView({ page, paneFirst }: { page: SettingsPage; paneFirst: boolean }) {
   useT();
