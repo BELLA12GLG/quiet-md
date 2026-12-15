@@ -13,7 +13,9 @@ const q = new URLSearchParams(location.search);
 const lang = savedLang() ?? preferredLang();
 await setLang(lang);
 const backend = new WebBackend({ lang, guides: "/guides/{lang}.bin", library: q.get("library") });
-if (import.meta.env.PROD) registerOffline();
+// the offline shell's worker fetches the whole build into its cache: only once the library is up
+// (its wasm and the guides fetched), so a first visit doesn't wait behind it
+if (import.meta.env.PROD) void backend.ready().then(() => registerOffline(), () => registerOffline());
 else Object.assign(window, { quiet: backend });
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App backend={backend} /></StrictMode>);
