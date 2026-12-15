@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "@quiet/ui/styles.css";
+@import "@quiet/editor/styles.css";
+@import "@quiet/blocks/styles.css";
 @source "../src";
 @source "../../web/src";
 
@@ -8,3 +10,7 @@
 html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
 body { padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); }
 .q-safe-bottom { padding-bottom: var(--safe-bottom); }
+
+/* The window is the app's: nothing outside the panes scrolls (the native scroll view is off too,
+   platform.rs), so the keyboard can't push the header under the status bar; panes scroll themselves. */
+html, body, #root { height: 100%; overflow: hidden; }

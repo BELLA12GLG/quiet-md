@@ -52,7 +52,7 @@ export function SignIn({ backend }: { backend: MobileBackend }) {
   };
 
   return (
-    <div className="flex min-h-[calc(100dvh-var(--safe-top))] items-center justify-center bg-background px-5 py-10 text-foreground q-safe-bottom">
+    <div className="flex h-full overflow-y-auto items-center justify-center bg-background px-5 py-10 text-foreground q-safe-bottom">
       <div className="flex w-full max-w-[380px] flex-col gap-6">
         <div className="flex flex-col items-center gap-2 text-center">
           <img src="/icon.png" alt="" className="size-16 rounded-[22%]" />
@@ -175,8 +175,8 @@ export function SyncPanel({ backend }: { backend: MobileBackend }) {
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => void backend.syncNow()} disabled={s.status === "syncing"}>{s.status === "syncing" && <Spinner />}{t("立即同步", "Sync Now")}</Button>
             {s.status === "offline" && <span className="text-muted-foreground">{t("离线", "Offline")}</span>}
-            {s.status === "error" && s.message && <span className="text-destructive">{s.message}</span>}
           </div>
+          {s.status === "error" && s.message && <p className="min-w-0 break-words text-destructive">{s.message}</p>}
         </CardContent>
       </Card>
       <Card>

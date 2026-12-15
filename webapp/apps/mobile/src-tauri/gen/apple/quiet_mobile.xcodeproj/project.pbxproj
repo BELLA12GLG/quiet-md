@@ -162,11 +162,18 @@
 			path = quiet_mobile;
 			sourceTree = "<group>";
 		};
-		"TEMP_F9626192-6227-45C9-94BC-B71FFCA3C425" /* arm64 */ = {
+		"TEMP_2E5CE873-04EA-4084-A1A6-B8225214C2E7" /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = arm64;
+			sourceTree = "<group>";
+		};
+		"TEMP_962E989B-6A30-4AE9-BF17-F301E6153EB4" /* x86_64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = x86_64;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */

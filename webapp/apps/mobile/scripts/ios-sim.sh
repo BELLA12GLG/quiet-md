@@ -24,7 +24,7 @@ QUIET_PREBUILT_RUST=1 xcodebuild -project $apple/quiet_mobile.xcodeproj -scheme 
 built=$(find $tauri/target/xcode-sim/Build/Products -maxdepth 2 -name "*.app" -path "*iphonesimulator*" | head -1)
 [[ -d $built ]] || { echo "no app built" >&2; exit 1 }
 xcrun simctl install $udid "$built"
-env=(); for k in QUIET_CLOUD_API QUIET_CLOUD_TEST_SECRET QUIET_CLOUD_TEST_EMAIL QUIET_CLOUD_TRACE; do [[ -n ${(P)k} ]] && env+=(SIMCTL_CHILD_$k=${(P)k}); done
+env=(); for k in QUIET_CLOUD_API QUIET_CLOUD_TEST_SECRET QUIET_CLOUD_TEST_EMAIL QUIET_CLOUD_TRACE QUIET_TRACE_DOCS; do [[ -n ${(P)k} ]] && env+=(SIMCTL_CHILD_$k=${(P)k}); done
 xcrun simctl terminate $udid com.s1dashu.quietmd.next 2>/dev/null || true
-env $env xcrun simctl launch $udid com.s1dashu.quietmd.next
+env $env xcrun simctl launch ${QUIET_SIM_LOG:+--stderr=$QUIET_SIM_LOG} ${QUIET_SIM_LOG:+--stdout=$QUIET_SIM_LOG} $udid com.s1dashu.quietmd.next
 echo "launched on $dev ($udid)"

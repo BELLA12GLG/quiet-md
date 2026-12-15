@@ -45,9 +45,18 @@ fn kind_of(store: &Store, e: &Entry) -> &'static str {
     match store.kind(&e.id) { DocKind::Doc if store.is_markdown(&e.id) => "md", DocKind::Doc => "doc", DocKind::Board => "board", DocKind::Table => "table" }
 }
 
+/// A page's generation: its file's modification time in milliseconds (the index keeps seconds,
+/// too coarse: a sync landing in the second of a save would go unseen). A folder: the index's.
+fn stamp(store: &Store, e: &Entry) -> u64 { stamp_of(store, &e.id, e.meta.modified as u64) }
+fn stamp_of(store: &Store, id: &str, secs: u64) -> u64 {
+    store.file_path(id).and_then(|p| std::fs::metadata(p).ok()?.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64)
+        .unwrap_or(secs * 1000)
+}
+
 fn entry(root: &str, store: &Store, e: &Entry) -> Value {
     json!({ "path": path_of(root, &e.id), "title": e.title, "kind": kind_of(store, e), "parent": e.meta.parent.as_ref().map(|p| path_of(root, p)),
-        "modified": e.meta.modified, "created": e.meta.created, "pinned": e.meta.pinned, "icon": e.icon, "gen": e.meta.modified,
+        "modified": e.meta.modified, "created": e.meta.created, "pinned": e.meta.pinned, "icon": e.icon, "gen": stamp(store, e),
         "note": e.note.as_ref().map(|n| path_of(root, n)), "order": e.meta.order })
 }
 
@@ -150,18 +159,21 @@ impl State {
         let f = self.folder(root)?;
         let store = f.store.as_mut().expect("opened");
         let es = store.list();
-        for e in &es { f.seen.insert(e.id.clone(), e.meta.modified); }
+        for e in &es { f.seen.insert(e.id.clone(), stamp(store, e)); }
         Ok(Value::Array(es.iter().map(|e| entry(root, store, e)).collect()))
     }
 
     pub fn open(&mut self, path: &str) -> R<Value> {
         let (root, id) = split(path);
         let id = id.ok_or("not a page")?;
-        let g = self.find(root, id)?.meta.modified;
+        let e = self.find(root, id)?;
         let store = self.store(root)?;
+        let g = stamp(store, &e);
         let doc = store.load_for_edit(id, false).map_err(err)?;
         let kind = match store.kind(id) { DocKind::Doc => "doc", DocKind::Board => "board", DocKind::Table => "table" };
-        Ok(json!({ "docxml": fdl_core::docxml::serialize(&doc), "gen": g, "kind": "xml", "title": doc.title.text, "markdown": store.is_markdown(id), "docKind": kind }))
+        let xml = fdl_core::docxml::serialize(&doc);
+        trace(&format!("open {path} gen {g}"), &xml);
+        Ok(json!({ "docxml": xml, "gen": g, "kind": "xml", "title": doc.title.text, "markdown": store.is_markdown(id), "docKind": kind }))
     }
 
     /// The editor's page back, saved as the desktop's editor saves: merged with a change made
@@ -174,8 +186,11 @@ impl State {
         let store = f.store.as_mut().expect("opened");
         let m = store.save_editor(&id, &doc).map_err(err)?;
         let merged = store.take_outside_merge(&id).map(|o| fdl_core::docxml::serialize(&o.doc));
-        f.seen.insert(id, m.modified);
-        Ok(json!({ "gen": m.modified, "merged": merged }))
+        let g = stamp_of(store, &id, m.modified as u64);
+        f.seen.insert(id, g);
+        trace(&format!("save {path} gen {g} merged {}", merged.is_some()), docxml);
+        if let Some(x) = &merged { trace("  merged", x) }
+        Ok(json!({ "gen": g, "merged": merged }))
     }
 
     pub fn close(&mut self, path: &str) -> R<()> {
@@ -257,8 +272,11 @@ impl State {
         let store = self.store(&root)?;
         let doc = store.restore_version(&id, name).map_err(err)?;
         store.save(&id, &doc).map_err(err)?;
-        let g = self.find(&root, &id)?.meta.modified;
-        Ok(json!({ "docxml": fdl_core::docxml::serialize(&doc), "gen": g, "kind": "xml" }))
+        let e = self.find(&root, &id)?;
+        let g = stamp(self.store(&root)?, &e);
+        let xml = fdl_core::docxml::serialize(&doc);
+        trace(&format!("open {path} gen {g}"), &xml);
+        Ok(json!({ "docxml": xml, "gen": g, "kind": "xml" }))
     }
 
     /// The file a page's picture or attachment `src` names, inside its folder (None: outside, or not there).
@@ -325,8 +343,9 @@ impl State {
             let es = store.list();
             let mut any = false;
             for e in &es {
-                if f.seen.get(&e.id) != Some(&e.meta.modified) { out.push(path_of(&root, &e.id)); any = true; }
-                f.seen.insert(e.id.clone(), e.meta.modified);
+                let g = stamp(store, e);
+                if f.seen.get(&e.id) != Some(&g) { out.push(path_of(&root, &e.id)); any = true; }
+                f.seen.insert(e.id.clone(), g);
             }
             let before = f.seen.len();
             f.seen.retain(|id, _| es.iter().any(|e| &e.id == id));
@@ -413,5 +432,15 @@ mod tests {
         s.trash(&[renamed.clone()]).unwrap();
         assert!(s.list_trash("/Cloud/Notes").unwrap().as_array().unwrap().len() == 1);
         let _ = std::fs::remove_dir_all(docs);
+    }
+}
+
+/// QUIET_TRACE_DOCS=1: each open and save, with the page's text, appended to <tmp>/docs-trace.log
+/// (debugging the editor's merges; a simulator's stderr doesn't reach the host).
+fn trace(what: &str, xml: &str) {
+    if std::env::var_os("QUIET_TRACE_DOCS").is_none() { return }
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join("docs-trace.log")) {
+        let _ = writeln!(f, "{} {what}: {}", web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0), xml.replace('\n', " ⏎ "));
     }
 }

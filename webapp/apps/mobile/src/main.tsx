@@ -22,10 +22,10 @@ function App() {
   useNative(backend);
   useEffect(() => { document.documentElement.dataset.host = "mobile"; }, []);
   if (!s.user) return <SignIn backend={backend} />;
-  return <>
+  return <div className="flex h-full flex-col">
     <UnlockBanner />
-    <Shell backend={backend as never} Editor={EditorSlot as never} syncPanel={<SyncPanel backend={backend} />} />
-  </>;
+    <div className="min-h-0 flex-1"><Shell backend={backend as never} Editor={EditorSlot as never} syncPanel={<SyncPanel backend={backend} />} /></div>
+  </div>;
 }
 
 /** Encrypted folders waiting for this phone to be let in: said above the shell until it is. */

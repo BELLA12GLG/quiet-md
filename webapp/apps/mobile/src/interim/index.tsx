@@ -23,12 +23,12 @@ export function Shell({ backend, Editor, syncPanel }: ShellProps) {
   useEffect(() => { void loadEngine().then(setEngine); }, []);
   useEffect(() => { const f = () => void backend.roots().then((r) => { setRoots(r); setRoot((x) => x ?? r.find((y) => !y.locked && !(y as { fetching?: boolean }).fetching)?.path ?? null); }); f(); return backend.onChange(f); }, [backend]);
   useEffect(() => { if (!root) return; const f = () => void backend.list(root).then(setEntries, () => setEntries([])); f(); return backend.onChange((p) => { if (!p.length || p.some((x) => x.startsWith(root))) f(); }); }, [backend, root]);
-  if (settings) return <div className="mx-auto flex max-w-xl flex-col gap-4 p-4"><Button variant="ghost" className="self-start" onClick={() => setSettings(false)}>‹ {t("返回", "Back")}</Button>{syncPanel}</div>;
+  if (settings) return <div className="h-full overflow-y-auto"><div className="mx-auto flex max-w-xl flex-col gap-4 p-4 q-safe-bottom"><Button variant="ghost" className="self-start" onClick={() => setSettings(false)}>‹ {t("返回", "Back")}</Button>{syncPanel}</div></div>;
   if (page && engine && Editor) return <Page backend={backend} engine={engine} path={page} Editor={Editor} back={() => setPage(null)} />;
   const top = entries.filter((e) => !e.parent || !entries.some((x) => x.path === e.parent));
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
-      <header className="flex items-center gap-2 border-b border-border px-4 py-3">
+    <div className="flex h-full flex-col overflow-y-auto bg-background">
+      <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-background px-4 py-3">
         <select data-testid="roots" className="min-w-0 flex-1 truncate bg-transparent text-lg font-semibold" value={root ?? ""} onChange={(e) => setRoot(e.target.value)}>
           {roots.map((r) => <option key={r.path} value={r.path} disabled={r.locked || (r as { fetching?: boolean }).fetching}>{r.name}{r.locked ? " 🔒" : (r as { fetching?: boolean }).fetching ? " …" : ""}</option>)}
         </select>
@@ -54,15 +54,15 @@ function Page({ backend, engine, path, Editor, back }: { backend: Backend; engin
     return () => { live = false; clearTimeout(timer.current); if (s) { void flush(s); s.dispose(); } };
   }, [backend, engine, path]);
   const flush = async (s: DocSessionExt) => {
-    try { gen.current = await backend.save(path, new TextEncoder().encode(s.docxml()), gen.current); }
+    try { gen.current = await backend.save(path, s.serialize(), gen.current); }
     catch (e) { const c = (e as { conflict?: { bytes: Uint8Array; gen: number } }).conflict; if (c) { gen.current = c.gen; s.receive(c.bytes); setRev((r) => r + 1); } else console.error(e); }
   };
   useEffect(() => backend.onChange((p) => { if (p.includes(path) && session) void backend.open(path).then((o) => { if (o.gen !== gen.current) { gen.current = o.gen; session.receive(o.bytes); setRev((r) => r + 1); } }); }), [backend, path, session]);
   const onChange = useMemo(() => () => { clearTimeout(timer.current); timer.current = window.setTimeout(() => session && void flush(session), 500); }, [session]);
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
-      <header className="flex items-center gap-2 px-2 py-2"><Button variant="ghost" onClick={() => { if (session) void flush(session); back(); }}>‹ {t("返回", "Back")}</Button></header>
-      {session && <Editor session={session} path={path} dark={dark()} look="feishu" onChange={onChange} rev={rev} backend={backend} />}
+    <div className="flex h-full flex-col bg-background">
+      <header className="flex shrink-0 items-center gap-2 px-2 py-2"><Button variant="ghost" onClick={() => { if (session) void flush(session); back(); }}>‹ {t("返回", "Back")}</Button></header>
+      {session && <div className="min-h-0 flex-1 overflow-y-auto"><Editor session={session} path={path} dark={dark()} look="feishu" onChange={onChange} rev={rev} backend={backend} /></div>}
     </div>
   );
 }

@@ -78,7 +78,25 @@ pub fn prepare(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
     }
 }
 
-pub fn start(_app: &AppHandle, _cloud: Arc<Cloud>) {}
+pub fn start(_app: &AppHandle, _cloud: Arc<Cloud>) {
+    #[cfg(target_os = "ios")]
+    {
+        ios::no_accessory_bar();
+        // The page lays itself out in the window and scrolls its own panes: the web view's own
+        // scroll view stays put (the keyboard would push the whole page up under the status bar).
+        if let Some(w) = _app.get_webview_window("main") {
+            let _ = w.with_webview(|v| unsafe {
+                let wk = v.inner() as *mut objc2::runtime::AnyObject;
+                let sv: *mut objc2::runtime::AnyObject = objc2::msg_send![wk, scrollView];
+                if sv.is_null() { return }
+                let _: () = objc2::msg_send![sv, setScrollEnabled: false];
+                let _: () = objc2::msg_send![sv, setBounces: false];
+                let _: () = objc2::msg_send![sv, setContentInsetAdjustmentBehavior: 2isize]; // never
+                ios::fit_keyboard(wk);
+            });
+        }
+    }
+}
 
 /// Google's or Apple's page to sign in: iOS's sheet closing on `scheme`; the browser elsewhere.
 pub fn open_sign_in(app: &AppHandle, url: &str, scheme: &str) {
@@ -119,6 +137,70 @@ mod ios {
     use objc2::runtime::{AnyClass, AnyObject};
     use objc2_foundation::{NSString, NSURL};
     use std::path::PathBuf;
+
+    /// WKWebView puts its form bar (previous, next, done) over the keyboard; the editor brings its
+    /// own toolbar (L12's), so the web view's content view answers no accessory view.
+    pub fn no_accessory_bar() {
+        unsafe extern "C-unwind" fn none(_this: *mut AnyObject, _cmd: objc2::runtime::Sel) -> *mut AnyObject { std::ptr::null_mut() }
+        unsafe extern "C" {
+            fn class_getInstanceMethod(cls: *const AnyClass, sel: objc2::runtime::Sel) -> *const std::ffi::c_void;
+            fn method_setImplementation(m: *const std::ffi::c_void, imp: *const std::ffi::c_void) -> *const std::ffi::c_void;
+        }
+        let Some(cls) = AnyClass::get(c"WKContentView") else { return };
+        unsafe {
+            let m = class_getInstanceMethod(cls, objc2::sel!(inputAccessoryView));
+            if !m.is_null() { method_setImplementation(m, none as *const std::ffi::c_void); }
+        }
+    }
+
+    #[repr(C)] #[derive(Clone, Copy)] struct Point { x: f64, y: f64 }
+    #[repr(C)] #[derive(Clone, Copy)] struct Size { w: f64, h: f64 }
+    #[repr(C)] #[derive(Clone, Copy)] struct Rect { o: Point, s: Size }
+    unsafe impl objc2::Encode for Point { const ENCODING: objc2::Encoding = objc2::Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]); }
+    unsafe impl objc2::Encode for Size { const ENCODING: objc2::Encoding = objc2::Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]); }
+    unsafe impl objc2::Encode for Rect { const ENCODING: objc2::Encoding = objc2::Encoding::Struct("CGRect", &[Point::ENCODING, Size::ENCODING]); }
+    use objc2::Encode;
+
+    /// The keyboard takes the bottom of the window, and the web view stops at its top edge (as
+    /// Capacitor's "native" resize): the page keeps its own layout, the editor's toolbar (L12) sits
+    /// on the keyboard, and WebKit never scrolls the whole page up to show the caret.
+    pub fn fit_keyboard(wk: *mut AnyObject) {
+        static WK: std::sync::atomic::AtomicPtr<AnyObject> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+        if WK.swap(wk, std::sync::atomic::Ordering::SeqCst).is_null() == false { return }
+        unsafe {
+            let Some(nc) = AnyClass::get(c"NSNotificationCenter") else { return };
+            let center: *mut AnyObject = msg_send![nc, defaultCenter];
+            let Some(oq) = AnyClass::get(c"NSOperationQueue") else { return };
+            let main: *mut AnyObject = msg_send![oq, mainQueue];
+            let name = NSString::from_str("UIKeyboardWillChangeFrameNotification");
+            let block = block2::RcBlock::new(|note: std::ptr::NonNull<AnyObject>| {
+                let wk = WK.load(std::sync::atomic::Ordering::SeqCst);
+                if wk.is_null() { return }
+                let info: *mut AnyObject = msg_send![note.as_ptr(), userInfo];
+                let key = NSString::from_str("UIKeyboardFrameEndUserInfoKey");
+                let v: *mut AnyObject = msg_send![info, objectForKey: &*key];
+                let sup: *mut AnyObject = msg_send![wk, superview];
+                if v.is_null() || sup.is_null() { return }
+                let end: Rect = msg_send![v, CGRectValue];
+                // the keyboard's frame is the screen's; the window's may differ (iPad's windows)
+                let window: *mut AnyObject = msg_send![sup, window];
+                let screen: *mut AnyObject = if window.is_null() { std::ptr::null_mut() } else { msg_send![window, screen] };
+                let end: Rect = if screen.is_null() { end } else {
+                    let space: *mut AnyObject = msg_send![screen, coordinateSpace];
+                    msg_send![sup, convertRect: end, fromCoordinateSpace: space]
+                };
+                let b: Rect = msg_send![sup, bounds];
+                let bottom = b.o.y + b.s.h;
+                let covered = if end.o.y < bottom && end.o.y + end.s.h >= bottom - 1. && end.s.w >= b.s.w * 0.6 { bottom - end.o.y.max(b.o.y) } else { 0. };
+                let frame = Rect { o: b.o, s: Size { w: b.s.w, h: b.s.h - covered } };
+                let _: () = msg_send![wk, setFrame: frame];
+                let sv: *mut AnyObject = msg_send![wk, scrollView];
+                if !sv.is_null() { let _: () = msg_send![sv, setContentOffset: Point { x: 0., y: 0. }, animated: false]; }
+            });
+            let obs: *mut AnyObject = msg_send![center, addObserverForName: &*name, object: std::ptr::null_mut::<AnyObject>(), queue: main, usingBlock: &*block];
+            let _ = obs; // kept by the center for the life of the app
+        }
+    }
 
     pub fn background_task() {
         unsafe {

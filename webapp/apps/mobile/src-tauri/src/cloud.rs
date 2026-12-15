@@ -164,6 +164,8 @@ impl Cloud {
             let dir = place(&self.docs, &l.name, &taken.iter().chain(fresh.iter().map(|x: &Link| &x.path)).cloned().collect::<Vec<_>>());
             fresh.push(Link { key: l.id.clone(), path: dir, library: l.id.clone(), merge: false, paused: false, apart: false });
         }
+        // sync_folder wants the folder there (the desktop's `clone` makes it the same way)
+        for l in &fresh { std::fs::create_dir_all(&l.path).map_err(|e| Error::Local(format!("{}: {e}", l.path.display())))? }
         if !fresh.is_empty() {
             self.home.update(|c| c.folders.extend(fresh.iter().cloned()))?;
             cfg = self.home.load();
@@ -179,6 +181,7 @@ impl Cloud {
         self.set(|s| { s.folders = folders(&states); s.status = "syncing" });
         let mut worst: Option<(&'static str, String)> = None;
         for link in cfg.folders.clone() {
+            if !link.path.exists() { let _ = std::fs::create_dir_all(&link.path); }
             let first = !link.path.join(".quiet").exists() && self.home.last_state(&link.key).is_none();
             let key = link.key.clone();
             let prev = self.home.last_state(&key).unwrap_or_default();
