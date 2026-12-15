@@ -51,3 +51,17 @@ directories; the lead (L0) merges them into `feat/web-stack`. Changes to the two
 - "Done" means screenshots (desktop browser and phone width, light and dark) in the review
   document showing it working, not code written.
 - Tests use temporary libraries; never the maintainer's real one.
+
+## Next, after the web client is done: shared links (decided 2026-12-15, not built yet)
+
+「分享」in the document menu publishes a read-only public link opened in any browser with the web
+client's reading view. Plain by default (stored in clear, indexable, link previews show title and
+summary); an optional, folded 「端到端加密」 keeps the key after `#` and the server holds only
+ciphertext, decrypted in the browser. Follows the document's edits or is frozen at a version;
+revocable, optional expiry and password; a mark in the sidebar, all links managed in Settings; needs
+a cloud account. Editable collaboration links come later. What the architecture keeps room for now:
+- the reading view loads on its own (its own entry, no editor, no input layer, no sync Worker):
+  the block renderers in packages/editor and packages/blocks must render read-only without the
+  editing machinery;
+- the server side has a place for share records and their permission model (cloud/), designed
+  alongside the sync API but not deployed.

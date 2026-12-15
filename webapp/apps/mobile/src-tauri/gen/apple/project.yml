@@ -1,0 +1,125 @@
+name: quiet_mobile
+options:
+  bundleIdPrefix: com.s1dashu.quietmd.next
+  deploymentTarget:
+    iOS: 17.0
+fileGroups: [../../src]
+configs:
+  debug: debug
+  release: release
+settingGroups:
+  app:
+    base:
+      PRODUCT_NAME: Quiet
+      PRODUCT_BUNDLE_IDENTIFIER: com.s1dashu.quietmd.next
+      DEVELOPMENT_TEAM: 9UXM7M6CX5
+      CURRENT_PROJECT_VERSION: 1
+      MARKETING_VERSION: 0.2.12
+      CODE_SIGN_STYLE: Automatic
+targetTemplates:
+  app:
+    type: application
+    sources:
+      - path: Sources
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+        RUST_LOG: info
+    settings:
+      groups: [app]
+targets:
+  quiet_mobile_iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+      # Exclude built static libs: regenerating with xcodegen after a build
+      # otherwise turns the per-configuration libapp.a copies into colliding
+      # resources ("Multiple commands produce …/libapp.a"). They are linked
+      # via LIBRARY_SEARCH_PATHS, never bundled as resources.
+      - path: Externals
+        excludes: ["**/*.a"]
+      - path: quiet_mobile_iOS
+      - path: assets
+        buildPhase: resources
+        type: folder
+      - path: LaunchScreen.storyboard
+    info:
+      path: quiet_mobile_iOS/Info.plist
+      properties:
+        LSRequiresIPhoneOS: true
+        UILaunchStoryboardName: LaunchScreen
+        UIRequiredDeviceCapabilities: [arm64, metal]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleShortVersionString: 0.2.12
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        # Beside the App Store's Quiet (com.s1dashu.quietmd) while the web-stack phone app is tested.
+        CFBundleDisplayName: Quiet Next
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, zh-Hans, zh-Hant, ja, ko, fr, es, ar, tr, vi]
+        # quietmd:// links: the QR code a computer shows to add this device, opening pages, the sign-in sheets' return.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.s1dashu.quietmd.next
+            CFBundleURLSchemes: [quietmd]
+        # The library in the app's Documents shows in the Files app (On My iPhone › Quiet Next), opened in place.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSCameraUsageDescription: Quiet uses the camera to scan the code shown on your other device, so this one can open your encrypted notes.
+        NSPhotoLibraryAddUsageDescription: Quiet saves pictures from your notes to Photos when you ask it to.
+        # 新建文档 on the home screen's long press (platform.rs: performActionForShortcutItem).
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: quiet-shortcut:new
+            UIApplicationShortcutItemTitle: New Document
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeCompose
+          - UIApplicationShortcutItemType: quiet-shortcut:search
+            UIApplicationShortcutItemTitle: Search
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeSearch
+        # No ITSAppUsesNonExemptEncryption: export compliance is answered per build in App Store Connect (own E2EE: true, never false).
+        # Syncing finishes after the app goes to the background (BGAppRefreshTask, platform.rs).
+        UIBackgroundModes: [fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers: [com.s1dashu.quietmd.next.sync]
+    entitlements:
+      path: quiet_mobile_iOS/quiet_mobile_iOS.entitlements
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+        RUST_LOG: info
+    settings:
+      base:
+        ENABLE_BITCODE: false
+        ARCHS: [arm64]
+        VALID_ARCHS: arm64 
+        LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+      groups: [app]
+    dependencies:
+      - framework: libapp.a
+        embed: false
+      - sdk: CoreGraphics.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: UIKit.framework
+      - sdk: WebKit.framework
+    preBuildScripts:
+      - script: |
+          # scripts/ios-sim.sh builds the library itself (the Tauri CLI refuses a simulator SDK newer than the installed runtimes).
+          [ -n "$QUIET_PREBUILT_RUST" ] && exit 0
+          npm run -- tauri ios xcode-script -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${ARCHS:?}
+        name: Build Rust Code
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
+          - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
