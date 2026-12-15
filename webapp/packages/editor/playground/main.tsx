@@ -1,5 +1,6 @@
-// The editor playground: ?doc=all-blocks|writing|writing-zh|tables-zh|long|empty, ?dark=1, ?look=craft (default feishu), ?unfold=1, ?keybar=1 (the phone key bar without a keyboard), ?engine=mock.
-// Until crates/web-core (L1) lands it runs on the mock DocSession in ./mock.
+// The editor playground: ?doc=all-blocks|extra|writing|writing-zh|tables-zh|long|empty, ?dark=1, ?look=craft (default feishu), ?unfold=1,
+// ?keybar=1 (the phone key bar without a keyboard), ?engine=mock (the mock DocSession in ./mock instead of fdl_core in wasm, L1),
+// ?blocks=0 (without L3's rich blocks, @quiet/blocks: the editor's own fallbacks).
 import * as React from "react";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -18,14 +19,24 @@ const input = (host: InputHost, opts: InputOptions) => {
 };
 import "../src/styles.css";
 import { mockEngine } from "./mock/session";
+import { loadEngine } from "@quiet/core/engine";
+import { install } from "@quiet/blocks";
+import "@quiet/blocks/styles.css";
+import "../../blocks/gallery/tokens.snapshot.css";
+import { mockBackend } from "./backend";
+import extra from "../../blocks/gallery/extra.xml?raw";
 import allBlocks from "../../../../crates/core/tests/fixtures/all-blocks.xml?raw";
 import writing from "../../../../shared-mock/guides/src/02-writing.xml?raw";
 import writingZh from "../../../../shared-mock/guides/src/zh/02-writing.xml?raw";
 import tablesZh from "../../../../shared-mock/guides/src/zh/03-tables.xml?raw";
 
 const q = new URLSearchParams(location.search);
+if (q.get("blocks") !== "0") install(slots);
+type Engine = { open(bytes: Uint8Array, kind: "xml" | "md", name: string): DocSession };
+const enginePromise: Promise<Engine> = q.get("engine") === "mock" ? Promise.resolve(mockEngine) : loadEngine().catch(e => { console.warn("wasm engine unavailable, on the mock", e); return mockEngine });
 const DOCS: Record<string, () => string> = {
   "all-blocks": () => allBlocks,
+  extra: () => extra,
   writing: () => writing,
   "writing-zh": () => writingZh,
   "tables-zh": () => tablesZh,
@@ -44,20 +55,26 @@ const DOCS: Record<string, () => string> = {
 };
 
 function App() {
+  const [engine, setEngine] = useState<Engine | null>(null);
+  useEffect(() => { void enginePromise.then(e => setEngine(() => e)) }, []);
+  return engine ? <Playground engine={engine} /> : null;
+}
+
+function Playground({ engine }: { engine: Engine }) {
   const [docName, setDoc] = useState(q.get("doc") ?? "all-blocks");
   const [dark, setDark] = useState(q.get("dark") === "1");
   const [look, setLook] = useState<"feishu" | "craft">(q.get("look") === "craft" ? "craft" : "feishu");
   const session: DocSession = useMemo(() => {
-    const s = mockEngine.open(new TextEncoder().encode(DOCS[docName]!()), "xml", docName);
+    const s = engine.open(new TextEncoder().encode(DOCS[docName]!()), "xml", docName);
     if (q.get("unfold") === "1") { const walk = (ids: number[]) => { for (const id of ids) { const b = s.block(id); if (b.folded) s.exec({ op: "toggleFold", block: id }); walk(b.children) } }; walk(s.roots()) }
     return s;
-  }, [docName]);
+  }, [docName, engine]);
   useEffect(() => { (window as unknown as { __React: unknown }).__React = React; (window as unknown as { __q: unknown }).__q = { session, slots, get view() { return probe.view }, get controller() { return probe.controller }, trace: probe.trace,
       texts: () => session.roots().map(id => session.block(id).spans.map(s => s.marks.inline ? "\uFFFC" : s.text).join("")), serialize: () => new TextDecoder().decode(session.serialize()) } }, [session]);
   document.body.classList.toggle("dark", dark);
   return (
     <>
-      <Editor key={docName} session={session} input={input} dark={dark} look={look} keyBar={new URLSearchParams(location.search).has("keybar") ? "force" : undefined} />
+      <Editor key={docName} session={session} backend={mockBackend} docPath="playground/doc.xml" hooks={HOOKS} input={input} dark={dark} look={look} keyBar={new URLSearchParams(location.search).has("keybar") ? "force" : undefined} />
       <div id="bar">
         <select value={docName} onChange={e => { setDoc(e.target.value); history.replaceState(null, "", `?doc=${e.target.value}${dark ? "&dark=1" : ""}`) }}>{Object.keys(DOCS).map(d => <option key={d}>{d}</option>)}</select>
         <button onClick={() => setDark(!dark)}>{dark ? "light" : "dark"}</button>
@@ -66,5 +83,13 @@ function App() {
     </>
   );
 }
+
+const HOOKS = {
+  user: "韩梅梅",
+  openDoc: (id: string) => console.info("openDoc", id),
+  docTitle: (id: string) => (id === "d-guide" ? "入门指南（实时标题）" : null),
+  docIcon: (id: string) => (id === "d-guide" ? "📘" : null),
+  subPages: () => [{ id: "p1", title: "会议纪要", icon: "📝" }, { id: "p2", title: "读书笔记", icon: null }],
+};
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

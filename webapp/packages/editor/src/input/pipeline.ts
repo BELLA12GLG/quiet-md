@@ -150,6 +150,7 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
     if (!dirty.size) return;
     const ops: Op[] = [];
     const current: BlockId[] = [];
+    const typed: { id: BlockId; kind: string; ops: Op[] }[] = [];
     let redraw = false;
     for (const id of [...dirty]) {
       if (composing && id === compBlock) continue;
@@ -169,21 +170,36 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
         // The core moved on under the composition: rebase the composed edit over it.
         from = mapThrough(from, base, model, -1); to = Math.max(from, mapThrough(to, base, model, 1));
         redraw = true;
-      } else current.push(id);
-      ops.push({ op: "replaceInBlock", block: id, from, to, text: dom.slice(d.from, d.toB) });
+        ops.push({ op: "replaceInBlock", block: id, from, to, text: dom.slice(d.from, d.toB) });
+        continue;
+      }
+      const text = dom.slice(d.from, d.toB);
+      // Typed text goes in as the core's insertText over what it replaced (as the desktop's
+      // replace_text_in_range): the typing marks, Markdown shortcuts and auto-pairs act on it.
+      // A pure deletion is a replaceInBlock.
+      if (text) typed.push({ id, kind: JSON.stringify(host.session.block(id).kind), ops: [{ op: "select", selection: { anchor: { block: id, offset: from }, head: { block: id, offset: to } } }, { op: "insertText", text }] });
+      else { current.push(id); ops.push({ op: "replaceInBlock", block: id, from, to, text }) }
     }
     if (!composing) { compBlock = null; compBase = "" }
-    if (!ops.length && !redraw) return;
-    // The caret where the browser left it.
-    syncAfter(ops);
-    run(ops, redraw ? undefined : { domCurrent: current, keepSelection: true });
+    if (!ops.length && !typed.length && !redraw) return;
+    let ch: Change | null = null;
+    for (const op of ops) { trace(`op ${JSON.stringify(op)}`); ch = merge(ch, session.exec(op)) }
+    let moved = false;
+    for (const t of typed) {
+      for (const op of t.ops) { trace(`op ${JSON.stringify(op)}`); ch = merge(ch, session.exec(op)) }
+      // The core made what the browser shows: the DOM stays. Otherwise (a shortcut turned the block
+      // into a heading, a bracket was paired) the block is drawn from the core, its caret the core's.
+      const same = !!host.blockEl(t.id) && host.session.block(t.id) && JSON.stringify(host.session.block(t.id).kind) === t.kind && plainText(host, t.id) === host.readText(t.id);
+      if (same) current.push(t.id); else { moved = true; redraw = true }
+    }
+    // The caret where the browser left it (when the DOM is still the core's).
+    if (!moved) { const sel = domSelection(); if (sel) { trace(`op ${JSON.stringify({ op: "select", selection: sel })}`); ch = merge(ch, session.exec({ op: "select", selection: sel })) } }
+    if (ch) {
+      applying = true;
+      try { host.apply(ch, redraw ? undefined : { domCurrent: current, keepSelection: true }) } finally { observer.takeRecords(); applying = false }
+      emit(ch);
+    }
     pendingMarks = false;
-  }
-
-  /** After the text ops, where the DOM's caret is (if it maps). */
-  function syncAfter(ops: Op[]) {
-    const sel = domSelection();
-    if (sel) ops.push({ op: "select", selection: sel });
   }
 
   /** The browser changed the blocks' shape itself (only where it would not let us cancel): redraw
