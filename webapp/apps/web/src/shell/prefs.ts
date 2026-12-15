@@ -33,6 +33,10 @@ export interface Prefs {
   keys: Record<string, string>;
   /** The hand order of a folder's children where the host keeps none (a sidebar drag), by the folder's path. */
   order: Record<string, string[]>;
+  /** Pages whose 目录 is pinned open beside them; the rest show its button only, as a page's meta
+   *  `catalogue_closed` defaults to true on the desktop (fdl_core store.rs). The desktop keeps it in
+   *  the page's meta, which the backend contract doesn't carry yet: here, by path. */
+  outlinePinned: string[];
   /** 通用: the name and picture on comments and versions, 启动时打开, 网页搜索. */
   name: string;
   avatar: string | null;
@@ -51,7 +55,7 @@ export const DEFAULTS: Prefs = {
   look: "system", lang: null, docLook: "feishu", fontSize: 15, pageWidth: "standard",
   sidebarWidth: 280, sidebarOpen: true, folded: [], expanded: [], folders: {},
   typing: { mdShortcuts: true, autoPair: false, smartPunct: false, cjkSpacing: false, calc: false, codeIndent: 4, backspaceToTitle: true },
-  spellCheck: false, recent: [], keys: {}, order: {},
+  spellCheck: false, recent: [], keys: {}, order: {}, outlinePinned: [],
   name: "", avatar: null, start: "folder", webSearch: "google", motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last",
 };
 

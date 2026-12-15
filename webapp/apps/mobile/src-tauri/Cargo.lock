@@ -4187,6 +4187,7 @@ name = "quiet_mobile"
 version = "0.2.12"
 dependencies = [
  "android-native-keyring-store",
+ "base64 0.22.1",
  "block2",
  "fdl_core",
  "jni",

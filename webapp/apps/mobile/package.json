@@ -18,7 +18,7 @@
     "react-dom": "^19.2.0",
     "@quiet/ui": "*",
     "@quiet/editor": "*",
-    "@quiet/blocks": "*"
+    "@quiet/blocks": "*", "@quiet/board": "*", "@quiet/table": "*"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",

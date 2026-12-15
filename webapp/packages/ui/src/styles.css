@@ -18,10 +18,33 @@
   @media (prefers-color-scheme: dark) { &:where(:root:not([data-theme=light]) *, :root:not([data-theme=light])):not(:where([data-theme=light], [data-theme=light] *)) { @slot; } }
 }
 
+/* Han on Apple devices as the desktop sets it. The desktop's system font falls back to PingFang
+   SC through CoreText's cascade, which widens each Han character and CJK punctuation mark by the
+   system font's tracking: +2% from 11 to 20px, +1.3% at 22–26px, +0.8% at 34px (CTLine widths,
+   `.SystemUIFont` with PingFang SC in its cascade list against PingFang SC alone; vendor 0017).
+   Full-width punctuation is left out: the desktop sets it in PingFang SC by name (ui.rs
+   `is_cjk_punct`, `CJK_PUNCT_FONT`), at its plain advance.
+   Browsers set PingFang at its plain advance, so a line of Chinese ran 2% short of the desktop's
+   and broke in other places. These faces are PingFang SC by its local name, scaled by that much
+   ("Quiet Han" for text, "Display" for 22–26px headings, "Title" for the 34px title); where
+   PingFang is not installed (Windows, Linux, Android) they load nothing and the stack goes on. */
+@font-face { font-family: "Quiet Han"; src: local("PingFangSC-Light"); font-weight: 100 300; size-adjust: 102%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+@font-face { font-family: "Quiet Han"; src: local("PingFangSC-Regular"); font-weight: 400; size-adjust: 102%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+@font-face { font-family: "Quiet Han"; src: local("PingFangSC-Medium"); font-weight: 500; size-adjust: 102%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+@font-face { font-family: "Quiet Han"; src: local("PingFangSC-Semibold"); font-weight: 600 900; size-adjust: 102%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+@font-face { font-family: "Quiet Han Display"; src: local("PingFangSC-Light"); font-weight: 100 300; size-adjust: 101.3%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+@font-face { font-family: "Quiet Han Display"; src: local("PingFangSC-Regular"); font-weight: 400; size-adjust: 101.3%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+@font-face { font-family: "Quiet Han Display"; src: local("PingFangSC-Medium"); font-weight: 500; size-adjust: 101.3%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+@font-face { font-family: "Quiet Han Display"; src: local("PingFangSC-Semibold"); font-weight: 600 900; size-adjust: 101.3%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+@font-face { font-family: "Quiet Han Title"; src: local("PingFangSC-Light"); font-weight: 100 300; size-adjust: 100.8%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+@font-face { font-family: "Quiet Han Title"; src: local("PingFangSC-Regular"); font-weight: 400; size-adjust: 100.8%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+@font-face { font-family: "Quiet Han Title"; src: local("PingFangSC-Medium"); font-weight: 500; size-adjust: 100.8%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+@font-face { font-family: "Quiet Han Title"; src: local("PingFangSC-Semibold"); font-weight: 600 900; size-adjust: 100.8%; unicode-range: U+2E80-2FDF, U+3000, U+3004-3007, U+3012-3013, U+301C-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00, U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A, U+FF66-FFEF, U+20000-2FA1F; }
+
 @theme inline {
   /* Type: the platform's own faces, as the desktop draws with them (theme.rs SYSTEM_FONT, MONO_FONT;
      font_classes.rs's 黑体 / 宋体 / 楷体 / 等宽). Each script falls to its own system face. */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, "PingFang SC", "PingFang TC", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Apple SD Gothic Neo", "Microsoft YaHei UI", "Microsoft YaHei", "Microsoft JhengHei", "Yu Gothic UI", "Malgun Gothic", "Noto Sans", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --font-sans: -apple-system, BlinkMacSystemFont, "Quiet Han", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, "PingFang SC", "PingFang TC", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Apple SD Gothic Neo", "Microsoft YaHei UI", "Microsoft YaHei", "Microsoft JhengHei", "Yu Gothic UI", "Malgun Gothic", "Noto Sans", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
   --font-serif: "New York", "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
   --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "AR PL UKai CN", "Kaiti TC", serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Cascadia Mono", Consolas, "Liberation Mono", "Noto Sans Mono", "DejaVu Sans Mono", monospace;
@@ -122,8 +145,10 @@
 @layer base {
   *, ::before, ::after { border-color: var(--border); }
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  /* Smoothing stays the platform's (no `antialiased`): the desktop draws text with AppKit's stem
+     darkening in every colour (vendor 0016), which grayscale antialiasing thins by about 15%. */
   body { font-family: var(--font-sans); font-size: var(--g-text); line-height: 1.43; color: var(--foreground); background: var(--background);
-    -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis-weight: none; text-rendering: optimizeLegibility; }
+    font-synthesis-weight: none; text-rendering: optimizeLegibility; }
   /* Controls take the pointing hand (DESIGN_SYSTEM.md「指针」); rows in a menu or a list keep the arrow. */
   button:not(:disabled), [role=button]:not([aria-disabled=true]), [role=tab], [role=switch], [role=checkbox], [role=radio], label[for] { cursor: pointer; }
   [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option] { cursor: default; }

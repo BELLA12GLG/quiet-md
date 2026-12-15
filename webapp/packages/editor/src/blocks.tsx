@@ -62,13 +62,46 @@ function ObjPlaceholder({ o }: { o: InlineObject }) {
   }
 }
 
+/** ui.rs `is_cjk_punct`: full-width punctuation. */
+const CJK_PUNCT = /[\u3001-\u3003\u3008-\u3011\u3014-\u301B\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/;
+const LATIN = /\p{Script=Latin}/u;
+/** CoreText (the desktop on a Mac, Safari) puts 1/8 em before full-width punctuation that follows a Latin
+ *  letter, where the run changes font (「Quiet。」: 2pt at 16): the rest of the line moves over with it.
+ *  Drawn the same on Apple's systems, where the desktop does it; not elsewhere. */
+const KERN_CJK = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+function kernCjk(text: string, prev: string, key: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const before = i ? text[i - 1]! : prev;
+    if (!CJK_PUNCT.test(text[i]!) || !LATIN.test(before)) continue;
+    if (i > from) out.push(text.slice(from, i));
+    out.push(<span key={`${key}k${i}`} className="q-kern">{text[i]}</span>);
+    from = i + 1;
+  }
+  if (from < text.length) out.push(from ? text.slice(from) : text);
+  return out;
+}
+
+/** How many marks `renderSpans` gives the 1/8 em (0 where it gives none). */
+export function kernCount(spans: Span[]): number {
+  if (!KERN_CJK) return 0;
+  let n = 0, prev = "";
+  for (const s of spans) {
+    if (s.marks.inline) { prev = ""; continue }
+    for (let i = 0; i < s.text.length; i++) if (CJK_PUNCT.test(s.text[i]!) && LATIN.test(i ? s.text[i - 1]! : prev)) n++;
+    if (s.text) prev = s.text[s.text.length - 1]!;
+  }
+  return n;
+}
+
 export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: number; to: number; cls: string }[], api?: EditorApi): ReactNode[] {
   const mc = api && registry.markClass();
   const out: ReactNode[] = [];
-  let at = 0, k = 0;
+  let at = 0, k = 0, prev = "";
   for (const s of spans) {
     const m = s.marks;
-    if (m.inline) { out.push(<InlineObj key={k++} o={m.inline} block={block} offset={at} />); at += 1; continue }
+    if (m.inline) { out.push(<InlineObj key={k++} o={m.inline} block={block} offset={at} />); at += 1; prev = ""; continue }
     const cls: string[] = [];
     if (m.bold) cls.push("q-b");
     if (m.italic) cls.push("q-i");
@@ -92,7 +125,9 @@ export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: n
         p = b;
       }
       if (p < s.text.length) pieces.push(s.text.slice(p));
-    } else pieces.push(s.text);
+    } else if (KERN_CJK) pieces.push(...kernCjk(s.text, prev, String(k)));
+    else pieces.push(s.text);
+    prev = s.text ? s.text[s.text.length - 1]! : prev;
     const cm = comments?.length ? comments.join(" ") : undefined;
     let el: ReactNode = cls.length || style || cm ? <span key={k++} className={cls.join(" ") || undefined} style={style} data-comments={cm}>{pieces}</span> : pieces.length === 1 && typeof pieces[0] === "string" ? <span key={k++}>{pieces}</span> : <span key={k++}>{pieces}</span>;
     if (m.link != null) el = <a key={k++} className="q-a" href={m.link} data-href={m.link} onClick={e => { if (!(e.metaKey || e.ctrlKey)) e.preventDefault() }} target="_blank" rel="noreferrer noopener">{el}</a>;
@@ -102,16 +137,33 @@ export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: n
   return out;
 }
 
+/** Chromium on a Mac draws Apple Color Emoji about a tenth smaller than CoreText (the desktop) and
+ *  WebKit at the same size: 💡 at 20px is 11.5 × 19.5 there against 13 × 21.5 (measured at 2x).
+ *  The editor's root carries `data-blink-mac` so the stylesheet can size emoji up for it alone. */
+export const BLINK_MAC = typeof navigator !== "undefined" && "userAgentData" in navigator && /Mac/.test(navigator.platform) ? "" : undefined;
+
+/** A text element's children, made again only when the block's own version or nonce moves (or its
+ *  highlight or read-only state). The browser types into these text nodes before the core hears of
+ *  it; a render for any other reason (the parent's, a new context) must hand React the same element
+ *  so it leaves them alone: re-rendering the last text React drew puts the caret at the start of
+ *  the node and breaks a composition. */
+export function useStableText(api: EditorApi, id: BlockId, make: () => ReactNode, highlight?: { from: number; to: number; cls: string }[]): ReactNode {
+  const key = `${api.store.version(id)}:${api.store.nonce(id)}:${api.readOnly ? 1 : 0}:${highlight ? highlight.map(h => `${h.from},${h.to},${h.cls}`).join(";") : ""}`;
+  const memo = useRef<{ key: string; node: ReactNode } | null>(null);
+  if (memo.current?.key !== key) memo.current = { key, node: make() };
+  return memo.current.node;
+}
+
 /** A block's editable text. Empty: a <br> so the caret has a line; ending in "\n": another, so the
  *  last line shows. */
 export function Text({ id, spans, ph, className, highlight, tag: Tag = "div" }: { id: BlockId; spans: Span[]; ph?: string; className?: string; highlight?: { from: number; to: number; cls: string }[]; tag?: "div" | "pre" }) {
   const api = useContext(Ctx);
   const empty = spans.length === 0 || spans.every(s => s.text === "");
   const trailing = !empty && spans[spans.length - 1]!.text.endsWith("\n") && !spans[spans.length - 1]!.marks.inline;
+  const content = useStableText(api, id, () => <>{renderSpans(spans, id, highlight, api)}{(empty || trailing) && <br data-skip="" />}</>, highlight);
   return (
     <Tag key={api.store.nonce(id)} className={`q-text ${className ?? ""}`} data-text={id} data-empty={empty ? "" : undefined} data-ph={empty && !api.readOnly ? ph : undefined}>
-      {renderSpans(spans, id, highlight, api)}
-      {(empty || trailing) && <br data-skip="" />}
+      {content}
     </Tag>
   );
 }
@@ -123,9 +175,9 @@ function alpha(n: number) { let s = ""; while (n > 0) { n--; s = String.fromChar
 /** Ordered-list label by depth: 1. → a. → i. (core.rs ordered_label). */
 export function orderedLabel(n: number, depth: number) { return (depth % 3 === 0 ? String(n) : depth % 3 === 1 ? alpha(n) : roman(n)) + "." }
 
-interface Item { id: BlockId; hidden: boolean; label?: string }
+export interface Item { id: BlockId; hidden: boolean; label?: string }
 /** Fold-hidden siblings, list numbers and heading numbers for one list of siblings. */
-function layoutList(api: EditorApi, ids: BlockId[], listDepth: number): Item[] {
+export function layoutList(api: EditorApi, ids: BlockId[], listDepth: number): Item[] {
   const s = api.session;
   const blocks = ids.map(id => s.block(id));
   // heading numbering: rank the auto-numbered levels in use

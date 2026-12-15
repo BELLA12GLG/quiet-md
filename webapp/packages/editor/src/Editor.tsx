@@ -11,14 +11,15 @@ import { TITLE } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
 import type { EditorApi, EditorHooks } from "./api";
 import { EditorStore } from "./store";
-import { BlockList, Cover, Ctx, kindIcon, renderSpans } from "./blocks";
+import { useOutline } from "./outline";
+import { BLINK_MAC, kernCount, BlockList, Cover, Ctx, kindIcon, renderSpans, useStableText } from "./blocks";
 import { BLOCK_SEL, collapsed, domToPos, inTableCell, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
 import { handleKey, blockText } from "./keymap";
 import { onCopy, onPaste, insertFiles } from "./clipboard";
 import { dropAt, indicatorFor, type Drop, type Indicator } from "./drag";
 import { BlockMenu, LinkField, SlashMenu, slashItems } from "./overlays/menus";
 import { FormatBar } from "./overlays/FormatBar";
-import { Icon, type Anchor } from "./ui";
+import { follow, Icon, type Anchor, type HangOn } from "./ui";
 import { t } from "./strings";
 import { attachInput, KeyBar, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
 import { pickFiles } from "./overlays/actions";
@@ -42,6 +43,10 @@ export interface EditorProps {
   /** The interface language, for UI the editor does not translate itself (L8's Excalidraw). */
   lang?: string;
   onChange?: (c: Change) => void;
+  /** Changes another view made to the same session (a second pane on the page): `remote(apply)` is
+   *  called once and returns its unsubscribe; each `apply(c)` redraws what `c` names here, leaves this
+   *  view's selection, a composition and its scroll alone and calls no `onChange`. Keep it stable. */
+  remote?: (apply: (c: Change) => void) => () => void;
   className?: string;
 }
 
@@ -50,7 +55,7 @@ const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.t
 /** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
 const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
 
-export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", lang = "zh-CN", input = attachInput, keyBar, hooks, onChange, className }: EditorProps) {
+export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", lang = "zh-CN", input = attachInput, keyBar, hooks, onChange, remote, className }: EditorProps) {
   const store = useMemo(() => new EditorStore(session), [session]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -67,15 +72,20 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const focusEls = useRef<HTMLElement[]>([]);
   /** Called after every redraw (the aside measures its anchors again). */
   const changed = useRef(new Set<() => void>());
+  /** The session's generation this view last drew: one it didn't (another pane on the same session
+   *  changed it, and the shell rendered this one again) redraws everything. */
+  const drawnGen = useRef(session.generation());
   const [room, setRoom] = useState(0);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
   // overlays
   const [hover, setHover] = useState<{ id: BlockId; left: number; top: number; empty: boolean; kind: string } | null>(null);
-  const [menu, setMenu] = useState<{ ids: BlockId[]; anchor: Anchor } | null>(null);
-  const [slash, setSlash] = useState<{ block: BlockId; offset: number; anchor: Anchor; index: number; q?: string } | null>(null);
-  const [link, setLink] = useState<{ anchor: Anchor; initial: string } | null>(null);
+  const [menu, setMenu] = useState<{ ids: BlockId[]; anchor: HangOn } | null>(null);
+  const [slash, setSlash] = useState<{ block: BlockId; offset: number; anchor: HangOn; index: number; q?: string } | null>(null);
+  const [link, setLink] = useState<{ anchor: HangOn; initial: string } | null>(null);
+  /** A block's element, what a menu on it moves with (follow). */
+  const blockEl = (id: BlockId | undefined) => id == null ? null : id === TITLE ? rootRef.current?.querySelector(".q-title-row") : rootRef.current?.querySelector(`[data-block="${id}"]`);
   const [barRects, setBarRects] = useState<DOMRect[] | null>(null);
   const [drag, setDrag] = useState<{ ids: BlockId[]; x: number; y: number; drop: Drop | null; ind: Indicator | null; label: string } | null>(null);
   const [fileOver, setFileOver] = useState(false);
@@ -132,6 +142,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     const last = spans[spans.length - 1]!;
     const trailing = !last.marks.inline && last.text.endsWith("\n");
     if (kids.length !== spans.length || el.dataset.empty !== undefined || trailing !== (el.lastChild?.nodeName === "BR")) return false;
+    // the 1/8 em before full-width punctuation after a Latin letter (kernCjk): the browser types none
+    if (kernCount(spans) !== el.querySelectorAll(".q-kern").length) return false;
     return spans.every((x, i) => {
       const n = kids[i]!;
       if (n.nodeType !== 1) return false;
@@ -163,11 +175,26 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     if (comp != null) keep.add(comp);
     for (const id of [...c.blocks, ...(c.title ? [TITLE] : [])]) if (!keep.has(id) && domOwned.current.delete(id)) { store.renew(id); remount = true }
     const stray = c.structure && strayDom();
+    drawnGen.current = c.generation;
     flushSync(() => { store.apply(c, undefined, keep); if (stray) { domOwned.current.clear(); setRootKey(k => k + 1) } });
     decorate(c.selection, !opts.keepSelection || remount || stray);
     onChangeRef.current?.(c);
     for (const l of changed.current) l();
   }, [store]);
+  // another view's Change, already in the session: drawn here, nothing else of ours moves
+  const applyRemote = useCallback((c: Change) => {
+    const keep = new Set<BlockId>();
+    const comp = ctl.current?.composingBlock;
+    if (comp != null) keep.add(comp);
+    for (const id of [...c.blocks, ...(c.title ? [TITLE] : [])]) if (!keep.has(id) && domOwned.current.delete(id)) store.renew(id);
+    if (c.structure && strayDom()) domOwned.current.clear();
+    // this view's own block / cell selection, not the other's
+    const extra = store.extra;
+    drawnGen.current = c.generation;
+    flushSync(() => store.apply({ ...c, extra }, undefined, keep));
+    for (const l of changed.current) l();
+  }, [store]);
+  useEffect(() => remote?.(applyRemote), [remote, applyRemote]);
   const noChange = (): Change => ({ blocks: [], removed: [], structure: false, title: false, selection: session.selection(), extra: store.extra, generation: session.generation() });
   const exec = useCallback((op: Op): Change => {
     // Through the input layer, which first commits what the browser typed and keeps its pending
@@ -184,8 +211,22 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     return c;
   }, [store, applyChange]);
 
+  // The hooks as of the last render, without making a new api: a shell that passes a fresh object
+  // (or fresh callbacks) on every render must not re-render every block. Functions are called
+  // through the ref, so the latest one runs; the api is made again only when a value (user,
+  // readOnly…) or the set of hooks changes.
+  const hooksRef = useRef(hooks);
+  hooksRef.current = hooks;
+  const hookSig = hooks ? Object.keys(hooks).sort().map(k => { const v = (hooks as Record<string, unknown>)[k]; return typeof v === "function" ? `${k}()` : `${k}=${typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)}` }).join("|") : "";
+  const liveHooks = useMemo(() => {
+    const h = hooksRef.current as Record<string, unknown> | undefined;
+    if (!h) return {};
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(h)) out[k] = typeof h[k] === "function" ? (...a: unknown[]) => ((hooksRef.current as Record<string, unknown> | undefined)?.[k] as ((...a: unknown[]) => unknown) | undefined)?.(...a) : h[k];
+    return out as EditorHooks;
+  }, [hookSig]);
   const api: EditorApi = useMemo(() => ({
-    ...hooks,
+    ...liveHooks,
     store, session, backend, docPath, dark, look, path: docPath ?? "", t, lang,
     subscribe: (id, l) => store.subscribeBlock(id, l),
     parentOf: id => store.parents.get(id) ?? null,
@@ -202,7 +243,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       if (rootRef.current?.contains(document.activeElement)) decorate(session.selection(), true);
       for (const l of changed.current) l();
     },
-  }), [store, session, backend, docPath, dark, look, lang, exec, decorate, hooks]);
+  }), [store, session, backend, docPath, dark, look, lang, exec, decorate, liveHooks]);
 
   // —— selection from the DOM ——
   useEffect(() => {
@@ -301,6 +342,17 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     return () => { off(); c.destroy(); ctl.current = null; setCtlState(null) };
   }, [session, store, input, applyChange]);
 
+  // another view of the session changed it: draw it afresh (not under a composition)
+  useLayoutEffect(() => {
+    const g = session.generation();
+    if (g === drawnGen.current || ctl.current?.composing) return;
+    drawnGen.current = g;
+    domOwned.current.clear();
+    store.resync();
+    if (rootRef.current?.contains(document.activeElement)) decorate(session.selection(), true);
+    for (const l of changed.current) l();
+  });
+
   // first paint: the caret where the core has it
   useLayoutEffect(() => { decorate(session.selection(), false) }, [decorate]);
 
@@ -332,7 +384,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         const b = session.block(sel.head.block);
         if (b.kind.t === "code") return;
         const r = caretRect();
-        if (r && blockText(api, sel.head.block)[sel.head.offset - 1] === "/") setSlash({ block: sel.head.block, offset: sel.head.offset - 1, anchor: rectOf(r), index: 0 });
+        if (r && blockText(api, sel.head.block)[sel.head.offset - 1] === "/") setSlash({ block: sel.head.block, offset: sel.head.offset - 1, anchor: follow(rectOf(r), blockEl(sel.head.block)), index: 0 });
       });
     }
   };
@@ -353,7 +405,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     const lo = Math.min(sel.anchor.offset, sel.head.offset);
     for (const x of sp) { if (lo >= at && lo < at + x.text.length && x.marks.link) href = x.marks.link; at += x.text.length }
     setBarRects(null);
-    setLink({ anchor: rectOf(r), initial: href });
+    setLink({ anchor: follow(rectOf(r), blockEl(sel.head.block)), initial: href });
   };
   useEffect(() => {
     const root = rootRef.current!;
@@ -431,7 +483,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         // a click: select the block and open its menu, hung on the handle
         api.selectBlocks(sel);
         const r = handle.getBoundingClientRect();
-        setMenu({ ids: sel, anchor: rectOf(r) });
+        setMenu({ ids: sel, anchor: follow(rectOf(r), blockEl(sel[0])) });
         return;
       }
       setDrag(cur => {
@@ -516,17 +568,20 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const title = useSyncExternalStore(l => store.subscribeBlock(TITLE, l), () => store.version(TITLE));
   const struct = useSyncExternalStore(l => store.subscribeStructure(l), () => store.structureVersion());
   void title; void struct;
+  const outline = useOutline({ api, wrap: wrapRef, root: rootRef, changed: changed.current, room, t });
   const roots = session.roots();
   const titleSpans = session.title();
+  const titleContent = useStableText(api, TITLE, () => <>{renderSpans(titleSpans, TITLE, undefined, api)}{!titleSpans.length && <br data-skip="" />}</>);
   const onlyEmpty = roots.length === 1 && session.block(roots[0]!).kind.t === "text" && session.block(roots[0]!).spans.length === 0;
   const hb = hover ? (() => { try { return session.block(hover.id) } catch { return null } })() : null;
   const [hIcon, hColor] = hb ? kindIcon(hb.kind) : ["type", ""];
 
   return (
     <Ctx.Provider value={api}>
-      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} style={room ? { paddingRight: room } : undefined} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
+      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
         {session.cover() && <Cover api={api} src={session.cover()!} />}
-        <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
+        {outline.node}
+        <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
           role="textbox" aria-multiline aria-label={t("文档")}
           onCopy={onCopyE} onCut={onCutE} onPaste={onPasteE} onPointerDown={onPointerDownRoot}
           onDragOver={onDragOver} onDragLeave={() => setFileOver(false)} onDrop={onDrop}>
@@ -534,8 +589,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
             <div className="q-title-row" data-block={TITLE}>
               {session.icon() && <span className="q-icon" contentEditable={false}>{session.icon()}</span>}
               <div className="q-title q-text" data-text={TITLE} data-empty={titleSpans.length ? undefined : ""} data-ph={t("请输入标题")} key={store.nonce(TITLE)}>
-                {renderSpans(titleSpans, TITLE, undefined, api)}
-                {!titleSpans.length && <br data-skip="" />}
+                {titleContent}
               </div>
             </div>
           </div>
@@ -546,7 +600,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
               api.caretTo({ block: hover.id, offset: 0 });
               exec({ op: "insertText", text: "/" });
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-              setSlash({ block: hover.id, offset: 0, anchor: rectOf(r), index: 0 });
+              setSlash({ block: hover.id, offset: 0, anchor: follow(rectOf(r), blockEl(hover.id)), index: 0 });
             }}><Icon name="plus" size={12} /></button>
           : <div className={`q-handle${menu?.ids.includes(hover.id) ? " q-open" : ""}`} style={{ left: hover.left, top: hover.top, width: 42 }} onPointerDown={onHandleDown} role="button" aria-label={t("拖动或点击打开菜单")}>
               <span className="q-kind"><Icon name={hIcon} size={12} color={hColor} /></span>
@@ -566,14 +620,14 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
             if (at.block === TITLE) return;
             exec({ op: "insertText", text: "/" });
             const r = caretRect();
-            if (r) setSlash({ block: at.block, offset: at.offset, anchor: rectOf(r), index: 0 });
+            if (r) setSlash({ block: at.block, offset: at.offset, anchor: follow(rectOf(r), blockEl(at.block)), index: 0 });
           }}
           onImage={() => pickFiles("image/*")(api)}
           onBlockMenu={() => {
             const b = session.selection().head.block, el = b === TITLE ? null : rootRef.current?.querySelector(`[data-block="${b}"]`);
             if (!el) return;
             api.selectBlocks([b]);
-            setMenu({ ids: [b], anchor: rectOf((caretRect() ?? el.getBoundingClientRect())) });
+            setMenu({ ids: [b], anchor: follow(rectOf((caretRect() ?? el.getBoundingClientRect())), el) });
           }} />}
         <AsideHost api={api} wrap={wrapRef} root={rootRef} changed={changed.current} room={room} setRoom={setRoom} />
         {barRects && !mouseDown.current && !link && !slash && !menu && <FormatBar api={api} rects={barRects} onLink={openLink} />}

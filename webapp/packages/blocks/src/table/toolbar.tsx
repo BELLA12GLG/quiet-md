@@ -11,6 +11,7 @@ import { tr, type BlocksOp } from "../host";
 import { toast } from "../inline/shared";
 import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Popover, PopoverContent, PopoverTrigger, Tooltip } from "../ui";
 import { Icon } from "../ui/icon";
+import { useHang } from "../ui/hang";
 import { cellsIn, docBg, mergedAt, TOOLBAR_GAP, TOOLBAR_GAP_TOP, TOOLBAR_MARGIN } from "./geom";
 import type { TableCtl } from "./table";
 
@@ -61,29 +62,21 @@ const Glyph = ({ t, b, size = 20, text = 16 }: { t: string | null; b: string | n
 export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs: RefObject<(HTMLDivElement | null)[]>; rowSegs: RefObject<(HTMLDivElement | null)[]> }) {
   const { t, editor: e, range, sel } = ctl;
   const bar = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
-  const [tick, setTick] = useState(0);
   // Gone with its pointer still on 删除: what would go isn't red any more.
   useEffect(() => () => ctl.setDanger(false), []); // eslint-disable-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const on = () => setTick(x => x + 1);
-    addEventListener("scroll", on, true); addEventListener("resize", on);
-    return () => { removeEventListener("scroll", on, true); removeEventListener("resize", on) };
-  }, []);
-  useLayoutEffect(() => {
-    if (!range || !bar.current) return;
+  // centred over the selected columns, TOOLBAR_GAP above the top row (from the first row, above the
+  // column handles), below the bottom row when the top has no room; the cells are the anchor, so it
+  // never covers them, and it follows the page's scrolling (floating-ui)
+  const hang = useHang(() => {
+    if (!range) return null;
     const cs = colSegs.current, rs = rowSegs.current;
     const [l, r, top, bot, head] = [cs[range.left], cs[range.right], rs[range.top], rs[range.bottom], cs[0]].map(x => x?.getBoundingClientRect());
-    if (!l || !r || !top || !bot || !head) return;
-    const w = bar.current.offsetWidth, h = bar.current.offsetHeight;
-    const cx = (l.left + r.right) / 2;
-    const x = Math.max(TOOLBAR_MARGIN, Math.min(cx - w / 2, innerWidth - TOOLBAR_MARGIN - w));
-    const bottom = range.top === 0 ? head.bottom - TOOLBAR_GAP_TOP : top.top - TOOLBAR_GAP;
-    const y = bottom - h >= 0 ? bottom - h : bot.bottom + TOOLBAR_GAP;
-    setPos(p => (p && p.x === x && p.y === y ? p : { x, y }));
-  });
+    if (!l || !r || !top || !bot || !head) return null;
+    return { left: l.left, right: r.right, top: range.top === 0 ? head.bottom - TOOLBAR_GAP_TOP + TOOLBAR_GAP : top.top, bottom: bot.bottom };
+  }, { placement: "top", offset: TOOLBAR_GAP, fallback: ["bottom"], pad: TOOLBAR_MARGIN, context: colSegs.current?.[0] ?? null });
+  // the selection or the table moved: again
+  useLayoutEffect(() => { hang.update() });
   if (!range || !sel) return null;
-  void tick;
 
   const n = cellsIn(t, range).length;
   const merged = mergedAt(t, range);
@@ -112,7 +105,7 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
   const sep = <span className="qb-table-tsep" />;
 
   return createPortal(
-    <div ref={bar} className="qb-table-toolbar" style={{ left: pos?.x ?? -9999, top: pos?.y ?? -9999 }} onPointerDown={ev => ev.stopPropagation()}>
+    <div ref={el => { bar.current = el; hang.ref(el) }} className="qb-table-toolbar" style={hang.style} onPointerDown={ev => ev.stopPropagation()}>
       {merged ? (
         <Tooltip label={tr(e, "拆分单元格")}><Button size="icon" data-tb="split" onClick={() => ctl.run({ op: "tableUnmerge" })}><Icon name="editor/split-cells" /></Button></Tooltip>
       ) : (

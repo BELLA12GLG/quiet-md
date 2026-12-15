@@ -89,5 +89,11 @@ export class PanelBackend implements Backend {
   /** The panel works on this computer's folders: syncing them is the desktop app's. */
   sync(): SyncState { return { signedIn: false, account: null, status: "idle", unsynced: 0 }; }
   onSync(cb: (s: SyncState) => void) { this.syncs.add(cb); return () => void this.syncs.delete(cb); }
-  async table(call: string): Promise<unknown> { throw new Error(`数据库 in the panel: not yet (${call})`); }
+  /** 数据库: the table engine on this computer's file (app.rs `table`), the body both ways as base64. */
+  async table(call: string, args: unknown): Promise<unknown> {
+    const a = args as { path: string; doc?: string; base?: string; from?: string; to?: string; body?: Uint8Array };
+    const query = (["base", "from", "to"] as const).filter((k) => a[k] !== undefined).map((k) => [k, String(a[k])]);
+    const r = await this.op<{ status: number; body?: string; count?: number; stamp?: string; error?: string }>("table", { call, path: a.path, doc: a.doc, query, body: b64(a.body ?? new Uint8Array()) });
+    return { ...r, body: r.body === undefined ? undefined : unb64(r.body) };
+  }
 }

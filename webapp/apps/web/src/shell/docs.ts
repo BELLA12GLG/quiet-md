@@ -24,7 +24,7 @@ export class Docs {
   private loading = new Map<Path, Promise<OpenDoc>>();
   private timers = new Map<Path, number>();
   private refs = new Map<Path, number>();
-  private listeners = new Set<(path: Path, from: unknown) => void>();
+  private listeners = new Set<(path: Path, from: unknown, change?: Change) => void>();
 
   /** The engine once loaded (it loads beside the shell: the sidebar and folder pages don't wait for it). */
   engineNow: Engine | null = null;
@@ -62,17 +62,19 @@ export class Docs {
   }
 
   /** A view changed the page: the others showing it redraw, and it is saved shortly. */
-  edited(path: Path, _c: Change, from: unknown) {
+  edited(path: Path, c: Change, from: unknown) {
     const d = this.docs.get(path);
     if (!d) return;
     d.status = "unsaved";
-    for (const l of this.listeners) l(path, from);
+    for (const l of this.listeners) l(path, from, c);
     clearTimeout(this.timers.get(path));
     this.timers.set(path, setTimeout(() => void this.save(path), SAVE_AFTER) as unknown as number);
   }
   /** The title line as it is now (unsaved edits too). */
   titleOf(path: Path): string | null { const d = this.docs.get(path); return d ? d.session.title().map((x) => x.text).join("") : null; }
-  onEdit(l: (path: Path, from: unknown) => void) { this.listeners.add(l); return () => void this.listeners.delete(l); }
+  /** `change`: what a view applied to the shared session (the others redraw those blocks); none: the
+   *  session was changed from outside (another device), the views draw it afresh. */
+  onEdit(l: (path: Path, from: unknown, change?: Change) => void) { this.listeners.add(l); return () => void this.listeners.delete(l); }
 
   async save(path: Path) {
     const d = this.docs.get(path);

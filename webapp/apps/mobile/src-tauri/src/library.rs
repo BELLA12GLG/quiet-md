@@ -306,7 +306,9 @@ impl State {
         let base = match &id { Some(id) => self.store(&root)?.file_path(id).and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| dir.clone()), None => dir.clone() };
         let src = decode(src.split(['?', '#']).next().unwrap_or(src));
         // The engine gives a picture's place resolved (an absolute path inside the folder), else as written: relative to the page.
+        // A board's pictures (its scene's `files[].path`) are named from the folder's top, `.assets/…`, as the desktop writes them.
         let p = if Path::new(&src).is_absolute() && Path::new(&src).starts_with(&dir) { PathBuf::from(&src) } else { base.join(src.trim_start_matches('/')) };
+        let p = if !p.is_file() && src.starts_with(".assets/") { dir.join(&src) } else { p };
         let rel = p.strip_prefix(&dir).ok().and_then(normalize);
         Ok(rel.map(|r| dir.join(r)).filter(|p| p.is_file()))
     }
@@ -374,6 +376,26 @@ impl State {
     }
 
     /// The file a page is kept in (to share it).
+    /// 数据库 (L7's engine, fdl_core::table::serve: SQLite natively, on the file itself): `path` a table
+    /// page's (`root#id`) or, for one embedded in a page, its `src` relative to page `doc`'s file, inside
+    /// the folder. `{status, body (base64), count?, stamp?}` or `{status, error}`, as the web's Worker answers.
+    pub fn table(&mut self, op: &str, path: &str, doc: Option<&str>, q: &[(String, String)], body: &[u8]) -> R<Value> {
+        let file = if path.contains('#') { self.file_of(path)? } else {
+            let doc = doc.ok_or("a table's src without its page")?;
+            let root = split(doc).0.to_string();
+            let dir = self.dir_of(&root).ok_or_else(|| format!("no folder {root}"))?.to_path_buf();
+            let base = self.file_of(doc)?.parent().map(Path::to_path_buf).unwrap_or_else(|| dir.clone());
+            let rel = base.join(decode(path)).strip_prefix(&dir).ok().and_then(normalize).ok_or("outside the folder")?;
+            dir.join(rel)
+        };
+        let q: Vec<(&str, &str)> = q.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        use base64::Engine as _;
+        Ok(match fdl_core::table::serve::call(op, &file, &q, body) {
+            Ok(r) => json!({ "status": 200, "body": base64::engine::general_purpose::STANDARD.encode(&r.body), "count": r.count, "stamp": r.stamp }),
+            Err((status, error)) => json!({ "status": status, "error": error }),
+        })
+    }
+
     pub fn file_of(&mut self, path: &str) -> R<PathBuf> {
         let (root, id) = split(path);
         self.store(root)?.file_path(id.ok_or("not a page")?).ok_or_else(|| "not a file".to_string())

@@ -181,6 +181,14 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
   }
 
   switch (k) {
+    // keymap.rs: home / end are the visual line's start / end on every system (Chromium on a Mac
+    // scrolls the page instead); the DOM caret moves, selectionchange takes it into the core
+    case "Home": case "End": case "Shift-Home": case "Shift-End": {
+      const s = getSelection();
+      if (!s?.rangeCount || !("modify" in s)) return false;
+      s.modify(k.startsWith("Shift") ? "extend" : "move", k.endsWith("Home") ? "backward" : "forward", "lineboundary");
+      return true;
+    }
     case "Escape": {
       if (head === TITLE) return false;
       if (cell) return false; // cell selection is the table's (L3)

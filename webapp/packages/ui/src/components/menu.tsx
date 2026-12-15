@@ -36,24 +36,11 @@ function bits({ icon, label: l, description, shortcut, inset, children }: RowBit
 }
 
 
-/** A submenu with room on neither side (a phone): kept 8px inside the window across, over its menu,
- * as the desktop's `beside` does; Radix only flips sides and shifts along the row. */
-function useKeepInside() {
-  // a callback ref: the content only mounts when its submenu opens, after the menu itself
-  return React.useCallback((el: HTMLDivElement | null) => {
-    if (!el) return;
-    let n = 0;
-    const fit = () => {
-      if (!el.isConnected) return;
-      el.style.translate = "";
-      const r = el.getBoundingClientRect(), w = document.documentElement.clientWidth;
-      const dx = r.right > w - 8 ? w - 8 - r.right : r.left < 8 ? 8 - r.left : 0;
-      if (dx) el.style.translate = `${Math.max(dx, 8 - r.left)}px 0`;
-      if (++n < 12) requestAnimationFrame(fit);
-    };
-    requestAnimationFrame(fit);
-  }, []);
-}
+/** A submenu's distance from its trigger row: `design::beside`'s 4pt gap off the menu's edge, plus the
+ *  menu's padding the row sits in (`menu_pad`, p-1); Radix places it, flipping to the left side, the
+ *  same 4pt off, when the right has no room. Its first row level with the trigger: alignOffset −pad. */
+const SUB_OFFSET = 8;
+const SUB_ALIGN = -4;
 
 // ---- DropdownMenu
 
@@ -106,10 +93,10 @@ export function DropdownMenuSubTrigger({ className, inset, icon, label: l, descr
     </DM.SubTrigger>
   );
 }
-export function DropdownMenuSubContent({ className, width = "sm", sideOffset = 2, alignOffset = -4, collisionPadding = 8, ...props }: React.ComponentProps<typeof DM.SubContent> & { width?: MenuWidth }) {
+export function DropdownMenuSubContent({ className, width = "sm", sideOffset = SUB_OFFSET, alignOffset = SUB_ALIGN, collisionPadding = 8, ...props }: React.ComponentProps<typeof DM.SubContent> & { width?: MenuWidth }) {
   return (
     <DM.Portal>
-      <DM.SubContent ref={useKeepInside()} data-slot="dropdown-menu-sub-content" data-raised="" sideOffset={sideOffset} alignOffset={alignOffset} collisionPadding={collisionPadding} className={cn(menuSurface, widths[width], className)} {...props} />
+      <DM.SubContent data-slot="dropdown-menu-sub-content" data-raised="" sideOffset={sideOffset} alignOffset={alignOffset} collisionPadding={collisionPadding} className={cn(menuSurface, widths[width], className)} {...props} />
     </DM.Portal>
   );
 }
@@ -161,10 +148,10 @@ export function ContextMenuSubTrigger({ className, inset, icon, label: l, childr
     </CM.SubTrigger>
   );
 }
-export function ContextMenuSubContent({ className, width = "sm", sideOffset = 2, alignOffset = -4, collisionPadding = 8, ...props }: React.ComponentProps<typeof CM.SubContent> & { width?: MenuWidth }) {
+export function ContextMenuSubContent({ className, width = "sm", sideOffset = SUB_OFFSET, alignOffset = SUB_ALIGN, collisionPadding = 8, ...props }: React.ComponentProps<typeof CM.SubContent> & { width?: MenuWidth }) {
   return (
     <CM.Portal>
-      <CM.SubContent ref={useKeepInside()} data-slot="context-menu-sub-content" data-raised="" sideOffset={sideOffset} alignOffset={alignOffset} collisionPadding={collisionPadding} className={cn(menuSurface, "origin-(--radix-context-menu-content-transform-origin)", widths[width], className)} {...props} />
+      <CM.SubContent data-slot="context-menu-sub-content" data-raised="" sideOffset={sideOffset} alignOffset={alignOffset} collisionPadding={collisionPadding} className={cn(menuSurface, "origin-(--radix-context-menu-content-transform-origin)", widths[width], className)} {...props} />
     </CM.Portal>
   );
 }

@@ -8,7 +8,7 @@ import type { Backend, Entry, Root } from "@quiet/backend";
 import { loadEngine, type DocSessionExt, type EngineExt } from "@quiet/core/engine";
 import type { EditorSlotProps } from "./editor-slot";
 
-export interface ShellProps { backend: Backend; Editor?: React.ComponentType<EditorSlotProps>; syncPanel?: React.ReactNode }
+export interface ShellProps { backend: Backend; Editor?: React.ComponentType<EditorSlotProps>; FileView?: React.ComponentType<any>; syncPanel?: React.ReactNode }
 
 const scheme = matchMedia("(prefers-color-scheme: dark)");
 /** The system's light or dark, followed as it changes (the editor takes it as a prop). */

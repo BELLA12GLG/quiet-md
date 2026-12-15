@@ -10,6 +10,8 @@ import { Glyph } from "./glyph";
 import type { ShellCtx } from "./ctx";
 import { askDelete, copyLink, fromCsv, link, download, duplicate, fromTemplate, make, pin, routeFor, saveTemplate, templatesFolder, templatesOf, KIND_GLYPH, type Make } from "./actions";
 import { rootOf } from "./routes";
+import { useState } from "react";
+import { useCtx } from "./ctx";
 
 export type MenuRow =
   | { label: string; icon?: string; run?: () => void; shortcut?: string; destructive?: boolean; disabled?: boolean; checked?: boolean; sub?: MenuRow[]; subWidth?: MenuWidth }
@@ -22,9 +24,26 @@ export function MenuRows({ rows, kind, width = "sm", align = "start", side }: { 
   return D ? <DropdownMenuContent width={width} align={align} side={side}>{body}</DropdownMenuContent> : <Content width={width}>{body}</Content>;
 }
 
+/** A phone's submenu: no room beside its menu on either side, so it opens in place, its rows
+ *  below its own, indented (the row says which way with its chevron). */
+function InlineSub({ r, D, icon }: { r: Extract<MenuRow, { label: string }>; D: boolean; icon?: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const I = D ? DropdownMenuItem : ContextMenuItem;
+  return <>
+    <I icon={icon} disabled={r.disabled} aria-expanded={open} data-testid="menu-inline-sub" onSelect={(e) => { e.preventDefault(); setOpen((o) => !o); }}>
+      <span className="min-w-0 flex-1 truncate">{r.label}</span>
+      <Glyph name={open ? "chevron-down" : "chevron-right"} size={12} className="ml-auto flex-none text-[var(--q-icon)]" />
+    </I>
+    {open && <div className="pl-6">{r.sub!.map((s, i) => <Row key={i} r={s} D={D} />)}</div>}
+  </>;
+}
+
 function Row({ r, D }: { r: MenuRow; D: boolean }) {
+  // a phone (the layout's breakpoint; the context reaches the menu through its portal)
+  const narrow = useCtx().ui.narrow;
   if (r === "sep") return D ? <DropdownMenuSeparator /> : <ContextMenuSeparator />;
   const icon = r.icon ? <Glyph name={r.icon} /> : undefined;
+  if (r.sub && narrow) return <InlineSub r={r as Extract<MenuRow, { label: string }>} D={D} icon={icon} />;
   if (r.sub) {
     const Sub = D ? DropdownMenuSub : ContextMenuSub, Trig = D ? DropdownMenuSubTrigger : ContextMenuSubTrigger, Cont = D ? DropdownMenuSubContent : ContextMenuSubContent;
     return <Sub><Trig icon={icon} label={r.label} disabled={r.disabled} /><Cont width={r.subWidth ?? "sm"}>{r.sub.map((s, i) => <Row key={i} r={s} D={D} />)}</Cont></Sub>;

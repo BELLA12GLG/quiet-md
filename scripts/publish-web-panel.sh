@@ -42,14 +42,19 @@ if [ -z "${DRY_RUN:-}" ]; then
 fi
 command -v brotli >/dev/null || { echo "brotli is not installed (brew install brotli)" >&2; exit 1; }
 
-# A clean copy of HEAD, built with this checkout's target folder (warm).
+# A clean copy of HEAD, its web stack built there with this checkout's target folder (warm): the engine's
+# and Mermaid's wasm for the blocks and the board (not in git), the packages from npm ci, then webapp/apps/panel's one page, panel.html
+# (API 2: everything inlined, crates/cli/src/panel/web.rs `PAGE`).
 git worktree add -q --detach "$work/src" HEAD
 trap 'git worktree remove --force "$work/src" 2>/dev/null; rm -rf "$work"' EXIT
 built="$work/web" packed="$work/web-br" list="$work/$channel.json"
-CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}" "$work/src/web/build.sh" "$built" >/dev/null || { echo "web/build.sh failed" >&2; exit 1; }
-rm -rf "$built/libraries" "$built/index.html"
-# Beside each file a brotli copy where that is much smaller (the wasm 26 → 7 MB): `quiet` fetches it instead
-# and unpacks it (R2 doesn't compress application/wasm, and a proxy may not pass it on).
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
+{ zsh "$work/src/webapp/packages/core/scripts/build-wasm.sh" && zsh "$work/src/webapp/packages/blocks/scripts/build-parts.sh" \
+  && zsh "$work/src/webapp/packages/board/scripts/build-parts.sh" && (cd "$work/src/webapp" && npm ci --no-audit --no-fund && npm run build -w @quiet/panel); } >"$work/build.log" 2>&1 \
+  || { tail -n 40 "$work/build.log" >&2; echo "the panel's build failed" >&2; exit 1; }
+mkdir -p "$built"; cp "$work/src/webapp/apps/panel/dist/panel.html" "$built/"
+# Beside each file a brotli copy where that is much smaller: `quiet` fetches it instead and unpacks it (R2
+# doesn't compress what it serves, and a proxy may not pass it on).
 (cd "$built" && find . -type f | sed 's|^\./||') | while read -r f; do
   mkdir -p "$packed/$(dirname "$f")"; brotli -q 11 -c "$built/$f" >"$packed/$f.br"
   [ $(wc -c <"$packed/$f.br") -lt $(( $(wc -c <"$built/$f") * 9 / 10 )) ] || rm "$packed/$f.br"
@@ -60,7 +65,7 @@ if [ -z "${DRY_RUN:-}" ]; then
   else minisign -S -s "$key" -m "$list" -x "$list.minisig" -t "quiet-web-panel $channel"; fi
   minisign -V -q -p "$pub" -m "$list" -x "$list.minisig" || { echo "the list's signature does not match $pub" >&2; exit 1; }
 fi
-type_of() { case "$1" in *.js) echo text/javascript ;; *.wasm) echo application/wasm ;; *.ttf) echo font/ttf ;; *.otf) echo font/otf ;; *.woff2) echo font/woff2 ;; *.json) echo application/json ;; *) echo application/octet-stream ;; esac; }
+type_of() { case "$1" in *.html) echo "text/html; charset=utf-8" ;; *.js) echo text/javascript ;; *.wasm) echo application/wasm ;; *.ttf) echo font/ttf ;; *.otf) echo font/otf ;; *.woff2) echo font/woff2 ;; *.json) echo application/json ;; *) echo application/octet-stream ;; esac; }
 (cd "$built" && find . -type f | sed 's|^\./||') | while read -r f; do
   put "web-panel/$build/$f" "$built/$f" "$(type_of "$f")" "public, max-age=31536000, immutable"
   [ -f "$packed/$f.br" ] && put "web-panel/$build/$f.br" "$packed/$f.br" application/octet-stream "public, max-age=31536000, immutable"
@@ -69,7 +74,7 @@ done
 put "web-panel/$channel.json.minisig" "$list.minisig" "text/plain; charset=utf-8" "public, max-age=300"
 put "web-panel/$channel.json" "$list" "application/json" "public, max-age=300"
 if [ -z "${DRY_RUN:-}" ]; then
-  curl -sf "$host/web-panel/$build/quiet_md.js" >/dev/null || { echo "web-panel/$build is not served" >&2; exit 1; }
+  curl -sf "$host/web-panel/$build/panel.html" >/dev/null || { echo "web-panel/$build is not served" >&2; exit 1; }
   curl -sf "$host/web-panel/$channel.json?check=$RANDOM" | grep -q "\"build\": \"$build\"" || echo "note: $host/web-panel/$channel.json does not name $build yet (cached for up to 5 minutes)" >&2
 fi
-echo "$host/web-panel/$build/ for $channel ($(wc -c <"$built/quiet_md_bg.wasm" | tr -d ' ') bytes of wasm, $(wc -c <"$packed/quiet_md_bg.wasm.br" | tr -d ' ') as brotli)"
+echo "$host/web-panel/$build/ for $channel (panel.html $(wc -c <"$built/panel.html" | tr -d ' ') bytes, $(wc -c <"$packed/panel.html.br" 2>/dev/null | tr -d ' ') as brotli)"
