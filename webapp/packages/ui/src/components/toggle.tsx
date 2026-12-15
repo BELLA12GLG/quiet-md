@@ -85,10 +85,11 @@ export interface SegmentedProps<T extends string> extends Omit<TabsPrimitive.Roo
   options: readonly { value: T; label?: React.ReactNode; icon?: React.ReactNode; disabled?: boolean; title?: string }[];
 }
 /** A segmented control picking one of `options` (`design::Segmented`): Tabs' list without panels. */
-export function Segmented<T extends string>({ value, onValueChange, options, className, ...props }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ value, onValueChange, options, className, "aria-label": name, "aria-labelledby": by, "aria-describedby": about, ...props }: SegmentedProps<T>) {
+  // the name goes to the tablist (what a screen reader stops on), not the wrapper
   return (
     <TabsPrimitive.Root data-slot="segmented" value={value} onValueChange={(v) => onValueChange(v as T)} className={className} {...props}>
-      <TabsList activateOnFocus>
+      <TabsList activateOnFocus aria-label={name} aria-labelledby={by} aria-describedby={about}>
         {options.map((o) => (
           <TabsTrigger key={o.value} value={o.value} disabled={o.disabled} title={o.title} aria-label={o.label ? undefined : o.title}>{o.icon}{o.label}</TabsTrigger>
         ))}
