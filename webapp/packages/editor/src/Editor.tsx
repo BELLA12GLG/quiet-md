@@ -140,8 +140,12 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     if (!root || composing() || dragging.current || store.extra || inField()) return;
     const s = getSelection();
     if (!s?.rangeCount || !root.contains(s.anchorNode)) return;
+    // the caret on a picture, a file, a divider (a block with no text: the browser can't show it there)
+    // stays: the browser's selection is where it was left, not where the core is (an image clicked, then ⌘C)
+    const cur = session.selection();
+    if (holdsCaret()) return;
     const dom = readDomSelection(root);
-    if (dom && !same(dom, session.selection())) applyChange(session.exec({ op: "select", selection: dom, extra: null }), { keepSelection: true });
+    if (dom && !same(dom, cur)) applyChange(session.exec({ op: "select", selection: dom, extra: null }), { keepSelection: true });
   };
   /** Does the block's DOM text already show the core's spans, one element per span as renderSpans
    *  draws them? Then the browser's typing stands and nothing is redrawn. */
@@ -274,6 +278,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       // a block selection stays until the pointer or a key moves the caret (focusing the root
       // to keep the keys puts a DOM caret somewhere: that one doesn't count)
       if (store.extra && !pointerSel.current) return;
+      // a press on a picture, a file, a divider: the block takes the caret itself (its own select); the
+      // browser's caret that the press put beside it doesn't count (else ⌘C copies nothing)
+      if (holdsCaret()) return;
       pointerSel.current = false;
       if (same(dom, cur) && !store.extra) { updateBar(); checkSlash(); checkMention(); noteCaret(); return }
       // a selection that runs out of a table cell stays the cell's
@@ -307,6 +314,18 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   };
   // hide the bar while the mouse is still selecting
   const mouseDown = useRef(false);
+  // the last press was on an object block (no text of its own): see onSel
+  const pressedObject = useRef(false);
+  /** A press on a picture, a file (a caret stop with no text), and then the caret on it: the browser's
+   *  selection is where the press left it, not where the core is (an image clicked, then ⌘C), and
+   *  isn't read back until the caret moves off or the pointer presses elsewhere. */
+  const holdsCaret = () => {
+    if (!pressedObject.current) return false;
+    // still held: the block selects itself on release
+    if (mouseDown.current) return true;
+    const c = session.selection(), root = rootRef.current;
+    return !!root && collapsed(c) && c.head.block !== TITLE && !textEl(root, c.head.block);
+  };
   const pointerSel = useRef(false);
 
   // —— slash menu ——
@@ -411,6 +430,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       readText: id => { const el = textEl(root, id); return el ? readText(el) : "" },
       apply: (c, o) => { applyChange(c, o); if (!o?.keepSelection) scrollCaretIntoView(); updateBar(); checkSlash(); checkMention(); maybeOpenSlash() },
       editable: id => !!textEl(root, id),
+      holdsCaret,
     };
     // window.__qtrace = console.log before the page loads prints what the input layer sees
     const c = input(host, { paste: false, trace: (window as unknown as { __qtrace?: (l: string) => void }).__qtrace });
@@ -666,6 +686,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   // —— column widths ——
   const onPointerDownRoot = (e: React.PointerEvent) => {
     pointerSel.current = true;
+    { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-block]"), id = b ? +b.dataset.block! : NaN;
+      // a caret stop of its own (session.units: a picture, a file — not a column's gap, a table's edge)
+      pressedObject.current = !!b && !textEl(rootRef.current!, id) && !(e.target as HTMLElement).closest("[data-text]") && session.units().includes(id) }
     const r = (e.target as HTMLElement).closest<HTMLElement>("[data-resize]");
     mouseDown.current = true;
     if (!r) return;
@@ -707,8 +730,11 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     const files = Array.from(e.dataTransfer.files);
     if (!files.length) return;
     e.preventDefault();
-    const pos = caretAt(e.clientX, e.clientY);
-    if (pos) exec({ op: "select", selection: { anchor: pos, head: pos } , extra: null });
+    // where it was let go; off the text (the title, the margin, above the page) the nearest block's start,
+    // as the desktop's drop lands by the nearest block
+    let pos = caretAt(e.clientX, e.clientY);
+    if (!pos || pos.block === TITLE) { const id = topBlockNear(e.clientY); pos = id === null ? pos : firstCaret([id]) ?? pos }
+    if (pos && pos.block !== TITLE) exec({ op: "select", selection: { anchor: pos, head: pos }, extra: null });
     void insertFiles(api, files);
   };
   const caretAt = (x: number, y: number): Pos | null => {

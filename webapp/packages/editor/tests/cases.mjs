@@ -526,6 +526,22 @@ await check("SC-007", "框选（view.rs Marquee）：页边空白处拖出框，
   await p.mouse.click(b3.x + b3.width + 40, (await b(0)).y + 4); await p.waitForTimeout(50);
   expect(await p.locator(".q-block.q-selected").count() === 0, "a click selected");
 });
+await check("SC-023", "点选图片后 ⌘C、下移、⌘V：复制出一张（光标留在图片上，不被浏览器选区拉回正文）", async P => {
+  const p = P(await page());
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await type(p, "x");
+  await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 400; c.height = 200; const g = c.getContext("2d"); g.fillStyle = "#88f"; g.fillRect(0, 0, 400, 200);
+    window.__q.view.apply(window.__q.session.exec({ op: "insertBlocks", docxml: `<p>上</p><img href="${c.toDataURL()}" align="left"/><p>下</p>` })) });
+  await p.waitForTimeout(300);
+  // from the title, as a page just opened has it (e2e SC-023)
+  { const t = await p.locator(".q-title").boundingBox(); await p.mouse.click(t.x + 4, t.y + t.height / 2) }
+  const pic = p.locator("[data-kind=image] .qb-image-img").first(); await pic.waitFor({ state: "visible" });
+  const bx = await pic.boundingBox();
+  await p.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.waitForTimeout(50);
+  await p.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.waitForTimeout(100);
+  await key(p, `${mod}+c`); await key(p, "ArrowDown"); await key(p, `${mod}+v`); await p.waitForTimeout(300);
+  expect(await p.locator("[data-kind=image]").count() === 2, `${await p.locator("[data-kind=image]").count()} images`);
+});
 await check("SC-008", "右键菜单（ctxmenu.rs）：选区不丢、行按桌面顺序；光标处「转换为」与键盘同一条路", async P => {
   const p = P(await page()); await type(p, "右键选区内容"); await key(p, `${mod}+a`);
   await p.locator(".q-blocks .q-block").first().click({ button: "right" }); await p.waitForTimeout(200);

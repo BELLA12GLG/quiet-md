@@ -76,7 +76,7 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
 
   function domSelection(): Selection | null {
     const s = root.ownerDocument.getSelection();
-    if (!s || !s.anchorNode || !s.focusNode || !root.contains(s.anchorNode)) return null;
+    if (!s || !s.anchorNode || !s.focusNode || !root.contains(s.anchorNode) || host.holdsCaret?.()) return null;
     const anchor = host.posFromDom(s.anchorNode, s.anchorOffset);
     const head = host.posFromDom(s.focusNode, s.focusOffset);
     return anchor && head ? { anchor, head } : null;
