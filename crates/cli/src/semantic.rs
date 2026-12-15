@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::{blocks, fail::{R, fail}, session::Session};
 
-fn key() -> R<String> { sem::key().ok_or_else(|| fail("no_key", "no Gemini API key").hint("set GEMINI_API_KEY, or keep it in the keychain as quiet-gemini-api-key")) }
+fn key() -> R<String> { sem::key().ok_or_else(|| fail("no_key", "no Gemini API key").hint("save your own key in the app (Settings › General › Labs › Gemini API key), or set GEMINI_API_KEY")) }
 
 impl Session {
     fn open_tops(&self) -> Vec<String> { self.tops.folders.iter().filter(|r| r.store.is_some()).map(|r| r.key.clone()).collect() }

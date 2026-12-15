@@ -25,18 +25,21 @@ pub const ROW_H: f32 = 74.;
 pub const HEAD_H: f32 = 36.;
 /// The grey rows standing in while it looks.
 const WAIT_ROWS: usize = 2;
-/// Which hits are listed: none when even the best is under `floor` (nothing in the library is about the
-/// query), else those within `spread` of the best. Calibrated 2026-12-15 on the user's library: unrelated
-/// words and gibberish top out at 0.64–0.67 (qzxv wplk 0.648, 啊啊啊啊 0.673), real questions at 0.70–0.84
-/// (肾脏如何浓缩尿液 0.782, 钱花在哪里了 0.709, 心电图 0.698). `QUIET_SEMANTIC_FLOOR` / `QUIET_SEMANTIC_SPREAD` override them.
-fn cut() -> (f32, f32) {
+/// Which hits are listed (calibrated 2026-12-15/16 on the user's library, docs/design/semantic-search-gemini-2026-12-10.md
+/// 2.1). Absolute scores don't tell: gibberish reaches 0.67 and 谁发现了枪乌贼's right answer is 0.643. What does is
+/// how far the best stands above the rest, the 20th distinct score: 0.011–0.035 for gibberish and unrelated words
+/// (qzxv wplk 0.024, 今天晚饭吃什么 0.035), 0.05–0.17 for real questions (谁发现了枪乌贼 0.054, 心电图 0.075,
+/// 规划一次旅行 0.171). So: listed when the best stands `gap` above the 20th or scores `sure` anyway, and then
+/// only the hits within `spread` of the best. `QUIET_SEMANTIC_GAP` / `_SURE` / `_SPREAD` override them.
+struct Cut { gap: f32, sure: f32, spread: f32 }
+fn cut() -> Cut {
     let env = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
-    (env("QUIET_SEMANTIC_FLOOR", 0.68), env("QUIET_SEMANTIC_SPREAD", 0.08))
+    Cut { gap: env("QUIET_SEMANTIC_GAP", 0.045), sure: env("QUIET_SEMANTIC_SURE", 0.75), spread: env("QUIET_SEMANTIC_SPREAD", 0.08) }
 }
 
 pub fn about() -> &'static str {
-    crate::settings::tr("搜索时也按意思找文字和图片（跨语言）。开启后，文档的文字和图片会发送到 Google（Gemini API）生成向量，向量只存在这台电脑上。需要 Gemini API 密钥。",
-        "Search also finds text and pictures by meaning, across languages. Turned on, your notes' text and pictures are sent to Google (Gemini API) to be embedded; the vectors stay on this computer. Needs a Gemini API key.")
+    crate::settings::tr("搜索时也按意思找文字和图片，中文也能搜到英文。开启后，文档的文字和图片会发送到 Google（Gemini API）生成向量，向量只存在这台电脑上。需要你自己的 Gemini API 密钥；免费密钥的内容可能被 Google 用来改进模型。",
+        "Search also finds text and pictures by meaning, across languages. Turned on, your notes' text and pictures are sent to Google (Gemini API) to be embedded; the vectors stay on this computer. Needs your own Gemini API key; with a free key, Google may use what is sent to improve its models.")
 }
 
 #[derive(Clone)]
@@ -49,7 +52,9 @@ pub enum Status {
     Looking,
     Hits(Vec<Hit>),
     Nothing,
-    /// No key, offline, the call failed.
+    /// No key saved yet (设置 › 通用 › 实验功能).
+    NoKey,
+    /// Offline, or the call failed.
     Unavailable,
 }
 
@@ -68,6 +73,11 @@ struct State {
     turn: u64,
     /// The answer for a query: its hits, or `None` when the call failed.
     shown: Option<(String, Option<Vec<Hit>>)>,
+    /// 设置's key field, made when first drawn, and its subscription.
+    field: Option<(Entity<crate::input::TextField>, gpui::Subscription)>,
+    /// A key being checked, or what the last check said (an error).
+    checking: bool,
+    key_error: Option<String>,
 }
 
 thread_local! { static ST: RefCell<State> = RefCell::default(); }
@@ -187,11 +197,14 @@ fn ask(a: Ask) {
 fn rank(libs: &[(String, Loaded)], v: &[f32]) -> Vec<Hit> {
     let mut per_doc: HashMap<(String, String), usize> = HashMap::new();
     let mut seen = std::collections::HashSet::new();
-    let (floor, spread) = cut();
+    let c = cut();
     let near = sem::nearest(libs, v, 60, None);
     let best = near.first().map_or(0., |n| n.0);
-    if best < floor { return vec![]; }
-    near.into_iter().filter(|(s, _, _)| *s >= best - spread)
+    let mut distinct: Vec<f32> = near.iter().map(|n| n.0).collect();
+    distinct.dedup_by(|a, b| (*a - *b).abs() < 5e-4);
+    let rest = distinct.get(19).or(distinct.last()).copied().unwrap_or(best);
+    if best < c.sure && best - rest < c.gap { return vec![]; }
+    near.into_iter().filter(|(s, _, _)| *s >= best - c.spread)
         .filter(|(_, _, it)| seen.insert(it.file.clone().unwrap_or_else(|| it.hash.clone())))
         .filter(|(_, top, it)| it.kind != "text" || { let n = per_doc.entry(((*top).clone(), it.rel.clone())).or_default(); *n += 1; *n <= 2 })
         .take(SHOWN).map(|(score, top, item)| Hit { score, top: top.clone(), item: item.clone() }).collect()
@@ -211,7 +224,7 @@ pub fn typed(q: &str, cx: &mut Context<Workspace>) {
     let Some(turn) = turn else { return };
     TURN.store(turn, Ordering::Relaxed);
     if !wanted(&q) { return; }
-    let Some(key) = key() else { return };
+    let Some(key) = key() else { cx.notify(); return };
     let t0 = Instant::now();
     cx.spawn(async move |this, cx| {
         cx.background_executor().timer(PAUSE).await;
@@ -238,7 +251,7 @@ pub fn status(q: &str) -> Status {
     if !on() || !wanted(&q) { return Status::Off; }
     ST.with(|s| {
         let s = s.borrow();
-        if matches!(s.key, Some(None)) { return Status::Unavailable; }
+        if matches!(s.key, Some(None)) { return Status::NoKey; }
         match &s.shown {
             Some((sq, h)) if *sq == q => match h { None => Status::Unavailable, Some(h) if h.is_empty() => Status::Nothing, Some(h) => Status::Hits(h.clone()) },
             _ => Status::Looking,
@@ -274,6 +287,7 @@ impl Workspace {
             Status::Off => return vec![],
             Status::Nothing => return vec![line(crate::settings::tr("按意思也没找到相关内容", "Nothing related by meaning either"))],
             Status::Unavailable => return vec![line(crate::settings::tr("语义搜索暂时不可用", "Semantic search is unavailable right now"))],
+            Status::NoKey => return vec![line(crate::settings::tr("按意思查找需要 Gemini API 密钥，在 设置 › 通用 › 实验功能 里填写", "Searching by meaning needs a Gemini API key: Settings › General › Labs"))],
             // Grey rows where the hits will be, shaped like them; the keyboard passes them by (`hits` has none).
             Status::Looking => {
                 let bar = |w: f32, h: f32| div().flex_none().w(px(w)).h(px(h)).rounded(px(3.)).bg(Theme::fill_hover());
@@ -353,4 +367,86 @@ impl Workspace {
             window.focus(&f, cx);
         }
     }
+}
+
+/// Where to get a key.
+const KEY_URL: &str = "https://aistudio.google.com/apikey";
+
+impl Workspace {
+    /// 设置 › 通用 › 实验功能: the switch, and while it is on the key (nothing read from the keychain while off).
+    pub(crate) fn semantic_settings(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        use crate::design::{Button, ButtonSize, Field, FieldSize};
+        use crate::settings::{row, switch, tr};
+        let p = crate::settings::prefs();
+        let mut rows = vec![row(tr("语义搜索", "Semantic search"), Some(about().into()),
+            switch("pref-semantic", p.semantic_search).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.semantic_search = !p.semantic_search, cx)))).into_any_element()];
+        if !p.semantic_search { return rows; }
+        let saved = key();
+        let (checking, error) = ST.with(|s| { let s = s.borrow(); (s.checking, s.key_error.clone()) });
+        let get = Button::ghost("semantic-key-get").sized(ButtonSize::Sm).label(tr("获取密钥", "Get a key"))
+            .on_click(cx.listener(|_, _, _, cx| cx.open_url(KEY_URL)));
+        let control = match &saved {
+            Some(k) => div().flex().items_center().gap(px(8.))
+                .child(div().text_size(px(13.)).text_color(crate::design::color::muted_foreground()).child(format!("····{}", k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<String>())))
+                .child(Button::outline("semantic-key-remove").sized(ButtonSize::Sm).label(tr("移除", "Remove")).on_click(cx.listener(|w, _, _, cx| forget_key(w, cx)))),
+            None => {
+                let field = ST.with(|s| s.borrow().field.as_ref().map(|f| f.0.clone())).unwrap_or_else(|| {
+                    let f = cx.new(|cx| { let mut t = crate::input::TextField::new(tr("粘贴 Gemini API 密钥", "Paste a Gemini API key"), cx); t.masked = true; t.placeholder_color = crate::design::color::placeholder(); t });
+                    let sub = cx.subscribe(&f, |w, _, ev: &crate::input::TextFieldEvent, cx| if matches!(ev, crate::input::TextFieldEvent::Submit) { save_key(w, cx) });
+                    ST.with(|s| s.borrow_mut().field = Some((f.clone(), sub)));
+                    f
+                });
+                div().flex().items_center().gap(px(8.))
+                    .child(Field::new("semantic-key").sized(FieldSize::Sm).w(px(220.)).invalid(error.is_some()).child(div().flex_1().min_w_0().child(field)))
+                    .child(Button::outline("semantic-key-save").sized(ButtonSize::Sm).disabled(checking)
+                        .label(if checking { tr("验证中…", "Checking…") } else { tr("保存", "Save") })
+                        .on_click(cx.listener(|w, _, _, cx| save_key(w, cx))))
+            }
+        };
+        let about: SharedString = match (&saved, error) {
+            (_, Some(e)) => e.into(),
+            (Some(_), None) => tr("已保存在这台电脑的钥匙串里。", "Saved in this computer's keychain.").into(),
+            (None, None) => tr("在 Google AI Studio 申请，只保存在这台电脑的钥匙串里。", "Get one in Google AI Studio; it is kept only in this computer's keychain.").into(),
+        };
+        rows.push(row(tr("Gemini API 密钥", "Gemini API key"), Some(about), div().flex().items_center().gap(px(4.)).child(get).child(control)).into_any_element());
+        rows
+    }
+}
+
+/// 保存: the key typed is tried with one call, then kept; indexing starts.
+fn save_key(w: &mut Workspace, cx: &mut Context<Workspace>) {
+    let Some(field) = ST.with(|s| s.borrow().field.as_ref().map(|f| f.0.clone())) else { return };
+    let k = field.read(cx).text.trim().to_string();
+    if k.is_empty() || ST.with(|s| s.borrow().checking) { return; }
+    ST.with(|s| { let mut s = s.borrow_mut(); s.checking = true; s.key_error = None; });
+    cx.notify();
+    let task = cx.background_spawn(async move { sem::check_key(&k).and_then(|()| sem::set_key(Some(&k))).map(|()| k) });
+    cx.spawn(async move |this, cx| {
+        let r = task.await;
+        let _ = this.update(cx, |w, cx| {
+            ST.with(|s| {
+                let mut s = s.borrow_mut();
+                s.checking = false;
+                match &r {
+                    Ok(k) => { s.key = Some(Some(k.clone())); s.field = None; s.started = false; s.shown = None; s.wanted.clear(); }
+                    Err(e) => s.key_error = Some(if e.contains(" 400") || e.contains(" 403") || e.contains("API key") {
+                        crate::settings::tr("这个密钥用不了，请检查后重试。", "This key doesn't work; check it and try again.").to_string()
+                    } else { crate::localized_format!("没能验证密钥：{}", "Couldn't check the key: {}", e.chars().take(80).collect::<String>()) }),
+                }
+            });
+            if r.is_ok() { ensure(w, cx); }
+            cx.notify();
+        });
+    }).detach();
+}
+
+/// 移除: the key forgotten here, indexing stopped (the index stays, for when a key comes back).
+fn forget_key(w: &mut Workspace, cx: &mut Context<Workspace>) {
+    if let Err(e) = sem::set_key(None) { w.show_toast_kind(crate::ui::ToastKind::Error, &e, cx); return; }
+    ST.with(|s| {
+        let mut s = s.borrow_mut();
+        if let Some((_, stop)) = s.running.take() { stop.store(true, Ordering::Relaxed); }
+        s.key = Some(None); s.started = false; s.shown = None; s.wanted.clear(); s.key_error = None;
+    });
+    cx.notify();
 }

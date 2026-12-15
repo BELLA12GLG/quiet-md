@@ -1,8 +1,8 @@
-//! 语义搜索实验 (branch exp/gemini-embedding, docs/design/semantic-search-gemini-2026-12-10.md):
+//! 语义搜索 (实验功能, off unless the person turns it on; docs/design/semantic-search-gemini-2026-12-10.md):
 //! a library's text, a few blocks at a time, and its pictures, PDFs, audio and video go to Gemini
 //! Embedding 2; the vectors stay on this computer, outside the library (they are made again from
 //! it, so they never sync). The app's 搜索 and `quiet search --semantic` rank them by cosine.
-//! The key: `GEMINI_API_KEY`, else the keychain's `quiet-gemini-api-key` (macOS).
+//! The key is the person's own (`set_key`, 设置 › 通用 › 实验功能), or `GEMINI_API_KEY`.
 
 use std::{collections::HashMap, path::{Path, PathBuf}, sync::{Mutex, atomic::{AtomicBool, AtomicUsize, Ordering}}, time::{Duration, Instant, UNIX_EPOCH}};
 
@@ -86,13 +86,64 @@ fn save(dir: &Path, l: &Loaded) -> Result<(), String> {
     std::fs::rename(tmp, dir.join("index.json")).map_err(|e| e.to_string())
 }
 
-/// The API key, when there is one.
+/// Where the person's own Gemini API key is kept: the system keychain (macOS through `security`, so the app
+/// and `quiet` share it without a prompt; Windows' and Linux's through `keyring`). Quiet ships no key.
+const KEY_SERVICE: &str = "quiet-gemini-api-key";
+
+/// The API key, when there is one: `GEMINI_API_KEY`, else the one saved (`set_key`).
 pub fn key() -> Option<String> {
     if let Ok(k) = std::env::var("GEMINI_API_KEY") && !k.trim().is_empty() { return Some(k.trim().to_string()); }
-    if !cfg!(target_os = "macos") { return None; }
-    let o = std::process::Command::new("/usr/bin/security").args(["find-generic-password", "-s", "quiet-gemini-api-key", "-w"]).output().ok()?;
-    let k = String::from_utf8_lossy(&o.stdout).trim().to_string();
-    (o.status.success() && !k.is_empty()).then_some(k)
+    saved_key()
+}
+
+/// The key saved in the keychain.
+pub fn saved_key() -> Option<String> { saved_in(KEY_SERVICE) }
+
+/// Save the person's key (`Some`), or forget it (`None`).
+pub fn set_key(k: Option<&str>) -> Result<(), String> { set_in(KEY_SERVICE, k) }
+
+fn saved_in(service: &str) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let o = std::process::Command::new("/usr/bin/security").args(["find-generic-password", "-s", service, "-w"]).output().ok()?;
+        let k = String::from_utf8_lossy(&o.stdout).trim().to_string();
+        (o.status.success() && !k.is_empty()).then_some(k)
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "android")))]
+    { keyring::Entry::new(service, "default").ok()?.get_password().ok().filter(|k| !k.trim().is_empty()) }
+    #[cfg(target_os = "android")]
+    { keyring_core::Entry::new(service, "default").ok()?.get_password().ok().filter(|k| !k.trim().is_empty()) }
+}
+
+fn set_in(service: &str, k: Option<&str>) -> Result<(), String> {
+    let k = k.map(str::trim).filter(|k| !k.is_empty());
+    if k.is_some_and(|k| k.chars().any(|c| !c.is_ascii_graphic())) { return Err("not an API key".into()); }
+    #[cfg(target_os = "macos")]
+    {
+        let security = |args: &[&str]| std::process::Command::new("/usr/bin/security").args(args).output().map_err(|e| e.to_string());
+        // every copy, whatever its account, so the one read is the one saved
+        while security(&["delete-generic-password", "-s", service])?.status.success() {}
+        let Some(k) = k else { return Ok(()) };
+        // through `security -i`'s stdin, so the key never shows in a process list
+        use std::io::Write;
+        let mut c = std::process::Command::new("/usr/bin/security").arg("-i").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+        c.stdin.take().ok_or("no stdin")?.write_all(format!("add-generic-password -s {service} -a default -l \"Quiet Gemini API key\" -w {k}\n").as_bytes()).map_err(|e| e.to_string())?;
+        let o = c.wait_with_output().map_err(|e| e.to_string())?;
+        if saved_in(service).as_deref() == Some(k) { Ok(()) } else { Err(format!("keychain: {}", String::from_utf8_lossy(&o.stderr).trim())) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        #[cfg(not(target_os = "android"))]
+        let e = keyring::Entry::new(service, "default").map_err(|e| e.to_string())?;
+        #[cfg(target_os = "android")]
+        let e = keyring_core::Entry::new(service, "default").map_err(|e| e.to_string())?;
+        match k { Some(k) => e.set_password(k).map_err(|e| e.to_string()), None => { let _ = e.delete_credential(); Ok(()) } }
+    }
+}
+
+/// Whether `k` is a working key: one tiny call (a refused key answers 400 or 403).
+pub fn check_key(k: &str) -> Result<(), String> {
+    embed_query(k, Query::Words("Quiet"), &Mutex::new(Usage::default())).map(|_| ())
 }
 
 /// Tokens sent, by kind, and calls made.
@@ -456,6 +507,21 @@ pub fn nearest<'a, L>(libs: &'a [(L, Loaded)], q: &[f32], k: usize, only: Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A key saved is the one read back, saved again it replaces the first, forgotten it is gone.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn key_round_trip() {
+        let svc = format!("quiet-gemini-api-key-test-{}", std::process::id());
+        set_in(&svc, Some("AIza-test-one")).unwrap();
+        assert_eq!(saved_in(&svc).as_deref(), Some("AIza-test-one"));
+        set_in(&svc, Some("  AIza-test-two ")).unwrap();
+        assert_eq!(saved_in(&svc).as_deref(), Some("AIza-test-two"));
+        assert!(set_in(&svc, Some("two words")).is_err());
+        assert_eq!(saved_in(&svc).as_deref(), Some("AIza-test-two"));
+        set_in(&svc, None).unwrap();
+        assert_eq!(saved_in(&svc), None);
+    }
 
     /// Chunks follow headings and blocks; a second pass with nothing changed reads and sends nothing.
     #[test]

@@ -2161,10 +2161,7 @@ impl Workspace {
                         |w, i, cx| w.set_pref(|p| p.search_engine = ["", "baidu", "bing", "duckduckgo"][i].into(), cx), cx)
                 }).into_any_element(),
             ]).collect()))
-            .when(!cfg!(target_family = "wasm") && !cfg!(target_os = "ios"), |d| d.child(group("group-labs", Some(tr("实验功能", "Labs")), vec![
-                row(tr("语义搜索", "Semantic search"), Some(semantic_about().into()),
-                    switch("pref-semantic", p.semantic_search).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.semantic_search = !p.semantic_search, cx)))).into_any_element(),
-            ])))
+            .children(self.labs_group(cx))
             .into_any_element()
     }
 
@@ -3805,10 +3802,12 @@ mod prefs_tests {
     }
 }
 
-/// 实验功能 › 语义搜索's description (the row isn't shown on the web or the phone, where there is no such module).
-fn semantic_about() -> &'static str {
-    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
-    { crate::semantic::about() }
-    #[cfg(any(target_family = "wasm", target_os = "ios"))]
-    { "" }
+impl Workspace {
+    /// 通用 › 实验功能: 语义搜索 (not on the web or the phone, where there is no such module).
+    fn labs_group(&self, cx: &mut Context<Self>) -> Option<Div> {
+        #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+        { Some(group("group-labs", Some(tr("实验功能", "Labs")), self.semantic_settings(cx))) }
+        #[cfg(any(target_family = "wasm", target_os = "ios"))]
+        { let _ = cx; None }
+    }
 }
