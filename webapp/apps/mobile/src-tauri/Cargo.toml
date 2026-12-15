@@ -1,0 +1,47 @@
+# Quiet on phones and tablets (docs/design/web-stack.md, line L9): the web client in Tauri 2's
+# WebView, fdl_core natively for the library on the device, cloud sync, the session in the
+# system's keychain and end-to-end encryption. Its own workspace, so the repository's root
+# Cargo.toml (the desktop app) stays as it is; fdl_core comes in by path.
+[package]
+name = "quiet_mobile"
+version = "0.2.12"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+name = "quiet_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+# No Mermaid natively: the editor in the WebView draws it (crates/web-parts).
+fdl_core = { path = "../../../../crates/core", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+web-time = "1"
+log = "0.4"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSData", "NSDate", "NSDictionary", "NSEnumerator", "NSError", "NSObject", "NSString", "NSURL", "NSURLRequest", "NSURLResponse", "NSURLSession"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+keyring-core = "=1.1.0"
+android-native-keyring-store = "=2.0.0"
+ndk-context = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+strip = "debuginfo"
+
+[workspace]

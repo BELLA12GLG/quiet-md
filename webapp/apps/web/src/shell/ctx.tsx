@@ -1,0 +1,46 @@
+// What every part of the shell reaches: the store, the open documents, the engine, the host's extras.
+import { createContext, useContext } from "react";
+import type { Engine } from "@quiet/core";
+import type { ShellStore } from "./store";
+import type { Docs } from "./docs";
+import type { ShellBackend } from "./backend";
+
+export interface ShellUi {
+  /** 搜索 (⌘J) and 快速打开. */
+  search(open: boolean, query?: string): void;
+  /** A phone's drawer. */
+  drawer(open: boolean): void;
+  /** The tree row being renamed (a path), and starting one. */
+  rename(path: string | null): void;
+  renaming: string | null;
+  /** Ask before something that can't be undone. */
+  confirm(o: { title: string; body?: string; action: string; destructive?: boolean; run(): void }): void;
+  /** 移动到: pick a folder. */
+  moveTo(paths: string[]): void;
+  /** 文档信息 of a page. */
+  info(path: string | null): void;
+  /** 版本历史 of a page. */
+  history(path: string | null): void;
+  narrow: boolean;
+}
+
+export interface ShellCtx {
+  store: ShellStore;
+  docs: Docs;
+  engine: Engine | null;
+  backend: ShellBackend;
+  ui: ShellUi;
+  /** The host's 同步 settings (L6's SyncSettings); none: 设置 says sync comes with the app. */
+  syncPanel?: React.ReactNode;
+  /** The editor for a page (L2's `<Editor>`), given by the app; none: a read-only preview. */
+  Editor?: React.ComponentType<EditorSlotProps>;
+  /** A board or 数据库 file's own page (L8's BoardFileView, L7's TablePage), given by the app; none: they open as pages. */
+  FileView?: React.ComponentType<FileViewProps>;
+}
+
+export interface FileViewProps { path: string; kind: "board" | "table"; dark: boolean }
+
+export interface EditorSlotProps { session: import("@quiet/core").DocSession; path: string; dark: boolean; look: "feishu" | "craft"; onChange(c: import("@quiet/core").Change): void; rev: number }
+
+export const Ctx = createContext<ShellCtx | null>(null);
+export function useCtx(): ShellCtx { const c = useContext(Ctx); if (!c) throw new Error("outside <Shell>"); return c; }

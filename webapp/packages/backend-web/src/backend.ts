@@ -5,6 +5,7 @@
 // (cloud/web `/auth/*`, the session cookie); signing out clears this browser's copies first.
 import type { Backend, Conflict, Entry, Opened, Path, Root, SyncState, Trashed, Version } from "@quiet/backend";
 import { Rpc } from "./rpc";
+import { t } from "@quiet/ui/i18n";
 import type { EngineState, LibEvent, OpenedLib, PageToSync, SyncToPage, Unlock } from "./protocol";
 import { OPFS_ROOT } from "./protocol";
 import { call, emailStart, emailVerify, testSignIn } from "./cloud";
@@ -86,7 +87,7 @@ export class WebBackend implements Backend {
     this.sync_.onmessage = (e: MessageEvent<SyncToPage>) => this.fromSync(e.data);
     this.sync_.onerror = (e) => { console.error("sync worker", e); this.set({ fatal: e.message || "The sync worker stopped." }); };
     const ch = new MessageChannel();
-    await this.rpc.call("init", { lang: this.o.lang ?? navigator.language, guides: this.o.guides ?? null });
+    await this.rpc.call("init", { lang: this.o.lang ?? navigator.language, guides: this.o.guides ?? null, untitled: t("未命名文档", "Untitled document") });
     await this.rpc.call("port", ch.port1);
     this.post({ t: "hello", library: this.o.library ?? null, lib: ch.port2, wasm: this.o.syncWasm }, [ch.port2]);
     addEventListener("online", () => { this.set({ online: true }); this.post({ t: "online" }); });
@@ -179,7 +180,12 @@ export class WebBackend implements Backend {
   close(path: Path) { return this.rpc.call<void>("close", path); }
   create(folder: Path, title: string, kind: Entry["kind"]) { return this.rpc.call<Entry>("create", folder, title, kind); }
   rename(path: Path, title: string) { return this.rpc.call<Path>("rename", path, title); }
-  move(paths: Path[], to: Path, _before?: Path) { return this.rpc.call<void>("move", paths, to); }
+  move(paths: Path[], to: Path, before?: Path) { return this.rpc.call<void>("move", paths, to, before); }
+  saveVersion(path: Path) { return this.rpc.call<boolean>("saveVersion", path); }
+  /** 从 CSV 新建: where a new 数据库 named `name` goes in `folder`, and, once the table engine has
+   *  written it there, the page it became. */
+  tableFile(folder: Path, name: string) { return this.rpc.call<string>("tableFile", folder, name); }
+  adopt(file: string) { return this.rpc.call<Path>("adopt", file); }
   trash(paths: Path[]) { return this.rpc.call<void>("trash", paths); }
   pin(path: Path, on: boolean) { return this.rpc.call<void>("pin", path, on); }
   async assetUrl(doc: Path, src: string): Promise<string> {
@@ -204,7 +210,7 @@ export class WebBackend implements Backend {
   onChange(cb: (paths: Path[]) => void) { this.changes.add(cb); return () => void this.changes.delete(cb); }
   onSync(cb: (s: SyncState) => void) { this.syncs.add(cb); return () => void this.syncs.delete(cb); }
   onState(cb: (s: WebState) => void) { this.states.add(cb); cb(this.state); return () => void this.states.delete(cb); }
-  async table(call: string, _args: unknown): Promise<unknown> { throw new Error(`数据库 isn't wired in the browser backend yet (${call}): line L7`); }
+  async table(call: string, args: unknown): Promise<unknown> { return this.rpc.call("table", call, args); }
 
   sync(): SyncState {
     const s = this.state;

@@ -1034,7 +1034,9 @@ pub(crate) fn in_cloud(path: &Path) -> bool { crate::vfs::is_dataless(path) || p
 /// How long a write waits for files of this device's own to come down
 /// from iCloud (优化 Mac 储存空间 moves even those to the cloud), and how
 /// long after it gave up it asks again without waiting.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 const FETCH_WAIT: std::time::Duration = std::time::Duration::from_millis(if cfg!(test) { 300 } else { 6000 });
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 const FETCH_RESPITE: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[cfg(test)]
@@ -1068,6 +1070,7 @@ fn ask_download(path: &Path) {
 /// whether every one is here now. Those that came are no longer held: the
 /// caller reads them again before writing.
 pub(crate) fn fetch(paths: &[PathBuf]) -> bool {
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
     static GAVE_UP: std::sync::Mutex<Option<web_time::Instant>> = std::sync::Mutex::new(None);
     for p in paths { ask_download(p); }
     let here = || paths.iter().all(|p| !in_cloud(p));

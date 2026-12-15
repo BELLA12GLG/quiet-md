@@ -53,9 +53,11 @@ assert.ok(Array.isArray(s.wordAt(p, 0)));
 s.dispose();
 
 // Strings: Japanese, with English under what it lacks.
-const ja = await engine.loadStrings("ja");
-assert.equal(engine.strings("ja")["新建文档"], "新規ドキュメント");
-assert.ok(Object.keys(ja).length > 2000);
+// strings come from the app (@quiet/ui/i18n's `strings`), fetched once per language
+const { loadEngine } = await import("../src/engine.ts");
+const e2 = await loadEngine({ l10n: async (lang) => (lang === "ja" ? { "新建文档": "新規ドキュメント" } : {}) });
+await e2.loadStrings("ja");
+assert.equal(e2.strings("ja")["新建文档"], "新規ドキュメント");
 assert.deepEqual(engine.strings("zh"), {});
 
 // Boards and exports.

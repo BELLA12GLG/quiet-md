@@ -2,40 +2,18 @@
 // crosses the boundary; ids are plain numbers (fdl_core counts them up from 1, far below 2^53).
 // Offsets are UTF-16 on this side: the Rust side converts every one.
 import init, * as w from "#core";
-import type { BlockId, Change, Copied, DocSession, Engine, Extra, Op, RenderBlock, Selection, Span } from "./index";
+import type { BlockId, Change, Copied, DocSession, Engine, Extra, Op, RenderBlock, Selection, Span, Thread, Typing } from "./index";
 
-/** 设置 › 编辑: how typing behaves (`editor::core::Typing`). */
-export interface Typing {
-  mdShortcuts?: boolean; autoPair?: boolean; smartPunct?: boolean; calc?: boolean;
-  /** 2 or 4 spaces, or 0 for a tab, in code blocks. */
-  codeIndent?: 0 | 2 | 4;
-  backspaceToTitle?: boolean;
-  /** 中英文之间自动加空格. */
-  cjkSpacing?: boolean;
-}
+export type { Typing } from "./index";
 
-/** What a session offers beyond the contract (proposed to L0 for index.ts). */
-export interface DocSessionExt extends DocSession {
-  /** The front matter's YAML (属性), null when the page has no say. */
-  props(): string | null;
-  extra(): Extra;
-  setTyping(t: Typing): void;
-  /** The word round `offset` (double-click), in UTF-16 offsets; UAX #29, so a run of 汉字 is
-   *  one word a character: use `wordAt` from ./segment for Chinese and Japanese. */
-  wordAt(block: BlockId, offset: number): [number, number] | null;
-  /** The document as DocxXML whatever its file is: what `Library.saveDoc` takes. */
-  docxml(): string;
-}
-
+/** The contract's session and engine; the engine also hands out the raw bindings (the library in a
+ *  Worker, boards, exports, 数据表). */
+export type DocSessionExt = DocSession;
 export interface EngineExt extends Engine {
-  open(bytes: Uint8Array, kind: "xml" | "md", name: string): DocSessionExt;
-  /** Fetch a language's strings for `strings` (zh needs none: the keys are its text). */
-  loadStrings(lang: string): Promise<Record<string, string>>;
-  /** The raw bindings: the library (in a Worker), boards, exports, 数据表. */
   readonly wasm: typeof w;
 }
 
-class Session implements DocSessionExt {
+class Session implements DocSession {
   private s: w.DocSession;
   constructor(s: w.DocSession) { this.s = s }
   title(): Span[] { return JSON.parse(this.s.title()) }
@@ -52,8 +30,7 @@ class Session implements DocSessionExt {
   extra(): Extra { return JSON.parse(this.s.extra()) }
   exec(op: Op): Change { return JSON.parse(this.s.exec(JSON.stringify(op))) }
   copy(): Copied | null { return JSON.parse(this.s.copy()) }
-  /** 评论: the threads (L3 proposal for the contract). */
-  threads(): unknown[] { return JSON.parse(this.s.threads()) }
+  threads(): Thread[] { return JSON.parse(this.s.threads()) }
   units(): BlockId[] { return Array.from(this.s.units()) }
   generation(): number { return this.s.generation() }
   serialize(): Uint8Array { return this.s.serialize() }
@@ -69,7 +46,8 @@ const strings = new Map<string, Record<string, string>>([["zh", {}]]);
 export interface LoadOptions {
   /** The wasm: a URL, its bytes or a compiled module (Node, tests); default: beside the glue. */
   wasm?: URL | string | BufferSource | WebAssembly.Module;
-  /** Where `<lang>.json` are (scripts/l10n.py), or how to get one; default: wasm/l10n/ beside the glue. */
+  /** A language's strings: a function (the app passes @quiet/ui/i18n's `strings`), or a URL of
+   *  `<lang>.json` files; default: none (every language shows the Chinese source). */
   l10n?: URL | string | ((lang: string) => Promise<Record<string, string>>);
   /** A language to have ready for `strings` from the start. */
   lang?: string;
@@ -80,7 +58,7 @@ let ready: Promise<unknown> | null = null;
 export async function loadEngine(opts: LoadOptions = {}): Promise<EngineExt> {
   ready ??= opts.wasm ? init({ module_or_path: opts.wasm }) : init();
   await ready;
-  const base = opts.l10n ?? new URL("../wasm/l10n/", import.meta.url);
+  const base = opts.l10n ?? (async () => ({}));
   const engine: EngineExt = {
     open(bytes, kind, name) { return new Session(w.openDoc(bytes, kind, name)) },
     strings(lang) {
@@ -101,6 +79,7 @@ export async function loadEngine(opts: LoadOptions = {}): Promise<EngineExt> {
       strings.set(lang, s);
       return s;
     },
+    highlight(code, lang) { return JSON.parse(w.highlight(code, lang)) },
     wasm: w,
   };
   if (opts.lang) await engine.loadStrings(opts.lang);

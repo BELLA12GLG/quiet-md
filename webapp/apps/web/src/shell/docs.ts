@@ -1,0 +1,117 @@
+// Open documents: one engine session per page however many tabs or panes show it (the same Core, so
+// two panes on one page edit as one; each view redraws when another changes it, `onEdit`), saved a
+// moment after each change as the desktop's editor saves, and let go when no tab shows it.
+import type { Change, DocSession, Engine } from "@quiet/core";
+import type { Path } from "@quiet/backend";
+import type { ShellBackend } from "./backend";
+
+export type SaveStatus = "saved" | "saving" | "unsaved" | "failed";
+
+export interface OpenDoc {
+  path: Path;
+  session: DocSession;
+  gen: number;
+  status: SaveStatus;
+  error?: string;
+  /** Bumped when the page changed under the views (another pane, the sync, 恢复): they redraw. */
+  rev: number;
+}
+
+const SAVE_AFTER = 600;
+
+export class Docs {
+  private docs = new Map<Path, OpenDoc>();
+  private loading = new Map<Path, Promise<OpenDoc>>();
+  private timers = new Map<Path, number>();
+  private refs = new Map<Path, number>();
+  private listeners = new Set<(path: Path, from: unknown) => void>();
+
+  constructor(private backend: ShellBackend, private engine: Engine | null) {
+    backend.onChange((paths) => { for (const p of paths) void this.outside(p); });
+  }
+
+  get(path: Path) { return this.docs.get(path) ?? null; }
+
+  open(path: Path, title = ""): Promise<OpenDoc> {
+    const have = this.docs.get(path);
+    if (have) return Promise.resolve(have);
+    let p = this.loading.get(path);
+    if (!p) {
+      if (!this.engine) return Promise.reject(new Error("no engine"));
+      const engine = this.engine;
+      p = this.backend.open(path).then((o) => {
+        const doc: OpenDoc = { path, session: engine.open(o.bytes, o.kind, title), gen: o.gen, status: "saved", rev: 0 };
+        this.docs.set(path, doc);
+        this.loading.delete(path);
+        return doc;
+      }, (e) => { this.loading.delete(path); throw e; });
+      this.loading.set(path, p);
+    }
+    return p;
+  }
+
+  retain(path: Path) { this.refs.set(path, (this.refs.get(path) ?? 0) + 1); }
+  release(path: Path) {
+    const n = (this.refs.get(path) ?? 1) - 1;
+    if (n > 0) { this.refs.set(path, n); return; }
+    this.refs.delete(path);
+    // kept a while: a page left and come back to (back, a tab switched) opens at once
+    setTimeout(() => { if (!this.refs.has(path)) void this.close(path); }, 30_000);
+  }
+
+  /** A view changed the page: the others showing it redraw, and it is saved shortly. */
+  edited(path: Path, _c: Change, from: unknown) {
+    const d = this.docs.get(path);
+    if (!d) return;
+    d.status = "unsaved";
+    for (const l of this.listeners) l(path, from);
+    clearTimeout(this.timers.get(path));
+    this.timers.set(path, setTimeout(() => void this.save(path), SAVE_AFTER) as unknown as number);
+  }
+  onEdit(l: (path: Path, from: unknown) => void) { this.listeners.add(l); return () => void this.listeners.delete(l); }
+
+  async save(path: Path) {
+    const d = this.docs.get(path);
+    if (!d || d.status === "saved") return;
+    clearTimeout(this.timers.get(path));
+    d.status = "saving";
+    const ext = d.session as DocSession & { docxml?: () => string };
+    const bytes = ext.docxml ? new TextEncoder().encode(ext.docxml()) : d.session.serialize();
+    try { d.gen = await this.backend.save(path, bytes, d.gen); d.status = "saved"; d.error = undefined; }
+    catch (e) {
+      const c = (e as { conflict?: { bytes: Uint8Array; gen: number } }).conflict;
+      if (c) { d.session.receive(c.bytes); d.gen = c.gen; d.rev++; d.status = "saved"; for (const l of this.listeners) l(path, null); }
+      else { d.status = "failed"; d.error = String((e as Error).message ?? e); }
+    }
+  }
+  async saveAll() { await Promise.all([...this.docs.keys()].map((p) => this.save(p))); }
+
+  /** The page changed elsewhere: merged into the open session by the core. */
+  private async outside(path: Path) {
+    const d = this.docs.get(path);
+    if (!d || d.status !== "saved") return;
+    try {
+      const o = await this.backend.open(path);
+      if (o.gen === d.gen) return;
+      d.session.receive(o.bytes); d.gen = o.gen; d.rev++;
+      for (const l of this.listeners) l(path, null);
+    } catch { /* gone: the shell closes its tabs */ }
+  }
+
+  /** 恢复 put another version in place: the session starts again from it. */
+  replace(path: Path, bytes: Uint8Array, gen: number) {
+    const d = this.docs.get(path);
+    if (!d) return;
+    d.session.receive(bytes); d.gen = gen; d.rev++; d.status = "saved";
+    for (const l of this.listeners) l(path, null);
+  }
+
+  private async close(path: Path) {
+    await this.save(path);
+    const d = this.docs.get(path);
+    if (!d || this.refs.has(path)) return;
+    this.docs.delete(path);
+    d.session.dispose();
+    void this.backend.close?.(path);
+  }
+}

@@ -7,6 +7,7 @@ pub mod extras;
 pub mod library;
 pub mod render;
 pub mod session;
+pub mod table;
 pub mod utf16;
 #[cfg(target_family = "wasm")]
 mod wasm;

@@ -2,7 +2,7 @@
 // the contract in @quiet/core and the desktop's editor::Core closely enough to drive the editor view:
 // typing, Enter / Backspace / merges, cross-block deletes, marks, indent, turn into, moves, paste,
 // Markdown shortcuts and undo. The real behaviour is fdl_core's; where this differs, fdl_core wins.
-import type { BlockId, BlockKind, Change, Copied, DocSession, Engine, Extra, InlineObject, Marks, Op, Pos, RenderBlock, Selection, Span } from "@quiet/core";
+import type { BlockId, BlockKind, Change, Copied, DocSession, Engine, Extra, Thread, Typing, InlineObject, Marks, Op, Pos, RenderBlock, Selection, Span } from "@quiet/core";
 import { emptyDoc, newBlock, push, readDocxml, sameMarks, writeBlocks, writeDoc, writeSpans, type MBlock, type MDoc } from "./docxml";
 
 const TITLE = 0;
@@ -60,7 +60,7 @@ function graphemeAfter(t: string, at: number): number {
 export class MockSession implements DocSession {
   doc: MDoc;
   sel: Selection = { anchor: { block: TITLE, offset: 0 }, head: { block: TITLE, offset: 0 } };
-  extra: Extra = null;
+  ext: Extra = null;
   gen = 1;
   pending: Marks | null = null;
   private undoStack: Snap[] = [];
@@ -110,6 +110,18 @@ export class MockSession implements DocSession {
     return out;
   }
   serialize() { return new TextEncoder().encode(writeDoc(this.doc)) }
+  extra(): Extra { return this.ext }
+  threads(): Thread[] { return [] }
+  props(): string | null { return null }
+  setTyping(_t: Typing) {}
+  wordAt(block: BlockId, offset: number): [number, number] | null {
+    const t = this.b(block)?.spans.map(s => s.text).join("") ?? "";
+    let a = offset, b = offset;
+    while (a > 0 && /\w/.test(t[a - 1]!)) a--;
+    while (b < t.length && /\w/.test(t[b]!)) b++;
+    return a < b ? [a, b] : null;
+  }
+  docxml() { return writeDoc(this.doc) }
   receive(bytes: Uint8Array): Change {
     const { doc, ids } = readDocxml(new TextDecoder().decode(bytes));
     doc.roots = ids;
@@ -136,7 +148,7 @@ export class MockSession implements DocSession {
     const u = this.units();
     return u.indexOf(a.block) <= u.indexOf(b.block) ? [a, b] : [b, a];
   }
-  private caret(p: Pos) { this.sel = { anchor: { ...p }, head: { ...p } }; this.extra = null }
+  private caret(p: Pos) { this.sel = { anchor: { ...p }, head: { ...p } }; this.ext = null }
   private remove(id: BlockId) {
     // (already out of its list when a merge moved its children up: indexOf -1 would drop the last one)
     const sib = this.siblings(id), at = sib.indexOf(id);
@@ -151,7 +163,7 @@ export class MockSession implements DocSession {
     sib.splice(sib.indexOf(ref) + 1, 0, b.id);
     this.touched.add(b.id); this.structural = true;
   }
-  private snapshot(): Snap { return { doc: clone(this.doc), sel: clone(this.sel), extra: clone(this.extra) } }
+  private snapshot(): Snap { return { doc: clone(this.doc), sel: clone(this.sel), extra: clone(this.ext) } }
   private record(kind: string) {
     if (this.group && this.grouped) return;
     if (kind === "type" && this.coalesce === "type") return;
@@ -162,7 +174,7 @@ export class MockSession implements DocSession {
     if (this.group) this.grouped = true;
   }
   private finish(): Change {
-    const c: Change = { blocks: [...this.touched].filter(id => this.doc.blocks.has(id)), removed: [...this.removedSet], structure: this.structural, title: this.titleChanged, selection: this.sel, extra: this.extra, generation: ++this.gen };
+    const c: Change = { blocks: [...this.touched].filter(id => this.doc.blocks.has(id)), removed: [...this.removedSet], structure: this.structural, title: this.titleChanged, selection: this.sel, extra: this.ext, generation: ++this.gen };
     this.touched.clear(); this.removedSet.clear(); this.structural = false; this.titleChanged = false;
     return c;
   }
@@ -174,8 +186,8 @@ export class MockSession implements DocSession {
 
   /** Delete the selected text (and blocks between); the caret lands at the start. */
   private deleteSelection(): boolean {
-    if (this.extra && "blocks" in this.extra && this.extra.blocks.length) {
-      const ids = this.extra.blocks;
+    if (this.ext && "blocks" in this.ext && this.ext.blocks.length) {
+      const ids = this.ext.blocks;
       const u = this.units();
       const firstUnit = u.indexOf(ids[0]!);
       const anchorBefore = u.slice(0, Math.max(0, firstUnit)).reverse().find(id => !ids.includes(id));
@@ -352,7 +364,7 @@ export class MockSession implements DocSession {
     }
   }
   private selectedBlocks(): BlockId[] {
-    if (this.extra && "blocks" in this.extra) return this.extra.blocks;
+    if (this.ext && "blocks" in this.ext) return this.ext.blocks;
     const [s, e] = this.order(this.sel.anchor, this.sel.head);
     if (s.block === TITLE) return [];
     const u = this.units();
@@ -362,7 +374,7 @@ export class MockSession implements DocSession {
   private tops(ids: BlockId[]) { return ids.filter(id => !ids.some(o => o !== id && this.isAncestor(o, id))) }
 
   private forEachRange(f: (id: BlockId, from: number, to: number) => void) {
-    if (this.extra && "blocks" in this.extra) { for (const id of this.extra.blocks) f(id, 0, len(this.b(id).spans)); return }
+    if (this.ext && "blocks" in this.ext) { for (const id of this.ext.blocks) f(id, 0, len(this.b(id).spans)); return }
     const [s, e] = this.order(this.sel.anchor, this.sel.head);
     if (s.block === e.block) { f(s.block, s.offset, e.offset); return }
     const u = this.units();
@@ -373,7 +385,7 @@ export class MockSession implements DocSession {
   private mapMarks(f: (m: Marks) => Marks) {
     this.forEachRange((id, a, b) => { if (a < b) { const sp = this.spansOf(id); this.setSpans(id, [...slice(sp, 0, a), ...slice(sp, a, b).map(s => ({ text: s.text, marks: s.marks.inline ? s.marks : f({ ...s.marks }) })), ...slice(sp, b, Infinity)]) } });
   }
-  private collapsed() { const { anchor: a, head: h } = this.sel; return !this.extra && a.block === h.block && a.offset === h.offset }
+  private collapsed() { const { anchor: a, head: h } = this.sel; return !this.ext && a.block === h.block && a.offset === h.offset }
 
   exec(op: Op): Change {
     switch (op.op) {
@@ -381,7 +393,7 @@ export class MockSession implements DocSession {
         // a caret that stays where it is keeps the marks toggled there (the input layer re-sends the
         // DOM's caret after every read-back)
         const s = op.selection, same = s.anchor.block === this.sel.anchor.block && s.anchor.offset === this.sel.anchor.offset && s.head.block === this.sel.head.block && s.head.offset === this.sel.head.offset;
-        this.sel = clone(s); this.extra = op.extra ?? null; this.coalesce = null; if (!same) this.pending = null;
+        this.sel = clone(s); this.ext = op.extra ?? null; this.coalesce = null; if (!same) this.pending = null;
         break;
       }
       case "insertText": {
@@ -436,7 +448,7 @@ export class MockSession implements DocSession {
       case "turnInto": {
         this.record("turn");
         const kind: BlockKind = op.kind === "heading" ? { t: "heading", level: op.level ?? 1, seqAuto: false } : op.kind === "ordered" ? { t: "ordered", seq: null } : op.kind === "todo" ? { t: "todo", done: false }
-          : op.kind === "code" ? { t: "code", lang: "plaintext", caption: null, wrap: false, showCode: true, raw: false, lines: true } : op.kind === "callout" ? { t: "callout", emoji: "💡", bg: "light-orange", border: "orange", textColor: null } : { t: op.kind } as BlockKind;
+          : op.kind === "code" ? { t: "code", lang: "plaintext", caption: null, wrap: false, showCode: true, raw: false, lines: true } : op.kind === "callout" ? { t: "callout", emoji: "💡", bg: "light-orange", border: "orange", textColor: null, md: null } : { t: op.kind } as BlockKind;
         const ids = this.tops(this.selectedBlocks().length ? this.selectedBlocks() : [this.sel.head.block]).filter(i => i !== TITLE);
         if (kind.t === "quote" || kind.t === "callout") { if (ids.length) { const first = ids[0]!; this.wrap(first, kind); const w = this.b(first).parent!; for (const id of ids.slice(1)) { const s = this.siblings(id); s.splice(s.indexOf(id), 1); this.b(w).children.push(id); this.b(id).parent = w } } break }
         for (const id of ids) { const b = this.b(id); if (b.kind.t === "code" && kind.t !== "code") b.spans = normalize(b.spans); b.kind = clone(kind); this.touched.add(id) }
@@ -473,7 +485,7 @@ export class MockSession implements DocSession {
         ids.forEach(id => this.touched.add(id));
         this.cleanupColumns();
         this.structural = true;
-        if (this.extra && "blocks" in this.extra) this.extra = { blocks: ids };
+        if (this.ext && "blocks" in this.ext) this.ext = { blocks: ids };
         break;
       }
       case "paste": {
@@ -502,7 +514,7 @@ export class MockSession implements DocSession {
         const s = from.pop(); if (!s) break;
         to.push(this.snapshot());
         const before = this.doc;
-        this.doc = s.doc; this.sel = s.sel; this.extra = s.extra; this.coalesce = null;
+        this.doc = s.doc; this.sel = s.sel; this.ext = s.extra; this.coalesce = null;
         this.diffAll(before);
         break;
       }
@@ -602,7 +614,7 @@ export class MockSession implements DocSession {
 
   copy(): Copied | null {
     if (this.collapsed()) return null;
-    const ids = this.extra && "blocks" in this.extra ? this.tops(this.extra.blocks) : null;
+    const ids = this.ext && "blocks" in this.ext ? this.tops(this.ext.blocks) : null;
     if (ids) {
       const docxml = writeBlocks(this.doc, ids);
       const text = this.plain(ids);
@@ -649,4 +661,7 @@ export const mockEngine: Engine = {
     return new MockSession(doc);
   },
   strings() { return {} },
+  async loadStrings() { return {} },
+  /** No lexer in the mock: code stays uncoloured. */
+  highlight() { return [] },
 };

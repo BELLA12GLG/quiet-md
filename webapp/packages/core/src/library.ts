@@ -2,7 +2,7 @@
 // Worker, from its own build (quiet_library: the page's engine without the library is a third
 // smaller). The library lives in fdl_core's in-memory file system, which the backend fills from
 // OPFS (`seed`) and writes back (`journal`). A page goes to the editor as DocxXML whatever its
-// file is (`openDoc`) and comes back so (`saveDoc`, with `DocSessionExt.docxml()`): a Markdown
+// file is (`openDoc`) and comes back so (`saveDoc`, with `DocSession.docxml()`): a Markdown
 // file keeps what only the library knows of it (column widths, folds, comments) as on the desktop.
 import init, * as w from "#library";
 
@@ -18,8 +18,11 @@ export interface LibEntry {
   folder: boolean;
   parent: DocId | null;
   pinned: boolean;
+  /** Milliseconds since 1970, as every time here. */
   created: number;
   modified: number;
+  /** Its place among its siblings (a top-level page's `root_order` too), 1 first; 0: never placed
+   *  by hand, which sorts before the placed ones, most recently changed first (`Meta::place`). */
   order: number;
   /** A folder's 正文, the document of its own name in it. */
   note: string | null;
@@ -35,7 +38,9 @@ export interface Saved {
   merged: string | null;
 }
 export interface Hit { id: DocId; title: string; icon: string | null; snippet: string; in: "title" | "body" }
+/** `deleted`: milliseconds. */
 export interface Trashed { id: DocId; title: string; icon: string | null; deleted: number; parent: DocId | null }
+/** `ms`: when it was kept, milliseconds. */
 export interface LibVersion { name: string; ms: number; size: number; label: string | null }
 
 let ready: Promise<unknown> | null = null;
@@ -63,7 +68,12 @@ export class Library {
   closeDoc(id: DocId): void { this.lib.closeDoc(id) }
   create(kind: "doc" | "md" | "board" | "table" | "folder", title: string, parent?: DocId | null): DocId { return this.lib.create(kind, title, parent ?? "") }
   rename(id: DocId, title: string): void { this.lib.rename(id, title) }
-  move(id: DocId, parent: DocId | null): void { this.lib.setParent(id, parent ?? "") }
+  /** A drop: into folder `parent` (null: the top), before `before` (one of its children; left out:
+   *  last); the siblings are numbered by hand, as the desktop's sidebar does. */
+  move(id: DocId, parent: DocId | null, before?: DocId | null): void { this.lib.moveTo(id, parent ?? "", before ?? "") }
+  /** The same into another top-level folder: the page, or the folder with all it holds, and the
+   *  pictures and attachments they use. */
+  moveAcross(to: Library, id: DocId, parent: DocId | null, before?: DocId | null): void { this.lib.moveAcross(to.lib, id, parent ?? "", before ?? "") }
   pin(id: DocId, on: boolean): void { this.lib.setPinned(id, on) }
   trash(id: DocId): void { this.lib.trash(id) }
   /** Whether it landed at the top because the page it was under is gone. */
@@ -73,11 +83,17 @@ export class Library {
   versions(id: DocId): LibVersion[] { return JSON.parse(this.lib.versions(id)) }
   /** A version as DocxXML. */
   version(id: DocId, name: string): string { return this.lib.version(id, name) }
+  /** 保存当前版本: false when the newest version already has this text. */
+  saveVersion(id: DocId): boolean { return this.lib.saveVersion(id) }
   /** 恢复 a version (the present kept as one first); the page as it now is, as DocxXML. */
   restoreVersion(id: DocId, name: string): string { return this.lib.restoreVersion(id, name) }
   /** What went wrong quietly (a file it could not read…), since last asked. */
   warnings(): string[] { return this.lib.warnings() }
   dispose(): void { this.lib.free() }
+
+  /** A page with no title is named this on disk (the interface's 未命名文档, `tr(strings, "未命名文档")`);
+   *  for every library in this Worker. */
+  static setUntitled(name: string): void { w.Library.setUntitled(name) }
 
   // ---- the in-memory file system (one per Worker, so static: the library's files go in before `open`)
 

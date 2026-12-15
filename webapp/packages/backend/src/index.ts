@@ -3,6 +3,9 @@
 // real files) and the agent panel (L10: MCP tools/call to the local `quiet` CLI). The views only
 // know this interface. Kept by the platform line (L6/L9/L10/L11); additions are fine, a change to
 // what is here is told to every line first.
+//
+// Every time here is milliseconds since 1970 (Entry.created / modified, Trashed.deleted, Version.at),
+// whatever the host keeps on disk (fdl_core's index has seconds: the host converts).
 
 export type Path = string;
 
@@ -20,7 +23,17 @@ export interface Entry {
   icon: string | null;
   /** The file's generation: a save carries the one it was read at (cloud-sync.md §12.3). */
   gen: number;
+  /** Its place among its siblings, a top-level page's `root_order` too: 1 first; 0 (or absent) never
+   *  placed by hand, sorted before the placed ones, most recently changed first (fdl_core `Meta::place`). */
+  order?: number;
+  /** A folder's 正文: the page of its own name in it, opened with the folder. */
+  note?: Path | null;
+  tags?: string[];
+  /** The file, relative to its top-level folder. */
+  file?: string;
 }
+
+export interface Trashed { path: Path; title: string; icon: string | null; deleted: number; parent: Path | null }
 
 export interface Opened { bytes: Uint8Array; gen: number; kind: "xml" | "md" }
 
@@ -33,8 +46,6 @@ export interface SyncState {
 }
 
 export interface Version { id: string; at: number; device: string; size: number }
-
-export interface Trashed { path: Path; title: string; icon: string | null; deleted: number; parent: Path | null }
 
 /** What `save` rejects with. `saved`: the host has already merged the edit in (three-way, against the
  *  gen it was opened at) and written the merge: take `conflict` in as the document's new state, no
@@ -49,17 +60,13 @@ export interface Backend {
   open(path: Path): Promise<Opened>;
   /** Write a document; resolves with the new gen, or rejects with a `Conflict`. */
   save(path: Path, bytes: Uint8Array, baseGen: number): Promise<number>;
-  /** The view is done with the document (the host may drop what it kept for merging). */
-  close(path: Path): Promise<void>;
   create(folder: Path, title: string, kind: Entry["kind"]): Promise<Entry>;
   rename(path: Path, title: string): Promise<Path>;
-  /** Within one root. `before`: a place in the folder's order, where the host keeps one (else ignored). */
+  /** A drop: into folder `to` (a folder, a page, or a top-level folder's path; another top-level
+   *  folder than the one they are in is fine, their pictures and attachments go along), before
+   *  `before` (one of `to`'s children; left out: last), in the order given. */
   move(paths: Path[], to: Path, before?: Path): Promise<void>;
   trash(paths: Path[]): Promise<void>;
-  /** 废纸篓 of a root, newest first; `restore` gives it back (false: its place is gone, it went to the root); `purge` for good. */
-  listTrash(root: Path): Promise<Trashed[]>;
-  restore(path: Path): Promise<boolean>;
-  purge(path: Path): Promise<void>;
   pin(path: Path, on: boolean): Promise<void>;
   /** A picture or attachment as a URL the page can show (blob: on the web). */
   assetUrl(doc: Path, src: string): Promise<string>;
@@ -68,8 +75,21 @@ export interface Backend {
   search(query: string, limit?: number): Promise<{ path: Path; title: string; snippet: string; block?: string }[]>;
   versions(path: Path): Promise<Version[]>;
   version(path: Path, id: string): Promise<Opened>;
-  /** Make an old version the current one (itself a new version); the document as it is now. */
-  restoreVersion(path: Path, id: string): Promise<Opened>;
+
+  // What a host may lack (the agent panel, a read-only folder): the views hide what needs a missing one.
+  /** The editor closed the page. */
+  close?(path: Path): Promise<void>;
+  listTrash?(root: Path): Promise<Trashed[]>;
+  /** Out of 回收站; true when it went to the top because the folder it was in is gone. */
+  restore?(path: Path): Promise<boolean>;
+  purge?(path: Path): Promise<void>;
+  /** 恢复: the present kept as a version first; the page as it now is. */
+  restoreVersion?(path: Path, id: string): Promise<Opened>;
+  /** 保存当前版本: false when the newest version already has this text. */
+  saveVersion?(path: Path): Promise<boolean>;
+  /** A new top-level folder (the browser: one kept in this browser). */
+  newRoot?(name: string): Promise<Path>;
+  renameRoot?(root: Path, name: string): Promise<void>;
   /** Changes made elsewhere (sync, another tab, the desktop app, an agent). */
   onChange(cb: (paths: Path[]) => void): () => void;
   sync(): SyncState;

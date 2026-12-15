@@ -131,6 +131,8 @@
 .q-root.q-blocksel { caret-color: transparent; }
 @container q (max-width: 599px) { .q-root { --q-side: 20px; } }
 .q-editor { container: q / inline-size; }
+/* the column beside the page (评论): as tall as the page, at the editor's right (comments.rs `cm-pane`) */
+.q-aside { position: absolute; top: 0; right: 0; bottom: 0; }
 
 /* header */
 .q-header { padding: 52px 0 24px; }
@@ -162,6 +164,7 @@
 .q-title[data-empty]::after { content: attr(data-ph); color: var(--q-placeholder); pointer-events: none; position: absolute; }
 .q-title { position: relative; }
 .q-root.q-only-empty .q-text[data-empty]::after { color: var(--q-placeholder); left: 2px; }
+.q-text[data-empty][data-composing]::after, .q-title[data-empty][data-composing]::after { content: none; }
 
 .q-line { display: flex; align-items: flex-start; position: relative; }
 .q-line > .q-text { flex: 1; min-width: 0; }
@@ -345,6 +348,11 @@
 .q-mi { height: 32px; margin: 0; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 8px; cursor: default; color: var(--q-ds-fg); }
 .q-mi:hover, .q-mi.q-mi-active { background: var(--q-ds-accent); }
 .q-mi-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a row's switch (shadcn Switch, the menu's size: 28×16, thumb 12) */
+.q-mi-switch { margin-left: auto; flex: none; width: 28px; height: 16px; border-radius: 999px; background: var(--q-ds-input, #e5e5e5); position: relative; transition: background .15s; }
+.q-mi-switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .15); transition: transform .15s; }
+.q-mi-switch.q-on { background: var(--q-primary); }
+.q-mi-switch.q-on::after { transform: translateX(12px); }
 .q-mi-hint { color: var(--q-ds-muted-fg); font-size: 12px; }
 .q-mi-danger { color: #e7000b; }
 .q-mi-off { opacity: 0.5; pointer-events: none; }

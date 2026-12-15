@@ -1,0 +1,23 @@
+resize 1440 900
+wait 2000
+row 设置
+wait 800
+shot settings-general
+row 外观
+wait 500
+shot settings-appearance
+row 编辑
+wait 500
+shot settings-editing
+row 快捷键
+wait 500
+shot settings-shortcuts
+row 同步
+wait 500
+shot settings-sync
+row 更新日志
+wait 500
+shot settings-changelog
+row 关于
+wait 500
+shot settings-about

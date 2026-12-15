@@ -1,9 +1,7 @@
 //! The bindings: JSON strings and byte arrays across, the TypeScript wrapper
 //! (webapp/packages/core/src/engine.ts) parses them into the contract's types.
-use crate::extras;
 #[cfg(feature = "library")]
 use crate::library::Library;
-use crate::session::{Kind, Session};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -19,45 +17,7 @@ pub fn start() {
 }
 
 fn js(e: String) -> JsError { JsError::new(&e) }
-fn kind(k: &str) -> Result<Kind, JsError> { Kind::of(k).map_err(js) }
 fn opt(s: &str) -> Option<&str> { Some(s).filter(|s| !s.is_empty()) }
-fn ids(v: Vec<u64>) -> Vec<f64> { v.into_iter().map(|x| x as f64).collect() }
-
-#[wasm_bindgen]
-pub struct DocSession(Session);
-
-/// `Engine.open`.
-#[wasm_bindgen(js_name = openDoc)]
-pub fn open_doc(bytes: &[u8], kind_: &str, name: &str) -> Result<DocSession, JsError> {
-    Ok(DocSession(Session::open(bytes, kind(kind_)?, name).map_err(js)?))
-}
-
-#[wasm_bindgen]
-impl DocSession {
-    pub fn title(&self) -> String { self.0.title().to_string() }
-    pub fn icon(&self) -> Option<String> { self.0.icon() }
-    pub fn cover(&self) -> String { self.0.cover().to_string() }
-    pub fn props(&self) -> Option<String> { self.0.props() }
-    pub fn roots(&self) -> Vec<f64> { ids(self.0.roots()) }
-    pub fn units(&self) -> Vec<f64> { ids(self.0.units()) }
-    pub fn block(&self, id: f64) -> String { self.0.block(id as u64).to_string() }
-    pub fn selection(&self) -> String { self.0.selection().to_string() }
-    pub fn extra(&self) -> String { self.0.extra().to_string() }
-    pub fn generation(&self) -> f64 { self.0.generation() as f64 }
-    pub fn exec(&mut self, op: &str) -> Result<String, JsError> {
-        let op: serde_json::Value = serde_json::from_str(op).map_err(|e| JsError::new(&e.to_string()))?;
-        self.0.exec(&op).map(|c| c.to_string()).map_err(js)
-    }
-    pub fn copy(&self) -> String { self.0.copy().to_string() }
-    pub fn threads(&self) -> String { self.0.threads().to_string() }
-    pub fn serialize(&mut self) -> Vec<u8> { self.0.serialize().into_bytes() }
-    pub fn docxml(&self) -> String { self.0.docxml() }
-    pub fn receive(&mut self, bytes: &[u8]) -> Result<String, JsError> { self.0.receive(bytes).map(|c| c.to_string()).map_err(js) }
-    #[wasm_bindgen(js_name = setTyping)]
-    pub fn set_typing(&mut self, json: &str) { if let Ok(v) = serde_json::from_str(json) { self.0.set_typing(&v) } }
-    #[wasm_bindgen(js_name = wordAt)]
-    pub fn word_at(&self, id: f64, offset: u32) -> String { self.0.word_at(id as u64, offset as usize).to_string() }
-}
 
 // ---- the library, in a Worker (its own build: feature `library`)
 #[cfg(feature = "library")]
@@ -89,6 +49,15 @@ impl WasmLibrary {
     pub fn rename(&mut self, id: &str, title: &str) -> Result<(), JsError> { self.0.rename(id, title).map_err(js) }
     #[wasm_bindgen(js_name = setParent)]
     pub fn set_parent(&mut self, id: &str, parent: &str) -> Result<(), JsError> { self.0.set_parent(id, opt(parent)).map_err(js) }
+    #[wasm_bindgen(js_name = moveTo)]
+    pub fn move_to(&mut self, id: &str, parent: &str, before: &str) -> Result<(), JsError> { self.0.move_to(id, opt(parent), opt(before)).map_err(js) }
+    #[wasm_bindgen(js_name = moveAcross)]
+    pub fn move_across(&mut self, to: &mut WasmLibrary, id: &str, parent: &str, before: &str) -> Result<(), JsError> { self.0.move_across(&mut to.0, id, opt(parent), opt(before)).map_err(js) }
+    #[wasm_bindgen(js_name = saveVersion)]
+    pub fn save_version(&mut self, id: &str) -> Result<bool, JsError> { self.0.save_version(id).map_err(js) }
+    /// A new page's name when it has no title, in the interface's language (every library in this Worker).
+    #[wasm_bindgen(js_name = setUntitled)]
+    pub fn set_untitled(name: &str) { Library::set_untitled(name) }
     #[wasm_bindgen(js_name = setPinned)]
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), JsError> { self.0.set_pinned(id, on).map_err(js) }
     pub fn trash(&mut self, id: &str) -> Result<(), JsError> { self.0.trash(id).map_err(js) }
@@ -155,6 +124,56 @@ pub fn take_journal() -> Vec<String> { fdl_core::vfs::take_journal().into_iter()
 
 }
 
+// ---- the page's build only (the Worker's has the library, the vfs and tableCall, none of these)
+#[cfg(not(feature = "library"))]
+mod page {
+use super::*;
+use crate::extras;
+use crate::session::{Kind, Session};
+
+fn kind(k: &str) -> Result<Kind, JsError> { Kind::of(k).map_err(js) }
+fn ids(v: Vec<u64>) -> Vec<f64> { v.into_iter().map(|x| x as f64).collect() }
+
+/// `Engine.highlight`: a code block's tokens (UTF-16 ranges and classes) as JSON.
+#[wasm_bindgen]
+pub fn highlight(code: &str, lang: &str) -> String { crate::render::highlight(code, lang).to_string() }
+
+#[wasm_bindgen]
+pub struct DocSession(Session);
+
+/// `Engine.open`.
+#[wasm_bindgen(js_name = openDoc)]
+pub fn open_doc(bytes: &[u8], kind_: &str, name: &str) -> Result<DocSession, JsError> {
+    Ok(DocSession(Session::open(bytes, kind(kind_)?, name).map_err(js)?))
+}
+
+#[wasm_bindgen]
+impl DocSession {
+    pub fn title(&self) -> String { self.0.title().to_string() }
+    pub fn icon(&self) -> Option<String> { self.0.icon() }
+    pub fn cover(&self) -> String { self.0.cover().to_string() }
+    pub fn props(&self) -> Option<String> { self.0.props() }
+    pub fn roots(&self) -> Vec<f64> { ids(self.0.roots()) }
+    pub fn units(&self) -> Vec<f64> { ids(self.0.units()) }
+    pub fn block(&self, id: f64) -> String { self.0.block(id as u64).to_string() }
+    pub fn selection(&self) -> String { self.0.selection().to_string() }
+    pub fn extra(&self) -> String { self.0.extra().to_string() }
+    pub fn generation(&self) -> f64 { self.0.generation() as f64 }
+    pub fn exec(&mut self, op: &str) -> Result<String, JsError> {
+        let op: serde_json::Value = serde_json::from_str(op).map_err(|e| JsError::new(&e.to_string()))?;
+        self.0.exec(&op).map(|c| c.to_string()).map_err(js)
+    }
+    pub fn copy(&self) -> String { self.0.copy().to_string() }
+    pub fn threads(&self) -> String { self.0.threads().to_string() }
+    pub fn serialize(&mut self) -> Vec<u8> { self.0.serialize().into_bytes() }
+    pub fn docxml(&self) -> String { self.0.docxml() }
+    pub fn receive(&mut self, bytes: &[u8]) -> Result<String, JsError> { self.0.receive(bytes).map(|c| c.to_string()).map_err(js) }
+    #[wasm_bindgen(js_name = setTyping)]
+    pub fn set_typing(&mut self, json: &str) { if let Ok(v) = serde_json::from_str(json) { self.0.set_typing(&v) } }
+    #[wasm_bindgen(js_name = wordAt)]
+    pub fn word_at(&self, id: f64, offset: u32) -> String { self.0.word_at(id as u64, offset as usize).to_string() }
+}
+
 // ---- boards, exports, 数据表
 
 #[wasm_bindgen(js_name = boardScene)]
@@ -163,6 +182,20 @@ pub fn board_scene(file: &str) -> Result<String, JsError> { extras::board_scene(
 pub fn board_file(scene: &str) -> Result<String, JsError> { extras::board_file(scene).map_err(js) }
 #[wasm_bindgen(js_name = boardFromClipboard)]
 pub fn board_from_clipboard(text: &str) -> Option<String> { extras::board_from_clipboard(text) }
+/// `measure(text, size, family)` → width in px: the page's canvas with the board fonts.
+#[wasm_bindgen(js_name = boardSvg)]
+pub fn board_svg(scene: &str, dark: bool, hrefs: &str, measure: &js_sys::Function) -> Option<String> {
+    struct Client<'a>(&'a js_sys::Function);
+    impl fdl_core::board::text_measure::Measure for Client<'_> {
+        fn line_width(&self, text: &str, font: fdl_core::board::text_measure::Font) -> f64 {
+            self.0.call3(&JsValue::NULL, &text.into(), &font.size.into(), &font.family.into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.)
+        }
+    }
+    let hrefs = serde_json::from_str(hrefs).unwrap_or_default();
+    extras::board_svg(scene, dark, &hrefs, &Client(measure))
+}
+#[wasm_bindgen(js_name = boardFiles)]
+pub fn board_files(scene: &str) -> String { extras::board_files(scene) }
 #[wasm_bindgen(js_name = toMarkdown)]
 pub fn to_markdown(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsError> { extras::to_markdown(bytes, kind(kind_)?, name).map_err(js) }
 #[wasm_bindgen(js_name = toHtml)]
@@ -177,3 +210,78 @@ pub fn html_to_docxml(html: &str) -> String { extras::html_to_docxml(html) }
 pub fn table_blank(name: &str, column: &str) -> Vec<u8> { extras::table_blank(name, column) }
 #[wasm_bindgen(js_name = tableQuery)]
 pub fn table_query(wire: &[u8], table: &str, view: &str) -> Result<String, JsError> { extras::table_query(wire, opt(table), opt(view)).map(|v| v.to_string()).map_err(js) }
+
+// ---- 数据表 (L7, webapp/packages/table): the page's session over a base; the Worker's file calls
+
+#[wasm_bindgen(js_name = TableSession)]
+pub struct WasmTable(crate::table::TableSession);
+
+fn ids64(v: &[f64]) -> Vec<u64> { v.iter().map(|x| *x as u64).collect() }
+
+#[wasm_bindgen(js_class = TableSession)]
+impl WasmTable {
+    /// A base as `Backend.table("load")` answers it (`table::wire`).
+    pub fn open(wire: &[u8]) -> Result<WasmTable, JsError> { crate::table::TableSession::open(wire).map(WasmTable).map_err(js) }
+    pub fn blank(name: &str, column: &str) -> WasmTable { WasmTable(crate::table::TableSession::blank(name, column)) }
+    pub fn base(&self) -> String { self.0.base().to_string() }
+    pub fn view(&mut self, table: f64, view: f64) -> Result<String, JsError> { self.0.view(table as u64, view as u64).map(|v| v.to_string()).map_err(js) }
+    pub fn records(&self, table: f64, ids: &[f64], fields: &[f64]) -> Result<String, JsError> { self.0.records(table as u64, &ids64(ids), &ids64(fields)).map(|v| v.to_string()).map_err(js) }
+    #[wasm_bindgen(js_name = formulaCheck)]
+    pub fn formula_check(&self, table: f64, src: &str) -> String { self.0.formula_check(table as u64, src).to_string() }
+    pub fn pick(&self, table: f64, q: &str, limit: u32) -> Result<String, JsError> { self.0.pick(table as u64, q, limit as usize).map(|v| v.to_string()).map_err(js) }
+    pub fn find(&mut self, table: f64, view: f64, needle: &str) -> Result<String, JsError> { self.0.find(table as u64, view as u64, needle).map(|v| v.to_string()).map_err(js) }
+    /// `sep` "," or "\t"; `ids` / `fields` empty: the whole view.
+    pub fn csv(&mut self, table: f64, view: f64, sep: &str, ids: &[f64], fields: &[f64]) -> Result<String, JsError> {
+        let (ids, fields) = (ids64(ids), ids64(fields));
+        self.0.csv(table as u64, view as u64, sep.chars().next().unwrap_or(','), (!ids.is_empty()).then_some(&ids[..]), (!fields.is_empty()).then_some(&fields[..])).map_err(js)
+    }
+    pub fn exec(&mut self, action: &str) -> Result<String, JsError> {
+        let a: serde_json::Value = serde_json::from_str(action).map_err(|e| JsError::new(&e.to_string()))?;
+        self.0.exec(&a).map(|v| v.to_string()).map_err(js)
+    }
+    #[wasm_bindgen(js_name = takeSave)]
+    pub fn take_save(&mut self) -> Option<Vec<u8>> { self.0.take_save() }
+    pub fn replace(&mut self, wire: &[u8]) -> Result<(), JsError> { self.0.replace(wire).map_err(js) }
+    /// `takeSave`'s bytes are in the file now.
+    pub fn saved(&mut self) { self.0.saved() }
+    /// A save refused (409): the file as it is now, our changes merged into it cell by cell.
+    pub fn rebase(&mut self, theirs: &[u8]) -> Result<(), JsError> { self.0.rebase(theirs).map_err(js) }
+}
+
+/// A CSV or TSV file as a new 数据库's base (`Backend.table("create")`'s body), as the desktop imports
+/// one (src/transfer.rs `import_csv`): the first row names the columns, each column's type guessed.
+#[wasm_bindgen(js_name = tableFromCsv)]
+pub fn table_from_csv(name: &str, text: &str) -> Vec<u8> {
+    let mut base = fdl_core::table::Base::default();
+    let t = fdl_core::table::csv::import(&mut base, name, text.trim_start_matches('\u{feff}'));
+    base.tables.push(t);
+    fdl_core::table::wire::encode(&base, &Default::default())
+}
+#[wasm_bindgen(js_name = tableMeta)]
+pub fn table_meta() -> String { crate::table::meta().to_string() }
+#[wasm_bindgen(js_name = tableParseCell)]
+pub fn table_parse_cell(field: &str, text: &str) -> Result<String, JsError> { crate::table::parse_cell(field, text).map(|v| v.to_string()).map_err(js) }
+#[wasm_bindgen(js_name = tableFormatDate)]
+pub fn table_format_date(ms: f64, fmt: &str, time: bool) -> String { crate::table::format_date(ms as i64, fmt, time) }
+}
+
+/// The Worker's answer to `Backend.table(op, {path, …})`: `{status, body?: Uint8Array, count?, stamp?, error?}`.
+#[cfg(feature = "table-sqlite")]
+#[wasm_bindgen(js_name = tableCall)]
+pub fn table_call(op: &str, path: &str, query: &str, body: &[u8]) -> JsValue {
+    let q: serde_json::Value = serde_json::from_str(query).unwrap_or_default();
+    let pairs: Vec<(String, String)> = q.as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().map_or_else(|| v.to_string(), str::to_string))).collect()).unwrap_or_default();
+    let q: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let o = js_sys::Object::new();
+    let set = |k: &str, v: JsValue| { let _ = js_sys::Reflect::set(&o, &k.into(), &v); };
+    match fdl_core::table::serve::call(op, std::path::Path::new(path), &q, body) {
+        Ok(r) => {
+            set("status", JsValue::from_f64(200.));
+            set("body", js_sys::Uint8Array::from(&r.body[..]).into());
+            if let Some(n) = r.count { set("count", JsValue::from_f64(n as f64)); }
+            if let Some(s) = r.stamp { set("stamp", s.into()); }
+        }
+        Err((status, said)) => { set("status", JsValue::from_f64(status as f64)); set("error", said.into()); }
+    }
+    o.into()
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@quiet/table",
+  "private": true,
+  "type": "module",
+  "sideEffects": ["*.css"],
+  "exports": { ".": "./src/index.tsx", "./worker": "./src/worker.ts", "./styles.css": "./src/styles.css" },
+  "scripts": {
+    "playground": "vite --config playground/vite.config.ts",
+    "test": "node tests/engine.mjs && node tests/big.mjs",
+    "e2e": "node tests/run.mjs",
+    "shots": "node tests/shots.mjs",
+    "typecheck": "tsc -b tsconfig.json"
+  },
+  "dependencies": { "@quiet/core": "*", "@quiet/backend": "*", "@quiet/ui": "*", "@quiet/editor": "*", "react": "^19.2.0", "react-dom": "^19.2.0" },
+  "devDependencies": { "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "@vitejs/plugin-react": "^6.0.0", "@tailwindcss/vite": "^4.3.0", "tailwindcss": "^4.3.0", "vite": "^8.0.0", "playwright": "^1.57.0" }
+}

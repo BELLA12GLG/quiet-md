@@ -13,6 +13,8 @@
 //   signed out), `/Device/<name>` (a folder on this computer, File System Access, written back).
 /// <reference lib="webworker" />
 import { Library, loadLibrary } from "@quiet/core/library";
+import * as LibWasm from "@quiet/core/library";
+import { answerTable, type RawTableCall } from "@quiet/table/worker";
 import type { LibEntry } from "@quiet/core/library";
 import type { Call, FromLib, LibEvent, OpenedLib, Reply, ToLib, WireFile } from "../protocol";
 import { CLOUD, DATA, DEVICE, LOCAL, OPFS_ROOT } from "../protocol";
@@ -311,7 +313,23 @@ async function writeBack(root: string, paths: string[]) {
 // ---- the calls
 
 const api: Record<string, (...a: any[]) => unknown> = {
-  async init(o: { lang?: string; guides?: string | null }) { lang = o.lang ?? lang; guidesUrl = o.guides ?? null; await loadLibrary(); Library.setLoader(); Library.record(true); },
+  // 数据库 (L7's @quiet/table/worker): the table engine's calls on the .sqlite in the vfs, a path being
+  // a page's (root#id) or, for one embedded in a page, relative to that page's file
+  async table(op: string, args: any) {
+    const w: any = await loadLibrary();
+    const r = answerTable((w.tableCall ?? (LibWasm as any).tableCall) as RawTableCall, op, args, (p: string, doc?: string) => {
+      if (p.includes("#")) { const { root, id } = split(p); return `${root}/${find(root, id!).path}`; }
+      if (doc) { const { root, id } = split(doc); const d = find(root, id!).path; return normalize(`${root}/${d.includes("/") ? d.slice(0, d.lastIndexOf("/") + 1) : ""}${p}`); }
+      return p;
+    });
+    if (op === "save" || op === "create" || op === "replace" || op === "rewrite") pump();
+    return r;
+  },
+  async init(o: { lang?: string; guides?: string | null; untitled?: string }) {
+    lang = o.lang ?? lang; guidesUrl = o.guides ?? null; await loadLibrary(); Library.setLoader(); Library.record(true);
+    // a new page's file name before it has a title, in the interface's language (未命名文档)
+    if (o.untitled) Library.setUntitled(o.untitled);
+  },
   port(p: MessagePort) { sync = p; p.onmessage = (e: MessageEvent<ToLib>) => void later(() => fromSync(e.data)); },
   async ready() { await ready; },
   roots(): Root[] { return [...folders.values()].map((f) => ({ path: f.path, name: f.name, kind: f.kind })); },
@@ -346,15 +364,36 @@ const api: Record<string, (...a: any[]) => unknown> = {
     const same = now.find((e) => e.id === id) ?? now.find((e) => e.title === title && e.parent === was.parent && e.created === was.created) ?? now.find((e) => e.title === title && e.parent === was.parent);
     return pathOf(root, (same ?? was).id);
   },
-  move(paths: string[], to: string) {
-    const t = split(to);
+  move(paths: string[], to: string, before?: string) {
+    const t = split(to), at = before ? split(before).id ?? null : null;
     for (const p of paths) {
       const { root, id } = split(p);
-      if (root !== t.root) throw new Error("moving between folders isn't supported yet");
-      libOf(root).move(id!, t.id);
+      // into another top-level folder: the library moves the files and their meta across
+      if (root !== t.root) libOf(root).moveAcross(libOf(t.root), id!, t.id ?? null, at);
+      else libOf(root).move(id!, t.id ?? null, at);
     }
     pump();
   },
+  /** 从 CSV 新建: a free file name for a new 数据库 in `folder` (a top-level folder or a folder page),
+   *  `name.sqlite`, then `name 2.sqlite`… */
+  tableFile(folder: string, name: string) {
+    const { root, id } = split(folder);
+    const e = id ? find(root, id) : null;
+    // a folder's rel is its directory; a page's, its file, the new one going beside it
+    const dir = !e ? root : e.folder ? `${root}/${e.path.replace(/\/$/, "")}` : `${root}/${e.path.slice(0, Math.max(0, e.path.lastIndexOf("/")))}`.replace(/\/$/, "");
+    const base = (name.replace(/[\\/:*?"<>|]/g, " ").trim() || "Table").slice(0, 80);
+    for (let n = 1; ; n++) { const p = `${dir}/${n === 1 ? base : `${base} ${n}`}.sqlite`; if (!Library.read(p)) return p; }
+  },
+  /** A file written straight to the vfs (the table engine's `create`): the library takes it in and
+   *  it is synced; its page's path. */
+  adopt(file: string) {
+    changed(new Set([file])); pump();
+    const root = [...folders.keys()].find((r) => file.startsWith(r + "/"))!;
+    const e = libOf(root).list().find((x) => `${root}/${x.path}` === file);
+    if (!e) throw new Error(`not in the library: ${file}`);
+    return pathOf(root, e.id);
+  },
+  saveVersion(path: string) { const { root, id } = split(path); return libOf(root).saveVersion(id!); },
   trash(paths: string[]) { for (const p of paths) { const { root, id } = split(p); libOf(root).trash(id!); } pump(); },
   listTrash(root: string) { return libOf(root).listTrash().map((t) => ({ ...t, path: pathOf(root, t.id), parent: t.parent ? pathOf(root, t.parent) : null })); },
   restore(path: string) { const { root, id } = split(path); const r = libOf(root).restore(id!); pump(); return r; },
@@ -364,7 +403,9 @@ const api: Record<string, (...a: any[]) => unknown> = {
     const { root, id } = split(doc);
     const base = id ? dirname(`${root}/${find(root, id).path}`) : root;
     // The engine gives a picture's place resolved (load_for_edit): the vfs path; a link as written is relative to the page.
-    const p = src.startsWith(root + "/") ? normalize(src) : src.startsWith("/") ? normalize(`${root}${src}`) : normalize(`${base}/${decodeURI(src)}`);
+    // a board's pictures (its scene's `files[].path`) are named from the library's top, `.assets/…`, as the desktop writes them
+    const p = src.startsWith(root + "/") ? normalize(src) : src.startsWith("/") ? normalize(`${root}${src}`)
+      : src.startsWith(".assets/") ? normalize(`${root}/${decodeURI(src)}`) : normalize(`${base}/${decodeURI(src)}`);
     if (!p.startsWith(root + "/")) return null;
     const b = Library.read(p);
     return b ? { bytes: b, type: mime(p) } : null;

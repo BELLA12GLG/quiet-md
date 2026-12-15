@@ -1,7 +1,7 @@
 // Blocks as DOM. Each block is a memo component that reads its RenderBlock when its version moves;
 // a list of siblings redraws only on structure (or numbering / fold) changes. Classes and metrics
 // follow the desktop (styles.css); `data-block` marks a block's frame, `data-text` its text.
-import { createContext, memo, useContext, useEffect, useRef, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import type { BlockId, BlockKind, InlineObject, RenderBlock, Span } from "@quiet/core";
 import type { EditorApi } from "./api";
 import { registry, type CodeSlotProps } from "./registry";
@@ -76,7 +76,9 @@ export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: n
     if (m.strike) cls.push("q-s");
     if (m.code) cls.push("q-code-i");
     if (m.color || m.bg) cls.push("q-colored");
-    if (m.comments?.length) { const c = mc ? mc(api!, m.comments) : "q-comment"; if (c) cls.push(c) }
+    // a reader (ReadView) sees no comments: they are the editors' own
+    const comments = api?.readOnly ? undefined : m.comments;
+    if (comments?.length) { const c = mc ? mc(api!, comments) : "q-comment"; if (c) cls.push(c) }
     const style: CSSProperties | undefined = m.color || m.bg ? { color: textColor(m.color), background: markBg(m.bg) } : undefined;
     const pieces: ReactNode[] = [];
     if (highlight?.length) {
@@ -91,7 +93,8 @@ export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: n
       }
       if (p < s.text.length) pieces.push(s.text.slice(p));
     } else pieces.push(s.text);
-    let el: ReactNode = cls.length || style ? <span key={k++} className={cls.join(" ") || undefined} style={style}>{pieces}</span> : pieces.length === 1 && typeof pieces[0] === "string" ? <span key={k++}>{pieces}</span> : <span key={k++}>{pieces}</span>;
+    const cm = comments?.length ? comments.join(" ") : undefined;
+    let el: ReactNode = cls.length || style || cm ? <span key={k++} className={cls.join(" ") || undefined} style={style} data-comments={cm}>{pieces}</span> : pieces.length === 1 && typeof pieces[0] === "string" ? <span key={k++}>{pieces}</span> : <span key={k++}>{pieces}</span>;
     if (m.link != null) el = <a key={k++} className="q-a" href={m.link} data-href={m.link} onClick={e => { if (!(e.metaKey || e.ctrlKey)) e.preventDefault() }} target="_blank" rel="noreferrer noopener">{el}</a>;
     out.push(el);
     at += s.text.length;
@@ -106,7 +109,7 @@ export function Text({ id, spans, ph, className, highlight, tag: Tag = "div" }: 
   const empty = spans.length === 0 || spans.every(s => s.text === "");
   const trailing = !empty && spans[spans.length - 1]!.text.endsWith("\n") && !spans[spans.length - 1]!.marks.inline;
   return (
-    <Tag key={api.store.nonce(id)} className={`q-text ${className ?? ""}`} data-text={id} data-empty={empty ? "" : undefined} data-ph={empty ? ph : undefined}>
+    <Tag key={api.store.nonce(id)} className={`q-text ${className ?? ""}`} data-text={id} data-empty={empty ? "" : undefined} data-ph={empty && !api.readOnly ? ph : undefined}>
       {renderSpans(spans, id, highlight, api)}
       {(empty || trailing) && <br data-skip="" />}
     </Tag>
@@ -219,7 +222,7 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: Bl
         <div {...common} className={cls.join(" ")}>
           <div className="q-line" data-line="">
             {foldable && <Fold b={b} />}
-            <span role="checkbox" aria-checked={k.done} contentEditable={false} className={`q-check${k.done ? " q-on" : ""}`} onMouseDown={e => { e.preventDefault(); api.exec({ op: "toggleTodo", block: id }) }} dangerouslySetInnerHTML={k.done ? { __html: ICON_CHECK } : undefined} />
+            <span role="checkbox" aria-checked={k.done} contentEditable={false} className={`q-check${k.done ? " q-on" : ""}`} onMouseDown={e => { e.preventDefault(); if (!api.readOnly) api.exec({ op: "toggleTodo", block: id }) }} dangerouslySetInnerHTML={k.done ? { __html: ICON_CHECK } : undefined} />
             <Text id={id} spans={b.spans} />
           </div>
           {kids}
@@ -259,10 +262,10 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: Bl
           <div className="q-code-head" contentEditable={false}>
             <CodeCaption b={b} name={k.caption ?? (plain ? t("代码块") : langName(k.lang))} />
             <div className="q-code-tools">
-              {b.folded
+              {b.folded || api.readOnly
                 ? <span className="q-code-langlabel">{langName(k.lang || "plaintext")}{sep}</span>
                 : <button type="button" className="q-lang" tabIndex={-1}><span>{langName(k.lang || "plaintext")}</span><Icon name="caret-down" size={14} />{sep}</button>}
-              {!b.folded && <button type="button" tabIndex={-1} onMouseDown={e => { e.preventDefault(); api.exec({ op: "setBlock", block: id, kind: { ...k, wrap: !k.wrap } }) }}><Icon name="wrap-text" size={14} />{k.wrap ? t("取消换行") : t("自动换行")}{sep}</button>}
+              {!b.folded && !api.readOnly && <button type="button" tabIndex={-1} onMouseDown={e => { e.preventDefault(); api.exec({ op: "setBlock", block: id, kind: { ...k, wrap: !k.wrap } }) }}><Icon name="wrap-text" size={14} />{k.wrap ? t("取消换行") : t("自动换行")}{sep}</button>}
               <button type="button" tabIndex={-1} onMouseDown={e => { e.preventDefault(); void navigator.clipboard?.writeText(code) }}><Icon name="copy" size={14} />{t("复制")}</button>
             </div>
           </div>
@@ -295,13 +298,14 @@ function Column({ id, last, grid }: { id: BlockId; last: boolean; grid: BlockId 
   return (
     <div className="q-col" data-block={id} data-kind="column" style={{ flex: `${ratio} 1 0` }}>
       <BlockList ids={b.children} depth={0} />
-      {!last && <span className="q-resizer" contentEditable={false} data-resize={id} data-grid={grid} />}
+      {!last && !api.readOnly && <span className="q-resizer" contentEditable={false} data-resize={id} data-grid={grid} />}
     </div>
   );
 }
 
 /** A table drawn plainly until L3 registers its own: cells hold editable blocks. */
 function BasicTable({ b }: { b: RenderBlock }) {
+  const api = useContext(Ctx);
   const k = b.kind as Extract<BlockKind, { t: "table" }>;
   return (
     <div className="q-table-wrap">
@@ -314,7 +318,7 @@ function BasicTable({ b }: { b: RenderBlock }) {
               {row.map((c, ci) => {
                 if (c.colspan === 0) return null;
                 const Tag = r < k.headerRows ? "th" : "td";
-                return <Tag key={ci} colSpan={c.colspan} rowSpan={c.rowspan} style={{ background: blockBg(c.bg), verticalAlign: (c.valign as "middle") ?? undefined }} contentEditable data-cell={`${r},${ci}`} suppressContentEditableWarning><BlockList ids={c.blocks} depth={0} /></Tag>;
+                return <Tag key={ci} colSpan={c.colspan} rowSpan={c.rowspan} style={{ background: blockBg(c.bg), verticalAlign: (c.valign as "middle") ?? undefined }} contentEditable={!api.readOnly} data-cell={`${r},${ci}`} suppressContentEditableWarning><BlockList ids={c.blocks} depth={0} /></Tag>;
               })}
             </tr>
           ))}
@@ -337,6 +341,11 @@ function langName(l: string) { return LANGS[l] ?? l }
 /** The code block's name (caption.rs): a one-line field showing the caption, or the language / 代码块 when
  *  there is none; typing sets the caption, emptied it goes back to the language. Its keys stay out of the page. */
 function CodeCaption({ b, name }: { b: RenderBlock; name: string }) {
+  const api = useContext(Ctx);
+  if (api.readOnly) return <span className="q-code-name">{name}</span>;
+  return <CodeCaptionField b={b} name={name} />;
+}
+function CodeCaptionField({ b, name }: { b: RenderBlock; name: string }) {
   const api = useContext(Ctx);
   const k = b.kind as Extract<BlockKind, { t: "code" }>;
   const ref = useRef<HTMLInputElement>(null);
@@ -366,6 +375,13 @@ function CodeCaption({ b, name }: { b: RenderBlock; name: string }) {
   }, []);
   useEffect(() => { if (document.activeElement !== ref.current) ref.current!.value = name }, [name]);
   return <input ref={ref} className="q-code-name" defaultValue={name} placeholder={t("请输入代码块名称")} spellCheck={false} onBlur={commit} />;
+}
+
+/** The page's cover picture (render.rs cover): one that can't be shown keeps its place, grey, as on the desktop. */
+export function Cover({ api, src }: { api: EditorApi; src: string }) {
+  const [url, setUrl] = useState<string | null>(/^(https?:|blob:|data:)/.test(src) ? src : null);
+  useEffect(() => { if (!url && api.backend && api.docPath) void api.backend.assetUrl(api.docPath, src).then(setUrl, () => {}) }, [src]);
+  return <div className="q-cover" contentEditable={false} style={url ? { backgroundImage: `url(${JSON.stringify(url)})` } : undefined} />;
 }
 
 export { Icon };

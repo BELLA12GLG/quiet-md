@@ -19,8 +19,8 @@
     }
   },
   "scripts": {
-    "build:wasm": "scripts/build-wasm.sh && python3 scripts/l10n.py",
-    "dev:wasm": "FAST=1 scripts/build-wasm.sh && python3 scripts/l10n.py",
+    "build:wasm": "scripts/build-wasm.sh",
+    "dev:wasm": "FAST=1 scripts/build-wasm.sh",
     "test": "node test/roundtrip.mjs && node test/edits.mjs && node test/library.mjs",
     "demo": "node demo/serve.mjs"
   }

@@ -17,12 +17,16 @@ export const motion =
   "data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2";
 export const menuSurface = cn(surface, motion, "min-w-32 p-1 max-h-(--radix-popper-available-height) origin-(--radix-popper-transform-origin)");
 
-export const row =
+/** A menu row; `disabled` is how the primitive marks a disabled one (Radix: a bare data-disabled, cmdk: data-disabled="true"|"false"). */
+const rowOf = (disabled: string) =>
   "relative flex min-h-8 cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm leading-5 outline-hidden select-none " +
   "focus:bg-accent focus:text-accent-foreground data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground " +
-  "data-[disabled]:pointer-events-none data-[disabled]:opacity-50 " +
+  disabled +
   "data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive-soft data-[variant=destructive]:data-[highlighted]:bg-destructive-soft data-[variant=destructive]:*:[svg]:text-destructive! " +
   "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[inset]:pl-8";
+export const row = rowOf("data-[disabled]:pointer-events-none data-[disabled]:opacity-50 ");
+/** cmdk writes data-disabled="false" on every enabled item, so only "true" dims one. */
+export const commandRow = rowOf("data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 ");
 export const label = "flex h-7 items-center px-2 text-xs text-muted-foreground data-[inset]:pl-8";
 /** 0.5px, my-1, 12 in from the menu's edges (the content is p-1, so 8 from the row box). */
 export const separator = "mx-2 my-1 h-[0.5px] bg-border";

@@ -30,6 +30,7 @@
   "dependencies": {
     "@quiet/backend": "*",
     "@quiet/core": "*",
+    "@quiet/table": "*",
     "@quiet/ui": "*",
     "qrcode-generator": "^1.5.2"
   },

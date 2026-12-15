@@ -251,6 +251,47 @@ fn library_in_a_temporary_folder() {
 }
 
 #[test]
+fn library_order_moves_versions_untitled() {
+    let (da, db) = (fdl_core::vfs::TestDir::new("web-core-a"), fdl_core::vfs::TestDir::new("web-core-b"));
+    let mut a = crate::library::Library::open(da.path().to_str().unwrap()).unwrap();
+    let mut b = crate::library::Library::open(db.path().to_str().unwrap()).unwrap();
+    let (x, y, z) = (a.create("doc", "甲", None).unwrap(), a.create("doc", "乙", None).unwrap(), a.create("doc", "丙", None).unwrap());
+    let order = |l: &mut crate::library::Library| { let v = l.list(); let mut es: Vec<(u64, String)> = v.as_array().unwrap().iter().filter(|e| e["parent"].is_null()).map(|e| (e["order"].as_u64().unwrap(), e["title"].as_str().unwrap().to_string())).collect(); es.sort(); es.into_iter().map(|e| e.1).collect::<Vec<_>>() };
+    // Each dropped last (pages made in one second have no order of their own), then 丙 before 甲,
+    // then 甲 to the end: the top level numbered by hand, as `root_order`.
+    for id in [&x, &y, &z] { a.move_to(id, None, None).unwrap(); }
+    assert_eq!(order(&mut a), ["甲", "乙", "丙"]);
+    a.move_to(&z, None, Some(&x)).unwrap();
+    a.move_to(&x, None, None).unwrap();
+    assert_eq!(order(&mut a), ["丙", "乙", "甲"]);
+    let e = a.list();
+    let ex = e.as_array().unwrap().iter().find(|e| e["id"] == x).unwrap();
+    assert!(ex["modified"].as_u64().unwrap() > 1_000_000_000_000, "milliseconds: {ex}");
+    // Into a folder of another top-level folder, first in it.
+    let f = b.create("folder", "收件", None).unwrap();
+    let w = b.create("doc", "已有", Some(&f)).unwrap();
+    a.move_across(&mut b, &y, Some(&f), Some(&w)).unwrap();
+    assert_eq!(order(&mut a), ["丙", "甲"]);
+    let l = b.list();
+    let in_f: Vec<_> = l.as_array().unwrap().iter().filter(|e| e["parent"] == f.as_str()).map(|e| (e["order"].as_u64().unwrap(), e["title"].as_str().unwrap())).collect();
+    assert!(in_f.contains(&(1, "乙")) && in_f.contains(&(2, "已有")), "{in_f:?}");
+    // 保存当前版本: once, not again for the same text.
+    let v0 = a.versions(&x).as_array().unwrap().len();
+    assert!(a.save_version(&x).unwrap());
+    assert!(!a.save_version(&x).unwrap());
+    assert_eq!(a.versions(&x).as_array().unwrap().len(), v0 + 1);
+    // A page with no title takes the interface's word for it.
+    crate::library::Library::set_untitled("Untitled");
+    let (u, md) = (a.create("doc", "", None).unwrap(), a.create("md", "", None).unwrap());
+    let l = a.list();
+    let get = |id: &str| l.as_array().unwrap().iter().find(|e| e["id"] == id).unwrap().clone();
+    crate::library::Library::set_untitled(fdl_core::model::UNTITLED);
+    // A page keeps no title (the view shows its 未命名); a Markdown file's title is its name.
+    assert_eq!((get(&u)["title"].as_str(), get(&u)["path"].as_str()), (Some(""), Some("Untitled.xml")));
+    assert_eq!((get(&md)["title"].as_str(), get(&md)["path"].as_str()), (Some("Untitled"), Some("Untitled.md")));
+}
+
+#[test]
 fn boards_and_exports() {
     let doc = fdl_core::docxml::parse(FIXTURE).unwrap();
     let bd = doc.blocks.iter().find_map(|b| match &b.kind { fdl_core::model::BlockKind::Board(bd) => Some(bd.clone()), _ => None }).unwrap();
@@ -263,6 +304,10 @@ fn boards_and_exports() {
     let wire = crate::extras::table_blank("表", "名称");
     let q = crate::extras::table_query(&wire, None, None).unwrap();
     assert!(q["records"].is_array(), "{q}");
+    let svg = crate::extras::board_svg(&scene, true, &Default::default(), &fdl_core::board::text_measure::TestMeasure).unwrap();
+    assert!(svg.starts_with("<svg"), "{svg}");
+    assert!(crate::extras::board_svg("nope", false, &Default::default(), &fdl_core::board::text_measure::TestMeasure).is_none());
+    assert_eq!(crate::extras::board_files("nope"), "{}");
 }
 
 /// Runs an edit script (webapp/packages/core/test/edits.json): `"u3"` / `"r1"` stand for the
@@ -400,4 +445,11 @@ fn marks_and_colours_on_selected_cells() {
     assert_eq!(cell(&s, 1)["color"], "red");
     run(&mut s, json!({ "op": "toggleMark", "mark": "bold" }));
     assert!(cell(&s, 1).get("bold").is_none());
+}
+
+#[test]
+fn highlight_in_utf16() {
+    let h = crate::render::highlight("let 名字 = \"😀\"; // é", "Rust");
+    assert_eq!(h, json!([{ "from": 0, "to": 3, "cls": "keyword" }, { "from": 9, "to": 13, "cls": "string" }, { "from": 15, "to": 19, "cls": "comment" }]));
+    assert_eq!(crate::render::highlight("x", "Plain Text"), json!([]));
 }
