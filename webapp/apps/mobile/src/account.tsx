@@ -118,7 +118,7 @@ export function UnlockCard({ backend }: { backend: MobileBackend }) {
           ? t("另一台设备上也显示这四位数时，点「一致」，再在那台设备上点「允许」。", "When the other device shows the same four digits, tap Match, then Allow there.")
           : j?.state === "asking"
             ? t("在一台已经登录的电脑或手机上打开 设置 › 同步，点「允许」。", "On a computer or phone that’s signed in, open Settings › Sync and choose Allow.")
-            : t("有 {n} 个端到端加密的文件夹。让一台已经能打开它们的设备允许这台手机，或者输入恢复码。", "{n|one:# folder is|other:# folders are} end-to-end encrypted. Let a device that can open them allow this phone, or enter your recovery code.", { n: s.locked.length })}</CardDescription>
+            : t("有 {n} 个端到端加密的文件夹。让一台已经能打开它们的设备允许这台设备，或者输入恢复码。", "{n|one:# folder is|other:# folders are} end-to-end encrypted. Let a device that can open them allow this one, or enter your recovery code.", { n: s.locked.length })}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {digits && <>

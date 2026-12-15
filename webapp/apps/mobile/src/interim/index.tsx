@@ -1,7 +1,7 @@
 // Until the web client's shell (L5, apps/web/src/shell) is on this branch: the folders, their
 // pages, and a page in the editor, on a phone's screen. vite.config.ts points `@quiet/shell` here
 // only while apps/web/src/shell is missing; the app itself (main.tsx) is the same either way.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Backend, Entry, Root } from "@quiet/backend";
@@ -10,7 +10,9 @@ import type { EditorSlotProps } from "./editor-slot";
 
 export interface ShellProps { backend: Backend; Editor?: React.ComponentType<EditorSlotProps>; syncPanel?: React.ReactNode }
 
-const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
+const scheme = matchMedia("(prefers-color-scheme: dark)");
+/** The system's light or dark, followed as it changes (the editor takes it as a prop). */
+function useDark() { return useSyncExternalStore((f) => { scheme.addEventListener("change", f); return () => scheme.removeEventListener("change", f); }, () => scheme.matches); }
 
 export function Shell({ backend, Editor, syncPanel }: ShellProps) {
   useT();
@@ -45,6 +47,7 @@ export function Shell({ backend, Editor, syncPanel }: ShellProps) {
 
 function Page({ backend, engine, path, Editor, back }: { backend: Backend; engine: EngineExt; path: string; Editor: React.ComponentType<EditorSlotProps>; back(): void }) {
   const [session, setSession] = useState<DocSessionExt | null>(null);
+  const isDark = useDark();
   const [rev, setRev] = useState(0);
   const gen = useRef(0);
   const timer = useRef(0);
@@ -62,7 +65,7 @@ function Page({ backend, engine, path, Editor, back }: { backend: Backend; engin
   return (
     <div className="flex h-full flex-col bg-background">
       <header className="flex shrink-0 items-center gap-2 px-2 py-2"><Button variant="ghost" onClick={() => { if (session) void flush(session); back(); }}>‹ {t("返回", "Back")}</Button></header>
-      {session && <div className="min-h-0 flex-1 overflow-y-auto"><Editor session={session} path={path} dark={dark()} look="feishu" onChange={onChange} rev={rev} backend={backend} /></div>}
+      {session && <div className="min-h-0 flex-1 overflow-y-auto"><Editor session={session} path={path} dark={isDark} look="feishu" onChange={onChange} rev={rev} backend={backend} /></div>}
     </div>
   );
 }
