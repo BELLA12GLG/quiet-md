@@ -1,0 +1,15 @@
+html, body { margin: 0; background: var(--q-bg-body); color: var(--q-text); }
+.g-page { max-width: 820px; margin: 0 auto; padding: 32px 24px 120px; font: 15px/22px var(--q-font, -apple-system, "PingFang SC", sans-serif); }
+@media (max-width: 600px) { .g-page { padding: 16px 16px 80px; } }
+.g-block { margin: 4px 0; position: relative; }
+.g-p { margin: 0; min-height: 22px; }
+.g-h { margin: 12px 0 4px; }
+.g-children { padding-left: 26px; }
+.g-grid { display: flex; gap: 16px; }
+.g-col { min-width: 0; }
+.g-quote { border-left: 2px solid var(--q-quote-bar, currentColor); padding-left: 12px; }
+.g-callout { display: flex; gap: 8px; padding: 12px 16px; border-radius: 8px; }
+.g-hr { border: 0; border-top: 1px solid var(--q-line-divider, #0001); }
+.g-code { font-family: var(--q-mono, monospace); font-size: 0.9em; padding: 0 3px; border-radius: 3px; background: var(--q-code-chip, #f5f5f5); }
+.g-missing { color: red; }
+.q-inline-slot { display: inline; }

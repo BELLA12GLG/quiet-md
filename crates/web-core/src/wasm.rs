@@ -49,6 +49,7 @@ impl DocSession {
         self.0.exec(&op).map(|c| c.to_string()).map_err(js)
     }
     pub fn copy(&self) -> String { self.0.copy().to_string() }
+    pub fn threads(&self) -> String { self.0.threads().to_string() }
     pub fn serialize(&mut self) -> Vec<u8> { self.0.serialize().into_bytes() }
     pub fn docxml(&self) -> String { self.0.docxml() }
     pub fn receive(&mut self, bytes: &[u8]) -> Result<String, JsError> { self.0.receive(bytes).map(|c| c.to_string()).map_err(js) }

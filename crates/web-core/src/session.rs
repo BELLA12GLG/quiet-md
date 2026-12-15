@@ -387,7 +387,8 @@ impl Session {
             if let (Some(&f), Some(&l)) = (ids.first(), ids.last()) { c.select_blocks(f, l) }
         } else if let Some(cs) = extra.get("cells").filter(|x| x.is_object()) {
             let n = |k: &str, i: usize| cs[k][i].as_u64().unwrap_or(0) as usize;
-            c.cell_sel = Some(CellSel { table: BlockId(cs["table"].as_u64().unwrap_or(0)), anchor: (n("rows", 0), n("cols", 0)), head: (n("rows", 1), n("cols", 1)), kind: CellSelKind::Range });
+            let kind = match cs["kind"].as_str() { Some("rows") => CellSelKind::Rows, Some("cols") => CellSelKind::Cols, _ => CellSelKind::Range };
+            c.select_cells(CellSel { table: BlockId(cs["table"].as_u64().unwrap_or(0)), anchor: (n("rows", 0), n("cols", 0)), head: (n("rows", 1), n("cols", 1)), kind });
         }
         c.break_coalescing();
         Ok(())
@@ -478,9 +479,74 @@ impl Session {
             "beginGroup" => self.core.begin_group(),
             "endGroup" => self.core.end_group(),
             "breakCoalescing" => self.core.break_coalescing(),
+            name if name.starts_with("table") => self.table_op(name, op)?,
+            "addComment" | "addPageComment" | "replyComment" | "editReply" | "deleteReply" | "reactComment" | "solveComment" | "deleteComment" => {
+                let made = self.comment_op(name, op)?;
+                let mut out = self.diff();
+                if let Some(id) = made { out["comment"] = id.into(); }
+                return Ok(out);
+            }
             o => return Err(format!("unknown op {o:?}")),
         }
         Ok(self.diff())
+    }
+
+    /// 表格 (L3, docs/design/web-stack.md): fdl_core::editor::table_ops on the cell selection that
+    /// `select`'s `extra.cells` (or the caret's cell) made, as src/editor/table.rs calls them.
+    fn table_op(&mut self, name: &str, op: &Value) -> Result<(), String> {
+        let id = |k: &str| op[k].as_u64().map(BlockId).ok_or(format!("{name} needs `{k}`"));
+        let n = |k: &str| op[k].as_u64().unwrap_or(0) as usize;
+        let c = &mut self.core;
+        match name {
+            "tableInsert" => c.table_insert(id("table")?, op["cols"].as_bool().unwrap_or(false), n("at")),
+            "tableDelete" => c.table_delete_selected(),
+            "tableMerge" => c.table_merge(),
+            "tableUnmerge" => c.table_unmerge(),
+            "tableClear" => c.table_clear_cells(),
+            "tableCellBg" => c.table_set_bg(op["bg"].as_str().filter(|s| !s.is_empty()).map(|s| ColorName(s.into()))),
+            "tableValign" => c.table_set_valign(op["valign"].as_str().filter(|v| *v != "top")),
+            "tableAlignColumns" => c.table_align_columns(render::align_of(op["align"].as_str().unwrap_or_default())),
+            "tableWidth" => { c.table_set_width(id("table")?, n("col"), op["width"].as_f64().unwrap_or(0.) as f32, op["avail"].as_f64().unwrap_or(0.) as f32); }
+            "tableNowrap" => { let r = &op["cols"]; c.table_set_nowrap(id("table")?, r[0].as_u64().unwrap_or(0) as usize..r[1].as_u64().unwrap_or(0) as usize, op["nowrap"].as_bool().unwrap_or(true)); }
+            "tableDistribute" => c.table_distribute(id("table")?),
+            "tableHeaderRow" => c.table_toggle_header_row(id("table")?),
+            "tableHeaderCol" => c.table_toggle_header_col(id("table")?),
+            "tableMove" => { c.table_move_selected(n("to")); }
+            "tableFill" => {
+                let to = (op["to"][0].as_u64().unwrap_or(0) as usize, op["to"][1].as_u64().unwrap_or(0) as usize);
+                let mode = if op["copy"].as_bool() == Some(true) { fdl_core::table::fill::Fill::Copy } else { fdl_core::table::fill::Fill::Series };
+                c.table_fill(to, mode);
+            }
+            o => return Err(format!("unknown op {o:?}")),
+        }
+        Ok(())
+    }
+
+    /// 评论: Core's thread methods; a new thread's or reply's id back.
+    fn comment_op(&mut self, name: &str, op: &Value) -> Result<Option<String>, String> {
+        let s = |k: &str| op[k].as_str().unwrap_or_default().to_string();
+        let text = || render::rich_of(&op["spans"]);
+        let c = &mut self.core;
+        Ok(match name {
+            "addComment" => c.add_comment(&s("author"), text()),
+            "addPageComment" => Some(c.add_page_comment(&s("author"), text())),
+            "replyComment" => c.reply_comment(&s("id"), &s("author"), text()),
+            "editReply" => { c.edit_reply(&s("id"), &s("reply"), text()); None }
+            "deleteReply" => { c.delete_reply(&s("id"), &s("reply")); None }
+            "reactComment" => { c.react_comment(&s("id"), &s("reply"), &s("who"), &s("emoji")); None }
+            "solveComment" => { let by = op["by"].as_str().map(str::to_string); c.solve_comment(&s("id"), by.as_deref()); None }
+            _ => { c.delete_comment(&s("id")); None }
+        })
+    }
+
+    /// 评论: the threads, oldest first, each with whether its anchor is still in the text.
+    pub fn threads(&self) -> Value {
+        let on = fdl_core::comments::anchored(&self.core.doc);
+        Value::Array(self.core.doc.comments.iter().map(|t| json!({
+            "id": t.id, "quote": t.quote, "whole": t.whole, "anchored": t.whole || on.contains(&t.id),
+            "solved": t.solved.as_ref().map(|s| json!({ "by": s.by, "at": s.at })),
+            "replies": t.replies.iter().map(|r| json!({ "id": r.id, "author": r.author, "at": r.at, "edited": r.edited, "spans": render::spans(&r.text), "reactions": r.reactions })).collect::<Vec<_>>(),
+        })).collect())
     }
 
     /// The selection for the clipboard: plain text, HTML for other programs, DocxXML for Quiet.

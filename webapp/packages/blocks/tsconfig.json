@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "outDir": "../../node_modules/.tsc/blocks", "types": ["vite/client"] }, "include": ["src", "gallery"], "exclude": ["gallery/vite.config.ts"], "references": [{ "path": "../core" }, { "path": "../backend" }] }
