@@ -1,1 +1,10 @@
 @import "tailwindcss";
+@import "@quiet/ui/styles.css";
+@import "@quiet/editor/styles.css";
+@import "@quiet/blocks/styles.css";
+@source "./";
+@source "../../../packages/ui/src";
+@source "../../../packages/editor/src";
+@source "../../../packages/blocks/src";
+@source "../../../packages/backend-web/src/ui";
+html, body, #root { height: 100%; margin: 0; }

@@ -3,9 +3,9 @@
 // usage: node e2e.mjs
 import { chromium } from "playwright";
 
-const URL = "http://localhost:5195";
+const URL = process.env.ORIGIN ?? "http://localhost:5195";
 const b = await chromium.launch();
-const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, locale: "zh-CN" })).newPage();
 const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
 p.on("console", (m) => m.type() === "error" && errors.push(m.text()));

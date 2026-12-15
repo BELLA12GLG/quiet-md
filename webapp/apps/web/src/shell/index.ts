@@ -4,3 +4,5 @@ export type { EditorSlotProps, ShellCtx } from "./ctx";
 export type { ShellBackend, ShellEntry, Trashed } from "./backend";
 export { MemoryBackend, type MemoryFolder } from "./mock/memory-backend";
 export { toUrl, fromUrl, type Route } from "./routes";
+export { EditorSlot } from "./editor-slot";
+export { savedLang } from "./prefs";

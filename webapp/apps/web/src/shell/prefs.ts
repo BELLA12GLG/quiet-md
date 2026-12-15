@@ -1,6 +1,7 @@
 // The shell's settings, kept in this browser (localStorage), as the desktop keeps preferences.json
 // and settings.json beside the library: what 设置 changes, the sidebar's width and what is open in
 // it, each folder page's view, the tabs and splits to come back to.
+import { LANGS, type Lang } from "@quiet/ui/i18n";
 export type Look = "light" | "dark" | "system";
 export type DocLook = "feishu" | "craft";
 export type FolderView = "card" | "list";
@@ -72,3 +73,8 @@ export function savePrefs(p: Prefs, storage: Storage | null = globalThis.localSt
 }
 
 export const SIDEBAR_MIN = 240, SIDEBAR_MAX = 800, SIDEBAR_MIN_CONTENT = 540;
+
+/** The language picked in Settings, if one was: read before the shell mounts, so the first paint is in it. */
+export function savedLang(storage: Storage | null = globalThis.localStorage ?? null): Lang | null {
+  try { const l = (JSON.parse(storage?.getItem(KEY) ?? "{}") as Partial<Prefs>).lang; return l && (LANGS as readonly string[]).includes(l) ? l as Lang : null; } catch { return null; }
+}

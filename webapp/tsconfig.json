@@ -1,4 +1,12 @@
 {
   "files": [],
-  "references": [{ "path": "packages/core" }, { "path": "packages/backend" }, { "path": "apps/web" }]
+  "references": [
+    { "path": "packages/core" },
+    { "path": "packages/backend" },
+    { "path": "packages/ui" },
+    { "path": "packages/editor" },
+    { "path": "packages/blocks" },
+    { "path": "packages/backend-web" },
+    { "path": "apps/web" }
+  ]
 }

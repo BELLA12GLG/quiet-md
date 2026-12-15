@@ -6,7 +6,7 @@ const p = await b.newPage({ viewport: { width: +w, height: +h }, deviceScaleFact
 const logs = [];
 p.on("console", (m) => (m.type() === "error" || m.type() === "warning") && logs.push(`${m.type()}: ${m.text()}`));
 p.on("pageerror", (e) => logs.push(`pageerror: ${e.message}`));
-await p.goto(`http://localhost:5195${path}${path.includes("?") ? "&" : "?"}fresh=1&look=${look}`);
+await p.goto(`${process.env.ORIGIN ?? "http://localhost:5195"}${path}${path.includes("?") ? "&" : "?"}fresh=1&look=${look}`);
 await p.waitForTimeout(2500);
 await p.screenshot({ path: out });
 console.log(logs.slice(0, 20).join("\n"));
