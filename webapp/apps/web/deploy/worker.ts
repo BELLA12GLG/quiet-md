@@ -20,10 +20,23 @@ async function precompressed(req: Request, env: Env, url: URL): Promise<Response
   return new Response(r.body, { encodeBody: "manual", headers: { "content-type": TYPES[ext], "content-encoding": "br", "cache-control": "public, max-age=31536000, immutable", vary: "accept-encoding" } } as ResponseInit);
 }
 
+/** The assets as they are, but the app's page (index.html, and the page every path the build lacks
+ *  falls back to) asked of us again each time, `_headers` reaching only the paths it names: a new
+ *  deploy shows at once. A build file that isn't there (an old tab asking for a chunk the deploy
+ *  replaced) is a 404, not that page kept a year under `/assets/*`'s immutable. */
+async function asset(req: Request, env: Env, url: URL): Promise<Response> {
+  const r = await env.ASSETS.fetch(req);
+  if (!(r.headers.get("content-type") ?? "").startsWith("text/html")) return r;
+  if (url.pathname.startsWith("/assets/")) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+  const out = new Response(r.body, r);
+  out.headers.set("cache-control", "no-cache");
+  return out;
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (!PASSED.test(url.pathname)) return (await precompressed(req, env, url)) ?? env.ASSETS.fetch(req);
+    if (!PASSED.test(url.pathname)) return (await precompressed(req, env, url)) ?? asset(req, env, url);
     const to = new URL(url.pathname + url.search, env.CLOUD);
     const headers = new Headers(req.headers);
     if (headers.has("origin")) headers.set("origin", to.origin);
