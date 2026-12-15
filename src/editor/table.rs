@@ -19,13 +19,16 @@ use web_time::Instant;
 use crate::design::Pointer;
 
 /// Width of the row bar / height of the column bar.
-const BAR: f32 = 10.;
+pub(crate) const BAR: f32 = 10.;
 /// How far into a cell from its left border a press selects the cell: its
 /// left padding (8 in the Feishu style, 10 otherwise), so never on text.
-const CELL_EDGE: f32 = 8.;
+pub(crate) const CELL_EDGE: f32 = 8.;
+/// A cell's padding by base (`CELL[0]` craft, `CELL[1]` feishu). Also the web's (tools/web-tokens: `--doc-cell-*`).
+pub(crate) struct CellPad { pub px: f32, pub pt: f32, pub pb: f32 }
+pub(crate) const CELL: [CellPad; 2] = [CellPad { px: 10., pt: 9., pb: 9. }, CellPad { px: 8., pt: 8., pb: 9. }];
 /// Outer corner radius of the cell grid.
 /// `top: 26px` for the pinned header row.
-const STICKY_TOP: f32 = 26.;
+pub(crate) const STICKY_TOP: f32 = 26.;
 
 /// Window bounds of every bar segment (last frame), keyed by (table,
 /// column bar?, index).
@@ -778,8 +781,7 @@ impl R<'_> {
                     })
                     // The table: 14 / 20 text, 9 / 10 padding, hairline grid,
                     // the outer corners rounded.
-                    .px(px(if crate::settings::feishu() { 8. } else { 10. }))
-                    .pt(px(if crate::settings::feishu() { 8. } else { 9. })).pb(px(9.))
+                    .map(|d| { let k = &CELL[crate::settings::feishu() as usize]; d.px(px(k.px)).pt(px(k.pt)).pb(px(k.pb)) })
                     .when(r == 0, |d| d.border_t_1())
                     .when(c == 0, |d| d.border_l_1())
                     .border_r_1()
