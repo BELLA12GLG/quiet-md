@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
@@ -89,6 +90,26 @@ class MainActivity : TauriActivity() {
 
   /** What arrived since the last call, as JSON lines (called from Rust). */
   fun takeInbox(): String = synchronized(inbox) { val s = inbox.joinToString("\n"); inbox.clear(); s }
+
+  // 打开手机上的文件夹 (#740): the system's folder picker; what it gave waits in `picked` for the Rust
+  // side (DeviceFolders.kt, src-tauri/src/device.rs): "" while open, then {uri, name} or "cancel".
+  @Volatile private var picked: String? = null
+  private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+    picked = if (uri == null) "cancel" else runCatching { DeviceFolders.keep(this, uri).toString() }.getOrElse { "cancel" }
+  }
+
+  /** Opens the folder picker (called from Rust on the main thread). */
+  fun pickFolder() { picked = ""; folderPicker.launch(null) }
+
+  /** The picker's answer so far: "" still open, "cancel", or {uri, name} as JSON (called from Rust). */
+  fun pickedFolder(): String = picked ?: "cancel"
+
+  fun keptFolders(): String = DeviceFolders.kept(this)
+  fun forgetFolder(uri: String) = DeviceFolders.forget(this, uri)
+  fun listFolder(uri: String): String = DeviceFolders.list(this, uri)
+  fun readInFolder(uri: String, path: String): ByteArray? = DeviceFolders.read(this, uri, path)
+  fun writeInFolder(uri: String, path: String, bytes: ByteArray): Long = DeviceFolders.write(this, uri, path, bytes)
+  fun removeInFolder(uri: String, path: String) = DeviceFolders.remove(this, uri, path)
 
   /** Where the library is: `<files>/Documents`, the folder QuietDocumentsProvider shows. */
   fun documentsDir(): String = LibraryPlace.documents(this).also { it.mkdirs() }.absolutePath

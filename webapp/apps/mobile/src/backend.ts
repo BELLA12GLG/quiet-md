@@ -135,6 +135,9 @@ export class MobileBackend implements Backend {
   account() { return invoke<Account>("account"); }
   revokeDevice(device: string) { return invoke<void>("revoke_device", { device }); }
   /** A new top-level folder: a new cloud folder, here once it has synced. */
+  // 打开手机上的文件夹 (#740, src-tauri/src/device.rs): Android only.
+  addFolder?: () => Promise<Path | null> = /Android/.test(navigator.userAgent) ? () => invoke<string | null>("add_folder") : undefined;
+  forgetFolder?: (root: Path) => Promise<void> = /Android/.test(navigator.userAgent) ? (root) => invoke<void>("forget_folder", { root }) : undefined;
   async newRoot(name: string): Promise<Path> { await invoke<string>("new_cloud_folder", { name }); return `/Cloud/${name}`; }
   // ---- end-to-end encryption
   join() { return invoke<void>("e2ee_join"); }

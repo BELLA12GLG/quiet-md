@@ -51,6 +51,8 @@ function Header({ drawer }: { drawer: boolean }) {
     <div className="-mb-1 flex h-12 flex-none items-center justify-end gap-0.5 pr-[18px] pl-3">
       {!drawer && <Tip label={t("新建文件夹", "New Folder")} shortcut="⌘ ⇧ O"><Button variant="ghost" size="icon-sm" aria-label={t("新建文件夹", "New Folder")} data-testid="new-folder"
         onClick={() => { const r = c.store.roots[0]; if (c.backend.newRoot) void c.backend.newRoot(t("新建文件夹", "New Folder")).then(() => c.store.refresh()); else if (r) void make(c, "folder", r.path); }}><Glyph name="folder-plus" size={18} /></Button></Tip>}
+      {c.backend.addFolder && <Tip label={t("打开文件夹…", "Open Folder…")}><Button variant="ghost" size="icon-sm" aria-label={t("打开文件夹…", "Open Folder…")} data-testid="open-folder"
+        onClick={() => void c.backend.addFolder!().then((p) => { void c.store.refresh(); if (p) c.store.open({ t: "folder", path: p }); })}><Glyph name="folder-open" size={18} /></Button></Tip>}
       {toggle}
     </div>
   );
@@ -119,6 +121,8 @@ function rootRows(c: ReturnType<typeof useCtx>, path: Path) {
     { label: t("评论", "Comments"), icon: "comment", run: () => c.store.open({ t: "comments", root: path }) },
     { label: t("资源", "Assets"), icon: "image", run: () => c.store.open({ t: "assets", root: path }) },
     { label: t("回收站", "Trash"), icon: "bin", run: () => c.store.open({ t: "trash", root: path }) },
+    ...(c.store.root(path)?.kind === "device" && c.backend.forgetFolder ? ["sep" as const,
+      { label: t("不再在 Quiet 中打开", "Stop Opening in Quiet"), icon: "x", run: () => void c.backend.forgetFolder!(path).then(() => c.store.refresh()) }] : []),
   ];
 }
 

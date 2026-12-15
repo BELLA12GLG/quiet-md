@@ -90,6 +90,12 @@ export interface Backend {
   /** A new top-level folder (the browser: one kept in this browser). */
   newRoot?(name: string): Promise<Path>;
   renameRoot?(root: Path, name: string): Promise<void>;
+  /** 打开文件夹…: a folder on this device picked with the system's picker and edited where it is
+   *  (a browser on a computer: File System Access; Android: the Storage Access Framework); a root
+   *  of kind "device". Its path, or null when the picker was closed. Present only where it works. */
+  addFolder?(): Promise<Path | null>;
+  /** 不再在 Quiet 中打开: such a folder no longer opened here (its files stay where they are). */
+  forgetFolder?(root: Path): Promise<void>;
   /** Changes made elsewhere (sync, another tab, the desktop app, an agent). */
   onChange(cb: (paths: Path[]) => void): () => void;
   sync(): SyncState;

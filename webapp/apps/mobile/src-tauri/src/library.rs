@@ -19,11 +19,12 @@ fn err(e: impl std::fmt::Display) -> String { e.to_string() }
 
 pub const CLOUD: &str = "/Cloud";
 pub const LOCAL: &str = "/Local";
+pub const DEVICE: &str = "/Device";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Root { pub path: String, pub name: String, pub kind: &'static str, #[serde(skip_serializing_if = "std::ops::Not::not")] pub locked: bool }
 
-struct Folder { name: String, dir: PathBuf, cloud: bool, store: Option<Store>, seen: HashMap<String, u64> }
+struct Folder { name: String, dir: PathBuf, cloud: bool, device: bool, store: Option<Store>, seen: HashMap<String, u64> }
 
 pub struct State {
     /// Where the folders are: the app's Documents.
@@ -33,6 +34,8 @@ pub struct State {
     cloud_dirs: Vec<PathBuf>,
     /// Folders whose first download is still going: not opened until it is done.
     pub fetching: Vec<PathBuf>,
+    /// Folders elsewhere on the phone opened in place (device.rs): name, working copy.
+    devices: Vec<(String, PathBuf)>,
 }
 
 pub fn split(p: &str) -> (&str, Option<&str>) {
@@ -56,7 +59,7 @@ fn stamp_of(store: &Store, id: &str, secs: u64) -> u64 {
 
 fn entry(root: &str, store: &Store, e: &Entry) -> Value {
     json!({ "path": path_of(root, &e.id), "title": e.title, "kind": kind_of(store, e), "parent": e.meta.parent.as_ref().map(|p| path_of(root, p)),
-        "modified": e.meta.modified, "created": e.meta.created, "pinned": e.meta.pinned, "icon": e.icon, "gen": stamp(store, e),
+        "modified": e.meta.modified * 1000, "created": e.meta.created * 1000, "pinned": e.meta.pinned, "icon": e.icon, "gen": stamp(store, e),
         "note": e.note.as_ref().map(|n| path_of(root, n)), "order": e.meta.order })
 }
 
@@ -107,7 +110,7 @@ fn encode(s: &str) -> String {
 }
 
 impl State {
-    pub fn new(docs: PathBuf) -> State { State { docs, folders: BTreeMap::new(), cloud_dirs: vec![], fetching: vec![] } }
+    pub fn new(docs: PathBuf) -> State { State { docs, folders: BTreeMap::new(), cloud_dirs: vec![], fetching: vec![], devices: vec![] } }
 
     /// The folders here as they are on disk now: the directories under Documents (hidden ones
     /// and those still downloading left out), cloud ones first. Stores of folders gone are dropped.
@@ -115,7 +118,7 @@ impl State {
         self.cloud_dirs = cloud_dirs;
         self.fetching = fetching;
         let _ = std::fs::create_dir_all(&self.docs);
-        let mut now: BTreeMap<String, (String, PathBuf, bool)> = BTreeMap::new();
+        let mut now: BTreeMap<String, (String, PathBuf, bool, bool)> = BTreeMap::new();
         if let Ok(rd) = std::fs::read_dir(&self.docs) {
             for d in rd.flatten() {
                 let name = d.file_name().to_string_lossy().into_owned();
@@ -123,18 +126,34 @@ impl State {
                 let dir = d.path();
                 if self.fetching.iter().any(|f| same(f, &dir)) { continue }
                 let cloud = self.cloud_dirs.iter().any(|c| same(c, &dir));
-                now.insert(format!("{}/{name}", if cloud { CLOUD } else { LOCAL }), (name, dir, cloud));
+                now.insert(format!("{}/{name}", if cloud { CLOUD } else { LOCAL }), (name, dir, cloud, false));
             }
         }
-        self.folders.retain(|k, f| now.get(k).is_some_and(|(_, d, _)| *d == f.dir));
-        for (k, (name, dir, cloud)) in now {
-            self.folders.entry(k).or_insert(Folder { name, dir, cloud, store: None, seen: HashMap::new() });
+        for (name, dir) in &self.devices {
+            // two picked folders of the same name: the second one numbered
+            let mut key = format!("{DEVICE}/{name}");
+            let mut n = 2;
+            while now.contains_key(&key) { key = format!("{DEVICE}/{name} {n}"); n += 1; }
+            let shown = key[DEVICE.len() + 1..].to_string();
+            if dir.is_dir() { now.insert(key, (shown, dir.clone(), false, true)); }
+        }
+        self.folders.retain(|k, f| now.get(k).is_some_and(|(_, d, ..)| *d == f.dir));
+        for (k, (name, dir, cloud, device)) in now {
+            self.folders.entry(k).or_insert(Folder { name, dir, cloud, device, store: None, seen: HashMap::new() });
         }
     }
 
+    /// The folders opened in place (device.rs), as `refresh` lists them next time.
+    pub fn set_devices(&mut self, d: Vec<(String, PathBuf)>) {
+        self.devices = d;
+        self.refresh(self.cloud_dirs.clone(), self.fetching.clone());
+    }
+    /// The working copy of a `/Device/…` root, for sending what changed in it.
+    pub fn device_dir(&self, root: &str) -> Option<PathBuf> { self.folders.get(root).filter(|f| f.device).map(|f| f.dir.clone()) }
+
     pub fn roots(&self) -> Vec<Root> {
-        let mut r: Vec<Root> = self.folders.iter().map(|(k, f)| Root { path: k.clone(), name: f.name.clone(), kind: if f.cloud { "cloud" } else { "local" }, locked: false }).collect();
-        r.sort_by_key(|x| (x.kind != "cloud", x.name.to_lowercase()));
+        let mut r: Vec<Root> = self.folders.iter().map(|(k, f)| Root { path: k.clone(), name: f.name.clone(), kind: if f.cloud { "cloud" } else if f.device { "device" } else { "local" }, locked: false }).collect();
+        r.sort_by_key(|x| (match x.kind { "cloud" => 0, "local" => 1, _ => 2 }, x.name.to_lowercase()));
         r
     }
 
@@ -251,7 +270,7 @@ impl State {
     pub fn pin(&mut self, path: &str, on: bool) -> R<()> { let (root, id) = split(path); self.store(root)?.set_pinned(id.ok_or("not a page")?, on).map_err(err) }
     pub fn list_trash(&mut self, root: &str) -> R<Value> {
         let r = root.to_string();
-        Ok(Value::Array(self.store(root)?.list_trash().iter().map(|t| json!({ "path": path_of(&r, &t.id), "title": t.title, "icon": t.icon, "deleted": t.deleted, "parent": t.parent.as_ref().map(|p| path_of(&r, p)) })).collect()))
+        Ok(Value::Array(self.store(root)?.list_trash().iter().map(|t| json!({ "path": path_of(&r, &t.id), "title": t.title, "icon": t.icon, "deleted": t.deleted * 1000, "parent": t.parent.as_ref().map(|p| path_of(&r, p)) })).collect()))
     }
     pub fn restore(&mut self, path: &str) -> R<bool> { let (root, id) = split(path); self.store(root)?.restore(id.ok_or("not a page")?).map_err(err) }
     pub fn purge(&mut self, path: &str) -> R<()> { let (root, id) = split(path); self.store(root)?.purge(id.ok_or("not a page")?).map_err(err) }

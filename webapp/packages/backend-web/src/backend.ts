@@ -317,6 +317,9 @@ export class WebBackend implements Backend {
   newLocalFolder(name: string) { return this.rpc.call<Path>("newLocalFolder", name); }
   removeLocalFolder(root: Path) { return this.rpc.call<void>("removeLocalFolder", root); }
   /** 添加本机文件夹 (Chrome, Edge on a computer): a folder picked here, kept (its permission asked again next visit with a click). */
+  // The contract's names for the two below, only where the browser can (canAddFolder).
+  addFolder?: () => Promise<Path | null> = canAddFolder() ? () => this.addDeviceFolder() : undefined;
+  forgetFolder?: (root: Path) => Promise<void> = canAddFolder() ? (root) => this.removeDeviceFolder(root) : undefined;
   async addDeviceFolder(): Promise<Path | null> {
     const pick = (window as any).showDirectoryPicker as ((o: object) => Promise<FileSystemDirectoryHandle>) | undefined;
     if (!pick) return null;
