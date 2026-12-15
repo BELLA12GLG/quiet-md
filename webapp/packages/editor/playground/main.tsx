@@ -5,7 +5,7 @@
 import * as React from "react";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { DocSession } from "@quiet/core";
+import type { Change, DocSession } from "@quiet/core";
 import { Editor } from "../src";
 import "./app.css";
 import { slots } from "../src/registry";
@@ -96,12 +96,22 @@ function Playground({ engine }: { engine: Engine }) {
   }, [docName, engine]);
   useEffect(() => { (window as unknown as { __React: unknown }).__React = React; (window as unknown as { __q: unknown }).__q = { session, slots, get view() { return probe.view }, get controller() { return probe.controller }, trace: probe.trace,
       texts: () => session.roots().map(id => session.block(id).spans.map(s => s.marks.inline ? "\uFFFC" : s.text).join("")), serialize: () => new TextDecoder().decode(session.serialize()) } }, [session]);
+  // ?split=1: a second pane on the same session, each told the other's Changes (remote), as the shell does
+  const split = q.get("split") === "1";
+  const bus = useMemo(() => [new Set<(c: Change) => void>(), new Set<(c: Change) => void>()] as const, [session]);
+  const remotes = useMemo(() => bus.map(set => (apply: (c: Change) => void) => { set.add(apply); return () => { set.delete(apply) } }), [bus]);
+  const tell = useMemo(() => [0, 1].map(i => (c: Change) => { for (const a of bus[1 - i]!) a(c) }), [bus]);
   document.body.classList.toggle("dark", dark);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   document.documentElement.dataset.docTheme = look;
   return (
     <>
-      <Editor key={docName} session={session} backend={mockBackend} docPath="playground/doc.xml" hooks={rerender ? { ...HOOKS } : q.has("outlineOpen") ? { ...HOOKS, outlineOpen: true } : HOOKS} onChange={rerender ? () => setRenders(n => n + 1) : undefined} input={input} dark={dark} look={look} keyBar={new URLSearchParams(location.search).has("keybar") ? "force" : undefined} />
+      {split && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", height: "100vh" }}>
+        {[0, 1].map(i => <div key={i} data-pane={i} style={{ overflow: "auto", borderLeft: i ? "1px solid #8884" : undefined }}>
+          <Editor session={session} backend={mockBackend} docPath="playground/doc.xml" hooks={HOOKS} onChange={tell[i]} remote={remotes[i]} input={input} dark={dark} look={look} />
+        </div>)}
+      </div>}
+      {!split && <Editor key={docName} session={session} backend={mockBackend} docPath="playground/doc.xml" hooks={rerender ? { ...HOOKS } : q.has("outlineOpen") ? { ...HOOKS, outlineOpen: true } : HOOKS} onChange={rerender ? () => setRenders(n => n + 1) : undefined} input={input} dark={dark} look={look} keyBar={new URLSearchParams(location.search).has("keybar") ? "force" : undefined} />}
       <div id="bar">
         <select value={docName} onChange={e => { setDoc(e.target.value); history.replaceState(null, "", `?doc=${e.target.value}${dark ? "&dark=1" : ""}`) }}>{Object.keys(DOCS).map(d => <option key={d}>{d}</option>)}</select>
         <button onClick={() => setDark(!dark)}>{dark ? "light" : "dark"}</button>
