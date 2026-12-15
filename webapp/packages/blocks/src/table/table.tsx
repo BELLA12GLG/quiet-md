@@ -8,6 +8,8 @@ import type { BlockId } from "@quiet/core";
 import { tr, type BlockHost, type BlockProps, type BlocksOp } from "../host";
 import { Menu, MenuContent, MenuItem, MenuTrigger, Tooltip } from "../ui";
 import { createPortal } from "react-dom";
+import katex from "katex";
+import { CAPTION_EVENT } from "./menus";
 import { Icon } from "../ui/icon";
 import { canDrop, contains, expand, fillRegion, fillTarget, MIN_WIDTH, nowrapAt, origin, span, widthsIn, type Range, type TableKind } from "./geom";
 import { CellMenu, TableCorner } from "./menus";
@@ -26,17 +28,16 @@ export interface Sel { anchor: [number, number]; head: [number, number]; kind: S
 
 type Drag =
   | { t: "resize"; col: number; x0: number; w0: number; live: number }
-  | { t: "bars"; cols: boolean }
-  | { t: "range"; anchor: [number, number]; x0: number; y0: number }
+  | { t: "bars"; cols: boolean; anchor: [number, number]; head: [number, number] }
+  | { t: "range"; anchor: [number, number]; head: [number, number] | null; x0: number; y0: number }
   | { t: "move"; cols: boolean; line: number; a: number; b: number; from: number; at: number; started: boolean; drop: { to: number; off: number } | null }
   | { t: "fill"; to: [number, number] | null };
 
-/** What a table op leaves selected, as the engine says (`Change.extra`); the kind isn't sent back,
- *  so it is carried over from what we asked for. */
-export function selFrom(extra: unknown, table: BlockId, kind: SelKind): Sel | null {
-  const c = (extra as { cells?: { table: number; rows: [number, number]; cols: [number, number] } } | null)?.cells;
+/** The cell selection as the engine keeps it (`extra().cells`, a bar's kind included). */
+export function selFrom(extra: unknown, table: BlockId): Sel | null {
+  const c = (extra as { cells?: { table: number; rows: [number, number]; cols: [number, number]; kind?: SelKind } } | null)?.cells;
   if (!c || c.table !== table) return null;
-  return { anchor: [c.rows[0], c.cols[0]], head: [c.rows[1], c.cols[1]], kind };
+  return { anchor: [c.rows[0], c.cols[0]], head: [c.rows[1], c.cols[1]], kind: c.kind ?? "range" };
 }
 const engineExtra = (e: BlockHost): unknown => (e.session as unknown as { extra?: () => unknown }).extra?.() ?? null;
 
@@ -59,8 +60,8 @@ export interface TableCtl {
   range: Range | null;
   /** Select cells (null clears to the text selection). */
   select(s: Sel | null): void;
-  /** Run a table op; `kind` is what the selection it leaves was made as. */
-  run(op: BlocksOp, kind?: SelKind): void;
+  /** Run a table op. */
+  run(op: BlocksOp): void;
   danger: boolean;
   setDanger(d: boolean): void;
 }
@@ -102,12 +103,19 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
   const [avail, setAvail] = useState(0);
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
-  const [sel, setSel] = useState<Sel | null>(() => selFrom(engineExtra(editor), id, "range"));
+  const [sel, setSel] = useState<Sel | null>(() => selFrom(engineExtra(editor), id));
   const [insert, setInsert] = useState<{ cols: boolean; k: number } | null>(null);
   const [drag, setDragState] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const setDrag = (d: Drag | null) => { dragRef.current = d; setDragState(d) };
   const [danger, setDanger] = useState(false);
+  // 表格菜单 › 添加标题 / 编辑标题 opens the 表注's field (the editor's handle menu says so with this event).
+  const [captionOpen, setCaptionOpen] = useState(false);
+  useEffect(() => {
+    const open = (ev: Event) => { if ((ev as CustomEvent).detail === id) setCaptionOpen(true) };
+    addEventListener(CAPTION_EVENT, open);
+    return () => removeEventListener(CAPTION_EVENT, open);
+  }, [id]);
   const [filled, setFilled] = useState<{ before: Sel; to: [number, number]; gen: number; copy: boolean } | null>(null);
   const [edges, setEdges] = useState({ l: false, r: false, top: 0, h: 0 });
   const selRef = useRef(sel); selRef.current = sel;
@@ -135,19 +143,23 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     const g = s;
     editor.exec({ op: "select", selection, extra: { cells: { table: id, rows: [g.anchor[0], g.head[0]], cols: [g.anchor[1], g.head[1]], kind: g.kind } } } as unknown as BlocksOp);
     // The engine clamps and keeps it; what it says back is the truth.
-    setSel(selFrom(engineExtra(editor), id, g.kind) ?? g);
+    setSel(selFrom(engineExtra(editor), id));
     window.getSelection()?.removeAllRanges();
   }, [editor, id]);
-  const run = useCallback((op: BlocksOp, kind: SelKind = "range") => {
+  const run = useCallback((op: BlocksOp) => {
+    // The cells drawn as selected are the ones acted on, should something (an undo) have dropped them meanwhile.
+    const s = selRef.current;
+    if (s && !selFrom(engineExtra(editor), id))
+      editor.exec({ op: "select", selection: editor.session.selection(), extra: { cells: { table: id, rows: [s.anchor[0], s.head[0]], cols: [s.anchor[1], s.head[1]], kind: s.kind } } } as unknown as BlocksOp);
     const c = editor.exec(op);
-    setSel(selFrom(c.extra, id, kind));
+    setSel(selFrom(c.extra, id));
     setFilled(null);
   }, [editor, id]);
 
   // Another view may have moved the selection on (typing, a click elsewhere): read it again after
   // each gesture, and when the block is redrawn.
   useEffect(() => {
-    const sync = () => { const s = selFrom(engineExtra(editor), id, selRef.current?.kind ?? "range"); setSel(p => (JSON.stringify(p) === JSON.stringify(s) ? p : s)) };
+    const sync = () => { const s = selFrom(engineExtra(editor), id); setSel(p => (JSON.stringify(p) === JSON.stringify(s) ? p : s)) };
     sync();
     addEventListener("pointerup", sync); addEventListener("keyup", sync);
     return () => { removeEventListener("pointerup", sync); removeEventListener("keyup", sync) };
@@ -163,8 +175,8 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
       if (selRef.current) select(null);
     };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && selRef.current && !document.querySelector(".qb-pop")) select(null) };
-    addEventListener("pointerdown", down, true); addEventListener("keydown", key);
-    return () => { removeEventListener("pointerdown", down, true); removeEventListener("keydown", key) };
+    addEventListener("pointerdown", down, true); addEventListener("keydown", key, true);
+    return () => { removeEventListener("pointerdown", down, true); removeEventListener("keydown", key, true) };
   }, [select]);
 
   // The grid slot under a point, from the bars' segments (`slot_at`); `clamp` maps points outside to the edge slot.
@@ -187,18 +199,18 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
       const d = dragRef.current; if (!d) return;
       if (d.t === "resize") setDrag({ ...d, live: Math.max(d.w0 + e.clientX - d.x0, MIN_WIDTH) });
       else if (d.t === "bars") {
-        const at = slotAt(e.clientX, e.clientY, true), s = selRef.current;
-        if (!at || !s) return;
+        // The drag keeps its own anchor and head: the engine sends the rectangle back sorted.
+        const at = slotAt(e.clientX, e.clientY, true);
+        if (!at) return;
         const head: [number, number] = d.cols ? [0, at[1]] : [at[0], 0];
-        if (head[0] !== s.head[0] || head[1] !== s.head[1]) select({ ...s, head });
+        if (head[0] !== d.head[0] || head[1] !== d.head[1]) { setDrag({ ...d, head }); select({ anchor: d.anchor, head, kind: d.cols ? "cols" : "rows" }) }
       } else if (d.t === "range") {
         if (Math.abs(e.clientX - d.x0) < 3 && Math.abs(e.clientY - d.y0) < 3 && !selRef.current) return;
         const ours = !!selRef.current;
         const at = slotAt(e.clientX, e.clientY, ours); if (!at) return;
         const head = origin(tRef.current, at[0], at[1]);
-        const s = selRef.current;
-        if (head[0] === d.anchor[0] && head[1] === d.anchor[1]) { if (s && s.kind === "range" && (s.head[0] !== head[0] || s.head[1] !== head[1])) select(null); return }
-        if (!s || s.head[0] !== head[0] || s.head[1] !== head[1]) select({ anchor: d.anchor, head, kind: "range" });
+        if (head[0] === d.anchor[0] && head[1] === d.anchor[1]) { if (d.head) { setDrag({ ...d, head: null }); select(null) } return }
+        if (!d.head || d.head[0] !== head[0] || d.head[1] !== head[1]) { setDrag({ ...d, head }); select({ anchor: d.anchor, head, kind: "range" }) }
         e.preventDefault();
       } else if (d.t === "fill") {
         const s = selRef.current, at = slotAt(e.clientX, e.clientY, true);
@@ -216,10 +228,10 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
       if (!d) return;
       if (d.t === "resize") {
         const w = Math.round(Math.max(d.live, MIN_WIDTH));
-        if (w !== Math.round(d.w0)) run({ op: "tableWidth", table: id, col: d.col, width: w, avail: Math.floor(avail) }, selRef.current?.kind);
+        if (w !== Math.round(d.w0)) run({ op: "tableWidth", table: id, col: d.col, width: w, avail: Math.floor(avail) });
       } else if (d.t === "move") {
         const kind: SelKind = d.cols ? "cols" : "rows";
-        if (d.started && d.drop) run({ op: "tableMove", to: d.drop.to }, kind);
+        if (d.started && d.drop) run({ op: "tableMove", to: d.drop.to });
         else if (!d.started) select({ anchor: d.cols ? [0, d.line] : [d.line, 0], head: d.cols ? [0, d.line] : [d.line, 0], kind });
       } else if (d.t === "fill" && d.to) {
         const before = selRef.current!;
@@ -292,7 +304,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
 
   // ---- pieces
   const bars = (cols: boolean, i: number, on: boolean) => {
-    const bg = whole ? "var(--qb-t-bar-selected)" : on && isDanger ? "var(--qb-t-danger-bar)" : on ? "var(--qb-t-primary)" : "var(--qb-t-bar)";
+    const bg = whole ? "var(--q-table-bar-selected)" : on && isDanger ? "var(--q-danger-bar)" : on ? "var(--q-primary)" : "var(--q-handle-active)";
     return { background: active ? bg : undefined };
   };
   const barDown = (cols: boolean, i: number) => (e: RPE) => {
@@ -307,7 +319,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     }
     const anchor = e.shiftKey && sel?.kind === kind ? sel.anchor : head;
     select({ anchor, head, kind });
-    if (e.pointerType !== "touch") setDrag({ t: "bars", cols });
+    if (e.pointerType !== "touch") setDrag({ t: "bars", cols, anchor, head });
   };
   const gripDown = (cols: boolean, i: number) => (e: RPE) => {
     if (e.button !== 0) return;
@@ -392,7 +404,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     const rs = Math.max(cell.rowspan, 1), cs = Math.max(cell.colspan, 1);
     const header = r < t.headerRows || (t.headerCol && c === 0);
     const inSel = !!range && contains(range, r, c);
-    const bg = inSel && isDanger ? "var(--qb-t-danger-cell)" : cell.bg ? `var(--p-block-${cell.bg})` : header ? "var(--qb-t-header)" : undefined;
+    const bg = inSel && isDanger ? "var(--q-danger-cell)" : cell.bg ? `var(--p-block-${cell.bg})` : header ? "var(--doc-th-bg)" : undefined;
     const nowrap = cs === 1 && nowrapAt(t, c);
     const carried = lift && (lift.cols ? c >= lift.a && c + cs - 1 <= lift.b : r >= lift.a && r + rs - 1 <= lift.b);
     const last = r + rs >= nrows, right = c + cs >= n;
@@ -438,7 +450,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     }
     if (e.shiftKey && sel?.kind === "range") { e.preventDefault(); select({ ...sel, head: [or, oc] }); return }
     if (sel) select(null);
-    setDrag({ t: "range", anchor: [or, oc], x0: e.clientX, y0: e.clientY });
+    setDrag({ t: "range", anchor: [or, oc], head: null, x0: e.clientX, y0: e.clientY });
   }
 
   // Column resizers: 10px zones whose right edge is 3px past each border.
@@ -451,12 +463,18 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
   ));
 
   const caption = (t.caption ?? "").trim();
+  const setCaption = (text: string) => {
+    setCaptionOpen(false);
+    const v = text.trim();
+    if (v === caption) return;
+    editor.exec({ op: "setBlock", block: id, kind: { ...t, caption: v || null } } as unknown as BlocksOp);
+  };
   return (
     <div ref={root} className="qb-table" data-table={id}>
       <div className="qb-table-outer" onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
         <div ref={scroller} className="qb-table-scroll" onScroll={measureEdges} style={{ paddingLeft: REACH - BAR }}>
           <div className="qb-table-inner" style={{ width: BAR + total }}>
-            {caption && <div className="qb-table-caption">{caption}</div>}
+            {(caption || captionOpen) && <Caption text={caption} open={captionOpen} placeholder={tr(editor, "输入表格标题")} onOpen={() => { if (sel) select(null); setCaptionOpen(true) }} onDone={setCaption} onCancel={() => setCaptionOpen(false)} />}
             <CellMenu ctl={ctl}>
               <div ref={gridRef} className="qb-table-grid" data-cellsel={drag?.t === "range" || !!sel || undefined}
                 style={{ gridTemplateColumns: `${BAR}px ${widths.map(w => `${w}px`).join(" ")}`, gridTemplateRows: `${BAR}px repeat(${nrows}, auto)`, width: BAR + total }}>
@@ -484,6 +502,33 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     </div>
   );
 }
+
+/** 表注: one centred line above the table, as wide as the grid (`caption_view`, CaptionKind::Table);
+ *  inline formulas `$…$` render unless it is being typed in. Empty, it takes no room till opened; Enter
+ *  keeps what was typed, Esc puts it back. */
+function Caption({ text, open, placeholder, onOpen, onDone, onCancel }: { text: string; open: boolean; placeholder: string; onOpen(): void; onDone(v: string): void; onCancel(): void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => { if (open) { done.current = false; input.current?.focus(); input.current?.select() } }, [open]);
+  if (open) return (
+    <div className="qb-table-caption" onPointerDown={e => e.stopPropagation()}>
+      <input ref={input} className="qb-table-capfield" defaultValue={text} placeholder={placeholder} data-caption
+        onKeyDown={e => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) { done.current = true; onDone(e.currentTarget.value) }
+          else if (e.key === "Escape") { done.current = true; onCancel() }
+        }}
+        onBlur={e => { if (!done.current) onDone(e.currentTarget.value) }} />
+    </div>
+  );
+  const parts = text.split(/\$([^$]+)\$/);
+  return (
+    <div className="qb-table-caption" data-caption-text onClick={onOpen}>
+      {parts.map((p, i) => i % 2 ? <span key={i} className="qb-table-capmath" dangerouslySetInnerHTML={{ __html: tex(p) }} /> : p)}
+    </div>
+  );
+}
+const escape = (x: string) => x.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`);
+const tex = (src: string) => { try { return katex.renderToString(src, { throwOnError: true }) } catch { return "$" + escape(src) + "$" } };
 
 /** 填充选项: after a 填充柄 drop, the button 8 right of and 6 below the corner cell (`fill_knob`'s
  *  right −30, bottom −28, 22 square), drawn over everything (the scroller's clip would cut it), whose

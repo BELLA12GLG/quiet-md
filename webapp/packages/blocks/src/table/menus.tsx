@@ -41,7 +41,7 @@ export function CellMenu({ ctl, children }: { ctl: TableCtl; children: ReactNode
           <ContextMenuItem icon={<Icon name="editor/col-insert-left" />} onSelect={() => ctl.run({ op: "tableInsert", table: id, cols: true, at: col })}>{tr(e, "左侧插入列")}</ContextMenuItem>
           <ContextMenuItem icon={<Icon name="editor/col-insert-right" />} onSelect={() => ctl.run({ op: "tableInsert", table: id, cols: true, at: col + 1 })}>{tr(e, "右侧插入列")}</ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem icon={<Icon name="editor/wrap-text" />} onSelect={ev => { ev.preventDefault(); ctl.run({ op: "tableNowrap", table: id, cols, nowrap: wraps }, ctl.sel?.kind) }}>
+          <ContextMenuItem icon={<Icon name="editor/wrap-text" />} onSelect={ev => { ev.preventDefault(); ctl.run({ op: "tableNowrap", table: id, cols, nowrap: wraps }) }}>
             {tr(e, "自动换行")}<Switch on={wraps} />
           </ContextMenuItem>
           <ContextMenuSeparator />
@@ -63,6 +63,9 @@ export function CellMenu({ ctl, children }: { ctl: TableCtl; children: ReactNode
   );
 }
 
+/** Asks a table (event detail: its id) to open its 表注 field. */
+export const CAPTION_EVENT = "quiet:table-caption";
+
 /** The table part of the block handle's menu (`table_block_menu`), for the editor's handle menu. */
 export function TableMenuItems({ ctl }: { ctl: Pick<TableCtl, "id" | "t" | "editor" | "run"> }) {
   const { id, t, editor: e } = ctl;
@@ -71,6 +74,7 @@ export function TableMenuItems({ ctl }: { ctl: Pick<TableCtl, "id" | "t" | "edit
       <MenuItem icon={<Icon name="editor/header-row" />} onSelect={ev => { ev.preventDefault(); ctl.run({ op: "tableHeaderRow", table: id }) }}>{tr(e, "标题行")}<Switch on={t.headerRows > 0} /></MenuItem>
       <MenuItem icon={<Icon name="editor/header-col" />} onSelect={ev => { ev.preventDefault(); ctl.run({ op: "tableHeaderCol", table: id }) }}>{tr(e, "标题列")}<Switch on={t.headerCol} /></MenuItem>
       <MenuItem icon={<Icon name="editor/distribute-cols" />} onSelect={() => ctl.run({ op: "tableDistribute", table: id })}>{tr(e, "均分列宽")}</MenuItem>
+      <MenuItem icon={<Icon name="editor/caption" />} data-menu="caption" onSelect={() => setTimeout(() => dispatchEvent(new CustomEvent(CAPTION_EVENT, { detail: id })))}>{tr(e, t.caption?.trim() ? "编辑标题" : "添加标题")}</MenuItem>
     </>
   );
 }
