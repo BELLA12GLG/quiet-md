@@ -1,8 +1,11 @@
-//! shadcn's ScrollArea scrollbar (Radix `type="hover"`), for any `overflow_y_scroll` box that tracks a
+//! shadcn's ScrollArea scrollbar (Base UI version), for any `overflow_y_scroll` box that tracks a
 //! `ScrollHandle`: a trackless `border`-coloured thumb, 7 wide (the bar's `w-2.5` less its `p-px` and
-//! clear `border-l`), 1 in from every edge; it shows while the pointer is over the box, while it
-//! scrolls and while it is dragged, and fades out `HIDE` after (Radix's `scrollHideDelay`). The fade
-//! is ours: shadcn switches it. Two rules shadcn's overlay doesn't keep (docs/design/SHADCN_AUDIT.md,
+//! clear `border-l`), 1 in from every edge; there whenever the box overflows (Base UI's `Scrollbar`
+//! renders while the content overflows, `keepMounted` off, and shadcn's Base styles hide it on no
+//! `data-hovering` / `data-scrolling`). It fades in as it comes (ours: shadcn switches it). The
+//! thumbs a box lays out itself (`Thumb`: the data table's grid) and the pages' own scrollbar stand
+//! for a browser's native overflow, not a ScrollArea, and still show while hovered or scrolled
+//! (`Fade`, `HIDE`). Two rules shadcn's overlay doesn't keep (docs/design/SHADCN_AUDIT.md,
 //! 滚动条): the thumb never lies over anything that takes the pointer, so a box that overflows makes
 //! room for it on the right (`ScrollBar::room`, `room`), whether it shows or not; and inside a rounded
 //! surface it runs only along the straight part of the edge, the corner and `PAD` clear of either
@@ -21,16 +24,12 @@ pub const THUMB: f32 = 7.;
 pub const PAD: f32 = 1.;
 /// The bar, which takes the pointer: `w-2.5`.
 pub const BAR: f32 = 10.;
-/// The shortest thumb.
-pub const MIN: f32 = 24.;
-/// How long the thumb stays after the pointer leaves or the scrolling stops (Radix `scrollHideDelay`).
+/// The shortest thumb (Base UI's `MIN_THUMB_SIZE`).
+pub const MIN: f32 = 16.;
+/// How long a hover-shown thumb (`Fade`) stays after the pointer leaves or the scrolling stops.
 pub const HIDE: Duration = Duration::from_millis(600);
 /// Fade in and out.
 pub const FADE: Duration = Duration::from_millis(150);
-/// On a touch screen, which has no pointer to hover the box with: how long the thumb shows when a
-/// box that overflows first appears (UIKit's `flashScrollIndicators`), so a menu cut off at a row's
-/// edge (a phone held sideways) says there is more below.
-pub const FLASH: Duration = Duration::from_millis(1000);
 
 /// How far the thumb keeps from the box's top and bottom inside a surface rounded `r`: the whole
 /// corner, then the same `PAD` it keeps from the side, so it runs only along the straight part of the
@@ -231,8 +230,6 @@ pub struct ScrollBar {
     /// The radii of the corners by the box's top right and bottom right (0: square), which the thumb's
     /// ends keep clear of (`ends_for`).
     radius: Cell<(f32, f32)>,
-    /// The pointer was over the box last paint.
-    over: Cell<bool>,
     /// The pointer was on the thumb last paint.
     on_thumb: Cell<bool>,
     tone: Tone,
@@ -242,8 +239,6 @@ pub struct ScrollBar {
     memo: std::cell::RefCell<Option<ElementId>>,
     /// Over a picture, not a surface: the thumb is opaque (`solid_tone`).
     solid: Cell<bool>,
-    /// When the box was first seen to overflow (touch screens: `FLASH`).
-    shown: Cell<Option<Instant>>,
 }
 
 impl ScrollBar {
@@ -313,17 +308,10 @@ impl ScrollBar {
                 window.set_cursor_style(CursorStyle::Arrow, &hitbox);
                 let held = sb.grab.get().is_some();
                 let mouse = window.mouse_position();
-                let over = area.contains(&mouse);
-                sb.over.set(over);
                 let on_thumb = hitbox.is_hovered(window) && mouse.y >= top && mouse.y <= top + h;
                 sb.on_thumb.set(on_thumb);
-                let first = sb.shown.get().is_none();
-                let shown = *sb.shown.get().get_or_insert(Instant::now());
-                sb.shown.set(Some(shown));
-                let flash = super::touch() && shown.elapsed() < FLASH;
-                // `Fade` sets no timer while told to show: one wakes it when the flash is over
-                if flash && first { wake(window, cx, FLASH + Duration::from_millis(1)); }
-                let a = sb.fade.step(over || held || flash, f32::from(offset), window, cx);
+                // shown while the box overflows (this paint runs only then): it fades in once
+                let a = sb.fade.step(true, f32::from(offset), window, cx);
                 let tone = sb.tone.step(if held { HELD } else if on_thumb { HOVER } else { 0. }, window, cx);
                 if a > 0. {
                     let thumb = Bounds::new(point(area.right() - inset - px(THUMB), top), size(px(THUMB), h));
@@ -361,8 +349,6 @@ impl ScrollBar {
                             }
                             // The button went up somewhere we didn't see.
                             Some(_) => { sb.grab.set(None); redraw(view, window, cx); }
-                            // Entering or leaving the box shows or hides the thumb.
-                            None if area.contains(&ev.position) != sb.over.get() => redraw(view, window, cx),
                             // onto or off the thumb: its tone moves
                             None if (ev.position.x >= area.right() - px(BAR) && ev.position.x <= area.right() && ev.position.y >= top && ev.position.y <= top + h) != sb.on_thumb.get() => redraw(view, window, cx),
                             None => {}

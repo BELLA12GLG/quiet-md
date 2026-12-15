@@ -1,15 +1,15 @@
 # 和 shadcn/ui 逐项对照
 
-2026-11-23 起，组件的细节完全照 shadcn/ui 还原（维护者要求）。允许保留的偏差只有三类，原因写在 [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)「和 shadcn 的偏差」一节：
+2026-11-23 起，组件的细节完全照 shadcn/ui 还原（维护者要求）。**2026-12-16 起参照的是 shadcn 的 Base UI 版**（用户定）：结构看 `registry/bases/base/ui/*.tsx`，行为看 `@base-ui/react` 1.9 的源码；Radix 版（`bases/radix`、`new-york-v4`）不再参照，下表凡是原来照 Radix 写的都已按 Base UI 重核（Progress、ScrollArea、日历的翻月按钮三处 Radix 和 Base UI 不同，已改）。允许保留的偏差只有三类，原因写在 [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)「和 shadcn 的偏差」一节：
 
 - **A 边缘**：弹层、卡片、对话框用 `shadow::popover()` / `frame()` / `dialog()`，代替 `ring-1 ring-foreground/10` 加 `shadow-*`。
-- **B 圆角**：R 是 12（Vega 10），档位算法照 shadcn；macOS 上画成连续圆角（补丁 0047）。
+- **B 圆角**：R 是 12（Vega 10）；档位是我们的加减法（R − 4 / − 2 / 0 / + 4 / + 8），shadcn 现行 `globals.css` 是乘法（×0.6 / 0.8 / 1 / 1.4 / 1.8），R = 10 时相同、R = 12 时差 0.4–1.6，留给维护者定（DESIGN_SYSTEM.md「圆角」）；macOS 上画成连续圆角（补丁 0047）。下表「shadcn」一列的圆角是 R = 10 时的值，「我们」一列是 R = 12 时的值。
 - **C GPUI 限制**。
 
-来源：`shadcn-ui/ui` @ `bfa64ff`。
+来源：`shadcn-ui/ui` @ `e6e247e8`（原来是 `bfa64ff`）。
 - `.cn-*` 指 `apps/v4/registry/styles/style-vega.css` 里的类（尺寸、状态）。
-- 颜色看 `style-nova.css` 和 `registry/themes.ts` 的 Neutral。
-- 结构看 `registry/bases/base/ui/*.tsx`（shadcn 的 Base UI 版，用户 2026-12-16 定；Radix 版不再参照）。
+- 颜色看 `style-nova.css` 和 `registry/themes.ts` 的 Neutral；圆角档位看 `globals.css`。
+- 结构看 `registry/bases/base/ui/*.tsx`（shadcn 的 Base UI 版）。
 - 行为照 Base UI（`@base-ui/react` 1.9）：组件源码里没写的默认值，以 Base UI 包里的源码为准，不凭文档或印象。
 
 「处理」一列：**一致**（本来就一样）、**改**（这次改成 shadcn 的样子）、**保留 A / B / C**（允许的偏差）、**新增**（shadcn 有、我们原来没有，这次补上）、**我们的**（shadcn 没有对应的东西，不算偏差）。
@@ -18,7 +18,7 @@
 
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
-| 圆角 | `.cn-button` rounded-md（8） | 8 | 一致 |
+| 圆角 | `.cn-button` rounded-md（8） | 10 | 一致（R 保留 B） |
 | 字号 | text-sm（14） | 14 | 一致 |
 | 字重 | font-medium（500） | 400 | 保留 C（GPUI 系统字体 500 与 400 一样，第 3 批另做） |
 | 不可用 | `disabled:opacity-50` | 整体 50% | 一致 |
@@ -51,7 +51,7 @@
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
 | 底色、字色 | bg-popover text-popover-foreground | `popover` / `foreground` | 一致（深色底色见颜色一节） |
-| 圆角 | `.cn-popover-content` rounded-md | 8 | 一致 |
+| 圆角 | `.cn-popover-content` rounded-md | 10 | 一致（R 保留 B） |
 | 内边距、间距 | p-4 gap-4 | `.padded()`：16、16 | 一致 |
 | 字号 | text-sm | 14 | 一致 |
 | 边缘 | ring-1 ring-foreground/10 shadow-md | `shadow::popover()` | 保留 A |
@@ -65,10 +65,10 @@
 
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
-| 内容圆角、内边距 | `.cn-dropdown-menu-content` rounded-md p-1 | 8、4 | 一致 |
+| 内容圆角、内边距 | `.cn-dropdown-menu-content` rounded-md p-1 | 10、4 | 一致（R 保留 B） |
 | 最小宽度 | min-w-32（128） | `.menu()` 128 | 改（新增） |
 | 子菜单内容 | `.cn-dropdown-menu-sub-content` min-w-[96px] rounded-md p-1 shadow-lg | 子菜单也是 `Popover::menu()` | 一致；阴影保留 A |
-| item 尺寸 | `.cn-dropdown-menu-item` gap-2 rounded-sm px-2 py-1.5 text-sm | 行高 32、圆角 6、左右 8、间距 8 | 一致 |
+| item 尺寸 | `.cn-dropdown-menu-item` gap-2 rounded-sm px-2 py-1.5 text-sm | 行高 32、圆角 8、左右 8、间距 8 | 一致（R 保留 B） |
 | item 高亮 | `focus:bg-accent focus:text-accent-foreground`，`focus:**:text-accent-foreground` | 亮的行 `accent` 底，文字、图标、快捷键、说明都变 `accent-foreground` | 改（原来文字不变色） |
 | item 图标 | `[&_svg]:size-4`，颜色继承 | 16，和文字同色 | 改（原来 `muted-foreground`） |
 | item 不可用 | `data-disabled:opacity-50`，无指针事件 | 整行 50%，不亮 | 改（原来只把字和图标调淡） |
@@ -99,7 +99,7 @@
 
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
-| 高、圆角、左右 | `.cn-input` h-9 rounded-md px-2.5 py-1 | 36、8、10 | 一致 |
+| 高、圆角、左右 | `.cn-input` h-9 rounded-md px-2.5 py-1 | 36、10、10 | 一致（R 保留 B） |
 | 边、阴影 | border-input，shadow-xs | 1px `input`，`shadow::xs()` | 一致 |
 | 底色（浅色） | bg-transparent | 白 | 保留 C（GPUI 把阴影画在元素底下，透明底会透出 shadow-xs） |
 | 底色（深色） | `dark:bg-input/30` | 同 | 一致；深色去掉 shadow-xs 也属 C（同上） |
@@ -112,7 +112,7 @@
 | select 箭头 | `.cn-select-trigger-icon` size-4 muted | 16 muted | 改（原来 14） |
 | select 悬停 | `dark:hover:bg-input/50`，浅色无 | 同 | 一致 |
 | select 展开 | 无变化（焦点进了列表，触发器没有 ring） | `.open()` 不改外观 | 改（原来展开时画焦点环） |
-| textarea | `.cn-textarea` rounded-md px-2.5 py-2 min-h-16 | 8、10 / 8、最小 64 | 改（上下原来 10，没有最小高度） |
+| textarea | `.cn-textarea` rounded-md px-2.5 py-2 min-h-16 | 10、10 / 8（`area_px` / `area_py`）、最小 64 | 改（上下原来 10，没有最小高度；token 原来是一个 `area_pad`） |
 | textarea 不可用、出错 | opacity-50；aria-invalid 同 input | `.disabled()`、`.invalid()` | 新增 |
 | Label | `.cn-label` text-sm leading-none font-medium，不可用 opacity-50；`Field` 出错时 `text-destructive` | 14、行高 14、`.disabled()`、`.invalid()` | 改（行高原来 20）；字重保留 C |
 | 标签到控件 | `.cn-field` gap-3（12） | `label_gap` 12 | 改（原来 8） |
@@ -126,7 +126,7 @@
 |---|---|---|---|
 | checkbox | `.cn-checkbox` size-4 rounded-[4px] border-input shadow-xs，深色 input/30 | 16、4、同 | 一致 |
 | checkbox 勾上 | bg-primary border-primary，指示 `[&>svg]:size-3.5` | primary，✓ 14 | 改（✓ 原来 12） |
-| checkbox 半选 | radix 基础组件没有 | 实心加横杠 | 我们的 |
+| checkbox 半选 | Base UI Checkbox 有 `indeterminate`，shadcn 的 Base 版只画了 CheckIcon，没给半选的样子 | 实心加横杠 | 我们的 |
 | radio | `.cn-radio-group-item` size-4 rounded-full border-input，深色 input/30，**无 shadow** | 同 | 改（原来有 shadow-xs） |
 | radio 选中 | bg-primary border-primary，中心 `bg-primary-foreground size-2` | primary 实心，8pt `primary-foreground` 点 | 改（原来是 primary 圈加 primary 点） |
 | switch 尺寸 | `.cn-switch` h-[18.4px] w-[32px]，透明 1px 边，thumb size-4 | 32 × 18.4，thumb 16，左右 1 | 改（原来高 18） |
@@ -172,7 +172,7 @@
 
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
-| 内容 | `.cn-dialog-content` bg-popover gap-6 rounded-xl p-6 text-sm，sm:max-w-md | popover、24、14、24、14 号，默认宽 448 | 改（新增默认宽度） |
+| 内容 | `.cn-dialog-content` bg-popover gap-6 rounded-xl p-6 text-sm，sm:max-w-md | popover、24、16、24、14 号，默认宽 448 | 改（新增默认宽度） |
 | 边缘 | ring-1 ring-foreground/10 | `shadow::dialog()` | 保留 A |
 | 遮罩 | `.cn-dialog-overlay` bg-black/10，backdrop-blur-xs | 黑 10%，没有模糊 | 改（深色原来 40%）；模糊保留 C（GPUI 没有背景模糊） |
 | header | `.cn-dialog-header` gap-2 | 8 | 一致 |
@@ -194,21 +194,65 @@
 
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
-| card 底色、圆角 | `.cn-card` bg-card rounded-xl text-sm | card、14、14 号 | 改（新增 text-sm） |
+| card 底色、圆角 | `.cn-card` bg-card rounded-xl text-sm | card、16、14 号 | 一致（R 保留 B） |
 | card 边缘 | ring-1 ring-foreground/10 shadow-xs | `shadow::frame()` | 保留 A |
-| card 内边距 | py-6 gap-6（`--card-spacing`），CardHeader / Content / Footer px-6 | 不加：设置分组里的 Item 自己带 px-4 py-3.5，卡片铺满 | **拿不准**：shadcn 也允许 `className="p-0"` 覆盖；我们的 Card 只当外壳用，没有 CardHeader 等，见报告 |
-| item 尺寸 | `.cn-item-size-default` gap-3.5 px-4 py-3.5 | 14、16、14 | 改（原来间距 24、上下 10、最小高 48） |
-| item 内容 | `.cn-item-content` gap-1 | 4 | 改（原来 2） |
-| item 标题 | `.cn-item-title` text-sm leading-snug font-medium | 14、行高 19.25 | 改（行高原来 20）；字重保留 C |
-| item 说明 | `.cn-item-description` text-sm leading-normal muted | 14、行高 21、muted | 改（原来 12 号） |
+| card 内边距 | `py-(--card-spacing) gap-(--card-spacing)`，`--card-spacing` 24，`size="sm"` 16 | `Card::padded()`：上下 24、间距 24；`.small()` 16。不调用时没有内边距：设置分组是 Item 的列表外壳，等于 shadcn 的 `Card className="py-0 gap-0"`，行距由 Item 自己的 px-4 py-3.5 给 | 改（新增 `padded`；原来写的是「拿不准」） |
+| CardHeader / Title / Description | `gap-1 px-(--card-spacing)`；title `text-base leading-normal font-medium`（sm 时 text-sm）；description text-sm muted | `CardHeader::new(标题).description(..)`：左右 24、间距 4、16 / 24 中等字重（`.small()` 14）、说明 14 muted | 新增 |
+| CardContent / CardFooter | `px-(--card-spacing)`；footer 再加 `flex items-center` | `CardContent::new()`、`CardFooter::footer()`：左右 24（`.small()` 16） | 新增 |
+| CardAction | `col-start-2 row-span-2 self-start justify-self-end` | 没有 | 没用到，未加 |
+| card 裁切 | `overflow-hidden` | 不裁 | 一致：GPUI 只按矩形裁切，卡片里没有贴到圆角的子元素 |
+| item 尺寸 | `.cn-item-size-default` gap-3.5 px-4 py-3.5 | 14、16、14 | 一致 |
+| item 换行 | `flex-wrap`，两个方向都是 gap-3.5 | 控件折到下一行时也离文字 14；手机上 `stacked` 同样 14 | 改（原来 10） |
+| item 内容 | `.cn-item-content` gap-1 | 4 | 一致 |
+| item 标题 | `.cn-item-title` text-sm leading-snug font-medium，`line-clamp-1` | 14、行高 19.25、一行放不下加省略号 | 改（原来不截断）；字重保留 C |
+| item 说明 | `.cn-item-description` text-sm leading-normal muted，`line-clamp-2` | 14、行高 21、muted，不截断 | 我们的：说明是设置项对自己的全部解释（例如「使用统计」那条三行，讲只发计数、不含个人信息），设置页没有别的地方能看到被截掉的部分，所以不截 |
 | item 圆角、边 | rounded-md，透明 1px 边 | 无（卡片里的行，靠 Separator 分开） | 一致（default 变体边是透明的） |
+| item 之间 | `ItemGroup` gap-4，`ItemSeparator` my-2 | 设置卡片里 Item 之间放 `Separator`（shadcn 的 Separator，没有外边距），不留间距 | 一致：用的是 Separator 不是 ItemSeparator，卡片就是一张连续的列表 |
+| item 最小高 | 无 | 无（原来的 `item_h` 48 没人用，删了） | 改 |
+| item 文字块最小宽 200 | 无 | `flex_basis(200)` | 我们的（#624：手机上控件太宽时放到下一行，不把文字挤成一字一行） |
 | separator | `.cn-separator` bg-border h-px / w-px | 同 | 一致 |
+
+## Calendar（`src/design/calendar.rs`）
+
+| 属性 | shadcn | 我们 | 处理 |
+|---|---|---|---|
+| 内边距、格子 | `.cn-calendar p-3`，`--cell-size` 32，`--cell-radius` rounded-md | 12、32、10 | 一致（R 保留 B） |
+| 翻月按钮 | `buttonVariant="ghost"`，`size-(--cell-size)` 32 方形，chevron size-4 | `Button::ghost` Sm 32 方形，16 的 chevron | 改（原来是 Radix 版的 outline 28） |
+| 标题行 | `month_caption h-(--cell-size)` 32；caption `text-sm font-medium` | 32；14 中等字重 | 改（原来 28；`calendar::H` 跟着改） |
+| 标题和表格、周之间 | `month gap-4`；`week mt-2` | 16；8 | 一致 |
+| 星期头 | `text-[0.8rem]` muted `font-normal` | 12.8、muted | 一致 |
+| 日期 | DayButton：Button ghost `size="icon"`，`text-sm font-normal` | 14 | 一致 |
+| 选中 | `bg-primary text-primary-foreground` | 同 | 一致 |
+| 今天 | `today: bg-muted text-foreground` | `muted` 底、`foreground` 字；深色弹层上 `accent` | 改（原来 `accent` 底、`accent-foreground` 字）；弹层上提一档保留 C |
+| 悬停 | ghost 的 `hover:bg-muted`，深色 `hover:bg-muted/50` | 同 ghost 按钮（`toolbar::ghost_fills`）；深色弹层上白 6% | 改（原来一律 `accent`）；弹层上提一档保留 C |
+| 其他月份 | `outside: text-muted-foreground` | 同 | 一致 |
+| 固定 6 周 | 默认不固定 | 固定（`fixedWeeks`） | 我们的：弹层高度不随月份跳 |
+| 键盘 | react-day-picker：日期格一个 Tab 停靠点，方向键走日期（走到别的月就翻月），PageUp / PageDown 换月（⇧ 换年），Home / End 到一周两头，↩ / 空格选；聚焦的日期 `ring-[3px] ring-ring/50` | 同；焦点环画在聚焦的那一天上 | 新增（原来只有鼠标） |
+
+## Progress、Avatar、Spinner、Alert（`src/design/status.rs`）
+
+| 属性 | shadcn | 我们 | 处理 |
+|---|---|---|---|
+| progress 轨道 | `.cn-progress-track` h-1.5 rounded-full **bg-muted**（Base UI 版；Radix new-york 是 h-2 bg-primary/20） | 6、胶囊、`muted`；深色卡片、弹层上 `accent` | 改（原来照 Radix：8、`primary/20`）；深色提一档保留 C（`muted` 就是那里的底色） |
+| progress 指示 | `.cn-progress-indicator` bg-primary h-full transition-all，轨道 overflow-x-hidden 裁成圆头 | `primary`；每段自己是胶囊（至少和高一样宽）；`.id()` 时 400ms 缓动 | 一致；胶囊画法是 C（GPUI 不按圆角裁切），400ms 是我们的（进度一直在动） |
+| progress 第二段 | 无 | `.then(v)`：`primary/45` | 我们的（云空间的历史版本） |
+| ProgressLabel / Value | text-sm font-medium；muted text-sm tabular-nums ml-auto | 没有，调用方自己排 | 没用到，未加 |
+| avatar 尺寸 | `.cn-avatar` size-8，sm 6，lg 10 | 默认 32，`.sized()` | 一致 |
+| avatar 描边 | `after:border after:border-border mix-blend-darken`（深色 lighten） | 1pt：占位和深色下 `border`，照片上黑 10%，有色头像不画 | 改（原来没有）；混合模式保留 C |
+| avatar 占位 | `.cn-avatar-fallback` bg-muted text-muted-foreground，text-sm（sm 时 text-xs），常规字重 | `muted` 底、`muted-foreground` 字、常规字重；28 及以上 14，更小 12 | 改（原来 `foreground` 字、中等字重、40 用 16、小的按直径的 0.45） |
+| avatar 有色 | 无 | `.tinted(名字)`：chip 颜色 | 我们的（评论里分人，照飞书） |
+| spinner | lucide Loader2，`size-4 animate-spin`，颜色 currentColor | `sync-ring` 3/4 圆弧，一秒一圈；尺寸由调用方给（各处都给了）；默认 `muted-foreground` | 一致；颜色保留 C（GPUI 的 svg 不继承文字颜色，见 DS） |
+| alert 外框 | `.cn-alert` rounded-lg border px-4 py-3 text-sm，default bg-card | 12、1pt `border`、16 / 12、`card`、14 | 一致（R 保留 B） |
+| alert 图标 | svg size-4，`gap-x-2.5` | 8pt 琥珀 `StatusDot`，间距 10 | 我们的：这个点就是「需要你处理」的标记 |
+| alert 标题、说明 | `grid gap-0.5`；title font-medium，description text-sm muted，都是 text-sm 的行高 20 | 间距 2、行高都是 20 | 改（原来间距 4、行高 19.25 / 21） |
+| alert 操作 | `AlertAction absolute top-2.5 right-3`，有操作时内容 `pr-18` | 操作按钮放在文字右边一列，上移 2、右移 4，落在离上 10、右 12 的位置；文字让出这一列的实际宽度，窄到放不下时整列换到文字下面 | 改（原来排在说明下面）：我们的按钮常有两个（云同步的修复按钮），固定的 `pr-18` 让不出 |
+| alert destructive | `text-destructive`，说明 destructive/90 | 没有 | 没用到，未加 |
 
 ## Sonner（`Toast`，`src/design/toast.rs`）
 
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
-| 圆角 | `.cn-toast` rounded-2xl（Vega 的 R + 8） | 20（`toast_r` = R + 8，R 12） | 改（原来 10）；数值随 R 保留 B |
+| 圆角 | `.cn-toast` rounded-2xl（R × 1.8，R = 10 时 18） | 20（`toast_r` = R + 8，R 12；乘法会是 21.6） | 改（原来 10）；数值随 R 和档位算法保留 B |
 | 底色、字色 | `--normal-bg: popover`，`--normal-text: popover-foreground` | 同 | 一致 |
 | 边缘 | `--normal-border: border` 1px，Sonner 自带 `0 4px 12px #0000001a` | `shadow::popover()` | 保留 A |
 | 内边距、间距、字号、宽 | Sonner：padding 16，gap 6，13px，宽 356 | 16、6、13、356 | 改（原来上下 12、间距 8、14 号、自适应宽） |
@@ -228,7 +272,7 @@
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
 | 颜色 | `bg-foreground text-background` | 同 | 一致 |
-| 尺寸 | `.cn-tooltip-content` rounded-md px-3 py-1.5 text-xs gap-1.5 | 8、12、6、12 号 | 一致 |
+| 尺寸 | `.cn-tooltip-content` rounded-md px-3 py-1.5 text-xs gap-1.5 | 10、12、6、12 号 | 一致（R 保留 B） |
 | 箭头 | `.cn-tooltip-arrow` size-2.5 旋转 45°、rounded-[2px]，伸出约 5 | 宽 10、伸出 5 的三角，尖端略平 | 一致 |
 | 离触发器 | `TooltipContent` `sideOffset=4`（Base UI 量气泡本体，箭头另外伸出约 5，尖碰到触发器） | 4（`TIP_GAP`，网页版共用） | 改（原来 10，照的是 Radix 的算法） |
 | 贴窗口边 | Base UI `collisionPadding` 5 | 5（`TIP_EDGE`） | 改（原来 0） |
@@ -249,6 +293,10 @@
 | accent_hover | 无 | 深色白 6%，只用在深色弹层上的 ghost 悬停 | 保留 C（同 ghost 那一行） |
 | secondary-foreground | oklch(0.205) / oklch(0.985) | `secondary_foreground()` | 新增 |
 | 遮罩 | black/10 | 黑 10% | 改（深色原来 40%） |
+| secondary 悬停 | `color-mix(in oklch, var(--secondary), var(--foreground) 5%)`：#e7e7e7 / #2f2f2f | `secondary_hover()` 同 | 改（原来在 HSL 亮度上混，#e9e9e9 / #313131） |
+| 不可用的字 | 没有这个色：控件整体 `opacity-50`，字就是 `foreground` 的 50% | `disabled()` = `foreground` 50% | 改（原来 `muted-foreground` 的 50%，比 shadcn 的不可用更淡） |
+| sidebar-* | `sidebar`、`sidebar-foreground`、`sidebar-primary(-foreground)`、`sidebar-accent(-foreground)`、`sidebar-border`、`sidebar-ring` | 同名函数，取侧栏实际在用的值（`theme.rs` 的窗口底、侧栏文字、选中行、改名框的边），不是 shadcn 的值 | 新增名字；取值是我们的（侧栏直接铺在窗口背景上，CLAUDE.md 产品原则） |
+| chart-1 … chart-5 | neutral：oklch 0.87 / 0.556 / 0.439 / 0.371 / 0.269，浅深相同 | `chart_1()` … `chart_5()` 同 | 新增（还没有调用方） |
 
 ## Toggle、ToggleGroup、ButtonGroup、Toolbar（`src/design/toolbar.rs`，2026-11-23 第 1d 批）
 
@@ -256,7 +304,7 @@
 |---|---|---|---|
 | toggle 尺寸 | `.cn-toggle-size-default` h-9 min-w-9 px-2.5；sm h-8 min-w-8 px-2.5；lg h-10 min-w-10 | `ToggleSize::{Default, Sm, Lg}`：36 / 32 / 40，左右 10；只有图标时 36 宽 | 新增 |
 | toggle 带图标和文字 | `has-data-[icon=inline-start]:pl-2`（sm pl-1.5），gap-1 | 图标侧 8（sm 6），间距 4 | 新增 |
-| toggle 圆角、字号 | `.cn-toggle` rounded-md text-sm | 8、14 | 新增 |
+| toggle 圆角、字号 | `.cn-toggle` rounded-md text-sm | 10、14 | 新增 |
 | toggle 字重 | font-medium | 400 | 保留 C |
 | toggle 悬停 | `hover:bg-muted hover:text-foreground` | `muted`；深色弹层上 `accent_hover` | 新增；弹层上提一档保留 C（同 1c 的 ghost） |
 | toggle 按下 | `aria-pressed:bg-muted` | `.pressed(true)`：`muted`；深色弹层上 `accent` | 新增；同上 |
@@ -269,7 +317,7 @@
 | ToggleGroup / Tabs 方向键 | Base UI 默认 `orientation="horizontal"`，只认 ← →；RadioGroup ↑↓←→ 都认 | `Roving::across`：ToggleGroup、分段控件只认 ← → Home End；RadioGroup、设置导航仍是四向 | 改 |
 | ButtonGroup | 无间距；`[&>*:not(:first-child)]:rounded-l-none border-l-0`，`[&>*:not(:last-child)]:rounded-r-none` | `ButtonGroup`：同 | 新增 |
 | ButtonGroupSeparator | `.cn-button-group-separator` bg-input，self-stretch，竖的上下 my-px | 1px `input`，self-stretch，上下各 1 | 新增 |
-| Toolbar 外壳 | 无此组件；按 Popover：bg-popover rounded-md p-1，ring + shadow-md | `Toolbar`：popover 底、8、内边距 4、高 40；`shadow::popover()` | 我们的（拼法）；边缘保留 A |
+| Toolbar 外壳 | 无此组件；按 Popover：bg-popover rounded-md p-1，ring + shadow-md | `Toolbar`：popover 底、10、内边距 4、高 40；`shadow::popover()` | 我们的（拼法）；边缘保留 A |
 | 工具条里的按下、展开 | Toggle `aria-pressed`、Button `aria-expanded`：bg-muted，无阴影 | 同；原来按下的工具是 `accent` 底，下拉箭头开着时翻成朝上 | 改（箭头不再翻转：shadcn 的触发器箭头不变） |
 | 工具条按钮尺寸 | Toggle sm 36 × 32；Button icon-sm 32；带箭头的 sm 按钮 pl-1.5 pr-1.5 | 同（下拉触发器 48、分体 A▾ 64） | 改（原来 24 高的 Xs 按钮、18 的图标、间距 8、内边距 8） |
 | 下拉箭头 | lucide ChevronDown size-4，继承颜色 | `chevron-down` 16，foreground | 改（原来 12 的 caret，muted） |
@@ -282,9 +330,12 @@
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
 | 占位 | ScrollArea 的滚动条浮在内容上，不占宽度，会压住行的右端 | 框内容超高时，右边让出一条通道（`ScrollBar::room`：滑块 1 + 7，再离内容 4），显示、藏起都留着，内容不左右跳；定宽的菜单整体加宽这一条，行的宽度不变；本来就离右边够远的（侧栏 14、设置页 32）不加 | 有意不同：用户 2026-11-25「滚动条会和菜单里面的元素重叠……hover 区域被挡住了一部分，这个不对」 |
-| 出现 | Base UI：内容超高才渲染（`keepMounted` 默认 false）；shadcn 的 Base 版没有按 `data-hovering` / `data-scrolling` 藏，超高时一直显示（停止滚动 500ms 后 `data-scrolling` 才去掉，`SCROLL_TIMEOUT`） | 指针在框上、滚动中、拖动中显示，离开 600ms 后藏（原来照 Radix 的 `type="hover"`） | 拿不准、没改（2026-12-16 改参照 Base UI 时发现）：要不要改成一直显示由维护者定 |
-| 显隐 | 直接切换 | 150ms 淡入淡出 | 有意不同（总控 2026-11-25 要的淡入淡出） |
+| 出现 | Base UI：`ScrollArea.Scrollbar` 只在内容超高时渲染（`keepMounted` 默认 false，`hiddenState`）；shadcn 的 Base 版（`scroll-area.tsx`、`.cn-scroll-area-scrollbar`）没有按 `data-hovering` / `data-scrolling` 藏的类，所以超高时一直显示 | `ScrollBar`（菜单、弹层、侧栏、设置等跟着 `ScrollHandle` 的框）：超高就一直显示 | 改（原来照 Radix 的 `type="hover"`：指针在框上、滚动中、拖动中显示，离开 600ms 后藏；触屏上首次出现闪 1 秒的做法一并去掉） |
+| 出现（页面、宽表格、标签栏） | 这些在网页里是原生的 `overflow`，不是 ScrollArea：macOS 的 overlay 滚动条滚动时出现 | 文档页（`editor/scrollbar.rs`）、数据表网格（`Thumb`）、标签栏：仍是指针在上面或滚动时显示，600ms 后藏（`Fade`、`HIDE`） | 一致（对应原生滚动条，不是 ScrollArea） |
+| 显隐 | 直接切换 | 出现时 150ms 淡入；页面等原生滚动条那几处淡入淡出 | 有意不同（总控 2026-11-25 要的淡入淡出） |
 | 宽度 | 条 w-2.5（10），p-px，透明 border-l：滑块 7 | 滑块 7，条 10 接指针 | 一致；shadcn 没有悬停加粗，也不加 |
+| 最短滑块 | Base UI `MIN_THUMB_SIZE` 16 | `scroll::MIN` 16 | 改（原来 24） |
+| viewport 焦点 | `ScrollArea.Viewport` 超高时 `tabIndex=0`，`focus-visible:ring-[3px] ring-ring/50` | 滚动的框不进 Tab 顺序，没有焦点环 | 没改：`ScrollBar` 只是挂在调用方框里的一条滚动条，框本身是调用方的 `div`（三十多处），要接焦点得逐个改调用方的框，这批没做 |
 | 留白 | p-px：四周 1，上下贴到框的两端，圆角容器靠裁切 | 侧边 1；上下各让出整个圆角再加 1（`ends_for(r) = r + 1`，方框 1），按所在面的实际圆角算（菜单 10、弹窗 16；顶端和底端可以不同，`ScrollBar::corners`），滑块到头也只走在直边上；贴着窗口角的框（文档页、设置页、主页列表、版本历史、记录面板）底端按窗口圆角让（`WINDOW_R`：macOS 18，Windows 8） | 有意不同：用户 2026-11-25「滚动条只能从直线的部分开始」。之前的 `ends_for` 只让圆头不出界（圆角 12 时 4.5），仍然伸进弧线 |
 | 颜色 | thumb `bg-border`，rounded-full | 同（`thumb_color`） | 一致；页面、宽表格原来的 22% 黑和悬停加深去掉 |
 | 悬停 / 拖动 | 没有变化（thumb 一直是 `bg-border`） | 悬停变深一档，按住拖动最深（浅色 `border` → `ring`，深色前景色 10% → 22% → 35%），150ms 过渡；拖动中指针移出滑块也保持最深，松手才回 | 有意不同：照浏览器滚动条（用户 2026-11-25：「拖住滚动的时候，它颜色会变深一点」） |
@@ -295,12 +346,12 @@
 
 参考实现怎么做（2026-11-25 查证，按用户的规则取舍）：
 
-- **shadcn / Radix ScrollArea**（2026-11-25 查的是 Radix 版；Base UI 版的滚动条同样 `position: absolute` 浮在 viewport 上）：滚动条 `position: absolute`，`top: 0; right: 0; bottom: <corner>`，浮在 viewport 上，不占宽度，两端也不让圆角（[Radix scroll-area.tsx](https://github.com/radix-ui/primitives/blob/main/packages/react/scroll-area/src/scroll-area.tsx)）。`type` 有 `hover`（默认）、`scroll`、`auto`、`always`，`scrollHideDelay` 默认 600。shadcn 的条是 `w-2.5 p-px border-l border-l-transparent`，滑块 `rounded-full bg-border`（[scroll-area.tsx](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/scroll-area.tsx)）。shadcn 的菜单反而不用 ScrollArea：DropdownMenuContent 是 `max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto … p-1`（[dropdown-menu.tsx](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/dropdown-menu.tsx)），Select 用上下滚动按钮，Command 列表也是原生 `overflow-y-auto`。
+- **shadcn / Radix ScrollArea**（2026-11-25 查的是 Radix 版，下面这条只作历史记录；Base UI 版的滚动条同样浮在 viewport 上，但超高就一直显示，见上表「出现」）：滚动条 `position: absolute`，`top: 0; right: 0; bottom: <corner>`，浮在 viewport 上，不占宽度，两端也不让圆角（[Radix scroll-area.tsx](https://github.com/radix-ui/primitives/blob/main/packages/react/scroll-area/src/scroll-area.tsx)）。`type` 有 `hover`（默认）、`scroll`、`auto`、`always`，`scrollHideDelay` 默认 600。shadcn 的条是 `w-2.5 p-px border-l border-l-transparent`，滑块 `rounded-full bg-border`（[scroll-area.tsx](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/scroll-area.tsx)）。shadcn 的菜单反而不用 ScrollArea：DropdownMenuContent 是 `max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto … p-1`（[dropdown-menu.tsx](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/new-york-v4/ui/dropdown-menu.tsx)），Select 用上下滚动按钮，Command 列表也是原生 `overflow-y-auto`。
 - **macOS NSScroller**：两种样式，overlay（10.7 起）浮在内容上，legacy 占宽度（[NSScroller.Style](https://developer.apple.com/documentation/appkit/nsscroller/style)），跟着系统「显示滚动条」设置走（[preferredScrollerStyle](https://developer.apple.com/documentation/appkit/nsscroller/preferredscrollerstyle)）。`contentInsets` 只让出边框和「非 overlay 的滚动条」（[contentInsets](https://developer.apple.com/documentation/appkit/nsscrollview/contentinsets)）。`scrollerInsets` 把滚动条从框边往里收（[scrollerInsets](https://developer.apple.com/documentation/appkit/nsscrollview/scrollerinsets)），这是 AppKit 让两端离开圆角的办法。没找到 AppKit 专门处理圆角容器两端的文档。
 - **浏览器**：`scrollbar-gutter: stable` 只对 classic 滚动条留槽，不管是否溢出都留；overlay 滚动条浮在内容上，这个属性无效（[MDN scrollbar-gutter](https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-gutter)）。圆角容器里 `overflow` 不是 visible 时按弯曲的 padding 边裁切，滚动条两头被圆角切掉，规范建议给内容加 padding（[CSS Backgrounds 3 §corner-clipping](https://drafts.csswg.org/css-backgrounds-3/#corner-clipping)）。
 - **GPUI Kit（gpui-component）**：条宽 16，滑块 6、悬停或拖动 8，四周 inset 4（两端也各让 4），最短 48；`ScrollbarMode` 有 `Scrolling`（默认）、`Hover`、`Always`；浮在 viewport 上不占位。菜单 `p_1` 加 `vertical_scrollbar`，可滚时不给右边加内边距，所以默认也压住悬停底色（[scrollbar.rs](https://github.com/longbridge/gpui-component/blob/9d70dc57d7152442855e0d4064e518d9dc238554/crates/base/src/scrollbar.rs)，[popup_menu.rs](https://github.com/longbridge/gpui-component/blob/9d70dc57d7152442855e0d4064e518d9dc238554/crates/component/src/menu/popup_menu.rs)）。
 
-结论：四家都没有让滚动条避开行的悬停底色，shadcn 和 GPUI Kit 都直接叠在行上。用户的规则（不盖可交互内容、只走直边）和这些参考有冲突，我们照用户的规则：占位学 legacy 滚动条和 `scrollbar-gutter`，只在溢出时留，留了就不随显隐变；两端学 `scrollerInsets` / GPUI Kit 的 inset，让出整个圆角。样子（7 宽、`bg-border`、hover 类型、600ms）仍照 shadcn。
+结论：四家都没有让滚动条避开行的悬停底色，shadcn 和 GPUI Kit 都直接叠在行上。用户的规则（不盖可交互内容、只走直边）和这些参考有冲突，我们照用户的规则：占位学 legacy 滚动条和 `scrollbar-gutter`，只在溢出时留，留了就不随显隐变；两端学 `scrollerInsets` / GPUI Kit 的 inset，让出整个圆角。样子（7 宽、`bg-border`）照 shadcn；显隐 2026-12-16 起照 Base UI 版：超高就显示。
 
 ## 面包屑（文档页顶栏 `src/app.rs`，文件夹页 `src/folders.rs`）
 

@@ -108,7 +108,7 @@ impl RenderOnce for Textarea {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let (g, focused, off, bad) = (geo(), self.focused, self.disabled, self.invalid);
         under(self.base, |d| {
-            let d = d.min_h(px(64.)).px(px(g.area_pad)).py(px(8.)).rounded(px(g.area_r)).bg(fill(off)).border_1().text_size(px(g.text)).text_color(color::foreground())
+            let d = d.min_h(px(64.)).px(px(g.area_px)).py(px(g.area_py)).rounded(px(g.area_r)).bg(fill(off)).border_1().text_size(px(g.text)).text_color(color::foreground())
                 .when(off, |d| d.opacity(0.5));
             edge(d, g.area_r, focused, bad)
         })

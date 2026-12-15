@@ -1,8 +1,8 @@
 //! Quiet's design system (settled 2026-11-22, docs/design/DESIGN_SYSTEM.md): shadcn/ui (MIT),
 //! **Nova's colours** — the Neutral theme, fields on a hairline, `accent` under the pointer, `muted`
-//! for what is selected — on **Vega's geometry**: 36pt controls at 8pt corners, 8pt menus over 6pt
-//! rows of 32, popovers padded 16, a 40pt table head over 8pt cell padding; all corners hang off one
-//! base radius, `R`. Popovers and cards take **affectUI's edge** (MIT, github.com/flohoeller/affectui;
+//! for what is selected — on **Vega's geometry**: 36pt controls at `rounded-md`, `rounded-md` menus
+//! over `rounded-sm` rows of 32, popovers padded 16, a 40pt table head over 8pt cell padding; all
+//! corners hang off one base radius, `R` (12: controls 10, rows 8, cards 16). Popovers and cards take **affectUI's edge** (MIT, github.com/flohoeller/affectui;
 //! `shadow::popover`, `shadow::frame`): one 0.5pt ring and a soft drop, not shadcn's 1px ring over a
 //! shadow.
 //!
@@ -38,7 +38,7 @@ pub use badge::{Badge, Kbd, KbdGroup};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use calendar::Calendar;
 #[allow(unused_imports)]
-pub use card::{Card, Item, Separator};
+pub use card::{Card, CardContent, CardFooter, CardHeader, Item, Separator};
 #[allow(unused_imports)]
 pub use toast::{Toast, ToastTone};
 #[allow(unused_imports)]
@@ -166,14 +166,17 @@ pub mod color {
     pub fn muted_half() -> Hsla { alpha(muted(), 0.5) }
     /// `primary/80`: the primary button under the pointer.
     pub fn primary_hover() -> Hsla { alpha(primary(), 0.8) }
-    /// The secondary button under the pointer: `secondary` mixed 5% toward `foreground`.
-    pub fn secondary_hover() -> Hsla { let mut h = secondary(); h.l = h.l * 0.95 + foreground().l * 0.05; h }
+    /// The secondary button under the pointer: `color-mix(in oklch, var(--secondary), var(--foreground)
+    /// 5%)` (style-vega.css), both grey, so OKLCH L 0.95 × 0.97 + 0.05 × 0.145 = 0.92875 / dark 0.95 ×
+    /// 0.269 + 0.05 × 0.985 = 0.30485, to sRGB by CSS Color 4 (OKLab, gamma-encoded).
+    pub fn secondary_hover() -> Hsla { pick(0xe7e7e7, 0x2f2f2f) }
     /// `ring/50`: the focus halo round a field with the keyboard in it.
     pub fn focus_ring() -> Hsla { alpha(ring(), 0.5) }
     /// An off switch's track: `input`, `input/80` in the dark.
     pub fn switch_off() -> Hsla { if dark() { alpha(input(), 0.8) } else { input() } }
-    /// A disabled control's text.
-    pub fn disabled() -> Hsla { alpha(muted_foreground(), 0.5) }
+    /// What a disabled control's text comes to: shadcn has no colour for it, the control goes
+    /// `opacity-50`, so `foreground` at 50%.
+    pub fn disabled() -> Hsla { alpha(foreground(), 0.5) }
     /// shadcn's overlay under a dialog: `black/10`.
     pub fn overlay() -> Hsla { crate::theme::rgbaf(0, 0, 0, 0.1) }
 
@@ -391,9 +394,10 @@ pub struct Geo {
     pub field_sm_h: f32,
     pub field_sm_r: f32,
     pub field_px: f32,
-    /// Multi-line boxes.
+    /// Multi-line boxes: corners, side and top / bottom padding (`.cn-textarea` px-2.5 py-2).
     pub area_r: f32,
-    pub area_pad: f32,
+    pub area_px: f32,
+    pub area_py: f32,
     /// Menus: corners, padding; rows: height, corners, side padding, icon gap; a rule's inset.
     pub menu_r: f32,
     pub menu_pad: f32,
@@ -442,9 +446,8 @@ pub struct Geo {
     pub row_medium: f32,
     pub cell_px: f32,
     pub frame_r: f32,
-    /// Cards in a page; a line in one (`Item`): least height, padding.
+    /// Cards in a page; a line in one (`Item`): padding.
     pub card_r: f32,
-    pub item_h: f32,
     pub item_px: f32,
     pub item_py: f32,
     /// Toasts: corners and padding; tooltips: corners and padding.
@@ -460,8 +463,10 @@ pub struct Geo {
     pub group_h: f32,
 }
 
-/// The base radius (`--radius`, 0.625rem). Vega's corners all hang off it — `rounded-sm` R−4,
-/// `rounded-md` R−2, `rounded-lg` R, `rounded-xl` R+4. To round the look (wanted in time), move a
+/// The base radius (`--radius`, 0.625rem). Our corners all hang off it by steps of 2 — `rounded-sm`
+/// R−4, `rounded-md` R−2, `rounded-lg` R, `rounded-xl` R+4, `rounded-2xl` R+8 — where shadcn's
+/// globals.css now multiplies (×0.6 / 0.8 / 1 / 1.4 / 1.8: the same at its R of 10, not at 12; kept
+/// for the maintainer: docs/design/DESIGN_SYSTEM.md, 圆角). To round the look (wanted in time), move a
 /// component up a step, as Maia does (`R - 2.` → `R + 2.`), and what nests in it with it (a menu
 /// `rounded-md` round `rounded-sm` rows, 4 apart: shadcn steps them, it doesn't take off the
 /// padding); raising `R` only scales every corner alike.
@@ -475,7 +480,7 @@ pub const G: Geo = Geo {
     text: text::SM, text_xs: text::XS,
     button_h: 36., button_r: R - 2., button_px: 10., button_sm_h: 32.,
     field_h: 36., field_r: R - 2., field_sm_h: 32., field_sm_r: R - 2., field_px: 10.,
-    area_r: R - 2., area_pad: 10.,
+    area_r: R - 2., area_px: 10., area_py: 8.,
     menu_r: R - 2., menu_pad: 4., menu_row_h: 32., menu_row_r: R - 4., menu_row_px: 8., menu_gap: 8., rule_inset: 12., sidebar_gap: 1.,
     popover_pad: 16., popover_gap: 16., panel_gap: 8., label_gap: 12., field_group_gap: 28., section_gap: 32.,
     dialog_r: R + 4., dialog_pad: 24., dialog_gap: 24.,
@@ -483,7 +488,7 @@ pub const G: Geo = Geo {
     checkbox: 16., checkbox_r: 4., switch_w: 32., switch_h: 18.4, thumb: 16.,
     tool_h: 28., tool_r: R - 2.,
     seg_h: 36., seg_pad: 3., seg_r: R,
-    table_head: 40., row_short: 36., row_medium: 44., cell_px: 8., frame_r: R + 4., card_r: R + 4., item_h: 48., item_px: 16., item_py: 14.,
+    table_head: 40., row_short: 36., row_medium: 44., cell_px: 8., frame_r: R + 4., card_r: R + 4., item_px: 16., item_py: 14.,
     toast_r: R + 8., toast_px: 16., toast_py: 16., tip_r: R - 2., tip_px: 12., tip_py: 6.,
     add_row_h: 36., footer_h: 40., group_h: 36.,
 };

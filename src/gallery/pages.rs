@@ -179,7 +179,8 @@ pub fn toggles(g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
         .child(item("Segmented · line", { let k = ("seg-ln", 0); let mut s = Segmented::new(k).line();
             for (i, o) in ["概览", "评论", "历史"].iter().enumerate() { s = s.child(Segment::new(("seg-ln", 16 + i), o.to_string()).selected(g.at(k) == i).on_click(tap(cx, move |g, _, _| { g.pick.insert(k, i); }))); }
             s }))
-        .child(item("Progress", crate::design::Progress::new(g.at(("sld", 0)) as f32 / 10.).w(px(200.))));
+        .child(item("Progress", crate::design::Progress::new(g.at(("sld", 0)) as f32 / 10.).w(px(200.))))
+        .child(item("Calendar（弹层里；Tab 到它后方向键、PageUp / PageDown、↩）", calendar(g, cx)));
     let still = row()
         .child(item("Checkbox · 关 / 开 / 部分 / 不可用", div().flex().gap(px(16.)).child(checkbox(false)).child(checkbox(true)).child(checkbox(false).partial(true)).child(checkbox(true).disabled(true))))
         .child(item("Radio · 关 / 开 / 不可用", div().flex().gap(px(16.)).child(Radio::new(false)).child(Radio::new(true)).child(Radio::new(true).disabled(true))))
@@ -405,6 +406,19 @@ pub fn dialogs(g: &mut Gallery, w: &mut Window, cx: &mut Cx) -> Div {
     two(live, still)
 }
 
+/// A calendar in a popover, as the date pickers hold it: the month and the picked day kept in the
+/// gallery (`cal`: months since year 0, 0 for 2026-12; the day's number, 0 for none).
+fn calendar(g: &mut Gallery, cx: &mut Cx) -> impl IntoElement {
+    let k = g.at(("cal", 0));
+    let (y, m) = if k == 0 { (2026, 12) } else { ((k / 12) as i64, (k % 12) as u32 + 1) };
+    let day = g.at(("cal", 1));
+    let picked = (day > 0).then(|| { let (y, m, d, ..) = fdl_core::time::civil(day as u64 * 86_400 + 43_200); (y, m, d) });
+    let nav = cx.listener(|g, &(y, m): &(i64, u32), _, cx| { g.pick.insert(("cal", 0), (y * 12) as usize + m as usize - 1); cx.notify(); });
+    let pick = cx.listener(|g, &(y, m, d): &(i64, u32, u32), _, cx| { g.pick.insert(("cal", 1), fdl_core::time::days_from_civil(y, m, d) as usize); cx.notify(); });
+    Popover::new("g-cal-pop").child(crate::design::Calendar::new("g-cal", y, m).selected(picked)
+        .on_month(move |y, m, window, cx| nav(&(y, m), window, cx)).on_pick(move |d, window, cx| pick(&d, window, cx)))
+}
+
 // ---- 卡片 ----
 
 pub fn cards(g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
@@ -418,8 +432,12 @@ pub fn cards(g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
     let boxed = { thread_local! { static H: ScrollHandle = ScrollHandle::new(); } let h = H.with(|h| h.clone());
         div().id("sa-box").w(px(220.)).h(px(160.)).border_1().border_color(color::border()).overflow_y_scroll().track_scroll(&h).p(px(12.)).flex().flex_col().gap(px(8.))
             .children((0..16usize).map(|i| t(&format!("第 {} 行正文", i + 1)))).child(crate::design::scroll::bar("gallery-sa-box", &h, 0.)) };
-    let live = row().child(item("Card + Item（设置分组，开关能点）", card))
-        .child(item("ScrollArea · 菜单限高（悬停、滚动显示，可拖）", long)).child(item("ScrollArea · 方框", boxed));
+    let padded = Card::new("card-padded").padded().w(px(360.))
+        .child(crate::design::CardHeader::new("同步到云端").description("在所有设备上打开同一份笔记库。"))
+        .child(crate::design::CardContent::new().child(t("改动会在几秒内传到其他设备。")))
+        .child(crate::design::CardFooter::footer().gap(px(8.)).child(Button::primary("card-padded-go").label("开始同步").on_click(says(cx, "开始同步"))));
+    let live = row().child(item("Card + Item（设置分组，开关能点）", card)).child(item("Card · padded（Header / Content / Footer）", padded))
+        .child(item("ScrollArea · 菜单限高（溢出就显示，可拖）", long)).child(item("ScrollArea · 方框", boxed));
     let still = row()
         .child(item("Separator · 横 / 竖", div().w(px(200.)).flex().flex_col().gap(px(12.)).child(t("上")).child(Separator::new()).child(div().h(px(20.)).flex().gap(px(12.)).child(t("左")).child(Separator::new().vertical()).child(t("右")))));
     two(live, still)
