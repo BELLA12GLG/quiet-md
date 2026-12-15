@@ -28,11 +28,12 @@ export class EditorStore {
     return c;
   }
   /** Redraw what a Change names (from exec, receive or undo). */
-  apply(c: Change, op: Op = { op: "breakCoalescing" }) {
+  apply(c: Change, op: Op = { op: "breakCoalescing" }, keep?: ReadonlySet<BlockId>) {
     for (const id of c.removed) { this.versions.delete(id) }
-    if (c.title) this.bump(TITLE);
+    if (c.title && !keep?.has(TITLE)) this.bump(TITLE);
     let shape = false;
-    for (const id of c.blocks) { this.bump(id); if (this.shapeChanged(id)) shape = true }
+    // `keep`: blocks whose DOM already shows what the core holds (the browser typed it): not redrawn
+    for (const id of c.blocks) { if (!keep?.has(id)) this.bump(id); if (this.shapeChanged(id)) shape = true }
     for (const id of c.removed) this.shapes.delete(id);
     if (c.structure || shape) { this.reindex(); this.structure++; for (const l of this.structureListeners) l() }
     this.extra = c.extra;
@@ -56,7 +57,9 @@ export class EditorStore {
   /** Draw a block's text again from scratch (after the browser wrote into it during IME). */
   private nonces = new Map<BlockId, number>();
   nonce(id: BlockId) { return this.nonces.get(id) ?? 0 }
-  redraw(id: BlockId) { this.nonces.set(id, this.nonce(id) + 1); this.bump(id) }
+  redraw(id: BlockId) { this.renew(id); this.bump(id) }
+  /** The next render of the block's text mounts it afresh (its DOM is no longer what React drew). */
+  renew(id: BlockId) { this.nonces.set(id, this.nonce(id) + 1) }
   private bump(id: BlockId) {
     this.versions.set(id, (this.versions.get(id) ?? 0) + 1);
     const ls = this.blockListeners.get(id);

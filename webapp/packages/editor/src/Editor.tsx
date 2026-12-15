@@ -1,16 +1,18 @@
 // The document editor: one contenteditable root around the title and the blocks. fdl_core (through
-// a DocSession) owns the document; the browser owns caret movement and IME composition; everything
-// else — typing, deleting, Enter, marks, structure — is an Op whose Change redraws only the blocks it
-// names, after which the DOM selection is put where the core says.
+// a DocSession) owns the document. The input layer (L12, src/input) turns typing, IME and dictation
+// into Ops — plain text the browser types is read back, the rest cancelled and sent as Ops; this view
+// is its `InputHost`: it redraws only the blocks a Change names (leaving alone the ones whose DOM the
+// browser already wrote), puts the DOM selection where the core says, and owns the keyboard
+// commands, clipboard, drag and menus.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import type { BlockId, Change, DocSession, Op, Pos, Selection } from "@quiet/core";
 import { TITLE } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
-import type { EditorApi, InputController, InputHost } from "./api";
+import type { EditorApi } from "./api";
 import { EditorStore } from "./store";
 import { BlockList, Ctx, kindIcon, renderSpans } from "./blocks";
-import { collapsed, domToPos, owningText, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
+import { BLOCK_SEL, collapsed, domToPos, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
 import { handleKey, blockText } from "./keymap";
 import { onCopy, onPaste, insertFiles } from "./clipboard";
 import { dropAt, indicatorFor, type Drop, type Indicator } from "./drag";
@@ -18,7 +20,8 @@ import { BlockMenu, LinkField, SlashMenu, slashItems } from "./overlays/menus";
 import { FormatBar } from "./overlays/FormatBar";
 import { Icon, type Anchor } from "./ui";
 import { t } from "./strings";
-import { basicInput } from "./basicInput";
+import { attachInput, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
+import { registry } from "./registry";
 import type { Action } from "./overlays/actions";
 
 export interface EditorProps {
@@ -28,8 +31,8 @@ export interface EditorProps {
   dark?: boolean;
   /** The document's look (设置 › 外观 › 文档风格): "feishu", the desktop's default for new libraries, or "craft". */
   look?: "feishu" | "craft";
-  /** The input layer (L12's `src/input`); the editor's basic one until it lands. */
-  input?: InputController;
+  /** The input layer: L12's `attachInput` (src/input), given this view as its host. */
+  input?: (host: InputHost, opts: InputOptions) => InputController;
   onChange?: (c: Change) => void;
   className?: string;
 }
@@ -39,11 +42,16 @@ const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.t
 /** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
 const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
 
-export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", input = basicInput, onChange, className }: EditorProps) {
+export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", input = attachInput, onChange, className }: EditorProps) {
   const store = useMemo(() => new EditorStore(session), [session]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const composing = useRef<{ on: boolean; block?: BlockId }>({ on: false });
+  const ctl = useRef<InputController | null>(null);
+  /** An IME composition is on: the browser owns the composing block's DOM and the caret. */
+  const composing = () => ctl.current?.composing ?? false;
+  /** Blocks whose text the browser wrote and React did not draw: their next redraw mounts afresh. */
+  const domOwned = useRef(new Set<BlockId>());
+  const [rootKey, setRootKey] = useState(0);
   const plainNext = useRef(false);
   const selectedEls = useRef<HTMLElement[]>([]);
   const focusEls = useRef<HTMLElement[]>([]);
@@ -79,7 +87,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         if (p.dataset.kind === "code" || p.dataset.kind === "column") { p.classList.add("q-focus"); focusEls.current.push(p) }
       }
     }
-    if (!moveDom || composing.current.on) return;
+    if (!moveDom || composing()) return;
     if (ids.length) {
       const s = getSelection();
       if (s && root.contains(s.anchorNode)) s.removeAllRanges();
@@ -93,21 +101,74 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
    *  queued: a key pressed right after an arrow arrives first). */
   const syncFromDom = () => {
     const root = rootRef.current;
-    if (!root || composing.current.on || dragging.current || store.extra || inField()) return;
+    if (!root || composing() || dragging.current || store.extra || inField()) return;
     const s = getSelection();
     if (!s?.rangeCount || !root.contains(s.anchorNode)) return;
     const dom = readDomSelection(root);
-    if (dom && !same(dom, session.selection())) store.exec({ op: "select", selection: dom, extra: null });
+    if (dom && !same(dom, session.selection())) applyChange(session.exec({ op: "select", selection: dom, extra: null }), { keepSelection: true });
   };
-  const exec = useCallback((op: Op): Change => {
-    if (op.op !== "select") syncFromDom();
-    let c!: Change;
-    flushSync(() => { c = store.exec(op) });
-    decorate(c.selection, op.op !== "select" || op.extra !== undefined);
-    if (op.op !== "select") scrollCaretIntoView();
+  /** Does the block's DOM text already show the core's spans, one element per span as renderSpans
+   *  draws them? Then the browser's typing stands and nothing is redrawn. */
+  const domMatches = (id: BlockId): boolean => {
+    const root = rootRef.current, el = root && textEl(root, id);
+    if (!el) return false;
+    if (id !== TITLE && session.block(id).kind.t === "code" && registry.highlighter()) return false;
+    const spans = (id === TITLE ? session.title() : session.block(id).spans).filter(x => x.text !== "" || x.marks.inline);
+    if (!spans.length) return false;
+    const kids = Array.from(el.childNodes).filter(n => !(n.nodeName === "BR" && (n as HTMLElement).dataset.skip !== undefined));
+    const last = spans[spans.length - 1]!;
+    const trailing = !last.marks.inline && last.text.endsWith("\n");
+    if (kids.length !== spans.length || el.dataset.empty !== undefined || trailing !== (el.lastChild?.nodeName === "BR")) return false;
+    return spans.every((x, i) => {
+      const n = kids[i]!;
+      if (n.nodeType !== 1) return false;
+      if (x.marks.inline) return (n as HTMLElement).dataset.obj !== undefined;
+      return n.textContent === x.text && !(n as HTMLElement).querySelector("br,[data-obj]");
+    });
+  };
+  /** Elements React did not draw among the blocks (a browser that split or merged blocks itself). */
+  const strayDom = () => {
+    const root = rootRef.current;
+    if (!root) return false;
+    const seen = new Set<string>();
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>(".q-blocks > *"))) {
+      const id = el.dataset.block;
+      if (id === undefined || seen.has(id)) return true;
+      seen.add(id);
+    }
+    return false;
+  };
+  /** The InputHost's `apply`, and every Op's redraw: the blocks the Change names, the DOM selection. */
+  const applyChange = useCallback((c: Change, opts: ApplyOptions = {}) => {
+    const keep = new Set<BlockId>();
+    // a text mounted afresh loses the DOM caret in it: the core's (which is the DOM's) goes back
+    let remount = false;
+    for (const id of opts.domCurrent ?? []) {
+      if (domMatches(id)) { keep.add(id); domOwned.current.add(id) } else { domOwned.current.delete(id); store.renew(id); remount = true }
+    }
+    const comp = ctl.current?.composingBlock;
+    if (comp != null) keep.add(comp);
+    for (const id of [...c.blocks, ...(c.title ? [TITLE] : [])]) if (!keep.has(id) && domOwned.current.delete(id)) { store.renew(id); remount = true }
+    const stray = c.structure && strayDom();
+    flushSync(() => { store.apply(c, undefined, keep); if (stray) { domOwned.current.clear(); setRootKey(k => k + 1) } });
+    decorate(c.selection, !opts.keepSelection || remount || stray);
     onChangeRef.current?.(c);
+  }, [store]);
+  const noChange = (): Change => ({ blocks: [], removed: [], structure: false, title: false, selection: session.selection(), extra: store.extra, generation: session.generation() });
+  const exec = useCallback((op: Op): Change => {
+    // Through the input layer, which first commits what the browser typed and keeps its pending
+    // marks; a block selection or a caret move goes straight to the core.
+    if (ctl.current && op.op !== "select" && !store.extra) {
+      const c = ctl.current.exec(op);
+      if (c) scrollCaretIntoView();
+      return c ?? noChange();
+    }
+    if (op.op !== "select") syncFromDom();
+    const c = session.exec(op);
+    applyChange(c, { keepSelection: op.op === "select" && op.extra === undefined });
+    if (op.op !== "select") scrollCaretIntoView();
     return c;
-  }, [store, decorate]);
+  }, [store, applyChange]);
 
   const api: EditorApi = useMemo(() => ({
     store, session, backend, docPath, dark, look,
@@ -123,7 +184,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   useEffect(() => {
     const onSel = () => {
       const root = rootRef.current;
-      if (!root || composing.current.on || dragging.current || inField()) return;
+      if (!root || composing() || dragging.current || inField()) return;
       const dom = readDomSelection(root);
       if (!dom) return;
       const cur = session.selection();
@@ -133,8 +194,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       pointerSel.current = false;
       if (same(dom, cur) && !store.extra) { updateBar(); checkSlash(); return }
       // a selection that runs out of a table cell stays the cell's
-      flushSync(() => store.exec({ op: "select", selection: dom, extra: null }));
-      decorate(dom, false);
+      applyChange(session.exec({ op: "select", selection: dom, extra: null }), { keepSelection: true });
       updateBar();
       checkSlash();
     };
@@ -191,38 +251,55 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   // —— input layer ——
   useEffect(() => {
     const root = rootRef.current!;
+    // The core as the input layer sees it: the title is block 0, and a caret the browser puts down
+    // while blocks are selected (focusing the root to keep the keys) doesn't clear the selection.
+    const view = new Proxy(session, {
+      get(t, k) {
+        if (k === "exec") return (op: Op) => op.op === "select" && store.extra && !pointerSel.current ? noChange() : t.exec(op);
+        if (k === "block") return (id: BlockId) => id === TITLE ? { id: TITLE, kind: { t: "text" }, spans: t.title(), children: [], folded: false, align: "left", color: null, bg: null } : t.block(id);
+        const v = Reflect.get(t, k, t);
+        return typeof v === "function" ? v.bind(t) : v;
+      },
+    }) as DocSession;
     const host: InputHost = {
-      root, api, exec,
-      selection: () => session.selection(),
-      readDomSelection: () => readDomSelection(root),
-      domToPos: (n, o) => domToPos(root, n, o),
-      posToDom: p => posToDom(root, p),
-      readBlockText: id => { const el = textEl(root, id); return el ? readText(el) : null },
-      blockOf: n => { const el = owningText(n); return el ? +el.dataset.text! : null },
-      setComposing(on, block) { composing.current = { on, block }; if (on) { setBarRects(null) } },
-      redraw: id => store.redraw(id),
-      syncSelection() { const d = readDomSelection(root); if (d) exec({ op: "select", selection: d }) },
+      root, session: view,
+      blockEl: id => id === TITLE ? root.querySelector<HTMLElement>(".q-title-row") : root.querySelector<HTMLElement>(`[data-block="${id}"]`),
+      posFromDom: (n, o) => domToPos(root, n, o),
+      domFromPos: p => posToDom(root, p),
+      readText: id => { const el = textEl(root, id); return el ? readText(el) : "" },
+      apply: (c, o) => { applyChange(c, o); if (!o?.keepSelection) scrollCaretIntoView(); updateBar(); checkSlash() },
+      editable: id => !!textEl(root, id),
     };
-    return input(host);
-  }, [api, input]);
+    // window.__qtrace = console.log before the page loads prints what the input layer sees
+    const c = input(host, { paste: false, trace: (window as unknown as { __qtrace?: (l: string) => void }).__qtrace });
+    ctl.current = c;
+    const off = c.onChange(() => { if (c.composing) setBarRects(null) });
+    return () => { off(); c.destroy(); ctl.current = null };
+  }, [session, store, input, applyChange]);
 
   // first paint: the caret where the core has it
   useLayoutEffect(() => { decorate(session.selection(), false) }, [decorate]);
 
   // —— keys ——
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const ne = e.nativeEvent;
+  // Keys reach the editor's commands first (a capture listener above the root): one it handles stops
+  // there; the rest go on to the input layer's own keys and to the browser.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.isComposing || e.keyCode === 229 || composing()) return;
+    // a key, not the pointer, moves what comes next (a block selection stays through the caret
+    // the browser puts down when the root takes the focus)
+    pointerSel.current = false;
+    const done = () => { e.preventDefault(); e.stopPropagation() };
     syncFromDom();
     if (slash) {
       const sel = session.selection();
       const flat = slashItems(sel.head.block === slash.block ? blockText(api, slash.block).slice(slash.offset + 1, sel.head.offset) : "").flat;
       const n = flat.length;
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setSlash({ ...slash, index: (slash.index + (e.key === "ArrowDown" ? 1 : n - 1)) % Math.max(1, n) }); return }
-      if (e.key === "Enter") { e.preventDefault(); const a = flat[slash.index]; if (a) pickSlash(a); return }
-      if (e.key === "Escape") { e.preventDefault(); setSlash(null); return }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { done(); setSlash({ ...slash, index: (slash.index + (e.key === "ArrowDown" ? 1 : n - 1)) % Math.max(1, n) }); return }
+      if (e.key === "Enter") { done(); const a = flat[slash.index]; if (a) pickSlash(a); return }
+      if (e.key === "Escape") { done(); setSlash(null); return }
     }
-    if (handleKey(ne, { api, openLink, openSlash: () => {}, plainPaste: () => { plainNext.current = true } })) { e.preventDefault(); updateBar(); return }
-    if (e.key === "/" && !e.metaKey && !e.ctrlKey && !composing.current.on) {
+    if (handleKey(e, { api, openLink, openSlash: () => {}, plainPaste: () => { plainNext.current = true } })) { done(); updateBar(); return }
+    if (e.key === "/" && !e.metaKey && !e.ctrlKey && !composing()) {
       // the menu opens after the "/" lands
       requestAnimationFrame(() => {
         const sel = session.selection();
@@ -234,6 +311,12 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       });
     }
   };
+  useEffect(() => {
+    const wrap = wrapRef.current!, root = rootRef.current!;
+    const f = (e: KeyboardEvent) => { if (root.contains(e.target as Node) && !inField()) onKeyDown(e) };
+    wrap.addEventListener("keydown", f, true);
+    return () => wrap.removeEventListener("keydown", f, true);
+  });
   const caretRect = () => { const s = getSelection(); if (!s?.rangeCount) return null; const r = s.getRangeAt(0); const rs = r.getClientRects(); return rs[0] ?? (r.startContainer as Element).getBoundingClientRect?.() ?? null };
   const openLink = () => {
     const s = getSelection();
@@ -265,7 +348,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     const root = rootRef.current!, wrap = wrapRef.current!;
     const w = wrap.getBoundingClientRect();
     let best: HTMLElement | null = null;
-    for (const el of Array.from(root.querySelectorAll<HTMLElement>("[data-block]"))) {
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>(BLOCK_SEL))) {
       if (el.dataset.kind === "column" || el.closest("td,th") || !el.offsetParent) continue;
       const r = el.getBoundingClientRect();
       if (e.clientY < r.top - 6 || e.clientY > r.bottom + 6 || e.clientX < r.left - 90 || e.clientX > r.right + 20) continue;
@@ -420,10 +503,10 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         {session.cover() && <Cover api={api} src={session.cover()!} />}
         <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
           role="textbox" aria-multiline aria-label={t("文档")}
-          onKeyDown={onKeyDown} onCopy={onCopyE} onCut={onCutE} onPaste={onPasteE} onPointerDown={onPointerDownRoot}
+          onCopy={onCopyE} onCut={onCutE} onPaste={onPasteE} onPointerDown={onPointerDownRoot}
           onDragOver={onDragOver} onDragLeave={() => setFileOver(false)} onDrop={onDrop}>
           <div className="q-header">
-            <div className="q-title-row">
+            <div className="q-title-row" data-block={TITLE}>
               {session.icon() && <span className="q-icon" contentEditable={false}>{session.icon()}</span>}
               <div className="q-title q-text" data-text={TITLE} data-empty={titleSpans.length ? undefined : ""} data-ph={t("请输入标题")} key={store.nonce(TITLE)}>
                 {renderSpans(titleSpans, TITLE)}
@@ -431,7 +514,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
               </div>
             </div>
           </div>
-          <BlockList ids={roots} depth={0} />
+          <BlockList key={rootKey} ids={roots} depth={0} />
         </div>
         {hover && !drag && (hover.empty
           ? <button type="button" className="q-plus" style={{ left: hover.left, top: hover.top }} aria-label={t("插入")} onMouseDown={e => e.preventDefault()} onClick={e => {

@@ -6,6 +6,9 @@ import type { BlockId, Pos, Selection } from "@quiet/core";
 
 export const textEl = (root: ParentNode, id: BlockId) => root.querySelector<HTMLElement>(`[data-text="${id}"]`);
 
+/** Blocks, not the title (its row carries `data-block="0"` for the input layer). */
+export const BLOCK_SEL = '[data-block]:not([data-block="0"])';
+
 function isObj(n: Node): n is HTMLElement { return n.nodeType === 1 && (n as HTMLElement).hasAttribute("data-obj") }
 function isSkip(n: Node) { return n.nodeType === 1 && (n as HTMLElement).hasAttribute("data-skip") }
 

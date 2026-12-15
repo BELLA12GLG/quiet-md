@@ -20,29 +20,3 @@ export interface EditorApi {
   readonly dark: boolean;
   readonly look: "feishu" | "craft";
 }
-
-/** The input layer's view of the editor (L12 owns `src/input/`: beforeinput, composition,
- *  MutationObserver read-back, touch). The editor installs one `InputController` on its root;
- *  keyboard commands, clipboard and drag stay with the editor. */
-export interface InputHost {
-  readonly root: HTMLElement;
-  readonly api: EditorApi;
-  exec(op: Op): Change;
-  /** The core's selection, and the DOM's mapped to positions (null when outside the text). */
-  selection(): Selection;
-  readDomSelection(): Selection | null;
-  domToPos(node: Node, offset: number): Pos | null;
-  posToDom(p: Pos): { node: Node; offset: number } | null;
-  /** The text of a block as it stands in the DOM right now (U+FFFC per object slot). */
-  readBlockText(id: BlockId): string | null;
-  /** The block whose text holds a DOM node. */
-  blockOf(node: Node): BlockId | null;
-  /** While composing, the view neither redraws the composing block nor moves the DOM selection. */
-  setComposing(on: boolean, block?: BlockId): void;
-  /** Throw away the DOM the browser wrote into a block and draw it again from the core. */
-  redraw(id: BlockId): void;
-  /** Read the DOM selection into the core (after a native caret move). */
-  syncSelection(): void;
-}
-/** Installs listeners on `host.root`; returns the uninstaller. */
-export type InputController = (host: InputHost) => () => void;

@@ -362,7 +362,13 @@ export class MockSession implements DocSession {
 
   exec(op: Op): Change {
     switch (op.op) {
-      case "select": this.sel = clone(op.selection); this.extra = op.extra ?? null; this.coalesce = null; this.pending = null; break;
+      case "select": {
+        // a caret that stays where it is keeps the marks toggled there (the input layer re-sends the
+        // DOM's caret after every read-back)
+        const s = op.selection, same = s.anchor.block === this.sel.anchor.block && s.anchor.offset === this.sel.anchor.offset && s.head.block === this.sel.head.block && s.head.offset === this.sel.head.offset;
+        this.sel = clone(s); this.extra = op.extra ?? null; this.coalesce = null; if (!same) this.pending = null;
+        break;
+      }
       case "insertText": {
         this.record("type");
         this.deleteSelection();
@@ -377,7 +383,9 @@ export class MockSession implements DocSession {
       case "replaceInBlock": {
         this.record("type");
         const sp = this.spansOf(op.block);
-        this.setSpans(op.block, splice(sp, op.from, op.to, [{ text: op.text, marks: marksAt(sp, op.from) }]));
+        // as core.rs replace_in_block: the pending marks, else those at the start; none in code or the title
+        const plain = op.block === TITLE || this.b(op.block).kind.t === "code";
+        this.setSpans(op.block, splice(sp, op.from, op.to, [{ text: op.text, marks: plain ? {} : this.pending ?? marksAt(sp, op.from) }]));
         this.caret({ block: op.block, offset: op.from + op.text.length });
         if (op.text.endsWith(" ")) this.markdown(op.block);
         break;

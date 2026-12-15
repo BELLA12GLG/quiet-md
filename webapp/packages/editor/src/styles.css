@@ -150,6 +150,9 @@
    clip edge goes out past a background's 9/7 and the selection's 2 (and blocks with a fill keep painting) */
 .q-root > .q-blocks > .q-block { content-visibility: auto; contain-intrinsic-size: auto 22px; overflow-clip-margin: 16px; }
 .q-root > .q-blocks > .q-block.q-has-bg, .q-root > .q-blocks > .q-block.q-selected { content-visibility: visible; }
+/* …and not around the caret: under that containment Chrome types into an empty text beside a
+   contenteditable=false marker at the block's level, or not at all */
+.q-root > .q-blocks > .q-block.q-focus-block, .q-root > .q-blocks > .q-block:has(.q-focus-block) { content-visibility: visible; }
 .q-block.q-code, .q-block.q-callout, .q-block.q-table { margin: 16px 0; }
 .q-col > .q-blocks > .q-block:last-child { margin-bottom: 0; }
 .q-block.q-hidden { display: none !important; }

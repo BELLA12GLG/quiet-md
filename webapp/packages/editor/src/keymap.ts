@@ -5,7 +5,7 @@
 import type { BlockId, BlockKind, Op, Pos } from "@quiet/core";
 import { TITLE } from "@quiet/core";
 import type { EditorApi } from "./api";
-import { textEl } from "./positions";
+import { BLOCK_SEL, textEl } from "./positions";
 
 export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
 
@@ -50,7 +50,7 @@ export function blockSelection(api: EditorApi): BlockId[] | null {
 function visibleBlocks(api: EditorApi): BlockId[] {
   const root = api.root();
   if (!root) return [];
-  return Array.from(root.querySelectorAll<HTMLElement>("[data-block]"))
+  return Array.from(root.querySelectorAll<HTMLElement>(BLOCK_SEL))
     .filter(el => el.dataset.kind !== "column" && el.offsetParent !== null && !el.closest("td,th"))
     .map(el => +el.dataset.block!);
 }

@@ -45,7 +45,7 @@ function InlineObj({ o, block, offset }: { o: InlineObject; block: BlockId; offs
   const api = useContext(Ctx);
   const C = registry.inline(o.t);
   return (
-    <span data-obj="" contentEditable={false} className="q-obj">
+    <span data-obj="" data-inline="" contentEditable={false} className="q-obj">
       {C ? <C object={o} block={block} offset={offset} editor={api} selected={false} /> : <ObjPlaceholder o={o} />}
     </span>
   );
@@ -203,20 +203,20 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: Bl
   const common = { "data-block": id, "data-kind": k.t, style } as const;
   switch (k.t) {
     case "text":
-      return <div {...common} className={cls.join(" ")}><div className="q-line">{foldable && <Fold b={b} />}<Text id={id} spans={b.spans} ph={t("输入“/”快速插入内容")} /></div>{kids}</div>;
+      return <div {...common} className={cls.join(" ")}><div className="q-line" data-line="">{foldable && <Fold b={b} />}<Text id={id} spans={b.spans} ph={t("输入“/”快速插入内容")} /></div>{kids}</div>;
     case "heading": {
       cls.push("q-heading", `q-h${k.level}`);
-      return <div {...common} className={cls.join(" ")}><div className="q-line">{foldable && <Fold b={b} line="var(--q-hl)" />}{label && <span className="q-seq" contentEditable={false}>{label}</span>}<Text id={id} spans={b.spans} ph={`H${k.level}`} /></div>{kids}</div>;
+      return <div {...common} className={cls.join(" ")}><div className="q-line" data-line="">{foldable && <Fold b={b} line="var(--q-hl)" />}{label && <span className="q-seq" contentEditable={false}>{label}</span>}<Text id={id} spans={b.spans} ph={`H${k.level}`} /></div>{kids}</div>;
     }
     case "bullet":
-      return <div {...common} className={cls.join(" ")}><div className="q-line">{foldable && <Fold b={b} />}<span className="q-marker q-bullet-m" contentEditable={false}><span className={`q-dot q-d${depth % 3}`} /></span><Text id={id} spans={b.spans} /></div>{kids}</div>;
+      return <div {...common} className={cls.join(" ")}><div className="q-line" data-line="">{foldable && <Fold b={b} />}<span className="q-marker q-bullet-m" contentEditable={false}><span className={`q-dot q-d${depth % 3}`} /></span><Text id={id} spans={b.spans} /></div>{kids}</div>;
     case "ordered":
-      return <div {...common} className={cls.join(" ")}><div className="q-line">{foldable && <Fold b={b} />}<span className="q-marker q-num" contentEditable={false}>{label}</span><Text id={id} spans={b.spans} /></div>{kids}</div>;
+      return <div {...common} className={cls.join(" ")}><div className="q-line" data-line="">{foldable && <Fold b={b} />}<span className="q-marker q-num" contentEditable={false}>{label}</span><Text id={id} spans={b.spans} /></div>{kids}</div>;
     case "todo":
       if (k.done) cls.push("q-done");
       return (
         <div {...common} className={cls.join(" ")}>
-          <div className="q-line">
+          <div className="q-line" data-line="">
             {foldable && <Fold b={b} />}
             <span role="checkbox" aria-checked={k.done} contentEditable={false} className={`q-check${k.done ? " q-on" : ""}`} onMouseDown={e => { e.preventDefault(); api.exec({ op: "toggleTodo", block: id }) }} dangerouslySetInnerHTML={k.done ? { __html: ICON_CHECK } : undefined} />
             <Text id={id} spans={b.spans} />
@@ -259,7 +259,7 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: Bl
           </div>
           <button type="button" className="q-code-fold" contentEditable={false} tabIndex={-1} aria-label={b.folded ? t("展开") : t("折叠")}
             onMouseDown={e => { e.preventDefault(); api.exec({ op: "toggleFold", block: id }) }}><span><Icon name={b.folded ? "code-fold-right" : "code-fold-down"} size={12} /></span></button>
-          {!b.folded && <div className="q-code-body">
+          {!b.folded && <div className="q-code-body" data-part="">
             {k.lines && <div className="q-gutter" contentEditable={false}>{Array.from({ length: lines }, (_, i) => <div key={i}>{i + 1}</div>)}</div>}
             <Text id={id} spans={b.spans} highlight={hl ?? undefined} tag="pre" />
           </div>}

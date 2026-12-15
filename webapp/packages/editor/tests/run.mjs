@@ -1,4 +1,5 @@
 // Interaction checks on the playground, headless and serial: node tests/run.mjs [baseUrl] [shotsDir]
+// (ONLY=<part of a case name> runs the matching cases)
 // Each case starts from a fresh page, drives the keyboard / pointer and checks the document the
 // session serializes (DocxXML) plus the DOM; failures print and set the exit code.
 import { chromium } from "playwright";
@@ -24,11 +25,13 @@ const sel = p => p.evaluate(() => window.__q.session.selection());
 /** Click at the end of the text of the block whose text contains `text`. */
 async function clickEnd(p, text) {
   const el = p.locator("[data-text]", { hasText: text }).last();
+  await el.scrollIntoViewIfNeeded();
   const box = await el.boundingBox();
   await p.mouse.click(box.x + box.width - 1, box.y + box.height / 2);
   await p.keyboard.press("End");
 }
 async function check(name, f) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
   try { await f(); console.log("ok  ", name) } catch (e) { failed++; console.log("FAIL", name, "\n     ", e.message) }
 }
 function expect(cond, msg) { if (!cond) throw new Error(msg) }
@@ -270,16 +273,42 @@ await check("code block name: typed, Enter, caret into the code", async () => {
   expect(x.includes("<code>// fn main()"), "caret not at the code's start: " + x.slice(x.indexOf("<pre"), x.indexOf("<pre") + 120));
 });
 
+await check("IME: pinyin in an empty list item and inside bold, then typing on", async () => {
+  const p = await page("empty");
+  const cdp = await p.context().newCDPSession(p);
+  const compose = async (steps, commit) => {
+    for (const t of steps) await cdp.send("Input.imeSetComposition", { text: t, selectionStart: t.length, selectionEnd: t.length });
+    await cdp.send("Input.insertText", { text: commit });
+  };
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("- ");
+  await compose(["n", "ni", "ni h", "ni ha", "ni hao"], "你好");
+  await p.keyboard.type("a");
+  let x = await xml(p);
+  expect(/<li>你好a<\/li>/.test(x), x);
+  await p.keyboard.press("Enter");
+  await p.keyboard.press(`${mod}+b`);
+  await compose(["s", "sh", "shi"], "世");
+  await compose(["j", "ji", "jie"], "界");
+  await p.keyboard.press(`${mod}+b`);
+  await p.keyboard.type("!");
+  x = await xml(p);
+  expect(/<li><b>世界<\/b>!<\/li>/.test(x), x);
+});
+
 await check("long document: typing stays fast", async () => {
   const p = await page("long");
   await clickEnd(p, "The quick brown fox jumps over the lazy dog 200.");
   const t = await p.evaluate(async () => {
     const root = document.querySelector(".q-root");
     const t0 = performance.now();
-    for (let i = 0; i < 50; i++) root.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: "x", bubbles: true, cancelable: true }));
+    // the browser's own typing path: beforeinput, the DOM edit, input, the read-back and the redraw
+    for (let i = 0; i < 50; i++) document.execCommand("insertText", false, "x");
     return (performance.now() - t0) / 50;
   });
-  console.log(`      ${t.toFixed(2)} ms per keystroke over ${await p.locator("[data-block]").count()} blocks`);
+  const x = await xml(p);
+  expect(x.includes("x".repeat(50)), "typed text missing");
+  console.log(`      ${t.toFixed(2)} ms per keystroke over ${await p.locator("[data-kind]").count()} blocks`);
   expect(t < 16, `${t} ms per key`);
 });
 

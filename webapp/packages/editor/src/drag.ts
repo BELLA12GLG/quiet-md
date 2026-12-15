@@ -2,6 +2,7 @@
 // follows the pointer; above / below a block the page shows a slot where they will land (black at
 // 8%, radius 9, 4px past the column); at a block's left or right edge a 2px blue line says "beside
 // it, as a column"; over a quote or callout's padding, "inside". Drop runs `moveBlocks`.
+import { BLOCK_SEL } from "./positions";
 import type { BlockId } from "@quiet/core";
 import type { EditorApi } from "./api";
 
@@ -14,7 +15,7 @@ const EDGE = 48; // px at a block's side that mean "make a column"
 function blockAt(root: HTMLElement, x: number, y: number, moving: Set<BlockId>): HTMLElement | null {
   const els = document.elementsFromPoint(x, y);
   for (const el of els) {
-    const b = (el as HTMLElement).closest?.<HTMLElement>("[data-block]");
+    const b = (el as HTMLElement).closest?.<HTMLElement>(BLOCK_SEL);
     if (!b || !root.contains(b)) continue;
     let ok: HTMLElement | null = b;
     // never drop into the moved blocks themselves
