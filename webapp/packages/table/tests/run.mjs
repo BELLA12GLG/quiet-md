@@ -1,7 +1,7 @@
 // The 数据库 page in a headless browser (the playground: `npm run playground`, then `node tests/run.mjs`):
 // keys and clicks as a person would, every edit landing in the file the Worker holds (SQLite in wasm);
 // at the end those bytes are read back by the desktop's `quiet` CLI (QUIET, `quiet` on the PATH).
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
@@ -9,14 +9,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const url = process.env.URL ?? "http://localhost:5192/";
-const browser = await chromium.launch({ headless: true });
+// BROWSER=webkit: Safari's engine (what iOS runs every browser on)
+const kind = process.env.BROWSER === "webkit" ? webkit : chromium;
+const browser = await kind.launch({ headless: true });
 const errors = [];
 let passed = 0;
 const ok = (name) => { passed++; console.log(`  ✓ ${name}`) };
 
 async function open(query = "", size = { width: 1440, height: 900 }) {
   const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, locale: "zh-CN" });
-  await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
+  if (kind === chromium) await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
   const page = await ctx.newPage();
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()) });
@@ -24,6 +26,13 @@ async function open(query = "", size = { width: 1440, height: 900 }) {
   await page.waitForSelector("[data-testid=table-grid]");
   await page.waitForTimeout(300);
   return { ctx, page };
+}
+/** An option: clicked, or for a Select's whose last options sit under its scroll arrow (WebKit),
+ *  focused and chosen by keyboard. */
+async function pick(page, o) {
+  const opt = page.getByRole("option", o);
+  if (await opt.getAttribute("data-slot") === "select-item") { await opt.focus(); await page.keyboard.press("Enter") }
+  else await opt.click();
 }
 const cell = (page, row, col) => page.locator(`.qt-c[data-ri="${row}"][data-fj="${col}"]`);
 const text = async (page, row, col) => (await cell(page, row, col).innerText()).trim();
@@ -109,7 +118,7 @@ ok("add a record");
 await page.getByTestId("add-field").click();
 await page.getByTestId("field-name").fill("网页字段");
 await page.getByTestId("field-type").click();
-await page.getByRole("option", { name: "单选" }).click();
+await pick(page, { name: "单选" });
 await page.getByTestId("field-ok").click();
 await page.waitForTimeout(200);
 assert.ok(await page.getByTestId("th-网页字段").isVisible());
@@ -120,9 +129,9 @@ await panelOf(page, "filter");
 await page.getByTestId("add-cond").click();
 const panel = page.getByTestId("panel-filter");
 await panel.locator("button[role=combobox]").first().click();
-await page.getByRole("option", { name: "状态", exact: true }).click();
+await pick(page, { name: "状态", exact: true });
 await panel.getByText("请选择选项").click();
-await page.getByRole("option", { name: "在读" }).click();
+await pick(page, { name: "在读" });
 await closePanels(page);
 await page.waitForTimeout(200);
 const reading = await page.locator(".qt-foot .qt-gut").innerText();
@@ -139,7 +148,7 @@ assert.equal(await page.locator(".qt-foot .qt-gut").innerText(), "21 条");
 await panelOf(page, "group");
 await page.getByTestId("panel-group").getByRole("button", { name: "添加条件" }).click();
 await page.getByTestId("panel-group").locator("button[role=combobox]").first().click();
-await page.getByRole("option", { name: "状态", exact: true }).click();
+await pick(page, { name: "状态", exact: true });
 await closePanels(page);
 await page.waitForTimeout(200);
 const groups = await page.getByTestId("group-head").count();
@@ -150,7 +159,7 @@ ok(`group (${groups} groups)`);
 await panelOf(page, "sort");
 await page.getByTestId("panel-sort").getByRole("button", { name: "添加条件" }).click();
 await page.getByTestId("panel-sort").locator("button[role=combobox]").first().click();
-await page.getByRole("option", { name: "页数", exact: true }).click();
+await pick(page, { name: "页数", exact: true });
 await page.getByTestId("panel-sort").getByText("9 → 0").click();
 await closePanels(page);
 ok("sort");
