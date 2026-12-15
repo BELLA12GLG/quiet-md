@@ -345,6 +345,9 @@ impl Workspace {
         let (doc, folder, rename, k1, k2, k3, top_row, win, cm) = (m.id.clone(), m.id.clone(), m.id.clone(), key.to_string(), key.to_string(), key.to_string(), m.id.clone(), m.id.clone(), m.id.clone());
         let k4 = key.to_string();
         let k5 = key.to_string();
+        let (k6, top6) = (key.to_string(), m.id.clone());
+        // 全部折叠 (#760): anything open inside it
+        let open_inside = self.entries.iter().any(|e| e.top == key && e.id != m.id && self.expanded.contains(&e.id));
         // from its page's header "…": 批量管理 over that page, as its header's own button did
         let page = m.from.as_deref() == Some(crate::folder_page::header::TB_MORE);
         let sub = crate::folder_page::row_sort_sub();
@@ -376,6 +379,13 @@ impl Workspace {
                     if page { w.batch_top = None } else { w.batch_top = Some(k3.clone()); w.expanded.insert(top_row.clone()); }
                     cx.notify();
                 })))
+                // every folder open in it folds, at once; the top-level folder itself stays open
+                .when(open_inside, |m| m.child(row("rr-collapse", "chevrons-down-up", tr("全部折叠", "Collapse all")).on_click(cx.listener(move |w, _, _, cx| {
+                    w.row_menu = None;
+                    let inside: Vec<String> = w.entries.iter().filter(|e| e.top == k6 && e.id != top6).map(|e| e.id.clone()).collect();
+                    for id in inside { w.expanded.remove(&id); }
+                    cx.notify();
+                }))))
                 // as a folder's: its page in a window of its own
                 .when(!cfg!(any(target_family = "wasm", mobile)), |m| m.child(row("rr-window", "copy", crate::settings::text("在新窗口中打开")).on_click(cx.listener(move |w, _, window, cx| w.open_in_new_window(win.clone(), window, cx)))))
                 // 所有评论 in it (comments.md 6)
