@@ -1,11 +1,12 @@
 // The handle's block menu, the slash menu, the colour panel and the link field.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { BlockId, RenderBlock } from "@quiet/core";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { BlockId, Op, RenderBlock } from "@quiet/core";
 import type { EditorApi } from "../api";
 import { Icon, MenuItem, MenuLabel, MenuSep, Popover, type Anchor } from "../ui";
 import { t } from "../strings";
 import { ALIGNS, HUES, SLASH_BASIC, SLASH_GROUPS, TURN_INTO, type Action } from "./actions";
 import { kindIcon } from "../blocks";
+import { registry } from "../registry";
 
 const TEXTUAL = new Set(["text", "heading", "bullet", "ordered", "todo"]);
 
@@ -59,6 +60,8 @@ export function ColorPanel({ api, onDone }: { api: EditorApi; onDone: () => void
 
 /** The menu a block's handle opens (overlays.rs:898-1045). */
 export function BlockMenu({ api, ids, anchor, onClose }: { api: EditorApi; ids: BlockId[]; anchor: Anchor; onClose: () => void }) {
+  // drawn again when its block changes (a switch flipped with the menu open)
+  useSyncExternalStore(l => api.subscribe(ids[0]!, l), () => api.store.version(ids[0]!));
   const b = api.session.block(ids[0]!);
   const textual = TEXTUAL.has(b.kind.t);
   const copy = (cut: boolean) => {
@@ -71,6 +74,30 @@ export function BlockMenu({ api, ids, anchor, onClose }: { api: EditorApi; ids: 
     if (cut) api.exec({ op: "backspace" });
     onClose();
   };
+  if (b.kind.t === "table") {
+    // overlays.rs `table_block_menu`: no turning into, colours or comments; the table's switches
+    const k = b.kind;
+    const run = (op: Op, keep = false) => { api.exec(op); if (!keep) onClose() };
+    return (
+      <Popover anchor={anchor} side="bottom" align="start" onClose={onClose} width={256} dark={api.dark} look={api.look}>
+        <Sub label="缩进" icon="indent-align">
+          <MenuItem icon="indent-increase" label={t("增加缩进")} onSelect={() => run({ op: "indent" })} />
+          <MenuItem icon="indent-decrease" label={t("减少缩进")} onSelect={() => run({ op: "outdent" })} />
+        </Sub>
+        <MenuSep />
+        <MenuItem icon="scissors" label={t("剪切")} onSelect={() => copy(true)} />
+        <MenuItem icon="copy" label={t("复制")} onSelect={() => copy(false)} />
+        <MenuItem icon="trash-2" label={t("删除")} destructive onSelect={() => { api.selectBlocks(ids); api.exec({ op: "backspace" }); onClose() }} />
+        <MenuSep />
+        <MenuItem icon="header-row" label={t("标题行")} on={k.headerRows > 0} onSelect={() => run({ op: "tableHeaderRow", table: b.id }, true)} />
+        <MenuItem icon="header-col" label={t("标题列")} on={k.headerCol} onSelect={() => run({ op: "tableHeaderCol", table: b.id }, true)} />
+        <MenuItem icon="distribute-cols" label={t("均分列宽")} onSelect={() => run({ op: "tableDistribute", table: b.id })} />
+        <MenuItem icon="caption" label={t(k.caption?.trim() ? "编辑标题" : "添加标题")} onSelect={() => { onClose(); setTimeout(() => dispatchEvent(new CustomEvent(TABLE_CAPTION_EVENT, { detail: b.id }))) }} />
+        <MenuSep />
+        <AddBelow api={api} ids={ids} onClose={onClose} />
+      </Popover>
+    );
+  }
   return (
     <Popover anchor={anchor} side="bottom" align="start" onClose={onClose} width={256} dark={api.dark} look={api.look}>
       {(textual || b.kind.t === "code" || b.kind.t === "quote" || b.kind.t === "callout") && <><TurnGrid api={api} current={b} onDone={onClose} /><MenuSep /></>}
@@ -85,25 +112,42 @@ export function BlockMenu({ api, ids, anchor, onClose }: { api: EditorApi; ids: 
       <MenuSep />
       <MenuItem icon="scissors" label={t("剪切")} onSelect={() => copy(true)} />
       <MenuItem icon="copy" label={t("复制")} onSelect={() => copy(false)} />
-      <MenuItem icon="comment" label={t("评论")} onSelect={() => { api.root()?.dispatchEvent(new CustomEvent("q-comment", { detail: { blocks: ids }, bubbles: true })); onClose() }} />
+      <MenuItem icon="comment" label={t("评论")} onSelect={() => { comment(api, { blocks: ids }); onClose() }} />
       <MenuItem icon="trash-2" label={t("删除")} destructive onSelect={() => { api.selectBlocks(ids); api.exec({ op: "backspace" }); onClose() }} />
       <MenuSep />
-      <Sub label="在下方添加" icon="plus">
-        {[...TURN_INTO.slice(0, 4), ...TURN_INTO.slice(6), ...SLASH_GROUPS[0]!.items.slice(1, 5)].map(a => (
-          <MenuItem key={a.id} icon={a.icon} iconColor={a.color} label={t(a.label)} onSelect={() => {
-            const last = ids[ids.length - 1]!;
-            api.group(() => {
-              api.exec({ op: "select", selection: { anchor: { block: last, offset: 0 }, head: { block: last, offset: 0 } } });
-              api.exec({ op: "insertBlocks", docxml: "<p></p><p></p>" });
-              a.run(api);
-            });
-            onClose();
-          }} />
-        ))}
-      </Sub>
+      <AddBelow api={api} ids={ids} onClose={onClose} />
     </Popover>
   );
 }
+
+/** 在下方添加: a new block of a kind after the last of `ids`. */
+function AddBelow({ api, ids, onClose }: { api: EditorApi; ids: BlockId[]; onClose: () => void }) {
+  return (
+    <Sub label="在下方添加" icon="plus">
+      {[...TURN_INTO.slice(0, 4), ...TURN_INTO.slice(6), ...SLASH_GROUPS[0]!.items.slice(1, 5)].map(a => (
+        <MenuItem key={a.id} icon={a.icon} iconColor={a.color} label={t(a.label)} onSelect={() => {
+          const last = ids[ids.length - 1]!;
+          api.group(() => {
+            api.exec({ op: "select", selection: { anchor: { block: last, offset: 0 }, head: { block: last, offset: 0 } } });
+            api.exec({ op: "insertBlocks", docxml: "<p></p><p></p>" });
+            a.run(api);
+          });
+          onClose();
+        }} />
+      ))}
+    </Sub>
+  );
+}
+
+/** 评论 on blocks (or the selection): the registered commenter (L3's), else the "q-comment" event. */
+export function comment(api: EditorApi, at: { blocks?: BlockId[] }) {
+  const c = registry.commenter();
+  if (c) { if (!c(api, at)) api.toast?.(t("先选中文字或块"), "info"); return }
+  api.root()?.dispatchEvent(new CustomEvent("q-comment", { detail: at.blocks ? { blocks: at.blocks } : { selection: api.session.selection() }, bubbles: true }));
+}
+
+/** L3's table caption editor opens on this window event (blocks/src/table/menus.tsx CAPTION_EVENT). */
+export const TABLE_CAPTION_EVENT = "quiet:table-caption";
 
 /** "/" menu: a 6-column grid of the basic kinds, then the groups; typing after "/" filters. */
 /** The slash menu's items for a query, in the order ↑ / ↓ walk them. */

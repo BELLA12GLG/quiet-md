@@ -2,7 +2,7 @@
 // follows the pointer; above / below a block the page shows a slot where they will land (black at
 // 8%, radius 9, 4px past the column); at a block's left or right edge a 2px blue line says "beside
 // it, as a column"; over a quote or callout's padding, "inside". Drop runs `moveBlocks`.
-import { BLOCK_SEL } from "./positions";
+import { BLOCK_SEL, inTableCell } from "./positions";
 import type { BlockId } from "@quiet/core";
 import type { EditorApi } from "./api";
 
@@ -43,7 +43,7 @@ export function dropAt(root: HTMLElement, x: number, y: number, moving: Set<Bloc
     return last ? { target: +last.dataset.block!, place: "after" } : { target: id, place: "inside" };
   }
   // beside a top-level or in-column block: a column
-  const inTable = !!el.closest("td,th");
+  const inTable = inTableCell(el);
   if (!inTable && r.width > 160) {
     if (x < r.left + Math.min(EDGE, r.width / 5) && x >= r.left - 60) return { target: columnOf(el) ?? id, place: "left" };
     if (x > r.right - Math.min(EDGE, r.width / 5)) return { target: columnOf(el) ?? id, place: "right" };

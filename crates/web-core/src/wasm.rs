@@ -167,6 +167,20 @@ pub fn board_scene(file: &str) -> Result<String, JsError> { extras::board_scene(
 pub fn board_file(scene: &str) -> Result<String, JsError> { extras::board_file(scene).map_err(js) }
 #[wasm_bindgen(js_name = boardFromClipboard)]
 pub fn board_from_clipboard(text: &str) -> Option<String> { extras::board_from_clipboard(text) }
+/// `measure(text, size, family)` → width in px: the page's canvas with the board fonts.
+#[wasm_bindgen(js_name = boardSvg)]
+pub fn board_svg(scene: &str, dark: bool, hrefs: &str, measure: &js_sys::Function) -> Option<String> {
+    struct Client<'a>(&'a js_sys::Function);
+    impl fdl_core::board::text_measure::Measure for Client<'_> {
+        fn line_width(&self, text: &str, font: fdl_core::board::text_measure::Font) -> f64 {
+            self.0.call3(&JsValue::NULL, &text.into(), &font.size.into(), &font.family.into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.)
+        }
+    }
+    let hrefs = serde_json::from_str(hrefs).unwrap_or_default();
+    extras::board_svg(scene, dark, &hrefs, &Client(measure))
+}
+#[wasm_bindgen(js_name = boardFiles)]
+pub fn board_files(scene: &str) -> String { extras::board_files(scene) }
 #[wasm_bindgen(js_name = toMarkdown)]
 pub fn to_markdown(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsError> { extras::to_markdown(bytes, kind(kind_)?, name).map_err(js) }
 #[wasm_bindgen(js_name = toHtml)]

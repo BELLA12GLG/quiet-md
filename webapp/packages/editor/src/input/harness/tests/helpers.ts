@@ -4,13 +4,25 @@ export const texts = (p: Page) => p.evaluate(() => window.__q.texts());
 export const domTexts = (p: Page) => p.evaluate(() => window.__q.session.roots().map(id => window.__q.view.readText(id)));
 export const mod = (p: Page) => p.evaluate(() => /Mac/.test(navigator.platform) ? "Meta" : "Control");
 
+/** Set to run against another page that exposes the same `window.__q` (L2's editor playground:
+ *  QUIET_INPUT_URL=http://localhost:5190). It has no `doc=list` and its engine is the real one. */
+export const external = !!process.env.QUIET_INPUT_URL;
+
 export async function open(p: Page, query = "") {
-  await p.goto(`/?${query}`);
-  await p.waitForFunction(() => !!window.__q);
+  await p.goto(`/?${external ? query.replace(/&?debug=1/, "") : query}`);
+  await p.waitForFunction(() => !!window.__q && window.__q.session.roots().length > 0);
 }
 
+/** Block ids as the tests number them: 1 is the first root block (the bench numbers from 1; another
+ *  engine's ids are whatever it gives). */
+export const nth = (p: Page, n: number) => p.evaluate(n => window.__q.session.roots()[n - 1], n);
+
+/** The texts of the `replaceInBlock` ops sent, read from the trace (no engine keeps a log). */
+export const replaced = (p: Page) => p.evaluate(() => window.__q.trace.filter(l => l.startsWith("op ") && l.includes('"replaceInBlock"')).map(l => JSON.parse(l.slice(3)).text as string));
+
 /** Put the caret at `offset` in block `id` (through the DOM, as a click would). */
-export async function caret(p: Page, id: number, offset: number, headId = id, headOffset = offset) {
+export async function caret(p: Page, n: number, offset: number, headN = n, headOffset = offset) {
+  const id = await nth(p, n), headId = await nth(p, headN);
   await p.evaluate(([id, offset, hid, ho]) => {
     const root = window.__q.view.root;
     root.focus();
@@ -28,7 +40,7 @@ export async function cdpCompose(cdp: CDPSession, steps: string[], commit: strin
   if (commit !== null) await cdp.send("Input.insertText", { text: commit });
 }
 
-export type Order = "chrome" | "safari" | "firefox" | "ios26";
+export type Order = "chrome" | "safari" | "firefox" | "ios26" | "unmark";
 
 /** A scripted composition for engines without a CDP IME (WebKit, Firefox): the events and DOM writes
  *  in the order that engine's IME sends them, the DOM edited as the engine edits it (the marked text
@@ -93,6 +105,17 @@ export async function fakeCompose(p: Page, steps: string[], commit: string, orde
       put(commit as string);
       ev("input", { inputType: "insertCompositionText", data: commit, isComposing: true });
       ev("compositionend", { data: commit });
+      if (order === "unmark") {
+        // An IME that unmarks the syllable and then sends it again as plain text (#748's analysis):
+        // the browser would insert it a second time unless the page cancels it.
+        const be = new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertText", data: commit as string });
+        if (root.dispatchEvent(be)) {
+          const at = sel.focusOffset;
+          text.insertData(at, commit as string);
+          sel.setBaseAndExtent(text, at + (commit as string).length, text, at + (commit as string).length);
+          ev("input", { inputType: "insertText", data: commit, isComposing: false });
+        }
+      }
     }
   }, [steps, commit, order] as const);
   await p.waitForTimeout(20);

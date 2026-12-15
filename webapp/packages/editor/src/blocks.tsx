@@ -91,7 +91,8 @@ export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: n
       }
       if (p < s.text.length) pieces.push(s.text.slice(p));
     } else pieces.push(s.text);
-    let el: ReactNode = cls.length || style ? <span key={k++} className={cls.join(" ") || undefined} style={style}>{pieces}</span> : pieces.length === 1 && typeof pieces[0] === "string" ? <span key={k++}>{pieces}</span> : <span key={k++}>{pieces}</span>;
+    const cm = m.comments?.length ? m.comments.join(" ") : undefined;
+    let el: ReactNode = cls.length || style || cm ? <span key={k++} className={cls.join(" ") || undefined} style={style} data-comments={cm}>{pieces}</span> : pieces.length === 1 && typeof pieces[0] === "string" ? <span key={k++}>{pieces}</span> : <span key={k++}>{pieces}</span>;
     if (m.link != null) el = <a key={k++} className="q-a" href={m.link} data-href={m.link} onClick={e => { if (!(e.metaKey || e.ctrlKey)) e.preventDefault() }} target="_blank" rel="noreferrer noopener">{el}</a>;
     out.push(el);
     at += s.text.length;
