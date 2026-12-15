@@ -15,6 +15,8 @@ export interface OpenDoc {
   error?: string;
   /** Bumped when the page changed under the views (another pane, the sync, 恢复): they redraw. */
   rev: number;
+  kind: "xml" | "md";
+  title: string;
 }
 
 const SAVE_AFTER = 600;
@@ -42,7 +44,7 @@ export class Docs {
     let p = this.loading.get(path);
     if (!p) {
       p = Promise.all([this.backend.open(path), this.engine]).then(([o, engine]) => {
-        const doc: OpenDoc = { path, session: engine.open(o.bytes, o.kind, title), gen: o.gen, status: "saved", rev: 0 };
+        const doc: OpenDoc = { path, session: engine.open(o.bytes, o.kind, title), gen: o.gen, status: "saved", rev: 0, kind: o.kind, title };
         this.docs.set(path, doc);
         this.loading.delete(path);
         return doc;
@@ -104,11 +106,15 @@ export class Docs {
     } catch { /* gone: the shell closes its tabs */ }
   }
 
-  /** 恢复 put another version in place: the session starts again from it. */
+  /** 恢复 put another version in place: the session starts again from it (`receive` would merge the
+   *  version into what is there, keeping the edits made since; the views remount on the new `rev`). */
   replace(path: Path, bytes: Uint8Array, gen: number) {
     const d = this.docs.get(path);
-    if (!d) return;
-    d.session.receive(bytes); d.gen = gen; d.rev++; d.status = "saved";
+    if (!d || !this.engineNow) return;
+    clearTimeout(this.timers.get(path));
+    const was = d.session;
+    d.session = this.engineNow.open(bytes, d.kind, d.title); d.gen = gen; d.rev++; d.status = "saved";
+    setTimeout(() => was.dispose(), 0); // after the views have let go of it
     for (const l of this.listeners) l(path, null);
   }
 

@@ -1,27 +1,28 @@
 // Where something stands (src/design/status.rs): shadcn's Progress, Avatar, Spinner and Alert, and
 // the dot that says a thing needs the person.
 import * as React from "react";
-import { Progress as P, Avatar as A } from "radix-ui";
+import { Progress as P } from "@base-ui/react/progress";
+import { Avatar as A } from "@base-ui/react/avatar";
 import { cn } from "../lib/utils";
 import { CHIP_SLOTS } from "../tokens";
 
 /** A bar filled to `value` (0–1): `h-2 rounded-full bg-primary/20`, the run `primary`; `then` a second run after it in `primary/45`. */
-export function Progress({ value, then = 0, className, ...props }: Omit<React.ComponentProps<typeof P.Root>, "value"> & { value: number; then?: number }) {
+export function Progress({ value, then = 0, className, ...props }: Omit<P.Root.Props, "value"> & { value: number; then?: number }) {
   const v = Math.max(0, Math.min(1, value)), w = Math.max(0, Math.min(1 - v, then));
   return (
-    <P.Root data-slot="progress" value={v * 100} className={cn("relative h-2 w-full overflow-hidden rounded-full bg-primary/20", className)} {...props}>
-      <P.Indicator data-slot="progress-indicator" className="absolute inset-y-0 left-0 bg-primary transition-[width] duration-500" style={{ width: `${v * 100}%` }} />
+    <P.Root data-slot="progress" value={v * 100} className={cn("relative h-2 w-full overflow-hidden rounded-full bg-primary/20", className as string)} {...props}>
+      <P.Track className="absolute inset-0"><P.Indicator data-slot="progress-indicator" className="absolute inset-y-0 left-0 bg-primary transition-[width] duration-500" style={{ width: `${v * 100}%` }} /></P.Track>
       {w > 0 && <div className="absolute inset-y-0 bg-primary/45 transition-all duration-500" style={{ left: `${v * 100}%`, width: `${w * 100}%` }} />}
     </P.Root>
   );
 }
 
 /** A person: the initial (in one of the option colours with `tint`, picked by the name), the picture over it when there is one. */
-export function Avatar({ name, src, size = 32, tint = false, className, ...props }: React.ComponentProps<typeof A.Root> & { name: string; src?: string; size?: number; tint?: boolean }) {
+export function Avatar({ name, src, size = 32, tint = false, className, ...props }: A.Root.Props & { name: string; src?: string; size?: number; tint?: boolean }) {
   const initial = ([...name.trim()][0] ?? "?").toUpperCase();
   const slot = [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7) % 9;
   return (
-    <A.Root data-slot="avatar" className={cn("relative flex shrink-0 overflow-hidden rounded-full", className)} style={{ width: size, height: size }} {...props}>
+    <A.Root data-slot="avatar" className={cn("relative flex shrink-0 overflow-hidden rounded-full", className as string)} style={{ width: size, height: size }} {...props}>
       {src && <A.Image data-slot="avatar-image" src={src} className="aspect-square size-full object-cover" />}
       <A.Fallback data-slot="avatar-fallback" className={cn("flex size-full items-center justify-center rounded-full", tint ? "bg-(--a-bg) text-(--a-fg)" : "bg-muted text-foreground")}
         style={tint ? ({ "--a-bg": `var(--p-chip-${slot % CHIP_SLOTS})`, "--a-fg": `var(--p-chip-${slot % CHIP_SLOTS}-text)`, fontSize: size * 0.44 } as React.CSSProperties) : { fontSize: size * 0.44 }}>{initial}</A.Fallback>

@@ -4,7 +4,6 @@
 // `destructive` edge and halo; disabled, 50%.
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Label as LabelPrimitive } from "radix-ui";
 import { cn } from "../lib/utils";
 
 export const fieldBox =
@@ -30,9 +29,11 @@ export function Textarea({ className, ...props }: React.ComponentProps<"textarea
 }
 
 /** A field's label (text-sm `leading-none`, `foreground`); 50% beside a disabled control. */
-export function Label({ className, ...props }: React.ComponentProps<typeof LabelPrimitive.Root>) {
+/** shadcn's Base UI Label is a plain `<label>` (Radix's stopped a double-click selecting text; Base UI has no Label part). */
+export function Label({ className, ...props }: React.ComponentProps<"label">) {
   return (
-    <LabelPrimitive.Root data-slot="label"
+    // eslint-disable-next-line jsx-a11y/label-has-associated-control
+    <label data-slot="label"
       className={cn("flex items-center gap-2 text-sm leading-none select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50", className)} {...props} />
   );
 }

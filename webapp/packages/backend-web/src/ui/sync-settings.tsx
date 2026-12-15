@@ -85,7 +85,7 @@ function Account({ backend, s }: { backend: WebBackend; s: WebState }) {
         </div>
         {quota > 0 && <div className="flex flex-col gap-1.5" data-testid="usage">
           <div className="flex justify-between text-xs text-muted-foreground"><span>{t("云端空间", "Cloud space")}</span><span>{t("已用 {} / {}", "{} of {} used", [bytes(used), bytes(quota)])}</span></div>
-          <Progress value={Math.min(100, (used / quota) * 100)} />
+          <Progress value={Math.min(1, used / quota)} />
         </div>}
         <p className="text-xs text-muted-foreground">{t("退出登录会清除这个浏览器里的副本，云端的文件夹不受影响。", "Signing out clears the copies in this browser; your folders in the cloud stay as they are.")}</p>
       </CardContent>
@@ -249,7 +249,7 @@ function ExportCard({ backend, s }: { backend: WebBackend; s: WebState }) {
     <Section title={t("导出", "Export")} description={t("把云端的全部文件打包成一个 zip 下载。", "Download everything in the cloud as one zip.")}>
       <Card><CardContent className="flex items-center justify-between gap-3 text-sm">
         <span className="text-muted-foreground">{!x ? t("还没有导出过", "No export yet") : x.status === "running" ? t("正在打包…", "Packing…") : x.status === "ready" ? t("{} · {} 个文件", "{} · {} files", [bytes(x.bytes), String(x.files)]) : t("上次导出已过期", "The last export has expired")}</span>
-        {x?.status === "ready" && x.url ? <Button asChild variant="outline" size="sm"><a href={x.url}>{t("下载", "Download")}</a></Button>
+        {x?.status === "ready" && x.url ? <Button variant="outline" size="sm" nativeButton={false} render={<a href={x.url} />}>{t("下载", "Download")}</Button>
           : <Button variant="outline" size="sm" disabled={x?.status === "running"} onClick={() => void backend.startExport(false)}>{x?.status === "running" && <Spinner />}{t("导出", "Export")}</Button>}
       </CardContent></Card>
     </Section>

@@ -68,11 +68,12 @@ export function TrashPage({ root, paneFirst }: { root: Path; paneFirst: boolean 
     { label: t("彻底删除", "Delete Permanently"), icon: "bin", destructive: true, run: () => purge([x]) },
   ];
   const actions = <>
-    {list && list.length > 0 && <Button variant="ghost" size="sm" className="mr-1" onClick={() => purge(list)}><Glyph name="bin" size={16} />{t("清空回收站", "Empty Trash")}</Button>}
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="mr-1 text-[14px]">{t("{0} 天后自动删除", "Delete after {0} days", [TRASH_DAYS])}<Glyph name="chevron-down" size={14} /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="mr-1 text-[14px]" />}>{t("{0} 天后自动删除", "Delete after {0} days", [TRASH_DAYS])}<Glyph name="chevron-down" size={14} /></DropdownMenuTrigger>
       <MenuRows kind="dropdown" align="end" rows={[{ label: t("{0} 天后", "After {0} days", [TRASH_DAYS]), checked: true, run: () => {} }, { label: t("在网页版里由文件夹所在的设备决定", "Set by the folder's own device"), disabled: true }]} />
     </DropdownMenu>
+    {/* trash.rs: 自动删除, then 清空回收站, then 搜索 (the global one: the trash has no search of its own) */}
+    {list && list.length > 0 && <Button variant="ghost" size="sm" className="mr-1" onClick={() => purge(list)} data-testid="trash-empty"><Glyph name="bin" size={16} />{t("清空回收站", "Empty Trash")}</Button>}
     <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} />
   </>;
   return (
@@ -85,18 +86,16 @@ export function TrashPage({ root, paneFirst }: { root: Path; paneFirst: boolean 
           </div>
           {list.map((x) => (
             <ContextMenu key={x.path}>
-              <ContextMenuTrigger asChild>
-                <div className="group flex h-11 items-center rounded-[9px] px-3 text-[13px] hover:bg-[var(--q-sidebar-hover)]" data-testid="trash-row">
+              <ContextMenuTrigger render={<div className="group flex h-11 items-center rounded-[9px] px-3 text-[13px] hover:bg-[var(--q-sidebar-hover)]" data-testid="trash-row" />}>
                   <span className="mr-2.5 flex size-5 flex-none items-center justify-center">{x.icon ? <span className="text-[16px]">{x.icon}</span> : <Glyph name="doc" size={16} className="text-[var(--q-icon)]" />}</span>
                   <span className="min-w-0 flex-1 truncate text-[var(--q-text)]">{x.title || t("未命名", "Untitled")}</span>
                   {!c.ui.narrow && <span className="w-[168px] truncate text-[var(--q-text-caption)]">{where(x)}</span>}
                   <span className="w-[120px] text-[var(--q-text-caption)] sm:w-[168px]">{left(x.deleted)}</span>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={t("更多", "More")} className="opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"><Glyph name="ellipsis" size={16} /></Button></DropdownMenuTrigger>
+                    <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={t("更多", "More")} className="opacity-0 group-hover:opacity-100 data-popup-open:opacity-100" />}><Glyph name="ellipsis" size={16} /></DropdownMenuTrigger>
                     <MenuRows kind="dropdown" rows={rowMenu(x)} align="end" />
                   </DropdownMenu>
-                </div>
-              </ContextMenuTrigger>
+                </ContextMenuTrigger>
               <MenuRows kind="context" rows={rowMenu(x)} />
             </ContextMenu>
           ))}

@@ -5,7 +5,8 @@
 import { useSyncExternalStore } from "react";
 import type { Path, Root, SyncState } from "@quiet/backend";
 import type { ShellBackend, ShellEntry } from "./backend";
-import { loadPrefs, savePrefs, type FolderPrefs, FOLDER_DEFAULT, type Prefs } from "./prefs";
+import { loadPrefs, savePrefs, type FolderPrefs, type Prefs } from "./prefs";
+import { orderOf, sortBy, type Order } from "./sort";
 import { fromUrl, rootOf, routeKey, sameRoute, toUrl, type Route } from "./routes";
 
 export interface Tab { id: string; history: Route[]; at: number; pinned: boolean }
@@ -14,6 +15,14 @@ export interface Split { t: "split"; id: string; dir: "row" | "col"; ratio: numb
 export type Layout = Pane | Split;
 
 export const routeOf = (tab: Tab) => tab.history[tab.at]!;
+
+/** The tabs and panes as they are left (tabs.rs `SavedNode`): each tab's page and pin, each pane's
+ *  tab in front, the pane in focus, the splits' direction and ratio. Kept in this browser, as the
+ *  desktop keeps them in the library's settings.json. */
+type SavedNode =
+  | { t: "pane"; tabs: { r: Route; pinned?: boolean }[]; active: number; focus?: boolean }
+  | { t: "split"; dir: "row" | "col"; ratio: number; a: SavedNode; b: SavedNode };
+const TABS_KEY = "quiet.shell.tabs";
 
 let seq = 0;
 const uid = (p: string) => `${p}${++seq}${Math.random().toString(36).slice(2, 6)}`;
@@ -38,6 +47,8 @@ export class ShellStore {
   private stack: Step[] = [];
   private pos = 0;
   private saveTimer = 0;
+  private tabsTimer = 0;
+  private savedTabs = "";
 
   constructor(readonly backend: ShellBackend, readonly browser = typeof window !== "undefined" && typeof history !== "undefined") {
     this.prefs = loadPrefs();
@@ -53,7 +64,7 @@ export class ShellStore {
 
   subscribe = (l: () => void) => { this.listeners.add(l); return () => void this.listeners.delete(l); };
   snapshot = () => this.version;
-  emit() { this.version++; for (const l of this.listeners) l(); }
+  emit() { this.version++; for (const l of this.listeners) l(); this.saveTabsSoon(); }
 
   // ---- the library
 
@@ -62,10 +73,25 @@ export class ShellStore {
     await this.refresh();
     this.loaded = true;
     const url = this.browser ? location.pathname + location.search : "/";
-    const first = fromUrl(url, this.roots) ?? (this.roots[0] ? { t: "folder" as const, path: this.roots[0].path } : { t: "settings" as const, page: "general" as const });
-    const tab: Tab = { id: uid("t"), history: [first], at: 0, pinned: false };
-    const pane = this.layout as Pane;
-    pane.tabs = [tab]; pane.active = tab.id;
+    const asked = fromUrl(url, this.roots);
+    const home = this.roots[0] ? { t: "folder" as const, path: this.roots[0].path } : { t: "settings" as const, page: "general" as const };
+    // 启动时打开 › 上次文档 (app.rs `open_start`): the tabs and panes as they were left; a page the
+    // address names comes forward in them, or opens beside them in a new tab
+    // A phone starts on the top-level folder's page, as iOS does (`start_top`): it shows one page, no tabs.
+    const phone = this.browser && innerWidth < 768;
+    const restored = this.prefs.start === "last" && !phone ? this.restoreTabs() : false;
+    let tab: Tab;
+    if (restored) {
+      const there = asked && this.findTab(asked);
+      if (there) { there.pane.active = there.tab.id; this.activePane = there.pane.id; }
+      else if (asked) { const pane = this.pane(); const t: Tab = { id: uid("t"), history: [asked], at: 0, pinned: false }; pane.tabs.push(t); pane.active = t.id; }
+      tab = this.tab()!;
+    } else {
+      tab = { id: uid("t"), history: [asked ?? home], at: 0, pinned: false };
+      const pane = this.layout as Pane;
+      pane.tabs = [tab]; pane.active = tab.id;
+    }
+    const first = routeOf(tab);
     if (this.browser) {
       // A guard entry under the app's first page: going back onto it comes forward again, so the
       // browser's back button never leaves the app.
@@ -157,7 +183,11 @@ export class ShellStore {
     return out;
   }
   pinned(): ShellEntry[] { return [...this.byPath.values()].filter((e) => e.pinned && !this.isNote(e)); }
-  folderPrefs(p: Path): FolderPrefs { return { ...FOLDER_DEFAULT, ...this.prefs.folders[p] }; }
+  folderPrefs(p: Path): FolderPrefs { return this.prefs.folders[p] ?? {}; }
+  /** The order `parent`'s children show in (sort.ts): its own 仅此文件夹, its nearest folder's, or the global 排序. */
+  orderOf(parent: Path): Order { return orderOf(this.prefs, parent, (p) => (p === rootOf(p) ? null : this.entry(p)?.parent ?? rootOf(p))); }
+  /** `parent`'s children in that order: the sidebar's tree and the folder's page. */
+  sorted(parent: Path): ShellEntry[] { return sortBy(this.children(parent), this.orderOf(parent), this.prefs.visited); }
 
   // ---- prefs
 
@@ -176,8 +206,61 @@ export class ShellStore {
     });
   }
   private touchRecent(r: Route) {
-    if (r.t !== "doc") return;
-    this.setPrefs((s) => { s.recent = [r.path, ...s.recent.filter((x) => x !== r.path)].slice(0, 30); });
+    if (r.t !== "doc" && r.t !== "folder") return;
+    this.setPrefs((s) => {
+      if (r.t === "doc") s.recent = [r.path, ...s.recent.filter((x) => x !== r.path)].slice(0, 30);
+      // 最近访问 (sort.ts): the newest 1000 kept
+      s.visited[r.path] = Date.now();
+      const all = Object.entries(s.visited);
+      if (all.length > 1000) s.visited = Object.fromEntries(all.sort((x, y) => y[1] - x[1]).slice(0, 1000));
+    });
+  }
+
+  // ---- the tabs as they are left (tabs.rs `save_tabs` / `restore_tabs`)
+
+  private saveTabsSoon() {
+    if (!this.loaded || typeof localStorage === "undefined") return;
+    clearTimeout(this.tabsTimer);
+    this.tabsTimer = setTimeout(() => {
+      const save = (l: Layout): SavedNode => l.t === "split" ? { t: "split", dir: l.dir, ratio: l.ratio, a: save(l.a), b: save(l.b) }
+        // 设置 isn't one to come back to (tabs.rs `non_settings`)
+        : { t: "pane", tabs: l.tabs.filter((x) => routeOf(x).t !== "settings").map((x) => ({ r: routeOf(x), ...(x.pinned && { pinned: true }) })),
+            active: Math.max(0, l.tabs.filter((x) => routeOf(x).t !== "settings").findIndex((x) => x.id === l.active)), ...(l.id === this.activePane && { focus: true }) };
+      const json = JSON.stringify(save(this.layout));
+      if (json === this.savedTabs) return;
+      this.savedTabs = json;
+      try { localStorage.setItem(TABS_KEY, json); } catch { /* full or private: not kept */ }
+    }, 300) as unknown as number;
+  }
+
+  /** The layout saved last, back, keeping the pages still there. False when there was none or
+   *  nothing of it is left. */
+  private restoreTabs(): boolean {
+    let saved: SavedNode;
+    try { const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(TABS_KEY); if (!raw) return false; saved = JSON.parse(raw); } catch { return false; }
+    const hasRoot = (p: Path) => this.roots.some((r) => r.path === p);
+    const known = (r: Route) => r.t === "doc" || r.t === "folder" ? hasRoot(r.path) || this.byPath.has(r.path)
+      : r.t === "trash" || r.t === "comments" || r.t === "assets" ? hasRoot(r.root) : r.t === "templates";
+    let focus: string | null = null;
+    const back = (n: SavedNode): Layout | null => {
+      if (n?.t === "split") {
+        const a = back(n.a), b = back(n.b);
+        return a && b ? { t: "split", id: uid("s"), dir: n.dir === "col" ? "col" : "row", ratio: Math.min(0.9, Math.max(0.1, Number(n.ratio) || 0.5)), a, b } : a ?? b;
+      }
+      if (n?.t !== "pane" || !Array.isArray(n.tabs)) return null;
+      const front = n.tabs[n.active];
+      const tabs = n.tabs.filter((x) => x?.r && known(x.r)).map((x): Tab => ({ id: uid("t"), history: [x.r], at: 0, pinned: !!x.pinned }));
+      if (!tabs.length) return null;
+      const i = front ? n.tabs.filter((x) => x?.r && known(x.r)).indexOf(front) : -1;
+      const pane: Pane = { t: "pane", id: uid("p"), tabs, active: tabs[Math.max(0, i)]!.id };
+      if (n.focus) focus = pane.id;
+      return pane;
+    };
+    const layout = back(saved);
+    if (!layout) return false;
+    this.layout = layout;
+    this.activePane = focus ?? this.panes()[0]!.id;
+    return true;
   }
 
   // ---- panes and tabs

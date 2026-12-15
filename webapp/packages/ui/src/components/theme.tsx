@@ -17,7 +17,18 @@ export function setDensity(touch = matchMedia("(pointer: coarse)").matches, el: 
   if (touch) el.setAttribute("data-density", "touch"); else el.removeAttribute("data-density");
 }
 
+const PortalBox = React.createContext<HTMLElement | null>(null);
+/** Where popups open (menus, popovers, tooltips, dialogs): inside the nearest LookScope, so they take
+ *  its look (a submenu its menu's), else the page's body (Base UI's default). */
+export const usePortalBox = () => React.useContext(PortalBox) ?? undefined;
+
 /** A part of the page in its own look (the gallery's side by side): `<Look look="dark">…</Look>`. */
-export function LookScope({ look, style, ...props }: React.ComponentProps<"div"> & { look: "light" | "dark" }) {
-  return <div data-theme={look} style={{ background: "var(--background)", color: "var(--foreground)", ...style }} {...props} />;
+export function LookScope({ look, style, children, ...props }: React.ComponentProps<"div"> & { look: "light" | "dark" }) {
+  const [box, setBox] = React.useState<HTMLElement | null>(null);
+  return (
+    <div data-theme={look} style={{ background: "var(--background)", color: "var(--foreground)", ...style }} {...props}>
+      <PortalBox.Provider value={box}>{children}</PortalBox.Provider>
+      <div ref={setBox} data-slot="portal-box" data-theme={look} className="contents" />
+    </div>
+  );
 }

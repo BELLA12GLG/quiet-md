@@ -10,7 +10,7 @@ import "./styles.css";
 
 const q = new URLSearchParams(location.search);
 const lang = q.get("lang") === "en" ? "en" : "zh";
-if (q.get("fresh") === "1") localStorage.removeItem("quiet.shell.prefs");
+if (q.get("fresh") === "1") { localStorage.removeItem("quiet.shell.prefs"); localStorage.removeItem("quiet.shell.tabs"); }
 if (q.get("look") || q.get("lang")) { const p = JSON.parse(localStorage.getItem("quiet.shell.prefs") ?? "{}"); if (q.get("look")) p.look = q.get("look"); p.lang = lang; localStorage.setItem("quiet.shell.prefs", JSON.stringify(p)); }
 await setLang(lang);
 const backend = new MemoryBackend([{ name: "Quiet Notes", bundle: `/guides/${lang}.bin`, assets: lang === "zh" ? "/guides/en.bin" : undefined }]);

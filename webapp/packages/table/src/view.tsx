@@ -94,8 +94,8 @@ export function TableView(p: TableViewProps) {
           : <Button variant="ghost" size="icon-sm" selected={n > 0} aria-label={label} data-testid={`tool-${k}`}><I /></Button>;
         return (
           <Popover key={k} open={panel === k} onOpenChange={on => setPanel(on ? k : null)}>
-            {named ? <PopoverTrigger asChild>{btn}</PopoverTrigger> : <Tip label={label}><PopoverTrigger asChild>{btn}</PopoverTrigger></Tip>}
-            <PopoverContent align="end" className="w-auto max-h-[calc(100vh-80px)] overflow-auto" onCloseAutoFocus={e => e.preventDefault()}>
+            {named ? <PopoverTrigger render={btn} /> : <Tip label={label}><PopoverTrigger render={btn} /></Tip>}
+            <PopoverContent align="end" className="w-auto max-h-[calc(100vh-80px)] overflow-auto" finalFocus={false}>
               <Panel kind={k} table={tb} view={v} meta={meta} setView={setView} onAddField={() => openForm(null)}
                 groupKeys={shown.rows.flatMap(r => "g" in r ? [r.g.key] : [])} />
             </PopoverContent>
@@ -118,15 +118,15 @@ export function TableView(p: TableViewProps) {
   };
   const more = (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={t("更多", "More")} data-testid="table-more"><EllipsisIcon /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t("更多", "More")} data-testid="table-more" />}><EllipsisIcon /></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {phone && !readOnly && <>
-          <DropdownMenuItem icon={<ArrowUndoIcon />} label={t("撤销", "Undo")} disabled={!info?.canUndo} onSelect={() => exec({ op: "undo" })} />
-          <DropdownMenuItem icon={<ArrowRedoIcon />} label={t("重做", "Redo")} disabled={!info?.canRedo} onSelect={() => exec({ op: "redo" })} />
+          <DropdownMenuItem icon={<ArrowUndoIcon />} label={t("撤销", "Undo")} disabled={!info?.canUndo} onClick={() => exec({ op: "undo" })} />
+          <DropdownMenuItem icon={<ArrowRedoIcon />} label={t("重做", "Redo")} disabled={!info?.canRedo} onClick={() => exec({ op: "redo" })} />
           <DropdownMenuSeparator />
         </>}
-        <DropdownMenuItem icon={<ExportIcon />} label={t("导出为 CSV", "Export as CSV")} onSelect={exportCsv} />
-        <DropdownMenuItem icon={<CopyIcon />} label={t("复制为 Markdown 表格", "Copy as Markdown table")} onSelect={copyMarkdown} />
+        <DropdownMenuItem icon={<ExportIcon />} label={t("导出为 CSV", "Export as CSV")} onClick={exportCsv} />
+        <DropdownMenuItem icon={<CopyIcon />} label={t("复制为 Markdown 表格", "Copy as Markdown table")} onClick={copyMarkdown} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

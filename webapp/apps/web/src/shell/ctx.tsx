@@ -21,6 +21,9 @@ export interface ShellUi {
   info(path: string | null): void;
   /** 版本历史 of a page. */
   history(path: string | null): void;
+  /** 批量管理 on a folder's page: what is checked (none yet: []), null when it is off. */
+  batch: string[] | null;
+  setBatch(b: string[] | null): void;
   narrow: boolean;
 }
 

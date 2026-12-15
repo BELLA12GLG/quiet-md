@@ -5,9 +5,11 @@ import { t } from "@quiet/ui/i18n";
 import type { Prefs } from "./prefs";
 
 export type Action = "new" | "settings" | "sidebar" | "reveal" | "search" | "look" | "newTab" | "closeTab" | "reopen" | "nextTab" | "prevTab"
-  | "back" | "forward" | "splitRight" | "splitDown" | "tab1" | "tabLast" | "fullWidth" | "copyMd";
+  | "back" | "forward" | "splitRight" | "splitDown" | "tab1" | "tabLast" | "fullWidth" | "copyMd" | "up";
 
 export interface Shortcut { id: Action; label: string; keys: string }
+
+const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 export function SHORTCUTS(): { title: string; rows: Shortcut[] }[] {
   return [
@@ -31,13 +33,14 @@ export function SHORTCUTS(): { title: string; rows: Shortcut[] }[] {
       { id: "tabLast", label: t("最后一个标签页", "Last Tab"), keys: "alt-9" },
       { id: "back", label: t("后退", "Back"), keys: "cmd-[" },
       { id: "forward", label: t("前进", "Forward"), keys: "cmd-]" },
+      // nav_history.rs GoUp: a page's folder, a folder's own folder
+      { id: "up", label: t("上层文件夹", "Enclosing Folder"), keys: mac ? "cmd-up" : "alt-up" },
       { id: "splitRight", label: t("向右拆分", "Split Right"), keys: "cmd-\\" },
       { id: "splitDown", label: t("向下拆分", "Split Down"), keys: "shift-cmd-\\" },
     ] },
   ];
 }
 
-const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const CAP: Record<string, string> = { cmd: mac ? "⌘" : "Ctrl", alt: mac ? "⌥" : "Alt", shift: mac ? "⇧" : "Shift", ctrl: mac ? "⌃" : "Ctrl", left: "←", right: "→", up: "↑", down: "↓", space: "Space" };
 
 /** A binding as key caps: "alt-cmd-b" → ["⌥", "⌘", "B"]. */

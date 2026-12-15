@@ -150,10 +150,9 @@ function TabView({ pane, tab, active, next, drop }: { pane: Pane; tab: Tab; acti
   };
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>
-        <div data-tab-id={tab.id} data-testid="tab" data-active={active || undefined} role="tab" aria-selected={active} title={title}
+      <ContextMenuTrigger render={<div data-tab-id={tab.id} data-testid="tab" data-active={active || undefined} role="tab" aria-selected={active} title={title}
           onPointerDown={press} onClick={() => s.activate(pane.id, tab.id)} onAuxClick={(e) => e.button === 1 && !tab.pinned && s.closeTab(tab.id, pane.id)}
-          className={cn("group relative flex h-9 flex-none cursor-default items-center px-[7px]", tab.pinned ? "w-[56px]" : "w-[256px] min-w-[80px] shrink")}>
+          className={cn("group relative flex h-9 flex-none cursor-default items-center px-[7px]", tab.pinned ? "w-[56px]" : "w-[256px] min-w-[80px] shrink")} />}>
           {drop && <span className="absolute top-2.5 -left-px h-4 w-0.5 rounded bg-[var(--q-text)]" />}
           <div className={cn("q-tab relative flex h-full min-w-0 flex-1 items-center gap-2 px-3 pt-0.5", active ? "q-tab-on" : "q-tab-off", (active || next) && "q-tab-noline")}>
             <span className="flex size-4 flex-none items-center justify-center">{emoji ? <span className="text-[14px] leading-none">{emoji}</span> : <Glyph name={glyph} size={16} className="text-[var(--q-icon)]" />}</span>
@@ -161,8 +160,7 @@ function TabView({ pane, tab, active, next, drop }: { pane: Pane; tab: Tab; acti
             {!tab.pinned && <button data-tab-close aria-label={t("关闭", "Close")} onClick={(e) => { e.stopPropagation(); s.closeTab(tab.id, pane.id); }}
               className={cn("flex size-5 flex-none items-center justify-center rounded-full hover:bg-[var(--q-sidebar-hover)]", !active && "opacity-0 group-hover:opacity-100")}><Glyph name="x" size={12} /></button>}
           </div>
-        </div>
-      </ContextMenuTrigger>
+        </ContextMenuTrigger>
       <MenuRows kind="context" rows={menu} />
     </ContextMenu>
   );

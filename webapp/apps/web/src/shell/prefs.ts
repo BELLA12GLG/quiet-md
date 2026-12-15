@@ -4,10 +4,18 @@
 import { LANGS, type Lang } from "@quiet/ui/i18n";
 export type Look = "light" | "dark" | "system";
 export type DocLook = "feishu" | "craft";
-export type FolderView = "card" | "list";
-export type SortKey = "manual" | "modified" | "created" | "title";
+/** 显示 › 视图 (folder_header.rs `view_menu`): 宫格 ("card"), 列表, 表格. */
+export type FolderView = "card" | "list" | "table";
+/** 排序 (folder_page.rs `SORTS`, in its order). */
+export type SortKey = "manual" | "title" | "created" | "modified" | "visited" | "kind";
+export const SORT_KEYS: SortKey[] = ["manual", "title", "created", "modified", "visited", "kind"];
+/** 列表's time columns beside 标题 (folder_page.rs `COLS`). */
+export type ListCol = "modified" | "created" | "visited";
 
-export interface FolderPrefs { view: FolderView; sort: SortKey; desc: boolean; foldersFirst: boolean }
+/** The 排序 every folder follows (Settings' page_sort, page_sort_dir, folders_first), the sidebar's tree too. */
+export interface PageSort { sort: SortKey; desc: boolean; foldersFirst: boolean; hiddenCols: ListCol[] }
+/** A folder's own: its view, and 仅此文件夹's sort (folder_page.rs `FolderSorts`), which what is under it follows. */
+export interface FolderPrefs { view?: FolderView; own?: { sort: Exclude<SortKey, "manual">; desc: boolean } }
 
 export interface Prefs {
   look: Look;
@@ -24,6 +32,9 @@ export interface Prefs {
   /** Folders open in the sidebar's tree, by path. Only what the person opened: never opened for them. */
   expanded: string[];
   folders: Record<string, FolderPrefs>;
+  pageSort: PageSort;
+  /** When each page was last opened here (最近访问), by path. */
+  visited: Record<string, number>;
   /** 编辑: the typing helpers (`editor::core::Typing`). */
   typing: { mdShortcuts: boolean; autoPair: boolean; smartPunct: boolean; cjkSpacing: boolean; calc: boolean; codeIndent: 0 | 2 | 4; backspaceToTitle: boolean };
   spellCheck: boolean;
@@ -54,12 +65,14 @@ export interface Prefs {
 export const DEFAULTS: Prefs = {
   look: "system", lang: null, docLook: "feishu", fontSize: 15, pageWidth: "standard",
   sidebarWidth: 280, sidebarOpen: true, folded: [], expanded: [], folders: {},
+  pageSort: { sort: "manual", desc: false, foldersFirst: true, hiddenCols: [] }, visited: {},
   typing: { mdShortcuts: true, autoPair: false, smartPunct: false, cjkSpacing: false, calc: false, codeIndent: 4, backspaceToTitle: true },
   spellCheck: false, recent: [], keys: {}, order: {}, outlinePinned: [],
-  name: "", avatar: null, start: "folder", webSearch: "google", motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last",
+  name: "", avatar: null, start: "last", webSearch: "google", motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last",
 };
 
-export const FOLDER_DEFAULT: FolderPrefs = { view: "card", sort: "manual", desc: false, foldersFirst: true };
+/** The direction an order sorts by the first time it is picked (`PageSort::default_dir`). */
+export const defaultDesc = (k: SortKey) => !(k === "title" || k === "kind");
 
 const KEY = "quiet.shell.prefs";
 
@@ -68,7 +81,13 @@ export function loadPrefs(storage: Storage | null = globalThis.localStorage ?? n
     const raw = storage?.getItem(KEY);
     if (!raw) return structuredClone(DEFAULTS);
     const p = JSON.parse(raw) as Partial<Prefs>;
-    return { ...structuredClone(DEFAULTS), ...p, typing: { ...DEFAULTS.typing, ...p.typing } };
+    const out = { ...structuredClone(DEFAULTS), ...p, typing: { ...DEFAULTS.typing, ...p.typing }, pageSort: { ...DEFAULTS.pageSort, ...p.pageSort } };
+    // a folder's prefs before 2026-12-16 ({view, sort, desc, foldersFirst}): its sort became its own
+    for (const [k, v] of Object.entries(out.folders) as [string, FolderPrefs & { sort?: SortKey; desc?: boolean }][]) {
+      if (v.sort === undefined) continue;
+      out.folders[k] = { view: v.view, ...(v.sort !== "manual" && { own: { sort: v.sort, desc: !!v.desc } }) };
+    }
+    return out;
   } catch { return structuredClone(DEFAULTS); }
 }
 

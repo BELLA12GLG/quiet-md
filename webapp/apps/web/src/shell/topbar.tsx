@@ -44,7 +44,7 @@ export function TopBar({ crumbs, actions, paneFirst, heading }: { crumbs: Crumb[
             <span className="truncate">{cr.label}</span>
           </span>;
           return <span key={i} className={cn("flex min-w-0 items-center", last ? "shrink" : "flex-none")}>
-            {fold ? <DropdownMenu><DropdownMenuTrigger asChild><button className="rounded px-1 text-[var(--q-text-caption)] hover:text-[var(--q-text)]">…</button></DropdownMenuTrigger>
+            {fold ? <DropdownMenu><DropdownMenuTrigger render={<button className="rounded px-1 text-[var(--q-text-caption)] hover:text-[var(--q-text)]" />}>…</DropdownMenuTrigger>
               <MenuRows kind="dropdown" rows={fold.map((f): MenuRow => ({ label: f.label, run: () => f.route && c.store.open(f.route) }))} /></DropdownMenu>
               : cr.route && !last ? <button className="min-w-0" onClick={(e) => c.store.open(cr.route!, { newTab: e.metaKey || e.ctrlKey })}>{body}</button> : body}
             {!last && <Glyph name="chevron-right" size={12} className="mx-[3px] flex-none text-[var(--q-text-caption)]" />}
@@ -63,7 +63,7 @@ export function Act({ icon, label, shortcut, onClick, testid, selected }: { icon
 export function ActMenu({ icon, label, rows, testid, width = "sm" }: { icon: string; label: string; rows: MenuRow[]; testid?: string; width?: "sm" | "md" | "lg" }) {
   return (
     <DropdownMenu>
-      <Tip label={label}><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={label} data-testid={testid} className="data-[state=open]:bg-ghost-on"><Glyph name={icon} size={18} /></Button></DropdownMenuTrigger></Tip>
+      <Tip label={label}><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={label} data-testid={testid} className="data-popup-open:bg-ghost-on" />}><Glyph name={icon} size={18} /></DropdownMenuTrigger></Tip>
       <MenuRows kind="dropdown" rows={rows} align="end" width={width} />
     </DropdownMenu>
   );
