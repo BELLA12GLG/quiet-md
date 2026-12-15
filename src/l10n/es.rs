@@ -1436,6 +1436,7 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("符合以下{}条件", "Cumplir {} siguientes condiciones"),
     ("文档大纲", "Esquema"),
     ("添加文件夹…", "Añadir carpeta…"),
+    ("导入文件夹副本…", "Importar una copia de carpeta…"),
     ("添加文件夹", "Añadir carpeta"),
     ("添加…", "Añadir…"),
     ("原位使用电脑上的文件夹，直接编辑里面的文件，显示在侧栏里；要新的文件夹，在选择窗口里新建。", "Usa una carpeta de tu ordenador donde está, editando sus archivos directamente, y la muestra en la barra lateral; para una nueva, créala en la ventana de selección."),

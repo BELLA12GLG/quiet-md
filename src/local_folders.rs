@@ -100,7 +100,8 @@ impl Workspace {
     }
 
     /// The labels of 添加文件夹… where it makes a folder instead (the web: `new_folder_dialog`).
-    pub(crate) fn add_folder_label() -> &'static str { if cfg!(target_family = "wasm") { tr("新建文件夹…", "New Folder…") } else { tr("添加文件夹…", "Add folder…") } }
+    /// On Android a picked folder is copied into the app (no lasting access to the folder itself), so the label says so (#740).
+    pub(crate) fn add_folder_label() -> &'static str { if cfg!(target_family = "wasm") { tr("新建文件夹…", "New Folder…") } else if cfg!(target_os = "android") { tr("导入文件夹副本…", "Import a folder copy…") } else { tr("添加文件夹…", "Add folder…") } }
 
     /// Add `dirs` as top-level folders; the sidebar shows the last one. A folder
     /// added for the first time is looked at first, off the main thread: a very

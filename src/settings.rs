@@ -2532,7 +2532,7 @@ impl Workspace {
         // one light row at the list's foot; what it does is its hover text
         let g = crate::design::geo();
         let add = div().w_full().px(px(g.item_px - 8.)).py(px(g.item_py - 6.)).flex()
-            .child(Button::ghost("open-folder").icon("plus").label(tr("添加文件夹", "Add a folder"))
+            .child(Button::ghost("open-folder").icon("plus").label(if cfg!(target_os = "android") { tr("导入文件夹副本…", "Import a folder copy…") } else { tr("添加文件夹", "Add a folder") })
                 .tip(tr("原位使用电脑上的文件夹，直接编辑里面的文件，显示在侧栏里；要新的文件夹，在选择窗口里新建。", "Uses a folder on your computer where it is, editing its files directly, and shows it in the sidebar; for a new one, make it in the picker."), None)
                 .on_click(cx.listener(|w, _, window, cx| w.open_folder_dialog(window, cx))))
             .into_any_element();

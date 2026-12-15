@@ -1417,6 +1417,7 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("Skill 配套的命令行工具：在终端里用 quiet 命令列出、读写、搜索文档和数据库。", "Công cụ dòng lệnh đi kèm Skill: dùng lệnh quiet trong terminal để liệt kê, đọc, ghi và tìm kiếm tài liệu và cơ sở dữ liệu."),
     ("按照 {} 安装 Quiet 的 skill 和 CLI。", "Hãy cài đặt Skill và CLI của Quiet theo {}"),
     ("添加文件夹…", "Thêm thư mục…"),
+    ("导入文件夹副本…", "Nhập bản sao thư mục…"),
     ("从其他应用导入…", "Nhập từ ứng dụng khác…"),
     ("实际大小", "Kích thước thực tế"),
     ("文档库还在载入，稍后再试", "Thư viện vẫn đang tải, vui lòng thử lại sau giây lát"),
