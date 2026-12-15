@@ -86,7 +86,7 @@ pub fn previewable(name: &str) -> bool {
 
 /// The type's colour: the content palette (Tailwind v4 500 shades),
 /// grey for plain text and unknown files.
-fn kind_color(k: Kind) -> u32 {
+pub(crate) fn kind_color(k: Kind) -> u32 {
     match k {
         Kind::Pdf => craft::R400,
         Kind::Word | Kind::Code => 0x2b7fff,
