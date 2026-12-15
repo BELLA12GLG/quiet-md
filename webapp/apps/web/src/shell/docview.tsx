@@ -1,0 +1,77 @@
+// A page in a pane: its header (the path, 新建, 搜索, "…" with docmenu.rs's rows) over the editor (L2's
+// `<Editor>`, handed in by the app as `Editor`); without one, the page read-only. The session is the
+// Docs' (one per page), so two panes on one page edit as one and each redraws on the other's change.
+import { useEffect, useState } from "react";
+import type { Change } from "@quiet/core";
+import { t, useT } from "@quiet/ui/i18n";
+import { Spinner, cn } from "@quiet/ui";
+import type { Path } from "@quiet/backend";
+import { useCtx } from "./ctx";
+import { useShell } from "./store";
+import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
+import { createRows, type MenuRow } from "./menus";
+import { askDelete, copyLink, download, duplicate, make, pin, saveTemplate } from "./actions";
+import type { OpenDoc } from "./docs";
+import { ThumbBlockView } from "./readonly";
+import { isDarkNow } from "./theme";
+
+export function DocView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean; paneId: string }) {
+  useT();
+  const c = useCtx();
+  const s = useShell(c.store);
+  const e = s.entry(path);
+  const [doc, setDoc] = useState<OpenDoc | null>(c.docs.get(path));
+  const [err, setErr] = useState<string | null>(null);
+  const [rev, setRev] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setErr(null);
+    c.docs.retain(path);
+    c.docs.open(path, e?.title ?? "").then((d) => { if (live) { setDoc(d); setRev(d.rev); } }, (x) => live && setErr(String((x as Error).message ?? x)));
+    const off = c.docs.onEdit((p, from) => { if (p === path && from !== paneId) setRev((r) => r + 1); });
+    return () => { live = false; off(); c.docs.release(path); };
+  }, [c, path, paneId]);
+  const width = s.prefs.pageWidth;
+  const rows: MenuRow[] = [
+    { label: t("页面设置", "Page Setup"), icon: "page-width", sub: [
+      ...(["standard", "wide", "full"] as const).map((w) => ({ label: { standard: t("标准", "Standard"), wide: t("较宽", "Wide"), full: t("全宽", "Full Width") }[w], checked: width === w, run: () => s.setPrefs((p) => { p.pageWidth = w; }) })),
+    ] },
+    { label: t("复制", "Copy"), icon: "copy", sub: [
+      { label: t("复制链接", "Copy Link"), run: () => void copyLink(c, { t: "doc", path }) },
+    ] },
+    { label: t("导出", "Export"), icon: "export", sub: [
+      { label: t("下载", "Download"), run: () => void download(c, path) },
+      { label: t("打印", "Print"), run: () => window.print() },
+    ] },
+    "sep",
+    { label: t("移动到", "Move To"), icon: "folder-input", run: () => c.ui.moveTo([path]) },
+    { label: e?.pinned ? t("从“置顶”移除", "Remove from Pinned") : t("添加到“置顶”", "Add to Pinned"), icon: e?.pinned ? "pin-off" : "pin", run: () => void pin(c, path, !e?.pinned) },
+    { label: t("新建子文档", "New child page"), icon: "plus", run: () => void make(c, "doc", path) },
+    { label: t("创建副本", "Duplicate"), icon: "copy", run: () => void duplicate(c, path) },
+    { label: t("存为模板", "Save as Template"), icon: "template", run: () => void saveTemplate(c, path) },
+    "sep",
+    { label: t("文档信息", "Document Info"), icon: "info", run: () => c.ui.info(path) },
+    { label: t("版本历史", "Version history"), icon: "history", run: () => c.ui.history(path) },
+    { label: t("历史评论", "Comment history"), icon: "comment", run: () => s.open({ t: "comments", root: s.root(path)?.path ?? path }) },
+    "sep",
+    { label: t("删除", "Delete"), icon: "bin", destructive: true, run: () => askDelete(c, [path]) },
+  ];
+  const actions = <>
+    <ActMenu icon="plus" label={t("新建", "New")} rows={createRows(c, e?.parent ?? s.root(path)?.path ?? path, { newTab: !c.ui.narrow })} testid="doc-new" />
+    <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} testid="open-search" />
+    <ActMenu icon="ellipsis" label={t("更多", "More")} rows={rows} testid="doc-more" />
+  </>;
+  const dark = isDarkNow();
+  const Editor = c.Editor;
+  return (
+    <div className="flex h-full min-h-0 flex-col" data-testid="doc-view" data-path={path}>
+      <TopBar crumbs={crumbsFor(c, path)} actions={actions} paneFirst={paneFirst} />
+      <div className={cn("q-scroll relative min-h-0 flex-1 overflow-y-auto", `q-width-${width}`)} data-testid="doc-scroll">
+        {err ? <div className="p-10 text-[14px] text-[var(--q-text-caption)]">{t("无法打开这篇文档", "Couldn't open this document")}: {err}</div>
+          : !doc ? <div className="flex h-40 items-center justify-center"><Spinner /></div>
+          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={(ch: Change) => c.docs.edited(path, ch, paneId)} />
+          : <ThumbBlockView session={doc.session} path={path} />}
+      </div>
+    </div>
+  );
+}

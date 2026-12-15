@@ -1,0 +1,18 @@
+// The shell's own page (L5's dev entry): the guides library in memory (MemoryBackend over fdl_core's
+// Library in wasm), the real engine and L2's editor. ?lang=en|zh picks the guides and the interface;
+// ?look=dark|light. `npx vite --config apps/web/src/shell/dev/vite.config.ts` (port 5195).
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { setLang } from "@quiet/ui/i18n";
+import { Shell, MemoryBackend } from "../index";
+import { EditorSlot } from "../editor-slot";
+import "./styles.css";
+
+const q = new URLSearchParams(location.search);
+const lang = q.get("lang") === "en" ? "en" : "zh";
+if (q.get("fresh") === "1") localStorage.removeItem("quiet.shell.prefs");
+if (q.get("look")) { const p = JSON.parse(localStorage.getItem("quiet.shell.prefs") ?? "{}"); p.look = q.get("look"); p.lang = lang; localStorage.setItem("quiet.shell.prefs", JSON.stringify(p)); }
+await setLang(lang);
+const backend = new MemoryBackend([{ name: "Quiet Notes", bundle: `/guides/${lang}.bin`, assets: lang === "zh" ? "/guides/en.bin" : undefined }]);
+(window as unknown as { __shell: unknown }).__shell = { backend };
+createRoot(document.getElementById("root")!).render(<StrictMode><Shell backend={backend} Editor={EditorSlot} /></StrictMode>);

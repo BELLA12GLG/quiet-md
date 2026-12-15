@@ -1,0 +1,22 @@
+resize 1440 900
+wait 2500
+shot home
+row 文档
+wait 600
+shot home-tree
+rrow 文档
+wait 500
+shot sidebar-menu
+key escape
+wait 300
+row 欢迎使用 Quiet
+wait 1500
+shot doc
+key cmd-j
+wait 600
+shot search
+type bj
+wait 600
+shot search-pinyin
+key escape
+wait 300

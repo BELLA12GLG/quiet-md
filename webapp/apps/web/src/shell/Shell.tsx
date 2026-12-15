@@ -1,0 +1,197 @@
+// The whole app around the editor (L5): the sidebar straight on the window's background (280 wide,
+// dragged 240–800, ⌥⌘B hides it), the note beside it — the panes and their tabs — and what opens over
+// them (搜索, 移动到, 文档信息, 版本历史, the confirmations, the toasts). Under 768 wide it is a phone's:
+// the sidebar a drawer from the left, the page the whole screen. Every page has an address and the
+// browser's back walks the app's own history (store.ts). The app mounts `<Shell backend={…} />`;
+// `Editor` is L2's editor in a wrapper (EditorSlotProps), `syncPanel` L6's 同步 settings.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Toaster, TooltipProvider, cn, setLook } from "@quiet/ui";
+import { getLang, setLang, preferredLang, useT, type Lang } from "@quiet/ui/i18n";
+import type { Engine } from "@quiet/core";
+import type { Path } from "@quiet/backend";
+import { Ctx, useCtx, type EditorSlotProps, type ShellCtx, type ShellUi } from "./ctx";
+import { ShellStore, useShell } from "./store";
+import { Docs } from "./docs";
+import type { ShellBackend } from "./backend";
+import { Sidebar } from "./sidebar";
+import { PaneTree } from "./pane";
+import { Search } from "./search";
+import { ConfirmDialog, HistoryView, InfoDialog, MoveToDialog, type Confirm } from "./overlays";
+import { SHORTCUTS, match, type Action } from "./keys";
+import { make } from "./actions";
+import { useCarry } from "./drag";
+import { Glyph } from "./glyph";
+import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_MIN_CONTENT } from "./prefs";
+import { isDarkNow } from "./theme";
+import "./shell.css";
+
+export interface ShellProps {
+  backend: ShellBackend;
+  /** The document engine (`loadEngine()` from @quiet/core/engine); loaded here when not given. */
+  engine?: Engine | null;
+  Editor?: React.ComponentType<EditorSlotProps>;
+  syncPanel?: React.ReactNode;
+}
+
+const NARROW = 768;
+
+export function Shell({ backend, engine: given, Editor, syncPanel }: ShellProps) {
+  const [engine, setEngine] = useState<Engine | null>(given ?? null);
+  useEffect(() => {
+    if (given !== undefined) { setEngine(given); return; }
+    let live = true;
+    void import("@quiet/core/engine").then((m) => m.loadEngine()).then((e) => live && setEngine(e), (e) => console.error("engine", e));
+    return () => { live = false; };
+  }, [given]);
+  if (!engine) return <div className="q-shell h-dvh" />;
+  return <Ready backend={backend} engine={engine} Editor={Editor} syncPanel={syncPanel} />;
+}
+
+function Ready({ backend, engine, Editor, syncPanel }: Required<Pick<ShellProps, "backend">> & { engine: Engine } & Pick<ShellProps, "Editor" | "syncPanel">) {
+  useT();
+  const store = useMemo(() => new ShellStore(backend), [backend]);
+  const docs = useMemo(() => new Docs(backend, engine), [backend, engine]);
+  const s = useShell(store);
+  const [narrow, setNarrow] = useState(() => innerWidth < NARROW);
+  const [search, setSearch] = useState<{ open: boolean; q?: string }>({ open: false });
+  const [drawer, setDrawer] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [moving, setMoving] = useState<Path[] | null>(null);
+  const [info, setInfo] = useState<Path | null>(null);
+  const [history, setHistory] = useState<Path | null>(null);
+
+  useEffect(() => { void store.start(); return () => store.dispose(); }, [store]);
+  useEffect(() => { const f = () => setNarrow(innerWidth < NARROW); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
+  // the look and language the person picked (设置), the system's until then
+  useEffect(() => { setLook(s.prefs.look); }, [s.prefs.look]);
+  useEffect(() => { const want = (s.prefs.lang as Lang | null) ?? preferredLang(); if (want !== getLang()) void setLang(want); }, [s.prefs.lang]);
+  useEffect(() => { document.documentElement.style.setProperty("--ui-font", { small: "12px", standard: "13px", large: "14px" }[s.prefs.uiSize]); }, [s.prefs.uiSize]);
+  // whatever a tab shows, the drawer closes once it opens
+  const cur = s.current();
+  useEffect(() => { setDrawer(false); }, [cur && store.key(cur)]);
+  // the page's unsaved edits go out before the tab closes
+  useEffect(() => { const f = () => void docs.saveAll(); addEventListener("pagehide", f); return () => removeEventListener("pagehide", f); }, [docs]);
+
+  const ui: ShellUi = {
+    search: (open, q) => setSearch({ open, q }), drawer: setDrawer, rename: setRenaming, renaming,
+    confirm: setConfirm, moveTo: setMoving, info: setInfo, history: setHistory, narrow,
+  };
+  const ctx: ShellCtx = { store, docs, engine, backend, ui, syncPanel, Editor };
+
+  useKeys(ctx);
+  const width = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.min(s.prefs.sidebarWidth, innerWidth - SIDEBAR_MIN_CONTENT)));
+  const open = s.prefs.sidebarOpen && !narrow;
+  return (
+    <Ctx.Provider value={ctx}>
+      <TooltipProvider>
+        <div className="q-shell relative flex h-dvh w-full overflow-hidden select-none" data-narrow={narrow || undefined} data-testid="shell">
+          {open && <>
+            <aside className="relative flex h-full flex-none flex-col" style={{ width }}><Sidebar /></aside>
+            <Resizer width={width} />
+          </>}
+          <main className="q-note relative flex h-full min-w-0 flex-1 select-text" data-testid="note">
+            {s.loaded ? <PaneTree /> : <div className="flex-1" />}
+            {history && <HistoryView path={history} close={() => setHistory(null)} />}
+          </main>
+          {narrow && <Drawer open={drawer} close={() => setDrawer(false)} />}
+          <CarryGhost />
+        </div>
+        <Search open={search.open} initial={search.q} />
+        <ConfirmDialog ask={confirm} close={() => setConfirm(null)} />
+        <MoveToDialog paths={moving} close={() => setMoving(null)} />
+        <InfoDialog path={info} close={() => setInfo(null)} />
+        <Toaster position={narrow ? "top-center" : "bottom-right"} theme={isDarkNow() ? "dark" : "light"} />
+      </TooltipProvider>
+    </Ctx.Provider>
+  );
+}
+
+/** The sidebar's edge: dragged, it sets the width (240–800, leaving the note 540); double-click: 280. */
+function Resizer({ width }: { width: number }) {
+  const c = useCtxStore();
+  const [on, setOn] = useState(false);
+  const down = (ev: React.PointerEvent) => {
+    ev.preventDefault();
+    const x0 = ev.clientX, w0 = width;
+    setOn(true);
+    const move = (e: PointerEvent) => c.setPrefs((p) => { p.sidebarWidth = Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, w0 + e.clientX - x0))); });
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); document.body.style.cursor = ""; setOn(false); };
+    document.body.style.cursor = "col-resize";
+    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  };
+  return <div className={cn("absolute top-0 bottom-0 z-20 w-[7px] cursor-col-resize", on && "bg-transparent")} style={{ left: width - 3 }} onPointerDown={down}
+    onDoubleClick={() => c.setPrefs((p) => { p.sidebarWidth = 280; })} data-testid="sidebar-resizer" />;
+}
+
+/** A phone's sidebar: a drawer over the page from the left (85% wide, 320 at most), a scrim behind it. */
+function Drawer({ open, close }: { open: boolean; close(): void }) {
+  const x0 = useRef<number | null>(null);
+  return <>
+    <div className={cn("fixed inset-0 z-40 bg-black/30 transition-opacity duration-200", open ? "opacity-100" : "pointer-events-none opacity-0")} onClick={close} data-testid="drawer-scrim" />
+    <aside className={cn("fixed inset-y-0 left-0 z-50 flex w-[85vw] max-w-[320px] flex-col bg-[var(--q-window-opaque)] shadow-[var(--shadow-plane)] transition-transform duration-200 ease-out", open ? "translate-x-0" : "-translate-x-full")}
+      style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }} data-testid="drawer" aria-hidden={!open}
+      onTouchStart={(e) => { x0.current = e.touches[0]!.clientX; }} onTouchEnd={(e) => { if (x0.current !== null && e.changedTouches[0]!.clientX - x0.current < -60) close(); x0.current = null; }}>
+      <Sidebar drawer />
+    </aside>
+  </>;
+}
+
+/** What's carried, under the pointer: the row's or tab's glyph and name. */
+function CarryGhost() {
+  const c = useCarry();
+  if (!c) return null;
+  return (
+    <div className="pointer-events-none fixed z-[100] flex max-w-[240px] items-center gap-2 rounded-[9px] bg-[var(--q-bg-body)] px-2.5 py-1.5 text-[13px] text-[var(--q-text)] shadow-[0_0_0_0.5px_var(--q-line-sheet),0_6px_20px_rgb(0_0_0/0.12)]"
+      style={{ left: c.x + 12, top: c.y + 8 }}>
+      <Glyph name={c.icon} size={16} className="flex-none text-[var(--q-icon)]" /><span className="truncate">{c.label}</span>
+    </div>
+  );
+}
+
+function useCtxStore() { return useCtx().store; }
+
+/** The shortcuts (keys.ts), on the window: a field keeps its own keys except ⌘J and the tab ones. */
+function useKeys(c: ShellCtx) {
+  const ref = useRef(c);
+  ref.current = c;
+  useEffect(() => {
+    const run: Record<Action, () => void> = {
+      new: () => { const r = ref.current.store.current(); const parent = r && (r.t === "folder" || r.t === "doc") ? (r.t === "folder" ? r.path : ref.current.store.entry(r.path)?.parent ?? ref.current.store.root(r.path)?.path) : ref.current.store.roots[0]?.path; if (parent) void make(ref.current, ref.current.store.prefs.quickNew === "md" ? "md" : "doc", parent); },
+      settings: () => ref.current.store.open({ t: "settings", page: "general" }),
+      sidebar: () => ref.current.ui.narrow ? ref.current.ui.drawer(true) : ref.current.store.setPrefs((p) => { p.sidebarOpen = !p.sidebarOpen; }),
+      reveal: () => { const s = ref.current.store, r = s.current(); if (r && (r.t === "doc" || r.t === "folder")) { for (const a of s.ancestors(r.path)) s.toggleExpanded(a.path, true); s.setPrefs((p) => { p.sidebarOpen = true; p.folded = p.folded.filter((x) => x !== s.root(r.path)?.path); }); setTimeout(() => document.querySelector(`[data-row-path="${CSS.escape(r.path)}"]`)?.scrollIntoView({ block: "nearest" }), 50); } },
+      search: () => ref.current.ui.search(true),
+      look: () => ref.current.store.setPrefs((p) => { p.look = isDarkNow() ? "light" : "dark"; }),
+      newTab: () => ref.current.store.newTab(),
+      closeTab: () => { const s = ref.current.store, tb = s.tab(); if (tb && !tb.pinned) s.closeTab(tb.id); else s.cycle(1); },
+      reopen: () => ref.current.store.reopenClosed(),
+      nextTab: () => ref.current.store.cycle(1),
+      prevTab: () => ref.current.store.cycle(-1),
+      tab1: () => {}, tabLast: () => ref.current.store.selectIndex(9),
+      back: () => ref.current.store.back(),
+      forward: () => ref.current.store.forward(),
+      splitRight: () => ref.current.store.split("right"),
+      splitDown: () => ref.current.store.split("down"),
+      fullWidth: () => {},
+    };
+    const down = (e: KeyboardEvent) => {
+      const c = ref.current;
+      const field = (e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable=true], [contenteditable='']");
+      // ⌥1–8: that tab
+      if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-8]$/.test(e.code)) { e.preventDefault(); c.store.selectIndex(Number(e.code.slice(5))); return; }
+      for (const g of SHORTCUTS()) for (const sc of g.rows) {
+        if (sc.id === "tab1") continue;
+        if (!match(e, c.store.prefs.keys[sc.id] ?? sc.keys)) continue;
+        // in a field only the ones that can't be typing
+        if (field && !["search", "sidebar", "newTab", "closeTab", "reopen", "nextTab", "prevTab", "splitRight", "settings"].includes(sc.id)) return;
+        e.preventDefault();
+        run[sc.id]();
+        return;
+      }
+    };
+    addEventListener("keydown", down);
+    return () => removeEventListener("keydown", down);
+  }, []);
+}
+

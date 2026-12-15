@@ -1,0 +1,6 @@
+// L5: the app around the editor. The app mounts `<Shell backend={…} Editor={…} syncPanel={…} />`.
+export { Shell, type ShellProps } from "./Shell";
+export type { EditorSlotProps, ShellCtx } from "./ctx";
+export type { ShellBackend, ShellEntry, Trashed } from "./backend";
+export { MemoryBackend, type MemoryFolder } from "./mock/memory-backend";
+export { toUrl, fromUrl, type Route } from "./routes";
