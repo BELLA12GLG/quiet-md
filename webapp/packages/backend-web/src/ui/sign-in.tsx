@@ -20,6 +20,18 @@ export function signInErrorText(code: string | null): string | null {
   }
 }
 
+/** Why the email code didn't go or wasn't taken (src/cloud/ui/email.rs `error_text`; codes from cloud.ts). */
+export function emailErrorText(code: string): string {
+  switch (code) {
+    case "bad_email": return t("这不像是一个邮箱地址，请检查一下。", "That doesn’t look like an email address. Please check it.");
+    case "wrong": return t("验证码不对，请对照邮件再输一次。", "That code isn’t right. Check the email and try again.");
+    case "expired": return t("验证码已过期或已经用过，请重新发送。", "That code has expired or was already used. Send a new one.");
+    case "rate_limited": return t("发送得太频繁了，请稍后再试。", "Too many codes asked for just now. Please try again later.");
+    case "unavailable": return t("现在发不了邮件，请稍后再试。", "The email can’t be sent right now. Please try again later.");
+    default: return t("没能登录，请再试一次。", "Couldn’t sign in. Please try again.");
+  }
+}
+
 export function SignIn({ backend, onSkip, onServer, error = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("error") }: { backend: WebBackend; onSkip?: () => void; onServer?: () => void; error?: string | null }) {
   const [mode, setMode] = useState<"pick" | "email" | "code">(() => typeof location !== "undefined" && new URLSearchParams(location.search).get("with") === "email" ? "email" : "pick");
   const [email, setEmail] = useState("");
@@ -34,13 +46,13 @@ export function SignIn({ backend, onSkip, onServer, error = typeof location === 
     setBusy(true); setErr(null);
     const r = await backend.emailStart(email.trim());
     setBusy(false);
-    if (r.ok) setMode("code"); else setErr(r.error);
+    if (r.ok) setMode("code"); else setErr(emailErrorText(r.error));
   };
   const verify = async () => {
     setBusy(true); setErr(null);
     const r = await backend.emailVerify(email.trim(), code);
     setBusy(false);
-    if (!r.ok) setErr(r.error);
+    if (!r.ok) setErr(emailErrorText(r.error));
   };
 
   return (
@@ -69,9 +81,9 @@ export function SignIn({ backend, onSkip, onServer, error = typeof location === 
             {mode === "code" && <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void verify(); }}>
               <p className="text-sm text-muted-foreground">{t("验证码已发到 {}，10 分钟内有效。", "We sent a code to {}. It works for 10 minutes.", [email.trim()])}</p>
               <Field><Label htmlFor="qc">{t("验证码", "Code")}</Label>
-                <Input id="qc" inputMode="numeric" autoComplete="one-time-code" autoFocus required value={code} onChange={(e) => setCode(e.target.value)} className="tracking-[0.3em]" /></Field>
-              {err && <FieldError>{err}</FieldError>}
-              <Button type="submit" size="lg" disabled={busy || code.trim().length < 4}>{busy && <Spinner />}{t("登录", "Sign In")}</Button>
+                <Input id="qc" inputMode="numeric" autoComplete="one-time-code" autoFocus required value={code} onChange={(e) => setCode(e.target.value)} className="tracking-[0.3em]" data-testid="email-code" /></Field>
+              {err && <FieldError data-testid="email-code-error">{err}</FieldError>}
+              <Button type="submit" size="lg" data-testid="email-verify" disabled={busy || code.trim().length < 4}>{busy && <Spinner />}{t("登录", "Sign In")}</Button>
               <Button type="button" variant="ghost" onClick={() => void send()}>{t("重新发送", "Send Again")}</Button>
             </form>}
           </CardContent>

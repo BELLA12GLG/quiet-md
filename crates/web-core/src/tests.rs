@@ -454,6 +454,39 @@ fn highlight_in_utf16() {
     assert_eq!(crate::render::highlight("x", "Plain Text"), json!([]));
 }
 
+#[test]
+fn a_siyuan_export_comes_in_with_its_report() {
+    // core's fixture notebook as a .sy.zip (siyuan/tests.rs lays one out the same way)
+    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/siyuan/data");
+    fn add(dir: &std::path::Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let r = format!("{rel}/{}", e.file_name().to_string_lossy());
+            if e.path().is_dir() { add(&e.path(), &r, out) } else { out.push((r, std::fs::read(e.path()).unwrap())) }
+        }
+    }
+    let mut files = vec![];
+    add(&data.join("20240101000000-nbnotes"), "读书笔记", &mut files);
+    add(&data.join("assets"), "读书笔记/assets", &mut files);
+    add(&data.join("storage"), "读书笔记/storage", &mut files);
+    let refs: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+    let zip = fdl_core::siyuan::zip::pack(&refs);
+    let dir = fdl_core::vfs::TestDir::new("web-core-siyuan");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let labels = json!({ "attributes": "思源笔记属性", "block": "块", "name": "属性", "value": "值", "document": "文档", "query": "查询：", "note": "文档", "end": "（结束）", "links": "（链接）" });
+    let r = lib.import_siyuan(&zip, "读书笔记.sy.zip", None, &labels, "思源笔记").unwrap();
+    assert_eq!(r["docs"], 3, "{r}");
+    assert!(r["failed"].as_array().unwrap().is_empty(), "{r}");
+    // one notebook: its folder is what to show, and the pages are in it
+    let top = r["top"].as_str().unwrap().to_string();
+    let list = lib.list();
+    let entries = list.as_array().unwrap();
+    assert!(entries.iter().any(|e| e["id"] == top.as_str() && e["title"] == "读书笔记"), "{list}");
+    assert!(entries.iter().any(|e| e["title"] == "全部块类型"), "{list}");
+    assert!(!r["block_refs"].as_array().unwrap().is_empty() && r["attributes"].as_u64().unwrap() > 0, "{r}");
+    // the export was a file only while it was read
+    { use fdl_core::vfs::PathExt; assert!(!std::path::Path::new("/tmp/quiet-siyuan").fs_exists()); }
+}
+
 /// formatJson says what came of it (the desktop's toasts), and setCover is one undo step each.
 #[test]
 fn format_json_outcomes_and_cover_steps() {

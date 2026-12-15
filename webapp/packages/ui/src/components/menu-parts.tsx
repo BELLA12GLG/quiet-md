@@ -7,6 +7,9 @@
 // don't fit, never at the pointer — only a context menu opens at the pointer. The classes are
 // shadcn's base-vega ones (upstream/base-vega/dropdown-menu.tsx) with our tokens and sizes; each
 // difference says why.
+//
+// Also `@quiet/ui/menu-parts`, for panels that look like a menu but aren't Base UI's Menu (the
+// editor's 转换为 grid, its colour panel, a block menu's sub-panels): the same rows and surface.
 import * as React from "react";
 import { cn } from "../lib/utils";
 import CheckIcon from "../icons/shell/check";

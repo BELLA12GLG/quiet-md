@@ -5,6 +5,7 @@
 // (src/design: rows 32 radius 8, toolbar 40 / toggles 36×32).
 import { createContext, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { AnchoredPopover } from "@quiet/ui";
+import { Check, ChevronRight, label as labelCls, MenuShortcut, MenuText, row, separator } from "@quiet/ui/menu-parts";
 import { ICONS } from "./icons";
 
 export function Icon({ name, size = 16, color, style }: { name: string; size?: number; color?: string; style?: CSSProperties }) {
@@ -64,7 +65,7 @@ export function Popover({ anchor, side = "bottom", align = "start", offset = 4, 
       style={{ width, ...style }} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
       <DrillIn.Provider value={setDrill}>
         {drill
-          ? <><div role="menuitem" className="q-mi q-mi-back" onMouseDown={e => e.preventDefault()} onClick={() => setDrill(null)}><Icon name="chevron-left" size={16} /><span className="q-mi-label">{drill.label}</span></div><div className="q-msep" />{drill.body}</>
+          ? <><div role="menuitem" className={`q-mi q-mi-back ${row}`} onMouseDown={e => e.preventDefault()} onClick={() => setDrill(null)}><Icon name="chevron-left" size={16} /><MenuText label={drill.label} /></div><MenuSep />{drill.body}</>
           : children}
       </DrillIn.Provider>
     </AnchoredPopover>
@@ -78,18 +79,21 @@ export function MenuItem({ icon, iconColor, label, hint, onSelect, selected, on,
   destructive?: boolean; disabled?: boolean; sub?: boolean; active?: boolean;
 }) {
   return (
-    <div role="menuitem" aria-disabled={disabled} className={`q-mi${destructive ? " q-mi-danger" : ""}${disabled ? " q-mi-off" : ""}${active ? " q-mi-active" : ""}`} onMouseDown={e => e.preventDefault()} onClick={() => !disabled && onSelect?.()}>
+    // @quiet/ui's menu row (menu-parts: 32 high, the glyph 8 from the words, lit accent, destructive
+    // on destructive-soft, disabled at 50%), the pointer lighting it as Base UI's keys do
+    <div role="menuitem" aria-disabled={disabled} className={`q-mi ${row}`} data-variant={destructive ? "destructive" : undefined}
+      data-disabled={disabled || undefined} data-popup-open={active || undefined} onMouseDown={e => e.preventDefault()} onClick={() => !disabled && onSelect?.()}>
       {icon && <Icon name={icon} size={16} color={iconColor} />}
-      <span className="q-mi-label">{label}</span>
-      {hint && <span className="q-mi-hint">{hint}</span>}
-      {selected && <Icon name="check" size={16} />}
+      <MenuText label={label} />
+      {hint && <MenuShortcut>{hint}</MenuShortcut>}
+      {selected && <span className="ml-auto flex"><Check /></span>}
       {on !== undefined && <span className={`q-mi-switch${on ? " q-on" : ""}`} role="switch" aria-checked={on} />}
-      {sub && <Icon name="chevron-right" size={16} style={{ opacity: 0.6 }} />}
+      {sub && <ChevronRight />}
     </div>
   );
 }
-export const MenuSep = () => <div className="q-msep" />;
-export const MenuLabel = ({ children }: { children: ReactNode }) => <div className="q-mlabel">{children}</div>;
+export const MenuSep = () => <div role="separator" className={`q-msep ${separator}`} />;
+export const MenuLabel = ({ children }: { children: ReactNode }) => <div className={`q-mlabel ${labelCls}`}>{children}</div>;
 
 export function ToolButton({ icon, label, pressed, onClick, width, children, color }: { icon?: string; label: string; pressed?: boolean; onClick: (e: React.MouseEvent) => void; width?: number; children?: ReactNode; color?: string }) {
   return (

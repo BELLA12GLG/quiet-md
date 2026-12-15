@@ -8,7 +8,8 @@ import { TITLE } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
 import type { EditorApi, EditorHooks } from "./api";
 import { useOutline } from "./outline";
-import { BLINK_MAC, BlockList, Cover, Ctx, renderSpans } from "./blocks";
+import { BLINK_MAC, BlockList, Ctx, renderSpans } from "./blocks";
+import { DocCover } from "./cover";
 import { EditorStore } from "./store";
 import { t } from "./strings";
 
@@ -124,7 +125,7 @@ export function ReadView({ doc, backend = null, docPath = null, dark = false, lo
   return (
     <Ctx.Provider value={api}>
       <div ref={wrapRef} className={`q-editor q-read q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC}>
-        {session.cover() && <Cover api={api} src={session.cover()!} />}
+        <DocCover api={api} />
         {outline.node}
         <div ref={rootRef} className="q-root q-read-root" style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} translate="no" role="document" aria-label={t("文档")}>
           <div className="q-header">

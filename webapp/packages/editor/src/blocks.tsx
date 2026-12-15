@@ -445,10 +445,5 @@ function CodeCaptionField({ b, name }: { b: RenderBlock; name: string }) {
 }
 
 /** The page's cover picture (render.rs cover): one that can't be shown keeps its place, grey, as on the desktop. */
-export function Cover({ api, src }: { api: EditorApi; src: string }) {
-  const [url, setUrl] = useState<string | null>(/^(https?:|blob:|data:)/.test(src) ? src : null);
-  useEffect(() => { if (!url && api.backend && api.docPath) void api.backend.assetUrl(api.docPath, src).then(setUrl, () => {}) }, [src]);
-  return <div className="q-cover" contentEditable={false} style={url ? { backgroundImage: `url(${JSON.stringify(url)})` } : undefined} />;
-}
 
 export { Icon };

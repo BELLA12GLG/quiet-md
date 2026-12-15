@@ -45,6 +45,12 @@ impl WasmLibrary {
     pub fn save_doc(&mut self, id: &str, docxml: &str) -> Result<String, JsError> { self.0.save_doc(id, docxml).map(|v| v.to_string()).map_err(js) }
     #[wasm_bindgen(js_name = closeDoc)]
     pub fn close_doc(&mut self, id: &str) { self.0.close_doc(id) }
+    /// 导入思源笔记: a `.sy.zip` export under `parent` (JSON: where to look, and the report).
+    #[wasm_bindgen(js_name = importSiyuan)]
+    pub fn import_siyuan(&mut self, zip: &[u8], name: &str, parent: &str, labels: &str, wrap: &str) -> Result<String, JsError> {
+        let labels: serde_json::Value = serde_json::from_str(labels).map_err(|e| js(e.to_string()))?;
+        self.0.import_siyuan(zip, name, opt(parent), &labels, wrap).map(|v| v.to_string()).map_err(js)
+    }
     pub fn create(&mut self, kind_: &str, title: &str, parent: &str) -> Result<String, JsError> { self.0.create(kind_, title, opt(parent)).map_err(js) }
     pub fn rename(&mut self, id: &str, title: &str) -> Result<(), JsError> { self.0.rename(id, title).map_err(js) }
     #[wasm_bindgen(js_name = setParent)]

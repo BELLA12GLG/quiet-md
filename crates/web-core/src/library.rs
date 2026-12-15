@@ -83,6 +83,37 @@ impl Library {
     pub fn close_doc(&mut self, id: &str) { self.store.forget_loaded(id) }
 
     /// A new page in folder `parent`: `kind` doc (DocxXML), md, board, table or folder.
+    /// 导入思源笔记 (the app's `siyuan::import`): the `.sy.zip` export `zip`, named `name`, under `parent`;
+    /// one notebook a folder, several in one `wrap` folder (思源笔记). `labels`: the words it writes, in
+    /// the interface's language. What to show (that folder) and the report, for the page to say and list.
+    pub fn import_siyuan(&mut self, zip: &[u8], name: &str, parent: Option<&str>, labels: &Value, wrap: &str) -> Result<Value, String> {
+        use fdl_core::siyuan;
+        let l = |k: &str| labels.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+        let labels = siyuan::Labels { attributes: l("attributes"), block: l("block"), name: l("name"), value: l("value"), document: l("document"), query: l("query"), note: l("note"), end: l("end"), links: l("links") };
+        // the export as a file where `siyuan::open` reads it, gone again after
+        let dir = PathBuf::from("/tmp/quiet-siyuan");
+        let _ = fdl_core::vfs::remove_dir_all(&dir);
+        fdl_core::vfs::create_dir_all(&dir).map_err(err)?;
+        let file = dir.join(if name.ends_with(".zip") { name.to_string() } else { format!("{name}.sy.zip") });
+        fdl_core::vfs::write(&file, zip).map_err(err)?;
+        let out = (|| -> Result<Value, String> {
+            let src = siyuan::open(&file).map_err(err)?;
+            let wrapped = src.notebooks.len() > 1;
+            let parent = if wrapped {
+                let id = self.store.create_folder(wrap, parent).map_err(err)?;
+                if parent.is_some() { let _ = self.store.set_parent(&id, parent); }
+                Some(id)
+            } else { parent.map(str::to_string) };
+            let r = self.store.batch(|s| siyuan::import(s, &src, parent.as_deref(), &labels, &mut siyuan::DataTables)).map_err(err)?.map_err(err)?;
+            let top = if wrapped { parent } else { r.folders.first().cloned() };
+            let refs = |v: &[siyuan::Ref]| v.iter().map(|x| json!({ "doc": x.doc, "page": x.page, "text": x.text })).collect::<Vec<_>>();
+            Ok(json!({ "top": top, "docs": r.docs, "failed": r.failed, "degraded": r.degraded, "block_refs": refs(&r.block_refs), "broken_refs": refs(&r.broken_refs),
+                "embeds": r.embeds, "queries": r.queries, "databases": r.databases, "tables": r.tables, "table_losses": r.table_losses,
+                "missing_assets": r.missing_assets, "attributes": r.attributes, "flashcards": r.flashcards }))
+        })();
+        let _ = fdl_core::vfs::remove_dir_all(&dir);
+        out
+    }
     pub fn create(&mut self, kind: &str, title: &str, parent: Option<&str>) -> Result<String, String> {
         let mut doc = fdl_core::model::Document { title: fdl_core::model::RichText::plain(title), ..Default::default() };
         match kind {

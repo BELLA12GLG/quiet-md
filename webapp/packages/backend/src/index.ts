@@ -48,6 +48,14 @@ export interface SyncState {
   roots?: Record<Path, RootSync>;
 }
 
+/** What 导入思源笔记 did (fdl_core `siyuan::Report`), `top` the folder to show. */
+export interface SiyuanImport {
+  top: Path | null; docs: number; failed: string[]; degraded: Record<string, number>;
+  block_refs: { doc: string; page: string; text: string }[]; broken_refs: { doc: string; page: string; text: string }[];
+  embeds: number; queries: number; databases: string[]; tables: [string, string[]][]; table_losses: Record<string, number>;
+  missing_assets: string[]; attributes: number; flashcards: number;
+}
+
 export interface RootSync { state: "syncing" | "downloading" | "paused" | "offline" | "attention"; line: string }
 
 export interface Version { id: string; at: number; device: string; size: number }
@@ -76,6 +84,8 @@ export interface Backend {
   /** A picture or attachment as a URL the page can show (blob: on the web). */
   assetUrl(doc: Path, src: string): Promise<string>;
   putAsset(doc: Path, name: string, bytes: Uint8Array): Promise<string>;
+  /** 导入思源笔记 (a `.sy.zip` export) under `at`: the folder to show and what changed form. */
+  importSiyuan?(at: Path, name: string, zip: Uint8Array, labels: Record<string, string>, wrap: string): Promise<SiyuanImport>;
   /** A page's file written as it is, not as the page (导入 Markdown 文件 keeps the file's own text). */
   writeFile?(path: Path, bytes: Uint8Array): Promise<number>;
   /** Titles and text; `block`: the block that matched, where the host knows it. */

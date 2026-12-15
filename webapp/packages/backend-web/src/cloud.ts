@@ -34,18 +34,27 @@ export async function emailStart(email: string): Promise<{ ok: true } | { ok: fa
   const r = await fetch("/auth/email", { method: "POST", body: new URLSearchParams({ email, next: "/" }), credentials: "same-origin" });
   const html = await r.text();
   if (html.includes('action="/auth/email/verify"')) return { ok: true };
-  return { ok: false, error: said(html) ?? "The code couldn't be sent." };
+  return { ok: false, error: emailError(said(html)) ?? "failed" };
 }
 export async function emailVerify(email: string, code: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const r = await fetch("/auth/email/verify", { method: "POST", body: new URLSearchParams({ email, code: code.trim(), next: "/" }), credentials: "same-origin", redirect: "manual" });
   if (r.type === "opaqueredirect" || (r.status >= 300 && r.status < 400)) {
     try { await call("GET", "/v1/me"); return { ok: true }; } catch { return { ok: false, error: "That didn't work. Try again." }; }
   }
-  return { ok: false, error: said(await r.text()) ?? "That code isn't right." };
+  return { ok: false, error: emailError(said(await r.text())) ?? "wrong" };
 }
+/** cloud/web's EMAIL_ERRORS, by their words, back to their codes (email.rs `error_text` says them);
+ *  null for a page that said none of them (its lede, say). */
+function emailError(text: string | null): string | null {
+  if (!text) return null;
+  const by: [RegExp, string][] = [[/look like an email/i, "bad_email"], [/too many codes/i, "rate_limited"], [/couldn.t be sent/i, "unavailable"],
+    [/isn.t right/i, "wrong"], [/expired|already used/i, "expired"], [/went wrong/i, "failed"]];
+  return by.find(([re]) => re.test(text))?.[1] ?? null;
+}
+
 /** The first message a site page shows (`class="error"`, or a `lede`). */
 function said(html: string): string | null {
-  const m = /class="[^"]*\berror\b[^"]*"[^>]*>([\s\S]*?)<\//.exec(html) ?? /class="lede"[^>]*>([\s\S]*?)<\//.exec(html);
+  const m = /class="[^"]*\b(?:error|err)\b[^"]*"[^>]*>([\s\S]*?)<\//.exec(html) ?? /class="lede"[^>]*>([\s\S]*?)<\//.exec(html);
   return m ? m[1]!.replace(/<[^>]+>/g, "").replace(/&#39;|&rsquo;/g, "’").replace(/&amp;/g, "&").trim() || null : null;
 }
 

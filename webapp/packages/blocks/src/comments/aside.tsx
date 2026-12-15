@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { BlockHost } from "../host";
 import { COLUMN, CommentsPanel, UnfoldTab, useNarrow, useOpenCount } from "./panel";
-import { getCommentState, paneThreads, readComments, setCommentState } from "./state";
+import { commentAt, getCommentState, paneThreads, readComments, setCommentState } from "./state";
 import { tr } from "../host";
 
 export function CommentsAside({ editor, tops, setRoom }: { editor: BlockHost; tops: Map<string, number>; setRoom(px: number): void }) {
@@ -29,7 +29,23 @@ export function CommentsAside({ editor, tops, setRoom }: { editor: BlockHost; to
     if ([...was.ids].some(id => open.has(id) && !ids.has(id)))
       editor.toast?.(tr(editor, "评论的原文已删除"), "info", { label: tr(editor, "撤销"), run: () => editor.exec({ op: "undo" }) }, tr(editor, "评论仍保留，在文件夹「…」菜单的「查看评论」里。"));
   }, [threads, anchors, editor]);
-  if (!count && !narrow) return null;
-  if (folded && !narrow) return <div className="qb-comments-aside-tab"><UnfoldTab editor={editor} onClick={() => setFolded(false)} /></div>;
-  return <CommentsPanel editor={editor} top={tops} onFold={() => { setFolded(true); setCommentState(editor, { active: null }) }} />;
+  // a phone has no column listing them: a tap in commented words opens its thread in the sheet, one
+  // beside them lets it go (飞书; the demo's onClickPage)
+  const mark = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const page = mark.current?.closest(".q-aside")?.parentElement;
+    if (!narrow || !page) return;
+    const tap = (e: MouseEvent) => {
+      if (getSelection()?.isCollapsed === false || (e.target as HTMLElement).closest(".q-aside")) return;
+      const el = (e.target as HTMLElement).closest<HTMLElement>("[data-comments]");
+      const id = el ? commentAt(editor, el.dataset.comments!.split(" ")) : null;
+      if (getCommentState(editor).active !== id) setCommentState(editor, { active: id });
+    };
+    page.addEventListener("click", tap);
+    return () => page.removeEventListener("click", tap);
+  }, [narrow, editor]);
+  const marker = <span ref={mark} hidden />;
+  if (!count && !narrow) return marker;
+  if (folded && !narrow) return <>{marker}<div className="qb-comments-aside-tab"><UnfoldTab editor={editor} onClick={() => setFolded(false)} /></div></>;
+  return <>{marker}<CommentsPanel editor={editor} top={tops} onFold={() => { setFolded(true); setCommentState(editor, { active: null }) }} /></>;
 }

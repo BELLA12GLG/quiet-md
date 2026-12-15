@@ -209,9 +209,9 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
           </PopoverContent>}
         </Popover>
       )}
-      {!folded && !ro && <button type="button" className="qb-code-tool" onClick={() => set({ wrap: !k.wrap })}><Icon name="editor/wrap-text" size={14} /><span className="qb-code-label">{tr(editor, k.wrap ? "取消换行" : "自动换行")}</span></button>}
-      {mermaid && !ro && <button type="button" className="qb-code-tool" onClick={() => set({ showCode: !k.showCode })}><Icon name={k.showCode ? "editor/view-preview" : "editor/code"} size={14} /><span className="qb-code-label">{tr(editor, k.showCode ? "显示图表" : "隐藏图表")}</span></button>}
-      <button type="button" className="qb-code-tool" onClick={copy}><Icon name="editor/copy" size={14} /><span className="qb-code-label">{tr(editor, "复制")}</span></button>
+      {!folded && !ro && <button type="button" className="qb-code-tool" aria-label={tr(editor, k.wrap ? "取消换行" : "自动换行")} onClick={() => set({ wrap: !k.wrap })}><Icon name="editor/wrap-text" size={14} /><span className="qb-code-label">{tr(editor, k.wrap ? "取消换行" : "自动换行")}</span></button>}
+      {mermaid && !ro && <button type="button" className="qb-code-tool" aria-label={tr(editor, k.showCode ? "显示图表" : "隐藏图表")} onClick={() => set({ showCode: !k.showCode })}><Icon name={k.showCode ? "editor/view-preview" : "editor/code"} size={14} /><span className="qb-code-label">{tr(editor, k.showCode ? "显示图表" : "隐藏图表")}</span></button>}
+      <button type="button" className="qb-code-tool" aria-label={tr(editor, "复制")} onClick={copy}><Icon name="editor/copy" size={14} /><span className="qb-code-label">{tr(editor, "复制")}</span></button>
     </div>
   );
 

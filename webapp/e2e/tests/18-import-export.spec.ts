@@ -1,7 +1,9 @@
 import { test, type Page } from '@playwright/test';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { crc32 } from 'node:zlib';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   TINY_PNG_BASE64,
   ensureSidebar,
@@ -24,6 +26,37 @@ async function importThrough(page: import('@playwright/test').Page, name: RegExp
   await openImport(page);
   const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 8_000 }), page.getByRole('menuitem', { name }).first().click()]);
   await chooser.setFiles(files);
+}
+
+/** core's siyuan fixture as 导出 › SiYuan .sy.zip lays it out (siyuan/tests.rs `a_sy_zip_export_imports_like_its_notebook`):
+ *  `读书笔记/` with the notebook's `.siyuan` and documents, `assets/` and `storage/`; stored, not deflated. */
+function syZip(): Buffer {
+  const data = join(dirname(fileURLToPath(import.meta.url)), '../../../crates/core/tests/fixtures/siyuan/data');
+  const files: [string, Buffer][] = [];
+  const add = (dir: string, rel: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name), r = `${rel}/${e.name}`;
+      if (e.isDirectory()) add(p, r); else files.push([r, readFileSync(p)]);
+    }
+  };
+  add(join(data, '20240101000000-nbnotes'), '读书笔记');
+  add(join(data, 'assets'), '读书笔记/assets');
+  add(join(data, 'storage'), '读书笔记/storage');
+  const local: Buffer[] = [], central: Buffer[] = [];
+  let at = 0;
+  for (const [name, body] of files) {
+    const n = Buffer.from(name), crc = crc32(body);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x800, 6);
+    h.writeUInt32LE(crc, 14); h.writeUInt32LE(body.length, 18); h.writeUInt32LE(body.length, 22); h.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x800, 8);
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(body.length, 20); c.writeUInt32LE(body.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(at, 42);
+    local.push(h, n, body); central.push(c, n);
+    at += 30 + n.length + body.length;
+  }
+  const dir = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...local, dir, end]);
 }
 
 async function exportMarkdown(page: import('@playwright/test').Page, doc: string, all: boolean) {
@@ -190,15 +223,27 @@ test.describe('导入导出 (IE)', () => {
     await expect(main).not.toContainText('依赖');
   });
 
-  test.fixme('IE-015 导入思源笔记 .sy.zip 导出包（含数据库转换与导入报告）', async () => {
-    // 网页端还没有思源 .sy.zip 导入（桌面 src/siyuan.rs 读本机 zip）；要把 fdl_core::siyuan 接到库 Worker 的 vfs，下一轮
+  test('IE-015 导入思源笔记 .sy.zip 导出包（含数据库转换与导入报告）', async ({ page }) => {
+    await openApp(page);
+    await importThrough(page, /思源笔记/, { name: '读书笔记.sy.zip', mimeType: 'application/zip', buffer: syZip() });
+    // siyuan.rs: 一个笔记本成一个文件夹；有换了形式的内容就在里面建「思源笔记导入报告」并打开它
+    await expect(page.getByText(/已复制 3 篇思源笔记文档/).first()).toBeVisible({ timeout: 30_000 });
+    const main = page.getByRole('main');
+    await expect(main).toContainText('思源笔记导入报告', { timeout: 15_000 });
+    // 数据库：库 Worker 里没有数据表引擎（sqlite），core 退回静态表格，报告照实写（桌面是「导入成数据表的数据库」）
+    await expect(main).toContainText(/导入成数据表的数据库|转成静态表格的数据库/);
+    await expect(main).toContainText('书单');
+    await ensureSidebar(page);
+    await expect(page.getByTestId('tree')).toContainText('读书笔记');
   });
 
   test('IE-016 导入 Obsidian 仓库保留 [[双链]] 与附件路径', async ({ page }) => {
     test.skip(isPhone(page), '手机浏览器没有选文件夹');
     await openApp(page);
     await importThrough(page, /导入文件夹/, vault());
-    await openDoc(page, '首页');
+    // transfer.rs opens the folder it made: its page has 首页's card
+    await page.getByRole('main').getByText('首页', { exact: true }).first().click();
+    await page.locator('.q-root').first().waitFor({ state: 'visible', timeout: 15_000 });
     const body = page.locator('.q-root > .q-blocks').first();
     // the picture came along into the library (`![[图.png]]` → the page's own copy) and shows
     await expect(body.locator('img').first()).toBeVisible({ timeout: 15_000 });

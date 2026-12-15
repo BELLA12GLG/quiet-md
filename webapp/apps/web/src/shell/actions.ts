@@ -70,7 +70,11 @@ export async function rename(c: ShellCtx, path: Path, title: string) {
   const e = c.store.entry(path);
   if (!e || title.trim() === "" || title === e.title) return;
   try {
+    // an open page's title lives in its session: saved first, then the renamed file merged back into
+    // it, or the session's next save would put the old title back (SB-008)
+    await c.docs.save(path);
     const to = await c.backend.rename(path, title.trim());
+    await c.docs.reload(to);
     await c.store.refresh();
     if (to !== path) c.store.renamed(path, to);
   } catch (err) { toast(t("无法重命名", "Couldn't rename it"), { description: String((err as Error).message ?? err) }, "error"); }

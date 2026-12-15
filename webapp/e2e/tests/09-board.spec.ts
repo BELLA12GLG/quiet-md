@@ -2,6 +2,7 @@ import { test } from '@playwright/test';
 import {
   MOD,
   expect,
+  isPhone,
   openApp,
   openDoc,
   waitForSave,
@@ -123,6 +124,7 @@ test.describe('画板 (BD)', () => {
   });
 
   test('BD-013 画布缩放（⌘+ / ⌘- / ⌘0）与适配视图（⇧1）', async ({ page }) => {
+    test.skip(isPhone(page), '手机上画板是 Excalidraw 的移动版界面，没有缩放按钮和 ⌘ 快捷键，缩放用双指');
     await newBoard(page);
     await page.keyboard.press(`${MOD}+=`);
     await page.keyboard.press(`${MOD}+-`);

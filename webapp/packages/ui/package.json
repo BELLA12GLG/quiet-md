@@ -10,6 +10,7 @@
     "./icons": "./src/icons/index.ts",
     "./i18n": "./src/i18n/index.ts",
     "./tokens": "./src/tokens.ts",
+    "./menu-parts": "./src/components/menu-parts.tsx",
     "./styles.css": "./src/styles.css",
     "./tokens.css": "./src/tokens.css"
   },

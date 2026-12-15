@@ -237,6 +237,14 @@ await check("BK-021b", "JSON 有误：不改（桌面提示行列）", async P =
   const q = P(await page()); await type(q, "```json "); await type(q, `{"a":}`); await key(q, "Alt+Shift+m"); await q.waitForTimeout(100);
   await has(q, `<code>{"a":}</code>`);
 });
+await check("BK-021c", "跨段落选中的 JSON ⌥⇧N 压缩成一段（format_json_selection）", async P => {
+  const p = P(await page());
+  await type(p, `{"a": 1,`); await key(p, "Enter"); await type(p, `"b": 2}`);
+  // from the end of the second paragraph back to the start of the first
+  await key(p, "Shift+ArrowUp"); await key(p, "Shift+Home"); await p.waitForTimeout(50);
+  await key(p, "Alt+Shift+n"); await p.waitForTimeout(150);
+  await has(p, `<p>{"a":1,"b":2}</p>`);
+});
 await check("BK-022", "引用块 ⌘⇧>：多段", async P => {
   const p = P(await page());
   await key(p, `${mod}+Shift+Period`); await type(p, "第一段"); await key(p, "Enter"); await type(p, "第二段");

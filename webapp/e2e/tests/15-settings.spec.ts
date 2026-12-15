@@ -5,7 +5,9 @@ import {
   newBlankDoc,
   openApp,
   openDoc,
+  leaveSettings,
   openSettings,
+  settingsPage,
 } from './helpers';
 
 test.describe('设置 (ST)', () => {
@@ -14,7 +16,7 @@ test.describe('设置 (ST)', () => {
     await openSettings(page);
     await expect(page).toHaveURL(/\/settings/);
     await expect(page.getByText('外观').first()).toBeVisible();
-    await page.getByTestId('settings-back').click();
+    await leaveSettings(page);
     await page.waitForTimeout(400);
     await expect(page).not.toHaveURL(/\/settings/);
   });
@@ -22,7 +24,7 @@ test.describe('设置 (ST)', () => {
   test('ST-002 通用 › 界面语言切换（简体中文 <-> English）实时更新文案', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('通用').first().click();
+    await settingsPage(page, 'general');
     await page.waitForTimeout(300);
     const langSel = page.locator('select, [role="combobox"]').first();
     await expect(langSel).toBeVisible();
@@ -31,7 +33,7 @@ test.describe('设置 (ST)', () => {
   test('ST-003 通用 › 你的资料修改昵称用于评论署名', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('通用').first().click();
+    await settingsPage(page, 'general');
     await page.waitForTimeout(300);
     await expect(page.getByText(/你的资料|昵称|名称/).first()).toBeVisible();
   });
@@ -39,7 +41,7 @@ test.describe('设置 (ST)', () => {
   test('ST-004 外观 › 明暗模式切换（跟随系统 / 浅色 / 深色）与 ⌃⌘D 快捷键', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('外观').first().click();
+    await settingsPage(page, 'appearance');
     await page.waitForTimeout(300);
     await page.getByRole('button', { name: /深色/ }).first().click();
     await page.waitForTimeout(250);
@@ -50,13 +52,13 @@ test.describe('设置 (ST)', () => {
   test('ST-005 外观 › 四套内置文档主题切换（Craft / 飞书 / Notion / Obsidian）', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('外观').first().click();
+    await settingsPage(page, 'appearance');
     await page.waitForTimeout(300);
     for (const theme of ['Craft', '飞书', 'Notion', 'Obsidian']) {
       await expect(page.getByText(theme).first()).toBeVisible();
     }
     await page.getByText('Notion').first().click();
-    await page.getByTestId('settings-back').click();
+    await leaveSettings(page);
     await openDoc(page, '欢迎使用 Quiet');
     await expect(page.locator('.q-look-notion').first()).toBeVisible();
   });
@@ -64,7 +66,7 @@ test.describe('设置 (ST)', () => {
   test('ST-006 外观 › 正文字号（小/标准/大/特大）与实时缩放（⌘+ / ⌘- / ⌘0）', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('外观').first().click();
+    await settingsPage(page, 'appearance');
     await page.waitForTimeout(300);
     await expect(page.getByText(/字号|文字大小/).first()).toBeVisible();
   });
@@ -72,7 +74,7 @@ test.describe('设置 (ST)', () => {
   test('ST-007 外观 › 行高、段距与默认页面宽度设置', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('外观').first().click();
+    await settingsPage(page, 'appearance');
     await page.waitForTimeout(300);
     await expect(page.getByText(/行高|页面宽度/).first()).toBeVisible();
   });
@@ -80,7 +82,7 @@ test.describe('设置 (ST)', () => {
   test('ST-008 外观 › 文档信息栏开关与标题大小设置', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('外观').first().click();
+    await settingsPage(page, 'appearance');
     await page.waitForTimeout(300);
     await expect(page.getByText(/文档信息/).first()).toBeVisible();
   });
@@ -88,7 +90,7 @@ test.describe('设置 (ST)', () => {
   test('ST-009 外观 › 目录位置设置（左侧 / 右侧 / 关闭）', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('外观').first().click();
+    await settingsPage(page, 'appearance');
     await page.waitForTimeout(300);
     await expect(page.getByText(/目录/).first()).toBeVisible();
   });
@@ -96,7 +98,7 @@ test.describe('设置 (ST)', () => {
   test('ST-010 外观 › 界面字体、文档字体、代码字体与界面大小切换', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('外观').first().click();
+    await settingsPage(page, 'appearance');
     await page.waitForTimeout(300);
     await expect(page.getByText(/字体/).first()).toBeVisible();
   });
@@ -104,12 +106,12 @@ test.describe('设置 (ST)', () => {
   test('ST-011 编辑 › Markdown 快捷输入开关关闭后「# 」不再转换', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('编辑').first().click();
+    await settingsPage(page, 'editing');
     await page.waitForTimeout(300);
     const sw = page.getByRole('switch', { name: /Markdown/i }).first();
     await expect(sw).toBeVisible();
     if ((await sw.getAttribute('aria-checked')) === 'true') await sw.click();
-    await page.getByTestId('settings-back').click();
+    await leaveSettings(page);
     await newBlankDoc(page, '关闭MD快捷');
     await page.keyboard.type('# 不转标题');
     await expect(page.locator('.q-h1')).toHaveCount(0);
@@ -118,7 +120,7 @@ test.describe('设置 (ST)', () => {
   test('ST-012 编辑 › 代码块自动换行与缩进设置（4 空格 / 2 空格 / Tab）', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('编辑').first().click();
+    await settingsPage(page, 'editing');
     await page.waitForTimeout(300);
     await expect(page.getByText(/代码块/).first()).toBeVisible();
   });
@@ -126,7 +128,7 @@ test.describe('设置 (ST)', () => {
   test('ST-013 编辑 › 快捷新建默认类型（记住上次 / 文档 / Markdown）', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('编辑').first().click();
+    await settingsPage(page, 'editing');
     await page.waitForTimeout(300);
     await expect(page.getByText(/新建默认类型|快捷新建/).first()).toBeVisible();
   });
@@ -134,7 +136,7 @@ test.describe('设置 (ST)', () => {
   test('ST-014 编辑 › 图片默认宽度与默认对齐设置', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('编辑').first().click();
+    await settingsPage(page, 'editing');
     await page.waitForTimeout(300);
     await expect(page.getByText(/图片/).first()).toBeVisible();
   });
@@ -142,7 +144,7 @@ test.describe('设置 (ST)', () => {
   test('ST-015 编辑 › 评论栏默认行为（始终打开 / 需要时打开）', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('编辑').first().click();
+    await settingsPage(page, 'editing');
     await page.waitForTimeout(300);
     await expect(page.getByText(/评论栏/).first()).toBeVisible();
   });
@@ -150,7 +152,7 @@ test.describe('设置 (ST)', () => {
   test('ST-016 编辑 › 本地版本历史开关与保留数量（1–30）设置', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('编辑').first().click();
+    await settingsPage(page, 'editing');
     await page.waitForTimeout(300);
     await expect(page.getByText(/版本历史/).first()).toBeVisible();
   });
@@ -166,7 +168,7 @@ test.describe('设置 (ST)', () => {
   test('ST-018 快捷键设置页：搜索筛选、分组展示与恢复默认', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('快捷键').first().click();
+    await settingsPage(page, 'shortcuts');
     await page.waitForTimeout(300);
     const search = page.locator('input[placeholder*="搜索"], input[type="search"]').first();
     await expect(search).toBeVisible();
@@ -185,7 +187,7 @@ test.describe('设置 (ST)', () => {
   test('ST-020 关于页：显示版本号与「导入最新的开始指南」按钮', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText('关于').first().click();
+    await settingsPage(page, 'about');
     await page.waitForTimeout(300);
     await expect(page.getByText(/Quiet/i).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /导入.*开始指南/ }).first()).toBeVisible();
