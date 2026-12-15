@@ -44,6 +44,8 @@ function sceneKey(elements: readonly any[], appState: any, files: Record<string,
 }
 
 export default function ExcalidrawView(p: ExcalidrawViewProps) {
+  // the extra tools' "Generate", written into Excalidraw (vite.ts swaps it for this), as the desktop's toolbar.rs
+  (globalThis as { __quietBoardGenerate?: string }).__quietBoardGenerate = t(p.lang, "生成", "Generate");
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const records = useRef<FileRecords>(new Map());
   const last = useRef<string | null>(null);
