@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher's long press (MainActivity: quietmd://shortcut/<what> → the page's inbox). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut android:shortcutId="new" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_new">
+    <intent android:action="android.intent.action.VIEW" android:targetPackage="com.s1dashu.quietmd.next" android:targetClass="com.s1dashu.quietmd.next.MainActivity" android:data="quietmd://shortcut/new" />
+  </shortcut>
+  <shortcut android:shortcutId="search" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_search">
+    <intent android:action="android.intent.action.VIEW" android:targetPackage="com.s1dashu.quietmd.next" android:targetClass="com.s1dashu.quietmd.next.MainActivity" android:data="quietmd://shortcut/search" />
+  </shortcut>
+</shortcuts>
