@@ -245,6 +245,18 @@ pub fn plain_text(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsErr
 pub fn markdown_to_docxml(md: &str) -> String { extras::markdown_to_docxml(md) }
 #[wasm_bindgen(js_name = htmlToDocxml)]
 pub fn html_to_docxml(html: &str) -> String { extras::html_to_docxml(html) }
+#[wasm_bindgen(js_name = propsParse)]
+pub fn props_parse(yaml: &str) -> String { extras::props_parse(yaml).to_string() }
+#[wasm_bindgen(js_name = propsSet)]
+pub fn props_set(yaml: &str, key: &str, value: &str) -> Result<String, JsError> { extras::props_set(yaml, key, value).map_err(js) }
+#[wasm_bindgen(js_name = propsRemove)]
+pub fn props_remove(yaml: &str, key: &str) -> String { extras::props_remove(yaml, key) }
+#[wasm_bindgen(js_name = propsRename)]
+pub fn props_rename(yaml: &str, from: &str, to: &str) -> String { extras::props_rename(yaml, from, to) }
+#[wasm_bindgen(js_name = propsMove)]
+pub fn props_move(yaml: &str, key: &str, to: usize) -> String { extras::props_move(yaml, key, to) }
+#[wasm_bindgen(js_name = propsFreeKey)]
+pub fn props_free_key(yaml: &str, base: &str) -> String { extras::props_free_key(yaml, base) }
 #[wasm_bindgen(js_name = tableBlank)]
 pub fn table_blank(name: &str, column: &str) -> Vec<u8> { extras::table_blank(name, column) }
 #[wasm_bindgen(js_name = tableQuery)]

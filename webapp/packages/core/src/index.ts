@@ -85,6 +85,8 @@ export interface Change {
   removed: BlockId[];
   structure: boolean;
   title: boolean;
+  /** The front matter changed (`props()`): the 文档属性 panel reads it again. */
+  props?: boolean;
   selection: Selection;
   extra: Extra;
   /** Bumped on every change; the view and the save loop compare it. */
@@ -128,6 +130,8 @@ export type Op =
   | { op: "setTitle"; text: string } | { op: "setIcon"; icon: string | null }
   /** 封面: set or changed (x, y: its position, 0…1 as the desktop's `Cover`), or removed (null); one undo step. */
   | { op: "setCover"; cover: { src: string; x?: number; y?: number } | null }
+  /** 文档属性: the front matter becomes `yaml` (made with `Engine.propsSet` and kin), one undo step. */
+  | { op: "setProps"; yaml: string }
   /** 格式化 JSON / 压缩 JSON (editor::Core `format_json_selection`): the selection, across paragraphs or table
    *  cells or in one code block; with only the caret in a code block, the whole block. The outcome: `Change.json`. */
   | { op: "formatJson"; format: "pretty" | "compact" }
@@ -233,4 +237,29 @@ export interface Engine {
   /** 代码块: highlight.rs's tokens, UTF-16 ranges; `cls` is comment, keyword, literal, string, number,
    *  builtin, type, title, tag or attr (colours from --doc-syntax-*). */
   highlight(code: string, lang: string): { from: number; to: number; cls: string }[];
+  // 文档属性 (the desktop's editor/props.rs over fdl_core::props): read the front matter (`props()`) as
+  // properties, write it back with these, then `{op:"setProps", yaml}`. Optional: an engine without them
+  // (the playground's mock) shows the panel read-only
+  /** The properties in order; a YAML the panel doesn't edit has `kind` null and its lines as `value`. */
+  propsParse?(yaml: string): Prop[];
+  /** `key` set to `value`, in its place or added last. Throws on an unknown kind. */
+  propsSet?(yaml: string, key: string, value: PropValue): string;
+  propsRemove?(yaml: string, key: string): string;
+  propsRename?(yaml: string, from: string, to: string): string;
+  /** `key` to position `to` (0 first). */
+  propsMove?(yaml: string, key: string, to: number): string;
+  /** A key not in `yaml` yet: `base`, else `base 1`, `base 2`… */
+  propsFreeKey?(yaml: string, base: string): string;
 }
+
+/** A property's value by kind (props::Value); a number as written (`4.50`), a date `YYYY-MM-DD`, a
+ *  date and time `YYYY-MM-DDTHH:MM[:SS]`. */
+export type PropValue =
+  | { kind: "text"; value: string }
+  | { kind: "list"; value: string[] }
+  | { kind: "number"; value: string }
+  | { kind: "checkbox"; value: boolean }
+  | { kind: "date"; value: string }
+  | { kind: "datetime"; value: string }
+  | { kind: null; value: string };
+export type Prop = { key: string } & PropValue;

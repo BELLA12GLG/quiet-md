@@ -94,6 +94,18 @@ export function openDoc(bytes: Uint8Array, kind_: string, name: string): DocSess
 
 export function plainText(bytes: Uint8Array, kind_: string, name: string): string;
 
+export function propsFreeKey(yaml: string, base: string): string;
+
+export function propsMove(yaml: string, key: string, to: number): string;
+
+export function propsParse(yaml: string): string;
+
+export function propsRemove(yaml: string, key: string): string;
+
+export function propsRename(yaml: string, from: string, to: string): string;
+
+export function propsSet(yaml: string, key: string, value: string): string;
+
 /**
  * A panic says what it was in the console before the module traps.
  */
@@ -154,6 +166,12 @@ export interface InitOutput {
     readonly markdownToDocxml: (a: number, b: number, c: number) => void;
     readonly openDoc: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly plainText: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly propsFreeKey: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly propsMove: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly propsParse: (a: number, b: number, c: number) => void;
+    readonly propsRemove: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly propsRename: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly propsSet: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly start: () => void;
     readonly tableBlank: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly tableFormatDate: (a: number, b: number, c: number, d: number, e: number) => void;
