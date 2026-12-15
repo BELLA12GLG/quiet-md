@@ -5,7 +5,8 @@
 import { useSyncExternalStore } from "react";
 import type { Path, Root, SyncState } from "@quiet/backend";
 import type { ShellBackend, ShellEntry } from "./backend";
-import { loadPrefs, savePrefs, type FolderPrefs, FOLDER_DEFAULT, type Prefs } from "./prefs";
+import { loadPrefs, savePrefs, type FolderPrefs, type Prefs } from "./prefs";
+import { orderOf, sortBy, type Order } from "./sort";
 import { fromUrl, rootOf, routeKey, sameRoute, toUrl, type Route } from "./routes";
 
 export interface Tab { id: string; history: Route[]; at: number; pinned: boolean }
@@ -38,6 +39,7 @@ export class ShellStore {
   private stack: Step[] = [];
   private pos = 0;
   private saveTimer = 0;
+  private flushing = false;
 
   constructor(readonly backend: ShellBackend, readonly browser = typeof window !== "undefined" && typeof history !== "undefined") {
     this.prefs = loadPrefs();
@@ -157,14 +159,20 @@ export class ShellStore {
     return out;
   }
   pinned(): ShellEntry[] { return [...this.byPath.values()].filter((e) => e.pinned && !this.isNote(e)); }
-  folderPrefs(p: Path): FolderPrefs { return { ...FOLDER_DEFAULT, ...this.prefs.folders[p] }; }
+  folderPrefs(p: Path): FolderPrefs { return this.prefs.folders[p] ?? {}; }
+  /** The order `parent`'s children show in (sort.ts): its own 仅此文件夹, its nearest folder's, or the global 排序. */
+  orderOf(parent: Path): Order { return orderOf(this.prefs, parent, (p) => (p === rootOf(p) ? null : this.entry(p)?.parent ?? rootOf(p))); }
+  /** `parent`'s children in that order: the sidebar's tree and the folder's page. */
+  sorted(parent: Path): ShellEntry[] { return sortBy(this.children(parent), this.orderOf(parent), this.prefs.visited); }
 
   // ---- prefs
 
   setPrefs(f: (p: Prefs) => void) {
     f(this.prefs);
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => savePrefs(this.prefs), 200) as unknown as number;
+    this.saveTimer = setTimeout(() => { this.saveTimer = 0; savePrefs(this.prefs); }, 200) as unknown as number;
+    // a setting changed just before the page goes (reloaded, closed) still lands
+    if (!this.flushing && typeof addEventListener === "function") { this.flushing = true; addEventListener("pagehide", () => { if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = 0; savePrefs(this.prefs); } }); }
     this.emit();
   }
   toggleExpanded(p: Path, open?: boolean) {
@@ -176,8 +184,14 @@ export class ShellStore {
     });
   }
   private touchRecent(r: Route) {
-    if (r.t !== "doc") return;
-    this.setPrefs((s) => { s.recent = [r.path, ...s.recent.filter((x) => x !== r.path)].slice(0, 30); });
+    if (r.t !== "doc" && r.t !== "folder") return;
+    this.setPrefs((s) => {
+      if (r.t === "doc") s.recent = [r.path, ...s.recent.filter((x) => x !== r.path)].slice(0, 30);
+      // 最近访问 (sort.ts): the newest 1000 kept
+      s.visited[r.path] = Date.now();
+      const all = Object.entries(s.visited);
+      if (all.length > 1000) s.visited = Object.fromEntries(all.sort((x, y) => y[1] - x[1]).slice(0, 1000));
+    });
   }
 
   // ---- panes and tabs

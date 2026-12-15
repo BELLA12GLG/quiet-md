@@ -152,18 +152,25 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
   }
 
   /** Commit the DOM's text of every dirty block (but the one an IME is composing in). */
+  const alive = (id: BlockId) => { try { host.session.block(id); return true } catch { return false } };
   function flush() {
     record(observer.takeRecords());
     if (structural) { repairStructure(); return }
     if (!dirty.size) return;
     const ops: Op[] = [];
     const current: BlockId[] = [];
+    const stale: BlockId[] = [];
     const typed: { id: BlockId; kind: string; ops: Op[] }[] = [];
     let redraw = false;
     for (const id of [...dirty]) {
       if (composing && id === compBlock) continue;
       dirty.delete(id);
-      if (!host.blockEl(id)) continue;
+      // gone from the DOM, or from the core (a structural change took it: "---" became a divider, the
+      // block menu deleted it) with React's removal still in the observer's records
+      if (!host.blockEl(id) || !alive(id)) continue;
+      // no editable text in the DOM (a Mermaid block showing its diagram, a block drawn by a slot): the
+      // DOM holds nothing to commit, and reading "" would empty the block
+      if (!editable(id)) continue;
       adoptStrays(id);
       const dom = host.readText(id);
       const model = plainText(host, id);
@@ -197,14 +204,14 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
       for (const op of t.ops) { trace(`op ${JSON.stringify(op)}`); ch = merge(ch, session.exec(op)) }
       // The core made what the browser shows: the DOM stays. Otherwise (a shortcut turned the block
       // into a heading, a bracket was paired) the block is drawn from the core, its caret the core's.
-      const same = !!host.blockEl(t.id) && host.session.block(t.id) && JSON.stringify(host.session.block(t.id).kind) === t.kind && plainText(host, t.id) === host.readText(t.id);
-      if (same) current.push(t.id); else { moved = true; redraw = true }
+      const same = !!host.blockEl(t.id) && alive(t.id) && JSON.stringify(host.session.block(t.id).kind) === t.kind && plainText(host, t.id) === host.readText(t.id);
+      if (same) current.push(t.id); else { moved = true; redraw = true; if (alive(t.id)) stale.push(t.id) }
     }
     // The caret where the browser left it (when the DOM is still the core's).
     if (!moved) { const sel = domSelection(); if (sel) { trace(`op ${JSON.stringify({ op: "select", selection: sel })}`); ch = merge(ch, session.exec({ op: "select", selection: sel })) } }
     if (ch) {
       applying = true;
-      try { host.apply(ch, redraw ? undefined : { domCurrent: current, keepSelection: true }) } finally { observer.takeRecords(); applying = false }
+      try { host.apply(ch, redraw ? { domStale: stale } : { domCurrent: current, keepSelection: true }) } finally { observer.takeRecords(); applying = false }
       emit(ch);
     }
     pendingMarks = false;

@@ -149,4 +149,4 @@ export function collapsed(s: Selection) { return samePos(s.anchor, s.head) }
 
 /** A block inside a table's cell (the editor's own <td>, or L3's grid under [data-kind="table"]): it has
  *  no handle and is not a block-selection stop; the table is. */
-export const inTableCell = (el: HTMLElement) => !!(el.closest("td,th") || el.parentElement?.closest('[data-kind="table"]'));
+export const inTableCell = (el: HTMLElement) => !!(el.closest("td,th,.qb-table-cell") || el.parentElement?.closest('[data-kind="table"]'));

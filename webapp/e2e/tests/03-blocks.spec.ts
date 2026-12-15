@@ -154,7 +154,8 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.keyboard.type('1. 第一章');
     await page.waitForTimeout(300);
     await expect(page.locator('.q-h1').first()).toContainText('第一章');
-    await expect(page.locator('.q-h1 .q-num, .q-h1 [data-num]').first()).toBeVisible();
+    // 编号画在 .q-seq（editor/blocks.tsx，标题 seq="auto"，numbering.rs）
+    await expect(page.locator('.q-h1 .q-seq').first()).toHaveText('1.');
   });
 
   test('BK-012 标题折叠与展开（隐藏下属正文与子标题）', async ({ page }) => {
@@ -166,12 +167,11 @@ test.describe('编辑器各类 block (BK)', () => {
     const h1 = page.locator('.q-h1').first();
     await h1.hover();
     const fold = h1.locator('.q-fold').first();
+    // 折叠后正文还在 DOM 里，只是不显示：看可见性，不看 textContent
     await fold.click();
-    await page.waitForTimeout(250);
-    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('隐藏正文段落');
+    await expect(page.getByText('隐藏正文段落')).toBeHidden();
     await fold.click();
-    await page.waitForTimeout(250);
-    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('隐藏正文段落');
+    await expect(page.getByText('隐藏正文段落')).toBeVisible();
   });
 
   test('BK-013 文档目录（TOC）：点击跳转、滚动高亮、折叠收起', async ({ page }) => {
@@ -179,7 +179,10 @@ test.describe('编辑器各类 block (BK)', () => {
     await openDoc(page, '书写：文字、列表与高亮块');
     const toc = page.locator('.q-cat').first();
     await expect(toc).toBeVisible();
-    const tocItems = toc.locator('button, a, [role="button"]');
+    // 目录默认收成左侧一条，点「展开目录」钉开（catalogue.rs）；条目是 treeitem（editor/outline.tsx）
+    await page.getByRole('button', { name: '展开目录' }).click();
+    const tocItems = toc.getByRole('treeitem');
+    await expect(tocItems.nth(1)).toBeVisible();
     expect(await tocItems.count()).toBeGreaterThan(1);
     await tocItems.nth(1).click();
     await page.waitForTimeout(300);
@@ -248,14 +251,15 @@ test.describe('编辑器各类 block (BK)', () => {
   test('BK-019 代码块折叠与展开', async ({ page }) => {
     await openApp(page);
     await openDoc(page, '表格、分栏、代码与公式');
-    const codeBlock = page.locator('.q-code, .q-codeblock').first();
+    // 代码块由 L3 画（blocks/code：.qb-code，折叠三角 .qb-code-fold，view.rs 代码块 fold 同）
+    const codeBlock = page.locator('.qb-code').first();
     await codeBlock.scrollIntoViewIfNeeded();
     await codeBlock.hover();
-    const fold = codeBlock.locator('.q-fold').first();
-    await expect(fold).toBeVisible();
+    const fold = codeBlock.locator('.qb-code-fold').first();
     await fold.click();
-    await page.waitForTimeout(200);
+    await expect(codeBlock).toHaveAttribute('data-folded', 'true');
     await fold.click();
+    await expect(codeBlock).not.toHaveAttribute('data-folded', 'true');
   });
 
   test('BK-020 代码块不支持富文本样式（⌘B 无效）', async ({ page }) => {
@@ -348,7 +352,8 @@ test.describe('编辑器各类 block (BK)', () => {
     await img.scrollIntoViewIfNeeded();
     await img.dblclick();
     await page.waitForTimeout(400);
-    const lightbox = page.locator('[role="dialog"], .q-lightbox, [data-testid="lightbox"]').first();
+    // 查看器是 blocks/image/viewer.tsx 的 .qb-viewer；关掉后图片仍选中，它的工具栏（Popover，也带 role=dialog）还在，不能按 role 找
+    const lightbox = page.locator('.qb-viewer');
     await expect(lightbox).toBeVisible();
     await page.keyboard.press('r');
     await page.keyboard.press('Escape');
@@ -383,10 +388,16 @@ test.describe('编辑器各类 block (BK)', () => {
   test('BK-032 文件/附件块：点击下载保存附件副本', async ({ page }) => {
     await openApp(page);
     await openDoc(page, '图片、附件与封面');
-    const fileBlock = page.locator('.q-file, [data-kind="file"]').first();
+    // 附件块是 blocks/file/file.tsx 的 .qb-file；「下载」在选中后浮起的工具栏 .qb-file-bar 上（同桌面 editor/file.rs：
+    // 选中才出工具栏，悬停只描边），工具栏挂在 portal 里，不在块内
+    const fileBlock = page.locator('.qb-file .qb-file-anchor').first();
     await fileBlock.scrollIntoViewIfNeeded();
-    await fileBlock.hover();
-    await expect(fileBlock.getByRole('button', { name: /下载/ }).first()).toBeVisible();
+    await fileBlock.click();
+    const dl = page.locator('.qb-file-bar').getByRole('button', { name: '下载' });
+    await expect(dl).toBeVisible();
+    const got = page.waitForEvent('download');
+    await dl.click();
+    expect((await got).suggestedFilename()).toBeTruthy();
   });
 
   test('BK-033 行内 LaTeX 公式（$E=mc^2$）渲染与点击重新编辑', async ({ page }) => {
@@ -412,9 +423,18 @@ test.describe('编辑器各类 block (BK)', () => {
   test('BK-035 Mermaid 代码块渲染为 SVG 图表并支持编辑/隐藏图表', async ({ page }) => {
     await openApp(page);
     await openDoc(page, '表格、分栏、代码与公式');
-    const mermaidSvg = page.locator('.q-mermaid svg, [data-lang="mermaid"] svg').first();
-    await mermaidSvg.scrollIntoViewIfNeeded();
-    await expect(mermaidSvg).toBeVisible({ timeout: 10_000 });
+    // 图表同桌面（mermaid.rs）画成图片：.qb-code[data-lang=Mermaid] 里的 .qb-code-diagram img；「隐藏图表」换回代码
+    const block = page.locator('.qb-code[data-lang="Mermaid"]').first();
+    await block.scrollIntoViewIfNeeded();
+    const pic = block.locator('.qb-code-diagram img');
+    await expect(pic).toBeVisible({ timeout: 10_000 });
+    expect(await pic.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    await block.hover();
+    await block.getByRole('button', { name: '隐藏图表' }).click();
+    await expect(pic).toHaveCount(0);
+    await expect(block.locator('.qb-code-body')).toContainText(/graph|flowchart|sequenceDiagram/);
+    await block.getByRole('button', { name: '显示图表' }).click();
+    await expect(pic).toBeVisible();
   });
 
   test('BK-036 Mermaid 语法错误友好提示（显示行列号不崩溃）', async ({ page }) => {
@@ -426,7 +446,8 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.keyboard.type('A -->> ???');
     await page.waitForTimeout(600);
     await expect(page.locator('.q-root')).toBeVisible();
-    await expect(page.locator('.q-mermaid-err, .q-mermaid')).toContainText(/错误|error|syntax|解析/i);
+    // 出错时图表位置写「图表有误：」加 pele 的报错（mermaid.rs look Failed），代码照常可改
+    await expect(page.locator('.qb-code-diagram').first()).toContainText('图表有误');
   });
 
   test('BK-037 子文档：通过文档「…」›「新建子文档」创建并跳转', async ({ page }) => {
@@ -464,7 +485,8 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.waitForTimeout(300);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(300);
-    await expect(page.locator('.q-btn-block, [data-kind="button"]').first()).toBeVisible();
+    // 按钮是行内对象（<button action=…>，blocks/inline/button.tsx；桌面 button.rs 同）
+    await expect(page.locator('.q-root .qb-inline-btn').first()).toBeVisible();
   });
 
   test('BK-041 文档图标（Emoji）添加、更换与移除', async ({ page }) => {
@@ -530,7 +552,9 @@ test.describe('编辑器各类 block (BK)', () => {
     await newBlankDoc(page, '算式计算测试');
     await page.keyboard.type('12+34= ');
     await page.waitForTimeout(300);
-    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('46');
+    // 桌面 Typing::default() calc 为 false（设置 › 编辑 › 自动计算，默认关）：默认不算，原样保留
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('12+34=');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('46');
   });
 
   test('BK-047 阅读模式与编辑模式切换（⌃⌥V / ⌃⌥E）', async ({ page }) => {

@@ -95,6 +95,14 @@ export function kernCount(spans: Span[]): number {
   return n;
 }
 
+/** L3's code frame, told whether the caret is in the block (`editing`: a Mermaid block shows its code above
+ *  the diagram while it is, mermaid.rs). From the engine's selection, not the page's: the first key typed
+ *  into an empty diagram must not swap the code out from under the caret. */
+function CodeFrame({ Frame, b, api, content }: { Frame: ComponentType<CodeSlotProps>; b: RenderBlock; api: EditorApi; content: ReactNode }) {
+  const editing = useSyncExternalStore(l => api.store.subscribeSelection(l), () => { const s = api.session.selection(); return s.head.block === b.id || s.anchor.block === b.id });
+  return <Frame block={b} editor={api} renderBlocks={ids => <BlockList ids={ids} depth={0} />} selected={false} editing={editing && !api.readOnly} content={content} />;
+}
+
 export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: number; to: number; cls: string }[], api?: EditorApi): ReactNode[] {
   const mc = api && registry.markClass();
   const out: ReactNode[] = [];
@@ -175,7 +183,7 @@ function alpha(n: number) { let s = ""; while (n > 0) { n--; s = String.fromChar
 /** Ordered-list label by depth: 1. → a. → i. (core.rs ordered_label). */
 export function orderedLabel(n: number, depth: number) { return (depth % 3 === 0 ? String(n) : depth % 3 === 1 ? alpha(n) : roman(n)) + "." }
 
-export interface Item { id: BlockId; hidden: boolean; label?: string }
+export interface Item { id: BlockId; hidden: boolean; label?: string; body?: boolean }
 /** Fold-hidden siblings, list numbers and heading numbers for one list of siblings. */
 export function layoutList(api: EditorApi, ids: BlockId[], listDepth: number): Item[] {
   const s = api.session;
@@ -187,6 +195,9 @@ export function layoutList(api: EditorApi, ids: BlockId[], listDepth: number): I
   return blocks.map(b => {
     const it: Item = { id: b.id, hidden: false };
     if (b.kind.t === "heading") {
+      // what follows it, for its fold control (the heading itself isn't redrawn when a line is added below)
+      const n = blocks[blocks.indexOf(b) + 1];
+      it.body = !!n && !(n.kind.t === "heading" && n.kind.level <= b.kind.level);
       if (hideBelow && b.kind.level > hideBelow) it.hidden = true;
       else hideBelow = b.folded ? b.kind.level : 0;
       if (b.kind.seqAuto && !it.hidden) {
@@ -208,7 +219,7 @@ export function BlockList({ ids, depth }: { ids: BlockId[]; depth: number }) {
   useRegistry();
   // `ids` is the parent's children array at the parent's render; read them fresh from the store
   const items = layoutList(api, ids, depth);
-  return <div className="q-blocks">{items.map(it => <BlockView key={it.id} id={it.id} depth={depth} label={it.label} hidden={it.hidden} />)}</div>;
+  return <div className="q-blocks">{items.map(it => <BlockView key={it.id} id={it.id} depth={depth} label={it.label} hidden={it.hidden} body={it.body} />)}</div>;
 }
 
 const KIND_ICON: Record<string, [string, string]> = {
@@ -244,7 +255,7 @@ function headingHasBody(api: EditorApi, id: BlockId): boolean {
   return !(n.kind.t === "heading" && n.kind.level <= b.kind.level);
 }
 
-const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: BlockId; depth: number; label?: string; hidden: boolean }) {
+const BlockView = memo(function BlockView({ id, depth, label, hidden, body }: { id: BlockId; depth: number; label?: string; hidden: boolean; body?: boolean }) {
   const api = useContext(Ctx);
   useVersion(api, id);
   const b = api.session.block(id);
@@ -255,7 +266,7 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: Bl
   if (bg) cls.push("q-has-bg");
   const style = bg ? ({ "--q-bg": bg } as CSSProperties) : undefined;
   const kids = b.children.length > 0 && !b.folded ? <div className="q-children"><BlockList ids={b.children} depth={depth + 1} /></div> : null;
-  const foldable = (b.children.length > 0 && k.t !== "quote" && k.t !== "callout" && k.t !== "grid" && k.t !== "column") || (k.t === "heading" && (b.folded || headingHasBody(api, id)));
+  const foldable = (b.children.length > 0 && k.t !== "quote" && k.t !== "callout" && k.t !== "grid" && k.t !== "column") || (k.t === "heading" && (b.folded || (body ?? headingHasBody(api, id))));
   const common = { "data-block": id, "data-kind": k.t, style } as const;
   switch (k.t) {
     case "text":
@@ -300,7 +311,7 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: Bl
       const Frame = registry.block("code") as ComponentType<CodeSlotProps> | undefined;
       if (Frame) return (
         <div {...common} className={cls.map(c => c === "q-code" ? "q-code-slot" : c).join(" ")}>
-          <div className="q-slot" data-part=""><Frame block={b} editor={api} renderBlocks={ids => <BlockList ids={ids} depth={0} />} selected={false}
+          <div className="q-slot" data-part=""><CodeFrame Frame={Frame} b={b} api={api}
             content={<Text id={id} spans={b.spans} highlight={hl ?? undefined} tag="pre" />} /></div>
         </div>
       );
@@ -332,7 +343,9 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: Bl
     }
     default: {
       const C = registry.block(k.t);
-      const render = (ids: BlockId[]) => <BlockList ids={ids} depth={0} />;
+      // the blocks a block's own UI holds (a table's cells) are the document's again: editable inside the
+      // object's non-editable chrome, the input layer reading them as any other
+      const render = (ids: BlockId[]) => <div className="q-slot-blocks" contentEditable={!api.readOnly} suppressContentEditableWarning><BlockList ids={ids} depth={0} /></div>;
       return (
         <div {...common} className={cls.join(" ")} contentEditable={false}>
           {C ? <C block={b} editor={api} renderBlocks={render} selected={false} /> : k.t === "table" ? <BasicTable b={b} /> : <SlotPlaceholder b={b} />}

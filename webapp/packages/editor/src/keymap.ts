@@ -5,6 +5,10 @@
 import type { BlockId, BlockKind, Op, Pos } from "@quiet/core";
 import { TITLE } from "@quiet/core";
 import type { EditorApi } from "./api";
+import { t } from "./strings";
+import { formatJsonSelection } from "./json";
+import { applyColor, lastColors } from "./colors";
+import { insertReminder, insertTable } from "./overlays/actions";
 import { BLOCK_SEL, inTableCell, textEl } from "./positions";
 
 const collapsed = (s: { anchor: Pos; head: Pos }) => s.anchor.block === s.head.block && s.anchor.offset === s.head.offset;
@@ -68,7 +72,18 @@ function toggleTurn(api: EditorApi, t: BlockKind["t"], level?: number) {
   api.exec(all ? { op: "turnInto", kind: "text" } : { op: "turnInto", kind: t, level });
 }
 
-function moveBy(api: EditorApi, dir: -1 | 1) {
+/** 复制为 Markdown (view.rs copy_markdown): the selection, or with only a caret the whole page (its title too,
+ *  unless the page is a Markdown file, whose title is its file name), through the engine's export. */
+export function copyMarkdown(api: EditorApi) {
+  const s = api.session.selection();
+  const whole = !blockSelection(api) && s.anchor.block === s.head.block && s.anchor.offset === s.head.offset;
+  const xml = whole ? new TextDecoder().decode(api.session.serialize()) : api.session.copy()?.docxml;
+  const md = xml && api.toMarkdown?.(xml, whole && !api.markdown ? blockText(api, TITLE) : "");
+  if (md == null) return;
+  void navigator.clipboard.writeText(md).then(() => api.toast?.(t("已复制为 Markdown"), "success"), () => {});
+}
+
+export function moveBy(api: EditorApi, dir: -1 | 1) {
   const ids = selectedBlocks(api);
   if (!ids.length) return;
   const top = ids.filter(id => !ids.some(o => o !== id && api.store.ancestors(id).includes(o)));
@@ -80,30 +95,25 @@ function moveBy(api: EditorApi, dir: -1 | 1) {
   api.exec({ op: "moveBlocks", ids: top, target, place: dir < 0 ? "before" : "after" });
 }
 
-/** The table cell (td) around a block, and the cell above / below / next. */
-function cellOf(api: EditorApi, id: BlockId) { return textEl(api.root()!, id)?.closest<HTMLTableCellElement>("td,th") ?? null }
-function cellCaret(cell: HTMLTableCellElement, end: boolean): Pos | null {
+/** The table cell around a block (L3's grid cell, or the plain table's td), and the cell next to it,
+ *  above or below. */
+const CELL = "td,th,.qb-table-cell";
+type Cell = HTMLElement;
+function cellOf(api: EditorApi, id: BlockId) { return textEl(api.root()!, id)?.closest<Cell>(CELL) ?? null }
+function cellsOf(cell: Cell): Cell[] {
+  const t = cell.closest(".qb-table, table")!;
+  return Array.from(t.querySelectorAll<Cell>(CELL)).filter(c => c.closest(".qb-table, table") === t);
+}
+function cellCaret(cell: Cell, end: boolean): Pos | null {
   const texts = cell.querySelectorAll<HTMLElement>("[data-text]");
   const t = end ? texts[texts.length - 1] : texts[0];
   if (!t) return null;
   return { block: +t.dataset.text!, offset: end ? (t.textContent ?? "").length : 0 };
 }
-function cellStep(api: EditorApi, cell: HTMLTableCellElement, forward: boolean): boolean {
-  const cells = Array.from(cell.closest("table")!.querySelectorAll<HTMLTableCellElement>("td,th"));
-  const n = cells[cells.indexOf(cell) + (forward ? 1 : -1)];
-  if (!n) return forward; // the last cell: the core will append a row once the contract has a table op
-  const p = cellCaret(n, true);
-  if (p) api.caretTo(p);
-  return true;
-}
-function cellVertical(api: EditorApi, cell: HTMLTableCellElement, down: boolean): boolean {
-  const row = cell.parentElement as HTMLTableRowElement, table = cell.closest("table")!;
-  const rows = Array.from(table.rows), r = rows.indexOf(row) + (down ? cell.rowSpan : -1);
-  const target = rows[r];
-  if (!target) return false;
-  // the cell under the same x
-  const x = cell.getBoundingClientRect().left + 4;
-  const c = Array.from(target.cells).find(c => { const b = c.getBoundingClientRect(); return b.left <= x && x < b.right }) ?? target.cells[0];
+function cellVertical(api: EditorApi, cell: Cell, down: boolean): boolean {
+  // the cell under (over) the same x, just past this one's edge: merged cells and both tables alike
+  const b = cell.getBoundingClientRect(), x = b.left + 4, y = down ? b.bottom + 3 : b.top - 3;
+  const c = cellsOf(cell).find(c => { const r = c.getBoundingClientRect(); return r.left <= x && x < r.right && r.top <= y && y < r.bottom });
   if (!c) return false;
   const p = cellCaret(c, !down);
   if (p) api.caretTo(down ? { block: p.block, offset: 0 } : p);
@@ -207,9 +217,10 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
         api.selectBlocks(api.session.roots());
         return true;
       }
-      return ex({ op: "select", selection: { anchor: { block: head, offset: 0 }, head: { block: head, offset: t.length } } });
+      return ex({ op: "select", selection: { anchor: { block: head, offset: 0 }, head: { block: head, offset: t.length } } , extra: null });
     }
-    case "Enter": if (inCode) { const t = blockText(api, head).slice(0, sel.head.offset); const ind = /[^\n]*$/.exec(t)![0].match(/^[ \t]*/)![0]; return ex({ op: "insertText", text: "\n" + ind }) } return ex({ op: "enter" });
+    // in a code block the core's enter is a new line keeping the line's indentation (view.rs on_enter)
+    case "Enter": return ex({ op: "enter" });
     case "Shift-Enter": return head === TITLE ? true : ex({ op: "softBreak" });
     // inside a block the browser deletes (spelling and autocorrect state kept) and the input layer reads
     // it back; at a block's edge, or over a selection, the core does
@@ -221,12 +232,14 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
     case "Ctrl-h": if (isMac) return ex({ op: "backspace" }); return false;
     case "Ctrl-d": if (isMac) return ex({ op: "deleteForward" }); return false;
     case "Tab":
-      if (inCode) return ex({ op: "insertText", text: "    " });
-      if (cell) return cellStep(api, cell, true);
+      // a code block: the core's indent unit (设置 › 代码缩进: 2, 4 or a tab), as the desktop
+      if (inCode) return ex({ op: "indent" });
+      // in a cell the core's indent steps to the next cell, a new row after the last (core.rs cell_step)
+      if (cell) return ex({ op: "indent" });
       return head === TITLE ? true : ex({ op: "indent" });
     case "Shift-Tab":
-      if (inCode) { const t = blockText(api, head), ls = t.lastIndexOf("\n", sel.head.offset - 1) + 1, m = /^(\t| {1,4})/.exec(t.slice(ls)); if (m) api.exec({ op: "replaceInBlock", block: head, from: ls, to: ls + m[0].length, text: "" }); return true }
-      if (cell) return cellStep(api, cell, false);
+      if (inCode) return ex({ op: "outdent" });
+      if (cell) return ex({ op: "outdent" });
       return head === TITLE ? true : ex({ op: "outdent" });
     case "ArrowUp": case "ArrowDown":
       if (cell && onEdgeLine(textEl(api.root()!, head)!, k === "ArrowDown")) {
@@ -242,7 +255,7 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
     case "Mod-u": return ex({ op: "toggleMark", mark: "underline" });
     case "Mod-Shift-x": return ex({ op: "toggleMark", mark: "strike" });
     case "Ctrl-Mod-c": if (isMac) return ex({ op: "toggleMark", mark: "code" }); return false;
-    case "Mod-Shift-c": if (!isMac) return ex({ op: "toggleMark", mark: "code" }); return false;
+    case "Mod-Shift-c": if (!isMac) return ex({ op: "toggleMark", mark: "code" }); copyMarkdown(api); return true;
     case "Mod-e": return false;
     case "Mod-k": if (head === TITLE || inCode) return true; ctx.openLink(); return true;
     case "Mod-Alt-0": toggleTurn(api, "text"); return true;
@@ -250,11 +263,17 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
     case "Mod-Shift-8": toggleTurn(api, "bullet"); return true;
     case "Mod-Alt-t": toggleTurn(api, "todo"); return true;
     case "Mod-Alt-c": toggleTurn(api, "code"); return true;
+    case "Mod-Alt-w": if (head === TITLE || inCode) return true; insertReminder(api); return true;
+    case "Mod-Alt-h": { if (head === TITLE || inCode) return true; const c = lastColors(api); applyColor(api, c.text, c.bg); return true }
+    case "Mod-Alt-a": if (head === TITLE) return true; insertTable(api); return true;
+    case "Alt-Shift-m": return formatJsonSelection(api, true);
+    case "Alt-Shift-n": return formatJsonSelection(api, false);
     case "Mod-Shift-.": toggleTurn(api, "quote"); return true;
     case "Mod-Alt-s": api.exec({ op: "insertBlocks", docxml: "<hr/><p></p>" }); return true;
-    case "Mod-Shift-l": return ex({ op: "setAlign", align: "left" });
-    case "Mod-Shift-e": return ex({ op: "setAlign", align: "center" });
-    case "Mod-Shift-r": return ex({ op: "setAlign", align: "right" });
+    // a Markdown file keeps alignment only as a table column's (the table's own toolbar): view.rs align
+    case "Mod-Shift-l": return api.markdown || ex({ op: "setAlign", align: "left" });
+    case "Mod-Shift-e": return api.markdown || ex({ op: "setAlign", align: "center" });
+    case "Mod-Shift-r": return api.markdown || ex({ op: "setAlign", align: "right" });
     case "Ctrl-Shift-ArrowUp": case "Ctrl-Mod-Shift-ArrowUp": if (isMac || k === "Ctrl-Shift-ArrowUp") { moveBy(api, -1); return true } return false;
     case "Ctrl-Shift-ArrowDown": case "Ctrl-Mod-Shift-ArrowDown": moveBy(api, 1); return true;
     case "Mod-Enter": {
@@ -267,6 +286,8 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
     case "Mod-s": api.exec({ op: "breakCoalescing" }); return false;
   }
   // ⌘⌥1–9: headings (toggle back to text)
+  const preset = /^Ctrl-Alt-([1-8])$/.exec(k);
+  if (preset && isMac) { const c = api.colorPresets?.()[+preset[1]! - 1]; if (c && head !== TITLE && !inCode) applyColor(api, c.text, c.bg); return true }
   const h = /^Mod-Alt-([1-9])$/.exec(k);
   if (h) { toggleTurn(api, "heading", +h[1]!); return true }
   // Windows / Linux move-block keys are Ctrl+Shift+↑/↓, which keyName calls Mod-Shift-Arrow…

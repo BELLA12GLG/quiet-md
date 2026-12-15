@@ -22,11 +22,4 @@ export function bytes(n: number): string {
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${u[i]}`;
 }
-export function ago(ms: number, now = Date.now()): string {
-  const s = Math.max(0, (now - ms) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(getLang() === "zh" ? "zh-CN" : getLang(), { numeric: "auto" });
-  if (s < 60) return rtf.format(0, "minute");
-  if (s < 3600) return rtf.format(-Math.round(s / 60), "minute");
-  if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");
-  return rtf.format(-Math.round(s / 86400), "day");
-}
+export { ago } from "../words";

@@ -22,7 +22,8 @@ export interface InlineSlotProps {
   selected: boolean;
 }
 /** The code block's frame when L3 registers "code": the editor's editable code text comes as `content`. */
-export interface CodeSlotProps extends BlockSlotProps { content: React.ReactNode }
+/** `editing`: the caret is in the block (a Mermaid block shows its code above the diagram meanwhile). */
+export interface CodeSlotProps extends BlockSlotProps { content: React.ReactNode; editing?: boolean }
 /** A button in the format bar (L3's 评论), after the editor's own. */
 export interface FormatToolProps { editor: EditorApi }
 /** A column beside the page (L3's 评论 pane, comments.rs `comment_layer`). The editor measures where

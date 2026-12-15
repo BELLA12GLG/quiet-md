@@ -267,8 +267,16 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('二节正文');
     await page.waitForTimeout(400);
-    const tocItems = page.locator('.q-cat [draggable="true"], .q-cat .q-cat-row');
-    expect(await tocItems.count()).toBeGreaterThanOrEqual(2);
+    // 目录默认收成一条，点「展开目录」钉开（catalogue.rs）；条目是 treeitem，按住拖动重排（editor/outline.tsx）
+    await page.getByRole('button', { name: '展开目录' }).click();
+    const tocItems = page.locator('.q-cat').getByRole('treeitem');
+    await expect(tocItems.nth(2)).toBeVisible();
+    const from = (await tocItems.nth(2).boundingBox())!, to = (await tocItems.nth(1).boundingBox())!;
+    await page.mouse.move(from.x + 20, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 20, to.y + 2, { steps: 10 });
+    await page.mouse.up();
+    await expect(page.locator('.q-blocks .q-h1').first()).toContainText('第二节');
   });
 
   test('SC-021 块选区上粘贴新内容替换所选块', async ({ page }) => {

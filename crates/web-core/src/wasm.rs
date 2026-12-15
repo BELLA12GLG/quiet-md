@@ -74,6 +74,12 @@ impl WasmLibrary {
 
 // ---- the in-memory file system the library runs on
 
+#[wasm_bindgen(js_name = conflicts)]
+pub fn conflicts(key: &str, root: &str) -> String { crate::extras::conflicts(key, root).to_string() }
+#[wasm_bindgen(js_name = conflictsOf)]
+pub fn conflicts_of(key: &str, path: &str) -> String { crate::extras::conflicts_of(key, path).to_string() }
+#[wasm_bindgen(js_name = settleConflict)]
+pub fn settle_conflict(root: &str, record: &str, pick: &str) -> Result<(), JsError> { crate::extras::settle(root, record, pick).map_err(js) }
 #[wasm_bindgen(js_name = vfsWrite)]
 pub fn vfs_write(path: &str, bytes: &[u8]) -> Result<(), JsError> {
     let p = Path::new(path);
@@ -196,6 +202,8 @@ pub fn board_svg(scene: &str, dark: bool, hrefs: &str, measure: &js_sys::Functio
 }
 #[wasm_bindgen(js_name = boardFiles)]
 pub fn board_files(scene: &str) -> String { extras::board_files(scene) }
+#[wasm_bindgen(js_name = exportMarkdown)]
+pub fn export_markdown(bytes: &[u8], kind_: &str, name: &str, assets: Option<String>, library: Option<String>) -> Result<String, JsError> { extras::export_markdown(bytes, kind(kind_)?, name, assets.as_deref(), library.as_deref()).map(|v| v.to_string()).map_err(js) }
 #[wasm_bindgen(js_name = toMarkdown)]
 pub fn to_markdown(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsError> { extras::to_markdown(bytes, kind(kind_)?, name).map_err(js) }
 #[wasm_bindgen(js_name = toHtml)]

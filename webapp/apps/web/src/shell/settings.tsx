@@ -40,7 +40,8 @@ export function SettingsView({ page, paneFirst }: { page: SettingsPage; paneFirs
           {page === "sync" && (c.syncPanel ?? <Group><Row title={t("同步", "Sync")} desc={t("这个网页版还没有接上同步。", "Sync isn't set up in this web app.")} /></Group>)}
           {page === "changelog" && <Changelog />}
           {page === "about" && <About />}
-          {(page === "privacy" || page === "agents" || page === "library") && <Group><Row title={t("只在桌面版里", "Desktop only")} desc={t("这一页的设置只在桌面版 Quiet 里有。", "These settings are only in the desktop app.")} /></Group>}
+          {page === "privacy" && <Privacy />}
+          {(page === "agents" || page === "library") && <Group><Row title={t("只在桌面版里", "Desktop only")} desc={t("这一页的设置只在桌面版 Quiet 里有。", "These settings are only in the desktop app.")} /></Group>}
         </div>
       </div>
     </div>
@@ -127,6 +128,17 @@ function General() {
       </Row>
     </Group>
   </>;
+}
+
+// ---- 网络与隐私 (settings.rs `privacy_page`, its web rows: no updates to check, no crash reports, no usage counts sent)
+
+function Privacy() {
+  const [p, set] = usePrefs();
+  return <Group>
+    <Row title={t("自动下载网络图片", "Download web images")} desc={t("关闭后不联网，网络图片显示为占位，点击单独加载。", "When off the app stays offline; web images show a placeholder you can click to load.")}>
+      <Switch checked={p.remoteImages !== false} onCheckedChange={(v) => set((x) => { x.remoteImages = v; })} data-testid="pref-remote" />
+    </Row>
+  </Group>;
 }
 
 // ---- 外观

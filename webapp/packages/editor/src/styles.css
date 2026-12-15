@@ -156,6 +156,10 @@
 /* …and not around the caret: under that containment Chrome types into an empty text beside a
    contenteditable=false marker at the block's level, or not at all */
 .q-root > .q-blocks > .q-block.q-focus-block, .q-root > .q-blocks > .q-block:has(.q-focus-block) { content-visibility: visible; }
+/* …nor around its neighbours: the block the caret just left goes back to auto and counts as skipped
+   until Chrome settles it again, and ↑/↓ (native) would step over it — into the title from the second line */
+.q-root > .q-blocks > .q-block:is(.q-focus-block, :has(.q-focus-block)) + .q-block,
+.q-root > .q-blocks > .q-block:has(+ .q-block:is(.q-focus-block, :has(.q-focus-block))) { content-visibility: visible; }
 .q-block.q-code, .q-block.q-callout, .q-block.q-table { margin: 16px 0; }
 .q-col > .q-blocks > .q-block:last-child { margin-bottom: 0; }
 .q-block.q-hidden { display: none !important; }
@@ -571,3 +575,28 @@
 .q-cat-head { height: 44px; padding-left: 24px; display: flex; align-items: center; font-size: 17px; font-weight: 600; color: var(--q-text); }
 .q-cat-clip { overflow: hidden; }
 .q-kern { margin-left: 0.125em; }
+
+/* the link hover card (link.rs link_card): 40 high, the URL in 184, then 编辑 / 移除 | 更多 */
+.q-link-card { position: relative; display: flex; align-items: center; height: 40px; width: 313px; padding: 8px; box-sizing: border-box; overflow: visible; }
+.q-link-card-url { width: 184px; flex: none; padding: 0 10px; box-sizing: border-box; color: var(--q-ds-muted-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.q-link-card .q-tb-xs { width: 24px; min-width: 24px; height: 24px; margin-left: 8px; border-radius: 6px; color: var(--q-ds-muted-fg); }
+.q-link-card .q-tb-xs.q-tb-on { color: var(--q-ds-fg); }
+.q-link-card .q-tb-xs svg { width: 18px; height: 18px; }
+.q-link-card-sep { width: 1px; height: 18px; margin-left: 8px; background: var(--q-ds-border); flex: none; }
+.q-link-card-more { position: absolute; left: calc(313px - 8px - 24px - 9px); top: 34px; width: 200px; }
+
+/* the slash menu with nothing matched, and the size picker beside 表格 / 分栏 (overlays.rs size_picker;
+   cells theme.rs size_cell N100 / border N300 / picked B300 / default B100) */
+.q-slash-none { height: 32px; display: flex; align-items: center; padding: 0 12px; color: var(--q-ds-muted-fg); font-size: 14px; }
+.q-size-picker.q-pop { padding: 0; }
+.q-size-head { margin: 12px 0; padding: 0 12px; height: 20px; display: flex; justify-content: space-between; font-size: 12px; line-height: 20px; color: var(--q-ds-muted-fg); }
+.q-size-count { flex: none; width: 36px; margin-left: 8px; color: var(--q-ds-fg); }
+.q-size-grid { margin: 0 12px 12px; cursor: pointer; }
+.q-size-line { display: flex; gap: 6px; }
+.q-size-line + .q-size-line { margin-top: 6px; }
+.q-size-cell { flex: 1; box-sizing: border-box; background: #f7f7f7; border: 2px solid #eaebeb; }
+.q-size-cell.q-size-on { background: #9cc0fa; border-color: #9cc0fa; }
+.q-size-cell.q-size-def { background: #e3edfd; border-color: #e3edfd; cursor: not-allowed; }
+.q-dark .q-size-cell { background: #2a2a2a; border-color: #3a3a3a; }
+.q-dark .q-size-cell.q-size-on { background: #3a6fc4; border-color: #3a6fc4; }
+.q-dark .q-size-cell.q-size-def { background: #23324a; border-color: #23324a; }

@@ -33,5 +33,6 @@ export function useHang(on: () => Rect | null, { placement = "bottom-start", off
     middleware: [gap(offset), flip(() => ({ padding: room(pad), fallbackPlacements: fallback })), shift(() => ({ padding: room(pad), crossAxis: true }))],
     whileElementsMounted: autoUpdate,
   });
-  return { ref: f.refs.setFloating, style: { ...f.floatingStyles, visibility: f.isPositioned ? undefined : "hidden" } as CSSProperties, placement: f.placement, update: f.update };
+  // unseen until placed, but not visibility: hidden, which would keep a field's autoFocus from taking
+  return { ref: f.refs.setFloating, style: { ...f.floatingStyles, opacity: f.isPositioned ? undefined : 0 } as CSSProperties, placement: f.placement, update: f.update };
 }

@@ -107,14 +107,14 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
   return createPortal(
     <div ref={el => { bar.current = el; hang.ref(el) }} className="qb-table-toolbar" style={hang.style} onPointerDown={ev => ev.stopPropagation()}>
       {merged ? (
-        <Tooltip label={tr(e, "拆分单元格")}><Button size="icon" data-tb="split" onClick={() => ctl.run({ op: "tableUnmerge" })}><Icon name="editor/split-cells" /></Button></Tooltip>
+        <Tooltip label={tr(e, "拆分单元格")}><Button size="icon" data-tb="split" aria-label={tr(e, "拆分单元格")} onClick={() => ctl.run({ op: "tableUnmerge" })}><Icon name="editor/split-cells" /></Button></Tooltip>
       ) : (
-        <Tooltip label={tr(e, "合并单元格")}><Button size="icon" data-tb="merge" disabled={n < 2} onClick={() => ctl.run({ op: "tableMerge" })}><Icon name="editor/merge-cells" /></Button></Tooltip>
+        <Tooltip label={tr(e, "合并单元格")}><Button size="icon" data-tb="merge" aria-label={tr(e, "合并单元格")} disabled={n < 2} onClick={() => ctl.run({ op: "tableMerge" })}><Icon name="editor/merge-cells" /></Button></Tooltip>
       )}
       {sep}
       <Popover>
         <Tooltip label={tr(e, "单元格背景颜色")}>
-          <PopoverTrigger asChild><Button size="icon" data-tb="bg"><Icon name="editor/palette" /></Button></PopoverTrigger>
+          <PopoverTrigger asChild><Button size="icon" data-tb="bg" aria-label={tr(e, "单元格背景颜色")}><Icon name="editor/palette" /></Button></PopoverTrigger>
         </Tooltip>
         <PopoverContent className="qb-table-bgpanel">
           <div className="qb-table-bgtitle">{tr(e, "单元格背景颜色")}</div>
@@ -132,7 +132,7 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
       {sep}
       <Menu modal={false}>
         <MenuTrigger asChild>
-          <Button data-tb="turn" className="qb-table-drop"><Icon name={`editor/${turnIcon}`} /><Icon name="chevron-down" size={14} /></Button>
+          <Button data-tb="turn" className="qb-table-drop" aria-label={tr(e, "转换为")}><Icon name={`editor/${turnIcon}`} /><Icon name="chevron-down" size={14} /></Button>
         </MenuTrigger>
         <MenuContent>
           {TURN.map(x => (
@@ -144,7 +144,7 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
       {sep}
       <Menu modal={false}>
         <MenuTrigger asChild>
-          <Button data-tb="align" className="qb-table-drop"><Icon name={`editor/align-${align === "justify" ? "left" : align}`} /><Icon name="chevron-down" size={14} /></Button>
+          <Button data-tb="align" className="qb-table-drop" aria-label={tr(e, "对齐方式")}><Icon name={`editor/align-${align === "justify" ? "left" : align}`} /><Icon name="chevron-down" size={14} /></Button>
         </MenuTrigger>
         <MenuContent>
           {(["left", "center", "right"] as const).map(a => (
@@ -161,18 +161,18 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
       {sep}
       {MARKS.map(([m, icon, label, keys, md]) => (
         <Tooltip key={m} label={<>{tr(e, label)} <span className="qb-table-keys">{keys}</span><div className="qb-table-md">{tr(e, md)}</div></>}>
-          <Button size="icon" className="qb-table-toggle" data-tb={m} selected={markOn(m)} aria-pressed={markOn(m)} onClick={() => ctl.run({ op: "toggleMark", mark: m })}><Icon name={`editor/${icon}`} /></Button>
+          <Button size="icon" className="qb-table-toggle" data-tb={m} aria-label={tr(e, label)} selected={markOn(m)} aria-pressed={markOn(m)} onClick={() => ctl.run({ op: "toggleMark", mark: m })}><Icon name={`editor/${icon}`} /></Button>
         </Tooltip>
       ))}
       <Tooltip label={<>{tr(e, "转为公式")}<div className="qb-table-md">{tr(e, "$$文字$$")}</div></>}>
-        <Button size="icon" className="qb-table-toggle" data-tb="equation" onClick={() => {
+        <Button size="icon" className="qb-table-toggle" data-tb="equation" aria-label={tr(e, "转为公式")} onClick={() => {
           const g = e.session.generation();
           ctl.run({ op: "tableToEquations" } as unknown as BlocksOp);
           if (e.session.generation() === g) toast(e, tr(e, "单元格里没有能转为公式的文字"));
         }}><Icon name="editor/sigma" /></Button>
       </Tooltip>
       <span className="qb-table-split">
-        <Button size="icon" data-tb="color" onClick={() => color(lt, lb)}><Glyph t={lt} b={lb} /></Button>
+        <Button size="icon" data-tb="color" aria-label={tr(e, "文字颜色")} onClick={() => color(lt, lb)}><Glyph t={lt} b={lb} /></Button>
         <Popover>
           <PopoverTrigger asChild><Button size="icon" className="qb-table-chev" data-tb="color-more"><Icon name="chevron-down" size={14} /></Button></PopoverTrigger>
           <PopoverContent className="qb-table-bgpanel" data-colorpanel>

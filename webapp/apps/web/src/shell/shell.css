@@ -27,6 +27,10 @@
 .q-card-face { position: absolute; inset: 0; border-radius: 19px; background: var(--q-bg-body); overflow: hidden; box-shadow: inset 0 0 0 0.5px var(--q-line-sheet); }
 .q-card-ring { position: absolute; inset: -3px; border-radius: 22px; box-shadow: inset 0 0 0 3px var(--q-ring-sheet); opacity: 0; transition: opacity 120ms; pointer-events: none; }
 .q-card:hover .q-card-ring, .q-card[data-menu] .q-card-ring { opacity: 1; }
+/* the page's keys' ring (page_keys.rs) and 批量管理's checked cards: the selection's colour */
+.q-card[data-key-ring] .q-card-ring, .q-card[data-picked] .q-card-ring { opacity: 1; box-shadow: inset 0 0 0 3px var(--q-primary); }
+[data-testid=tree] [data-key-ring] { box-shadow: inset 0 0 0 2px var(--q-primary); }
+.q-folder[data-key-ring], .q-folder[data-picked] { outline: 3px solid var(--q-primary); outline-offset: 3px; border-radius: 20px; }
 
 /* A folder card (folder_card.rs): back plate, three papers, frosted front; hover lifts the papers. */
 .q-folder { position: relative; }

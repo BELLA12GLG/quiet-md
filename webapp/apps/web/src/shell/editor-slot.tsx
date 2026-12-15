@@ -2,7 +2,7 @@
 // hooks — page links open in the shell, titles and glyphs come from its entries, toasts are its own.
 // The app passes `Editor={EditorSlot}` to `<Shell>`.
 import { useMemo, useRef } from "react";
-import { Editor, registerBlock, registerFormatTool, registerHighlighter, registerInline, registerKeyHandler, registerMarkClass, type EditorHooks } from "@quiet/editor";
+import { Editor, registerAside, registerBlock, registerCommenter, registerFormatTool, registerHighlighter, registerInline, registerKeyHandler, registerMarkClass, type EditorHooks } from "@quiet/editor";
 import { install } from "@quiet/blocks";
 import { installLater } from "./lazy";
 import type { Engine } from "@quiet/core";
@@ -17,7 +17,8 @@ let installed = false;
 function once(engine: Engine | null) {
   if (installed) return;
   installed = true;
-  const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler };
+  // every slot L2 offers (`slots` in @quiet/editor): 评论 rides on the aside and the commenter
+  const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler, registerAside, registerCommenter };
   // L3's blocks (code highlighting from the engine when it has it), L8's 画板, L7's 数据库
   install(slots, { engine: engine && "highlight" in engine ? engine as never : undefined });
   installLater(slots);
@@ -32,6 +33,7 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
   // editor under the caret (a title typed changes the store on each key)
   const cur = useRef(c); cur.current = c;
   const pinned = s.prefs.outlinePinned.includes(path);
+  const md = s.entry(path)?.kind === "md";
   const hooks: EditorHooks = useMemo(() => ({
     openDoc: (id) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}` }),
     docTitle: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.title ?? null,
@@ -44,13 +46,19 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
     },
     subPages: () => s.children(path).map((e) => ({ id: e.path, title: e.title, icon: e.icon })),
     user: s.prefs.name || undefined,
-    toast: (m, kind = "info", action) => toast(m, action ? { action: { label: action.label, onClick: action.run } } : {}, kind),
+    toast: (m, kind = "info", action, description) => toast(m, { ...(action ? { action: { label: action.label, onClick: action.run } } : {}), ...(description ? { description } : {}) }, kind),
     // 目录: on the left, as the desktop's (it has no setting for the side); folded to its button unless pinned
     outline: "left",
     outlinePinned: pinned,
     onOutlinePinned: (p) => s.setPrefs((x) => { x.outlinePinned = [...x.outlinePinned.filter((q) => q !== path), ...(p ? [path] : [])]; }),
     outlineOpen, onOutlineOpen, onOutlineAvailable,
-  }), [s, path, root, s.prefs.name, pinned, outlineOpen, onOutlineOpen, onOutlineAvailable]);
+    // a Markdown file offers only what Markdown keeps (menus.rs markdown_ok); 复制为 Markdown through the engine's export
+    markdown: md,
+    toMarkdown: (xml, title) => {
+      const w = (cur.current.engine ?? cur.current.docs.engineNow) as (Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } }) | null;
+      return w?.wasm ? w.wasm.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;
+    },
+  }), [s, path, root, s.prefs.name, pinned, md, outlineOpen, onOutlineOpen, onOutlineAvailable]);
   const lang = getLang() === "zh" ? "zh-CN" : getLang();
   // The same element while nothing it shows changed: the shell renders afresh on every store change
   // (a title typed changes the store on each key), and a render of the editor from above writes its

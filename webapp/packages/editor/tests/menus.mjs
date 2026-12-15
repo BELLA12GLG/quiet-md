@@ -44,11 +44,11 @@ for (const [w, h, phone] of [[1440, 900, false], [390, 844, true]]) for (const d
   // the slash menu, at the bottom (above the caret), at the top (below it)
   for (const [name, n, y] of [["slash-bottom", 300, vh - 60], ["slash-top", 310, 40]]) {
     await endOf(await place(n, y));
-    await p.keyboard.type("/"); await p.waitForSelector(".q-slash"); await p.waitForTimeout(150);
+    await p.keyboard.type(" /"); await p.waitForSelector(".q-slash"); await p.waitForTimeout(150); // after a space, as view.rs maybe_open_slash
     const m = await rect(".q-slash"), c = (await caret())?.[0];
     expect(m && inside(m, w, vh) && c && !overlap(m, c), `${tag} ${name}: menu ${str(m)} inside, clear of the caret ${str(c)}`);
     await shot(name);
-    await close(); await p.keyboard.press("Backspace");
+    await close(); await p.keyboard.press("Backspace"); await p.keyboard.press("Backspace");
   }
 
   // the slash menu at the window's right: a line ending near the right edge (a phone's column is the window)
@@ -57,7 +57,7 @@ for (const [w, h, phone] of [[1440, 900, false], [390, 844, true]]) for (const d
     await endOf(loc);
     await p.keyboard.type(" xxxxxxxxxx", { delay: 0 });
     for (let i = 0; i < 40; i++) { const c = (await caret())?.[0]; if (c && c.right > w - 60) break; await p.keyboard.type("x") }
-    await p.keyboard.type("/"); await p.waitForSelector(".q-slash"); await p.waitForTimeout(150);
+    await p.keyboard.type(" /"); await p.waitForSelector(".q-slash"); await p.waitForTimeout(150); // after a space, as view.rs maybe_open_slash
     const m = await rect(".q-slash"), c = (await caret())?.[0];
     expect(m && inside(m, w, vh) && c && !overlap(m, c), `${tag} slash-right: menu ${str(m)} inside, clear of the caret ${str(c)}`);
     await shot("slash-right");

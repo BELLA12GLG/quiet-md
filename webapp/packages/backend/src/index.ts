@@ -43,7 +43,12 @@ export interface SyncState {
   status: "idle" | "syncing" | "offline" | "error" | "locked";
   message?: string;
   unsynced: number;
+  /** Each synced top-level folder that wants a look (cloud/ui/sidebar.rs `mark`), by its path: up to date
+   *  it is absent. `line` is what the mark's tooltip says. */
+  roots?: Record<Path, RootSync>;
 }
+
+export interface RootSync { state: "syncing" | "downloading" | "paused" | "offline" | "attention"; line: string }
 
 export interface Version { id: string; at: number; device: string; size: number }
 
@@ -71,6 +76,8 @@ export interface Backend {
   /** A picture or attachment as a URL the page can show (blob: on the web). */
   assetUrl(doc: Path, src: string): Promise<string>;
   putAsset(doc: Path, name: string, bytes: Uint8Array): Promise<string>;
+  /** A page's file written as it is, not as the page (导入 Markdown 文件 keeps the file's own text). */
+  writeFile?(path: Path, bytes: Uint8Array): Promise<number>;
   /** Titles and text; `block`: the block that matched, where the host knows it. */
   search(query: string, limit?: number): Promise<{ path: Path; title: string; snippet: string; block?: string }[]>;
   versions(path: Path): Promise<Version[]>;

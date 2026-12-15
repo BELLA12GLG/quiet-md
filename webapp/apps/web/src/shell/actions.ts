@@ -26,8 +26,18 @@ export async function make(c: ShellCtx, kind: Make, parent: Path, how: { newTab?
     if (parent !== rootOf(parent)) c.store.toggleExpanded(parent, true);
     if (kind === "folder") { c.ui.rename(e.path); return e; }
     c.store.open({ t: "doc", path: e.path }, how);
+    // the new page has the keys, its caret in the title (tree.rs `new_child` focuses the editor)
+    if (kind === "doc" || kind === "md") focusNew();
     return e;
   } catch (err) { toast(t("无法新建", "Couldn't create it"), { description: String((err as Error).message ?? err) }, "error"); return null; }
+}
+
+/** Once the new page's editor is up (it loads beside the shell), the caret into it: at its start, the title. */
+function focusNew(tries = 40) {
+  const el = document.querySelector<HTMLElement>("[data-testid=pane][data-active] [data-testid=doc-view] [contenteditable=true], [data-testid=doc-view] [contenteditable=true]");
+  if (!el) { if (tries > 0) setTimeout(() => focusNew(tries - 1), 50); return; }
+  if (el.contains(document.activeElement)) return;
+  el.focus({ preventScroll: true });
 }
 
 /** 从 CSV 新建数据库: pick a .csv, the table engine turns it into a 数据库 beside the others in `parent` (its first row the columns). */
