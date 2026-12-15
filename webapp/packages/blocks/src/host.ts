@@ -29,7 +29,11 @@ export type BlocksOp =
   | { op: "replyComment"; id: string; author: string; spans: Span[] }
   | { op: "reactComment"; id: string; reply: string; who: string; emoji: string }
   | { op: "solveComment"; id: string; by: string | null }
-  | { op: "deleteComment"; id: string };
+  | { op: "deleteComment"; id: string }
+  | { op: "editReply"; id: string; reply: string; spans: Span[] }
+  | { op: "deleteReply"; id: string; reply: string }
+  /** An equation, button or reminder replaced in place, its marks kept (one undo step). */
+  | { op: "setInline"; block: BlockId; offset: number; object: InlineObject };
 
 /** A cell selection as the engine keeps it (`CellSel`): `kind` says a row or column bar chose it. */
 export interface CellSelection { table: BlockId; rows: [number, number]; cols: [number, number]; kind?: "range" | "rows" | "cols" }

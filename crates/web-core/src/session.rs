@@ -480,6 +480,16 @@ impl Session {
             "endGroup" => self.core.end_group(),
             "breakCoalescing" => self.core.break_coalescing(),
             name if name.starts_with("table") => self.table_op(name, op)?,
+            "setInline" => {
+                // An inline object edited in place (formula, button, reminder): its marks kept, one undo step.
+                let p = self.pos_in(&json!({ "block": op["block"], "offset": op["offset"] })).ok_or("setInline needs `block` and `offset`")?;
+                match render::inline_of(&op["object"]).ok_or("unknown inline object")? {
+                    InlineKind::Equation(src) => self.core.set_equation_source(p, &src),
+                    InlineKind::Button(b) => self.core.set_button(p, &b),
+                    InlineKind::Reminder(r) => self.core.set_reminder(p, &r),
+                    _ => return Err("setInline takes an equation, a button or a reminder".into()),
+                }
+            }
             "addComment" | "addPageComment" | "replyComment" | "editReply" | "deleteReply" | "reactComment" | "solveComment" | "deleteComment" => {
                 let made = self.comment_op(name, op)?;
                 let mut out = self.diff();

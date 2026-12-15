@@ -360,3 +360,15 @@ fn comments_threads_and_replies() {
     assert!(page["comment"].is_string());
     assert_eq!(s.threads()[0]["whole"], true);
 }
+
+#[test]
+fn inline_objects_edited_in_place() {
+    let mut s = open("<title>T</title><p>a <b><latex>x</latex></b> b</p>");
+    let p = s.roots()[0];
+    run(&mut s, json!({ "op": "setInline", "block": p, "offset": 2, "object": { "t": "equation", "latex": "y^2" } }));
+    let sp = &s.block(p)["spans"][1];
+    assert_eq!(sp["marks"]["inline"]["latex"], "y^2");
+    assert_eq!(sp["marks"]["bold"], true);
+    run(&mut s, json!({ "op": "undo" }));
+    assert_eq!(s.block(p)["spans"][1]["marks"]["inline"]["latex"], "x");
+}
