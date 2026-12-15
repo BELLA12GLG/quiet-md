@@ -2670,4 +2670,5 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("手动排序时，文件夹不能单独排序", "En tri manuel, un dossier ne peut pas avoir son propre tri"),
     ("点击文件夹名时展开", "Cliquer sur le nom d’un dossier le déplie"),
     ("关闭后，点文件夹名只打开文件夹页，点左侧箭头才展开或收起。", "Désactivé, le nom ouvre seulement la page du dossier ; sa flèche le déplie et le replie."),
+    ("全部文件夹", "Tous les dossiers"),
 ];

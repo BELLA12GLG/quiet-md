@@ -2666,4 +2666,5 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("手动排序时，文件夹不能单独排序", "Con el orden manual, las carpetas no pueden ordenarse por separado"),
     ("点击文件夹名时展开", "Al hacer clic en el nombre de una carpeta, se despliega"),
     ("关闭后，点文件夹名只打开文件夹页，点左侧箭头才展开或收起。", "Desactivado, el nombre solo abre la página de la carpeta; su flecha la despliega y la pliega."),
+    ("全部文件夹", "Todas las carpetas"),
 ];

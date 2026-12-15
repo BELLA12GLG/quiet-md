@@ -2669,4 +2669,5 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("手动排序时，文件夹不能单独排序", "Elle sıralamada klasörler ayrı sıralanamaz"),
     ("点击文件夹名时展开", "Klasör adına tıklamak onu açar"),
     ("关闭后，点文件夹名只打开文件夹页，点左侧箭头才展开或收起。", "Kapalıyken ad yalnızca klasörün sayfasını açar; klasörü soldaki ok açar ve kapatır."),
+    ("全部文件夹", "Tüm klasörler"),
 ];
