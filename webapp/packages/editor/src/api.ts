@@ -3,7 +3,7 @@ import type { BlockId, Change, DocSession, Op, Pos, Selection } from "@quiet/cor
 import type { Backend } from "@quiet/backend";
 import type { EditorStore } from "./store";
 
-export interface EditorApi {
+export interface EditorApi extends EditorHooks {
   readonly store: EditorStore;
   readonly session: DocSession;
   readonly backend: Backend | null;
@@ -29,6 +29,8 @@ export interface EditorApi {
   redraw(ids?: BlockId[]): void;
   /** Interface strings, keyed by the Chinese source. */
   t(zh: string): string;
+  /** The interface language (BCP 47, "zh-CN" by default): for third-party UI such as Excalidraw's. */
+  readonly lang: string;
 }
 
 /** What only the app shell knows, handed through the editor to the blocks (L3's BlockHost): all optional. */

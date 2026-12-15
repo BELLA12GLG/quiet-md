@@ -1,6 +1,10 @@
-// src/code/highlight.ts against what src/highlight.rs does (its own tests, plus cases read off its
-// rules). node --experimental-strip-types test/highlight.test.ts
-import { spans } from "../src/code/highlight.ts";
+// The engine's highlighter (fdl_core::highlight in wasm, as src/code/highlight.ts gets it) against
+// what the desktop's src/highlight.rs does (its own tests, plus cases read off its rules).
+// Needs the wasm built (webapp/packages/core: npm run dev:wasm). node --experimental-strip-types test/highlight.test.ts
+import { spans, setHighlighter } from "../src/code/highlight.ts";
+// @ts-ignore: a Node helper of @quiet/core's tests
+import { engine } from "../../core/test/load.mjs";
+setHighlighter(engine.highlight);
 
 let failed = 0;
 const kinds = (lang: string, text: string) => spans(lang, text).map(s => [text.slice(s.from, s.to), s.cls]);
@@ -28,7 +32,7 @@ eq("rust block comment, struct", kinds("Rust", "/* a\nb */ pub struct P(Option<i
   ["/* a\nb */", "comment"], ["pub", "keyword"], ["struct", "keyword"], ["P", "title"], ["Option", "type"], ["i32", "type"], ["Some", "literal"], ["1.5e3", "number"],
 ]);
 // UTF-16 offsets: a CJK name and an emoji (a surrogate pair) before a string
-eq("rust utf-16", spans("Rust", "let 名字 = \"😀\"; // é"), [
+eq("rust utf-16", spans("Rust", "let 名字 = \"😀\"; // é").map(s => ({ from: s.from, to: s.to, cls: s.cls })), [
   { from: 0, to: 3, cls: "keyword" }, { from: 9, to: 13, cls: "string" }, { from: 15, to: 19, cls: "comment" },
 ]);
 

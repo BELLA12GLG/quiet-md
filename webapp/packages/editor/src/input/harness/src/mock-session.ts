@@ -3,7 +3,7 @@
 // as Feishu does them (an empty list item turns into text, a heading's Enter makes text), marks with
 // a pending set at a collapsed caret, undo/redo by snapshots, and `receive` standing in for another
 // device's edit (JSON: {block, offset, text}). Offsets are UTF-16 like the contract's.
-import type { BlockId, BlockKind, Change, Copied, DocSession, Mark, Marks, Op, Pos, RenderBlock, Selection, Span } from "@quiet/core";
+import type { BlockId, BlockKind, Change, Copied, DocSession, Extra, Thread, Typing, Mark, Marks, Op, Pos, RenderBlock, Selection, Span } from "@quiet/core";
 
 interface Blk { id: BlockId; kind: BlockKind; text: string; marks: Marks[]; depth: number }
 interface Snap { blocks: Blk[]; sel: Selection }
@@ -255,6 +255,12 @@ export class MockSession implements DocSession {
 
   copy(): Copied | null { return null }
   serialize(): Uint8Array { return new TextEncoder().encode(this.texts().join("\n")) }
+  extra(): Extra { return null }
+  threads(): Thread[] { return [] }
+  props(): string | null { return null }
+  setTyping(_t: Typing) {}
+  wordAt(_block: BlockId, _offset: number): [number, number] | null { return null }
+  docxml(): string { return this.texts().map(t => `<p>${t.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`).join("") }
   receive(bytes: Uint8Array): Change {
     const { block, offset, text } = JSON.parse(new TextDecoder().decode(bytes)) as { block: BlockId; offset: number; text: string };
     const b = this.get(block);

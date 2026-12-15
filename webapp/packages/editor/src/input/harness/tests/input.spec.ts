@@ -173,6 +173,22 @@ test("Korean 2-set: consecutive syllables are never doubled (#748)", async ({ pa
   await same(page);
 });
 
+test("Korean: an IME that unmarks a syllable and sends it again as insertText (#748)", async ({ page }) => {
+  await caret(page, 1, 0);
+  for (const [steps, commit] of [[["ㅇ", "아", "안"], "안"], [["ㄴ", "녀", "녕"], "녕"], [["ㅎ", "하"], "하"], [["ㅅ", "세"], "세"], [["ㅇ", "요"], "요"]] as [string[], string][])
+    await fakeCompose(page, steps, commit, "unmark");
+  await page.keyboard.insertText(" ");
+  expect(await texts(page)).toEqual(["안녕하세요 "]);
+  await same(page);
+});
+
+test("Korean typed twice on purpose: the same syllable composed again is kept", async ({ page, browserName }) => {
+  await caret(page, 1, 0);
+  for (let i = 0; i < 2; i++) await fakeCompose(page, ["ㅇ", "아", "안"], "안", browserName === "webkit" ? "safari" : "chrome");
+  expect(await texts(page)).toEqual(["안안"]);
+  await same(page);
+});
+
 test("Korean as iOS sends it without composition (replacement per jamo, #748)", async ({ page }) => {
   await caret(page, 1, 0);
   await iosKoreanReplace(page, [["ㅎ", "하", "한"], ["ㄱ", "그", "글"]]);

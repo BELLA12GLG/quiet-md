@@ -40,7 +40,7 @@ export async function cdpCompose(cdp: CDPSession, steps: string[], commit: strin
   if (commit !== null) await cdp.send("Input.insertText", { text: commit });
 }
 
-export type Order = "chrome" | "safari" | "firefox" | "ios26";
+export type Order = "chrome" | "safari" | "firefox" | "ios26" | "unmark";
 
 /** A scripted composition for engines without a CDP IME (WebKit, Firefox): the events and DOM writes
  *  in the order that engine's IME sends them, the DOM edited as the engine edits it (the marked text
@@ -105,6 +105,17 @@ export async function fakeCompose(p: Page, steps: string[], commit: string, orde
       put(commit as string);
       ev("input", { inputType: "insertCompositionText", data: commit, isComposing: true });
       ev("compositionend", { data: commit });
+      if (order === "unmark") {
+        // An IME that unmarks the syllable and then sends it again as plain text (#748's analysis):
+        // the browser would insert it a second time unless the page cancels it.
+        const be = new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertText", data: commit as string });
+        if (root.dispatchEvent(be)) {
+          const at = sel.focusOffset;
+          text.insertData(at, commit as string);
+          sel.setBaseAndExtent(text, at + (commit as string).length, text, at + (commit as string).length);
+          ev("input", { inputType: "insertText", data: commit, isComposing: false });
+        }
+      }
     }
   }, [steps, commit, order] as const);
   await p.waitForTimeout(20);

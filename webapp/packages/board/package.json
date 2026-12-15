@@ -1,0 +1,43 @@
+{
+  "name": "@quiet/board",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css",
+    "./vite": "./vite.ts"
+  },
+  "scripts": {
+    "playground": "vite playground --port 5297",
+    "build:playground": "vite build playground",
+    "test": "node test/run.mjs",
+    "shots": "node test/shots.mjs",
+    "typecheck": "tsc -b",
+    "build:parts": "scripts/build-parts.sh"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "dependencies": {
+    "@quiet/core": "*",
+    "@quiet/backend": "*",
+    "@excalidraw/excalidraw": "0.18.0-3a317b5",
+    "@quiet/ui": "*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "vite": "^8.0.0",
+    "playwright": "^1.57.0",
+    "@quiet/editor": "*",
+    "@tailwindcss/vite": "^4.3.0",
+    "tailwindcss": "^4.3.0"
+  }
+}

@@ -7,6 +7,7 @@ import { loadEngine } from "@quiet/core/engine";
 import type { BlockId, Change, Op, RenderBlock, Span } from "@quiet/core";
 import type { BlockHost, BlocksOp, BlocksSession } from "../src/host";
 import { install } from "../src/index";
+import { setHighlighter } from "../src/code/highlight";
 import { mockBackend } from "./backend";
 import { CommentsDemo } from "../src/comments/demo";
 import { withExtras } from "./extras";
@@ -116,6 +117,7 @@ function App() {
   const doc = q.get("doc") === "extra" ? extra : allBlocks;
   useEffect(() => {
     loadEngine().then(engine => {
+      setHighlighter(engine.highlight);
       const raw = engine.open(new TextEncoder().encode(doc), "xml", "gallery.xml");
       const session = withExtras(raw) as BlocksSession;
       const store = new Store();
