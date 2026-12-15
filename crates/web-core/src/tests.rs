@@ -483,6 +483,18 @@ fn a_siyuan_export_comes_in_with_its_report() {
     assert!(entries.iter().any(|e| e["id"] == top.as_str() && e["title"] == "读书笔记"), "{list}");
     assert!(entries.iter().any(|e| e["title"] == "全部块类型"), "{list}");
     assert!(!r["block_refs"].as_array().unwrap().is_empty() && r["attributes"].as_u64().unwrap() > 0, "{r}");
+    // its database a 数据表, as the desktop's import makes it: a .sqlite file, and the page shows it
+    assert_eq!(r["tables"].as_array().map(|t| t.len()), Some(1), "{r}");
+    assert!(r["table_losses"].is_object(), "{r}");
+    fn walk(at: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        use fdl_core::vfs::PathExt;
+        for e in fdl_core::vfs::read_dir(at).into_iter().flatten().flatten() { let p = e.path(); if p.fs_is_dir() { walk(&p, out) } else { out.push(p) } }
+    }
+    let mut all = vec![];
+    walk(dir.path(), &mut all);
+    let sheet = all.iter().find(|p| p.extension().is_some_and(|x| x == "sqlite")).unwrap_or_else(|| panic!("no .sqlite in {all:?}"));
+    assert!(!fdl_core::table::sqlite::load(sheet).unwrap().tables.is_empty());
+    assert!(all.iter().any(|p| p.extension().is_some_and(|x| x == "xml") && fdl_core::vfs::read_to_string(p).unwrap_or_default().contains("<datatable ")), "no page shows it");
     // the export was a file only while it was read
     { use fdl_core::vfs::PathExt; assert!(!std::path::Path::new("/tmp/quiet-siyuan").fs_exists()); }
 }
