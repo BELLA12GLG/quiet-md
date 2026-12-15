@@ -16,7 +16,7 @@ async function page(doc, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 1440, height: 900 }, deviceScaleFactor: 2, permissions: ["clipboard-read", "clipboard-write"] });
   const p = await ctx.newPage();
   p.on("pageerror", e => { console.log("  pageerror:", e.message); failed++ });
-  await p.goto(`${base}?doc=${doc}${opts.dark ? "&dark=1" : ""}`);
+  await p.goto(`${base}?doc=${doc}${opts.dark ? "&dark=1" : ""}${opts.q ? "&" + opts.q : ""}`);
   await p.waitForSelector(".q-root");
   return p;
 }
@@ -45,6 +45,45 @@ await check("typing into an empty document", async () => {
   const s = await sel(p);
   expect(s.head.offset === 8, JSON.stringify(s));
   if (shots) await p.screenshot({ path: `${shots}/type.png` });
+});
+
+await check("a parent re-rendering on every key (fresh hooks and onChange): caret, selection and composition hold", async () => {
+  const p = await page("empty", { q: "rerender=1" });
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("Hello world", { delay: 15 });
+  let x = await xml(p), s = await sel(p);
+  expect(x.includes("<p>Hello world</p>"), x);
+  expect(s.head.offset === 11, "caret after English " + JSON.stringify(s));
+  // Chinese through the browser's own composition (CDP: compositionstart/update/end, as an IME)
+  const cdp = await p.context().newCDPSession(p);
+  for (const [steps, word] of [[["n", "ni", "ni h", "ni ha", "ni hao"], "你好"], [["s", "shi", "shi j", "shi jie"], "世界"]]) {
+    for (const t of steps) { await cdp.send("Input.imeSetComposition", { text: t, selectionStart: t.length, selectionEnd: t.length }); await p.waitForTimeout(15) }
+    await cdp.send("Input.insertText", { text: word });
+    await p.waitForTimeout(30);
+  }
+  await p.keyboard.type("abc", { delay: 15 });
+  x = await xml(p); s = await sel(p);
+  expect(x.includes("<p>Hello world你好世界abc</p>"), x);
+  expect(s.head.offset === 18 && s.anchor.offset === 18, "caret after Chinese " + JSON.stringify(s));
+  // the DOM caret agrees with the core's
+  expect(await p.evaluate(() => { const r = getSelection().getRangeAt(0); const pre = document.createRange(); pre.selectNodeContents(r.startContainer.parentElement.closest("[data-text]")); pre.setEnd(r.startContainer, r.startOffset); return pre.toString().length }) === 18, "DOM caret");
+  // a selection survives the re-renders and typing replaces it
+  for (let i = 0; i < 3; i++) { await p.keyboard.press("Shift+ArrowLeft"); await p.waitForTimeout(40) }
+  s = await sel(p);
+  expect(s.anchor.offset === 18 && s.head.offset === 15, "selection " + JSON.stringify(s));
+  await p.keyboard.type("!", { delay: 15 });
+  x = await xml(p);
+  expect(x.includes("<p>Hello world你好世界!</p>"), x);
+  // composing over the middle of a line
+  for (let i = 0; i < 5; i++) { await p.keyboard.press("ArrowLeft"); await p.waitForTimeout(40) }
+  for (const t of ["z", "zh", "zho", "zhon", "zhong"]) { await cdp.send("Input.imeSetComposition", { text: t, selectionStart: t.length, selectionEnd: t.length }); await p.waitForTimeout(15) }
+  await cdp.send("Input.insertText", { text: "中" });
+  await p.keyboard.type("x", { delay: 15 });
+  x = await xml(p); s = await sel(p);
+  expect(x.includes("<p>Hello world中x你好世界!</p>"), x);
+  expect(s.head.offset === 13, "caret mid-line " + JSON.stringify(s));
+  const renders = await p.evaluate(() => window.__renders);
+  expect(renders > 30, "the parent re-rendered only " + renders + " times");
 });
 
 await check("Enter splits, Backspace merges", async () => {

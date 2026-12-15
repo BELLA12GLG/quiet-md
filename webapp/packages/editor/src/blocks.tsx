@@ -102,16 +102,28 @@ export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: n
   return out;
 }
 
+/** A text element's children, made again only when the block's own version or nonce moves (or its
+ *  highlight or read-only state). The browser types into these text nodes before the core hears of
+ *  it; a render for any other reason (the parent's, a new context) must hand React the same element
+ *  so it leaves them alone: re-rendering the last text React drew puts the caret at the start of
+ *  the node and breaks a composition. */
+export function useStableText(api: EditorApi, id: BlockId, make: () => ReactNode, highlight?: { from: number; to: number; cls: string }[]): ReactNode {
+  const key = `${api.store.version(id)}:${api.store.nonce(id)}:${api.readOnly ? 1 : 0}:${highlight ? highlight.map(h => `${h.from},${h.to},${h.cls}`).join(";") : ""}`;
+  const memo = useRef<{ key: string; node: ReactNode } | null>(null);
+  if (memo.current?.key !== key) memo.current = { key, node: make() };
+  return memo.current.node;
+}
+
 /** A block's editable text. Empty: a <br> so the caret has a line; ending in "\n": another, so the
  *  last line shows. */
 export function Text({ id, spans, ph, className, highlight, tag: Tag = "div" }: { id: BlockId; spans: Span[]; ph?: string; className?: string; highlight?: { from: number; to: number; cls: string }[]; tag?: "div" | "pre" }) {
   const api = useContext(Ctx);
   const empty = spans.length === 0 || spans.every(s => s.text === "");
   const trailing = !empty && spans[spans.length - 1]!.text.endsWith("\n") && !spans[spans.length - 1]!.marks.inline;
+  const content = useStableText(api, id, () => <>{renderSpans(spans, id, highlight, api)}{(empty || trailing) && <br data-skip="" />}</>, highlight);
   return (
     <Tag key={api.store.nonce(id)} className={`q-text ${className ?? ""}`} data-text={id} data-empty={empty ? "" : undefined} data-ph={empty && !api.readOnly ? ph : undefined}>
-      {renderSpans(spans, id, highlight, api)}
-      {(empty || trailing) && <br data-skip="" />}
+      {content}
     </Tag>
   );
 }

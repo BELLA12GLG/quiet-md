@@ -11,7 +11,7 @@ import { TITLE } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
 import type { EditorApi, EditorHooks } from "./api";
 import { EditorStore } from "./store";
-import { BlockList, Cover, Ctx, kindIcon, renderSpans } from "./blocks";
+import { BlockList, Cover, Ctx, kindIcon, renderSpans, useStableText } from "./blocks";
 import { BLOCK_SEL, collapsed, domToPos, inTableCell, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
 import { handleKey, blockText } from "./keymap";
 import { onCopy, onPaste, insertFiles } from "./clipboard";
@@ -184,8 +184,22 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     return c;
   }, [store, applyChange]);
 
+  // The hooks as of the last render, without making a new api: a shell that passes a fresh object
+  // (or fresh callbacks) on every render must not re-render every block. Functions are called
+  // through the ref, so the latest one runs; the api is made again only when a value (user,
+  // readOnly…) or the set of hooks changes.
+  const hooksRef = useRef(hooks);
+  hooksRef.current = hooks;
+  const hookSig = hooks ? Object.keys(hooks).sort().map(k => { const v = (hooks as Record<string, unknown>)[k]; return typeof v === "function" ? `${k}()` : `${k}=${typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)}` }).join("|") : "";
+  const liveHooks = useMemo(() => {
+    const h = hooksRef.current as Record<string, unknown> | undefined;
+    if (!h) return {};
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(h)) out[k] = typeof h[k] === "function" ? (...a: unknown[]) => ((hooksRef.current as Record<string, unknown> | undefined)?.[k] as ((...a: unknown[]) => unknown) | undefined)?.(...a) : h[k];
+    return out as EditorHooks;
+  }, [hookSig]);
   const api: EditorApi = useMemo(() => ({
-    ...hooks,
+    ...liveHooks,
     store, session, backend, docPath, dark, look, path: docPath ?? "", t, lang,
     subscribe: (id, l) => store.subscribeBlock(id, l),
     parentOf: id => store.parents.get(id) ?? null,
@@ -202,7 +216,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       if (rootRef.current?.contains(document.activeElement)) decorate(session.selection(), true);
       for (const l of changed.current) l();
     },
-  }), [store, session, backend, docPath, dark, look, lang, exec, decorate, hooks]);
+  }), [store, session, backend, docPath, dark, look, lang, exec, decorate, liveHooks]);
 
   // —— selection from the DOM ——
   useEffect(() => {
@@ -518,6 +532,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   void title; void struct;
   const roots = session.roots();
   const titleSpans = session.title();
+  const titleContent = useStableText(api, TITLE, () => <>{renderSpans(titleSpans, TITLE, undefined, api)}{!titleSpans.length && <br data-skip="" />}</>);
   const onlyEmpty = roots.length === 1 && session.block(roots[0]!).kind.t === "text" && session.block(roots[0]!).spans.length === 0;
   const hb = hover ? (() => { try { return session.block(hover.id) } catch { return null } })() : null;
   const [hIcon, hColor] = hb ? kindIcon(hb.kind) : ["type", ""];
@@ -534,8 +549,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
             <div className="q-title-row" data-block={TITLE}>
               {session.icon() && <span className="q-icon" contentEditable={false}>{session.icon()}</span>}
               <div className="q-title q-text" data-text={TITLE} data-empty={titleSpans.length ? undefined : ""} data-ph={t("请输入标题")} key={store.nonce(TITLE)}>
-                {renderSpans(titleSpans, TITLE, undefined, api)}
-                {!titleSpans.length && <br data-skip="" />}
+                {titleContent}
               </div>
             </div>
           </div>
