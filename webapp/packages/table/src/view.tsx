@@ -16,7 +16,9 @@ import { Grid, type Found } from "./grid";
 import { Panel, type PanelKind } from "./panels";
 import { RecordPanel } from "./record";
 import type { TableFile } from "./store";
-import type { Id, View } from "./types";
+import type { Action, ExecResult, Id, View } from "./types";
+import type { DocSession } from "@quiet/core";
+import { DeleteAsk, NotePane, NotePicker, NotesContext, useNotes, type NoteInfo, type Notes } from "./notes";
 
 export interface TableViewProps {
   file: TableFile;
@@ -32,6 +34,13 @@ export interface TableViewProps {
   /** 全屏 (a block), 退出全屏 (a block's table opened full). */
   onExpand?: () => void; onCollapse?: () => void;
   className?: string;
+  /** The table's 笔记 (a table that is a file of the library): with them, 笔记 columns can be added. */
+  notes?: Notes | null;
+  /** How a note is drawn and read (the page's Editor, the engine's DocSession). */
+  noteEditor?: (session: DocSession, path: string, onChange: () => void) => React.ReactNode;
+  openSession?: (bytes: Uint8Array, kind: "xml" | "md", path: string) => Promise<DocSession>;
+  /** 整页打开: a note as any page. */
+  onOpenDoc?: (path: string) => void;
 }
 
 export function useFile(file: TableFile) {
@@ -45,9 +54,13 @@ export function TableView(p: TableViewProps) {
   const { file } = p;
   const version = useFile(file);
   const meta = tableMeta();
-  const root = React.useRef<HTMLDivElement>(null);
+  // the element measured is the one shown: 正在读取… first, the table after (measuring the first one only,
+  // a table came up at width 0, as on a phone)
+  const root = React.useRef<HTMLDivElement | null>(null);
+  const [rootEl, setRootEl] = React.useState<HTMLDivElement | null>(null);
+  const rootRef = React.useCallback((el: HTMLDivElement | null) => { root.current = el; setRootEl(el) }, []);
   const [width, setWidth] = React.useState(1200);
-  React.useLayoutEffect(() => { const el = root.current; if (!el) return; const ro = new ResizeObserver(() => setWidth(el.clientWidth)); ro.observe(el); setWidth(el.clientWidth); return () => ro.disconnect() }, []);
+  React.useLayoutEffect(() => { const el = rootEl; if (!el) return; const ro = new ResizeObserver(() => setWidth(el.clientWidth)); ro.observe(el); setWidth(el.clientWidth); return () => ro.disconnect() }, [rootEl]);
   const phone = width < PHONE;
   const info = file.info;
   const tb = info?.tables.find(x => x.id === p.table) ?? info?.tables.find(x => x.name === p.tableName) ?? info?.tables[0];
@@ -61,16 +74,90 @@ export function TableView(p: TableViewProps) {
   const [find, setFind] = React.useState<null | { q: string; at: number }>(null);
   const [checked, setChecked] = React.useState<Id[]>([]);
   const [hover, setHover] = React.useState(false);
+  const notes = useNotes(p.notes ?? null);
+  const [note, setNote] = React.useState<{ r: Id; f: Id; path: string } | null>(null);
+  const [pick, setPick] = React.useState<{ r: Id; f: Id; at: { left: number; top: number }; isNew: boolean } | null>(null);
+  const [ask, setAsk] = React.useState<{ a: Action; fields: number; records: number; notes: NoteInfo[] } | null>(null);
   const readOnly = !!p.readOnly || file.readOnly;
+  const tid = tb?.id;
+  // the library looked at again: cells whose note moved follow it
+  const look = React.useCallback(async () => {
+    if (!notes || !session || tid === undefined) return;
+    const moved = await notes.refresh(session.noteCells(tid));
+    if (moved.length) file.exec({ op: "setCells", t: tid, cells: moved.map(([r, f, h]) => [r, f, { Text: h }]) });
+  }, [notes, session, tid, file]);
+  React.useEffect(() => { void look() }, [look]);
+  React.useEffect(() => { const off = notes?.backend.onChange?.(() => void look()); return typeof off === "function" ? off : undefined }, [notes, look]);
   const found: Found | null = React.useMemo(() => {
     if (!find || !find.q.trim() || !session || !tb || !v) return null;
     return { cells: session.find(tb.id, v.id, find.q), current: find.at };
   }, [find, session, tb?.id, v?.id, version]);
 
-  if (file.error && !session) return <div className="qt-root flex h-40 items-center justify-center text-sm text-muted-foreground" ref={root}>{file.error}</div>;
-  if (!session || !tb || !v || !shown) return <div className="qt-root flex h-40 items-center justify-center text-sm text-muted-foreground" ref={root} data-testid="table-loading">{t("正在读取…", "Loading…")}</div>;
+  if (file.error && !session) return <div className="qt-root flex h-40 items-center justify-center text-sm text-muted-foreground" ref={rootRef}>{file.error}</div>;
+  if (!session || !tb || !v || !shown) return <div className="qt-root flex h-40 items-center justify-center text-sm text-muted-foreground" ref={rootRef} data-testid="table-loading">{t("正在读取…", "Loading…")}</div>;
 
-  const exec = (a: Parameters<TableFile["exec"]>[0]) => readOnly && !["undo", "redo"].includes(a.op) ? { changed: false } : file.exec(a);
+  const cells = () => notes?.allowed ? session.noteCells(tb.id) : [];
+  const exec = (a: Action): ExecResult => {
+    if (readOnly && !["undo", "redo"].includes(a.op)) return { changed: false };
+    // deleting fields is asked first (as 飞书 and Notion do: the data in every record goes); records only
+    // when they have notes of the table's own, which may go to the 回收站 with them
+    if (a.op === "removeFields" || a.op === "removeRecords") {
+      const ids = new Set<Id>(a.ids as Id[]);
+      const owned = notes?.owned(cells().filter(([r, f]) => ids.has(a.op === "removeFields" ? f : r))) ?? [];
+      if (a.op === "removeFields" || owned.length) { setAsk({ a, fields: a.op === "removeFields" ? ids.size : 0, records: a.op === "removeRecords" ? ids.size : 0, notes: owned }); return { changed: false } }
+    }
+    if ((a.op === "undo" || a.op === "redo") && notes?.mine.size) {
+      const before = notes.pointed(cells());
+      const r = file.exec(a);
+      const after = notes.pointed(cells());
+      if (note && !after.has(note.path) && before.has(note.path)) setNote(null);
+      void notes.afterHistory(before, after).then(ch => { if (ch) void look() });
+      return r;
+    }
+    return file.exec(a);
+  };
+  const finishDelete = async (withNotes: boolean) => {
+    const x = ask; setAsk(null);
+    if (!x) return;
+    const ids = new Set<Id>(x.a.ids as Id[]);
+    if (note && ids.has(x.a.op === "removeFields" ? note.f : note.r)) setNote(null);
+    if (withNotes && notes) await notes.trash(x.notes.map(n => n.path));
+    file.exec(x.a);
+    if (x.a.op === "removeRecords" && record !== null && ids.has(record)) setRecord(null);
+  };
+  // a 笔记 cell opened: its note in 记录详情; an empty one, or one whose note isn't there, the picker
+  const openNote = async (r: Id, f: Id, at: { left: number; top: number }) => {
+    if (!notes) return;
+    await look();
+    if (!notes.allowed) return;
+    const href = session.noteCells(tb.id).find(([a, b]) => a === r && b === f)?.[2];
+    const n = href ? notes.info(href) : null;
+    if (n) { setRecord(r); setNote({ r, f, path: n.path }) }
+    else setPick({ r, f, at, isNew: !href });
+  };
+  const makeNote = async () => {
+    const x = pick; setPick(null);
+    if (!x || !notes) return;
+    const prim = tb.fields[0];
+    const title = prim ? session.records(tb.id, [x.r], [prim.id])[0]?.cells[String(prim.id)]?.d ?? "" : "";
+    const made = await notes.create(title).catch(e => { console.error("笔记没能建立", e); return null });
+    if (!made) return;
+    file.exec({ op: "setCells", t: tb.id, cells: [[x.r, x.f, { Text: made.href }]] });
+    setRecord(x.r); setNote({ r: x.r, f: x.f, path: made.path });
+  };
+  const pointAt = (path: string) => {
+    const x = pick; setPick(null);
+    const href = x && notes?.hrefOf(path);
+    if (!x || !href) return;
+    file.exec({ op: "setCells", t: tb.id, cells: [[x.r, x.f, { Text: href }]] });
+    if (record === x.r) setNote({ r: x.r, f: x.f, path });
+  };
+  const closeRecord = () => { setRecord(null); setNote(null) };
+  const notePane = note && notes && record === note.r && p.noteEditor && p.openSession
+    ? <NotePane key={note.path} notes={notes} path={note.path} tableName={p.name ?? tb.name} editor={p.noteEditor} openSession={p.openSession}
+      onPoint={at => setPick({ r: note.r, f: note.f, at, isNew: false })} onFull={p.onOpenDoc ? () => p.onOpenDoc!(note.path) : undefined}
+      onClose={closeRecord} onSaved={() => void look()} />
+    : undefined;
   const setView = (nv: View) => exec({ op: "setView", t: tb.id, view: nv });
   const o = v.opts;
   const counts: Record<PanelKind, number> = { fields: o.hidden.filter(id => tb.fields.some(f => f.id === id)).length, filter: o.filter.conds.length, group: o.groups.length, sort: o.sorts.length, height: 0, color: o.colors.length };
@@ -189,7 +276,8 @@ export function TableView(p: TableViewProps) {
   }
 
   return (
-    <div ref={root} className={"qt-root flex min-w-0 flex-col " + (p.mode === "page" ? "h-full" : "") + (p.className ? " " + p.className : "")} data-testid={p.mode === "page" ? "table-page" : "table-inline"}
+    <NotesContext.Provider value={notes}>
+    <div ref={rootRef} className={"qt-root flex min-w-0 flex-col " + (p.mode === "page" ? "h-full" : "") + (p.className ? " " + p.className : "")} data-testid={p.mode === "page" ? "table-page" : "table-inline"}
       onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
       onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") { e.preventDefault(); setFind(f => f ?? { q: "", at: 0 }) } }}>
       {bar}
@@ -197,17 +285,20 @@ export function TableView(p: TableViewProps) {
         <div className="min-w-0 flex-1">
           <Grid session={session} table={tb} view={v} shown={shown} meta={meta} version={version} readOnly={readOnly}
             inline={p.mode === "inline"} maxBodyHeight={1120} found={found} exec={exec} setView={setView}
-            onOpenRecord={setRecord} onEditField={openForm} onFind={() => setFind(f => f ?? { q: "", at: 0 })} onSelection={setChecked} added={added} />
+            onOpenRecord={r => { setRecord(r); setNote(null) }} onNote={(r, f, at) => void openNote(r, f, at)} onEditField={openForm} onFind={() => setFind(f => f ?? { q: "", at: 0 })} onSelection={setChecked} added={added} />
         </div>
-        {record !== null && !phone && p.mode === "page" && <RecordPanel session={session} table={tb} view={v} meta={meta} records={shown.records} rec={record} version={version} readOnly={readOnly} phone={false} exec={exec} onGo={setRecord} onClose={() => setRecord(null)} />}
+        {record !== null && !phone && p.mode === "page" && <RecordPanel session={session} table={tb} view={v} meta={meta} records={shown.records} rec={record} version={version} readOnly={readOnly} phone={false} exec={exec} onGo={r => { setRecord(r); setNote(null) }} onClose={closeRecord} onNote={(r, f, at) => void openNote(r, f, at)} pane={notePane} />}
       </div>
       {record !== null && (phone || p.mode === "inline") && <>
-        <div className="fixed inset-0 z-30 bg-black/20" onClick={() => setRecord(null)} />
-        {phone ? <RecordPanel session={session} table={tb} view={v} meta={meta} records={shown.records} rec={record} version={version} readOnly={readOnly} phone exec={exec} onGo={setRecord} onClose={() => setRecord(null)} />
-          : <div className="fixed inset-y-0 right-0 z-40 shadow-[var(--shadow-sheet)]"><RecordPanel session={session} table={tb} view={v} meta={meta} records={shown.records} rec={record} version={version} readOnly={readOnly} phone={false} exec={exec} onGo={setRecord} onClose={() => setRecord(null)} /></div>}
+        <div className="fixed inset-0 z-30 bg-black/20" onClick={closeRecord} />
+        {phone ? <RecordPanel session={session} table={tb} view={v} meta={meta} records={shown.records} rec={record} version={version} readOnly={readOnly} phone exec={exec} onGo={r => { setRecord(r); setNote(null) }} onClose={closeRecord} onNote={(r, f, at) => void openNote(r, f, at)} pane={notePane} />
+          : <div className="fixed inset-y-0 right-0 z-40 shadow-[var(--shadow-sheet)]"><RecordPanel session={session} table={tb} view={v} meta={meta} records={shown.records} rec={record} version={version} readOnly={readOnly} phone={false} exec={exec} onGo={r => { setRecord(r); setNote(null) }} onClose={closeRecord} onNote={(r, f, at) => void openNote(r, f, at)} pane={notePane} /></div>}
       </>}
+      {pick && notes && <NotePicker notes={notes} at={pick.at} isNew={pick.isNew} onNew={() => void makeNote()} onPick={pointAt} onClose={() => setPick(null)} />}
+      {ask && <DeleteAsk fields={ask.fields} records={ask.records} total={tb.count ?? shown.records.length} notes={ask.notes} onCancel={() => setAsk(null)} onDelete={w => void finishDelete(w)} />}
       {form && <FieldForm table={tb} view={v} meta={meta} session={session} field={tb.fields.find(f => f.id === form.field) ?? null} at={form.at} anchor={form.anchor}
         exec={exec} setView={setView} onClose={() => setForm(null)} />}
     </div>
+    </NotesContext.Provider>
   );
 }

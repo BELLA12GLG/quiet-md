@@ -41,6 +41,10 @@ export class TableSession {
     find(table: number, view: number, needle: string): string;
     formulaCheck(table: number, src: string): string;
     /**
+     * Every 笔记 cell holding a note: `[[record, field, href], …]`.
+     */
+    noteCells(table: number): string;
+    /**
      * A base as `Backend.table("load")` answers it (`table::wire`).
      */
     static open(wire: Uint8Array): TableSession;
@@ -160,6 +164,7 @@ export interface InitOutput {
     readonly tablesession_exec: (a: number, b: number, c: number, d: number) => void;
     readonly tablesession_find: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly tablesession_formulaCheck: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly tablesession_noteCells: (a: number, b: number, c: number) => void;
     readonly tablesession_open: (a: number, b: number, c: number) => void;
     readonly tablesession_pick: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly tablesession_rebase: (a: number, b: number, c: number, d: number) => void;

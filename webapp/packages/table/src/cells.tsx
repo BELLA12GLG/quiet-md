@@ -1,6 +1,7 @@
 // A cell as the grid shows it (src/table/grid.rs `cell_view`): text clipped or wrapped, numbers on
 // the right in tabular figures, options as chips, ticks, stars, a bar for 进度, links and files as
 // tags. What a cell says comes from the engine (`Cell.d`, the desktop's display text).
+import { NoteCell } from "./notes";
 import * as React from "react";
 import { Badge, Checkbox } from "@quiet/ui";
 import {
@@ -99,6 +100,7 @@ export function CellContent({ field, cell, wrap, onToggle, onRate, onOpenLink }:
     case "attachment": return <span className="qt-chips">{valueOf.files(v).map((f, i) => <span key={i} className="qt-file" title={f.path}><FtAttachIcon className="size-3 shrink-0" />{f.name}</span>)}</span>;
     case "url": return d ? <a className="qt-link qt-text" href={/^[a-z]+:/i.test(d) ? d : `https://${d}`} target="_blank" rel="noreferrer" onMouseDown={e => e.stopPropagation()} onClick={e => { if (!(e.metaKey || e.ctrlKey)) e.preventDefault() }} title="⌘ 点按打开">{d}</a> : null;
     case "email": return d ? <span className="qt-text qt-link">{d}</span> : null;
+    case "note": return <NoteCell href={valueOf.text(v) ?? ""} fallback={cell?.note ?? d} />;
     case "lookup": case "formula":
       if (typeof v === "object" && "List" in v && v.List.every(x => typeof x === "object" && "Select" in x)) return <span className="qt-text">{d}</span>;
       return <span className="qt-text">{d}</span>;

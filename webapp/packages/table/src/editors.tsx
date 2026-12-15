@@ -10,7 +10,7 @@ import type { Cell, Field, Id, Value } from "./types";
 import { valueOf } from "./types";
 import type { TableSession } from "./engine";
 
-export type EditKind = "text" | "select" | "date" | "link" | "files" | "none";
+export type EditKind = "text" | "select" | "date" | "link" | "files" | "note" | "none";
 export function editKind(f: Field, computed: boolean): EditKind {
   if (computed) return "none";
   switch (f.ty) {
@@ -18,6 +18,7 @@ export function editKind(f: Field, computed: boolean): EditKind {
     case "date": return "date";
     case "link": return "link";
     case "attachment": return "files";
+    case "note": return "note";
     case "checkbox": case "rating": return "none";
     default: return "text";
   }

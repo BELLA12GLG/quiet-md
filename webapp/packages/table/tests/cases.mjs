@@ -134,6 +134,10 @@ const CASES = {
     await page.keyboard.press("Enter");
     await fieldMenu(page, "临时列");
     await page.getByRole("menuitem", { name: "删除字段/列" }).click();
+    // asked first, as the desktop's (the field's data in every record goes)
+    const ask = page.getByTestId("delete-ask");
+    assert.match(await ask.innerText(), /将删除该字段在 20 条记录中的数据/);
+    await ask.getByRole("button", { name: "删除", exact: true }).click();
     await page.waitForTimeout(200);
     assert.equal(await page.getByTestId("th-临时列").count(), 0);
     await left(page);

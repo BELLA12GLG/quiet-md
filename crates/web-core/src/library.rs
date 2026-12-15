@@ -90,7 +90,10 @@ impl Library {
             "folder" => self.store.create_folder(title, parent).map_err(err),
             "board" => self.store.create_board_in(title, &Default::default(), parent).map_err(err),
             "table" => {
-                let base = fdl_core::table::model::Base::blank_named(fdl_core::time::now_ms() as i64, title, "名称");
+                // the desktop's blank table (table::blank_base): five 「文本 n」 columns, named in the interface's
+                // language, which the title the page gives is in (「未命名数据库」, "Untitled database")
+                let column = if title.is_ascii() { "Text" } else { "文本" };
+                let base = fdl_core::table::model::Base::blank_named(fdl_core::time::now_ms() as i64, title, column);
                 self.store.create_table_in(title, &base, parent).map_err(err)
             }
             _ => self.store.create_from_in(&doc, parent).map_err(err),

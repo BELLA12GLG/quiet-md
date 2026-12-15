@@ -15,7 +15,7 @@ export const KIND_GLYPH: Record<Entry["kind"], string> = { doc: "doc", md: "doc-
 export function routeFor(e: ShellEntry): Route { return e.kind === "folder" && !e.note ? { t: "folder", path: e.path } : { t: "doc", path: e.note ?? e.path }; }
 
 export function untitled(kind: Make) {
-  return kind === "folder" ? t("新建文件夹", "New Folder") : kind === "board" ? t("画板", "Board") : kind === "table" ? t("数据库", "Database") : "";
+  return kind === "folder" ? t("新建文件夹", "New Folder") : kind === "board" ? t("画板", "Board") : kind === "table" ? t("未命名数据库", "Untitled database") : "";
 }
 
 /** 新建: make it in `parent` (a folder, a page, or a top-level folder's path) and open it; a folder is named at once. */

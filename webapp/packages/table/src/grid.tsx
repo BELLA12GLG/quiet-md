@@ -46,6 +46,8 @@ export interface GridProps {
   exec: (a: Action) => ExecResult;
   setView: (v: View) => void;
   onOpenRecord: (r: Id) => void;
+  /** A 笔记 cell opened (double click, F2): its note in 记录详情, or for an empty one the picker under `at`. */
+  onNote?: (r: Id, f: Id, at: { left: number; top: number }) => void;
   onEditField: (f: Id | null, at?: number) => void;
   onFind?: () => void;
   /** Reports the selection (the 已选 bar, 记录详情 follow it). */
@@ -176,6 +178,13 @@ export function Grid(p: GridProps) {
     const f = fields[fj], r = recAt(ri); if (!f || r === undefined || p.readOnly) return;
     const kind = editKind(f, computed(f));
     if (kind === "none") { if (f.ty === "checkbox" && initial === null) toggleCheck(r, f); else if (computed(f)) p.onOpenRecord(r); return }
+    // the note opens beside the table (picked or made first for an empty cell); typing over the cell doesn't
+    if (kind === "note") {
+      if (initial !== null) return;
+      const b = scroller.current?.querySelector(`.qt-c[data-ri="${ri}"][data-fj="${fj}"]`)?.getBoundingClientRect();
+      p.onNote?.(r, f.id, b ? { left: b.left, top: b.bottom + 2 } : { left: 100, top: 100 });
+      return;
+    }
     setEditing({ r, f: f.id, initial });
   };
   const toggleCheck = (r: Id, f: Field) => { const v = recs.get(r)?.cells[String(f.id)]?.v ?? "Empty"; setValue(r, f.id, typeof v === "object" && "Bool" in v && v.Bool ? "Empty" : { Bool: true }) };
@@ -544,10 +553,14 @@ function Footer({ fields, widths, lefts, frozen, totalW, view, shown, meta, read
 
 /** A menu hung at a point the grid measured (a header's chevron, a stats cell): an invisible trigger there. */
 export function MenuAt({ at, onClose, children, width = "sm", side = "bottom" }: { at: { x: number; y: number }; onClose: () => void; children: React.ReactNode; width?: "sm" | "md" | "lg"; side?: "top" | "bottom" }) {
+  const [opened] = React.useState(() => performance.now());
   return (
     <DropdownMenu open onOpenChange={o => { if (!o) onClose() }} modal={false}>
       <DropdownMenuTrigger asChild><span style={{ position: "fixed", left: at.x, top: at.y, width: 1, height: 1 }} /></DropdownMenuTrigger>
-      <DropdownMenuContent width={width} side={side} onCloseAutoFocus={e => e.preventDefault()}>{children}</DropdownMenuContent>
+      {/* the right button's release (a header right-clicked near the window's edge, the menu shifted under
+          the pointer) and a release right after it opened pick nothing, as a context menu's */}
+      <DropdownMenuContent width={width} side={side} onCloseAutoFocus={e => e.preventDefault()}
+        onPointerUpCapture={e => { if (e.button === 2 || performance.now() - opened < 250) { e.preventDefault(); e.stopPropagation() } }}>{children}</DropdownMenuContent>
     </DropdownMenu>
   );
 }

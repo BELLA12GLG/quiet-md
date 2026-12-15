@@ -8,6 +8,7 @@ import {
 } from "@quiet/ui";
 import { CheckIcon, PlusIcon, XIcon } from "@quiet/ui/icons";
 import { t } from "@quiet/ui/i18n";
+import { NotesContext, useNotes } from "./notes";
 import { FieldGlyph } from "./cells";
 import type { TableSession } from "./engine";
 import { orderedFields } from "./grid";
@@ -70,6 +71,7 @@ export function FieldForm({ table, view, meta, session, field, at, anchor, exec,
     onClose();
   };
   const groups = [...new Set(meta.types.map(x => x.group))];
+  const notes = useNotes(React.useContext(NotesContext));
   return (
     <Popover open onOpenChange={o => { if (!o) onClose() }}>
       <PopoverAnchor asChild><span style={{ position: "fixed", left: anchor.x, top: anchor.y, width: 1, height: 1 }} /></PopoverAnchor>
@@ -87,7 +89,11 @@ export function FieldForm({ table, view, meta, session, field, at, anchor, exec,
                   <SelectGroup key={g}>
                     <SelectLabel>{g}</SelectLabel>
                     {meta.types.filter(x => x.group === g && x.ty !== "link" && x.ty !== "lookup").map(x => (
-                      <SelectItem key={x.ty} value={x.ty} icon={<FieldGlyph ty={x.ty} />}>{x.label}</SelectItem>
+                      // 笔记 needs a table that is a file of the library: greyed, with why, in one kept inside a page
+                      x.ty === "note" && !notes?.allowed && field?.ty !== "note"
+                        ? <SelectItem key={x.ty} value={x.ty} disabled icon={<FieldGlyph ty={x.ty} />} title={t("独立的数据库才能加笔记列", "Only a database of its own can have a notes column")}>
+                          <span className="flex flex-col"><span>{x.label}</span><span aria-hidden className="text-xs text-muted-foreground">{t("独立的数据库才能加笔记列", "Only a database of its own can have a notes column")}</span></span></SelectItem>
+                        : <SelectItem key={x.ty} value={x.ty} icon={<FieldGlyph ty={x.ty} />}>{x.label}</SelectItem>
                     ))}
                   </SelectGroup>
                 ))}
