@@ -163,9 +163,10 @@ export class WebBackend implements Backend {
   async roots(): Promise<Root[]> {
     await this.started;
     const roots = await this.rpc.call<Root[]>("roots");
-    // Encrypted libraries this browser isn't let in to yet: shown, locked.
+    // Encrypted libraries this browser isn't let in to yet: shown, locked. No "#" in the path: there it
+    // parts a root from a page (rootOf), and a locked root under "/Cloud/#…" was no root at all.
     const locked = this.state.libraries.filter((l) => l.enc === "x1" && !this.state.opened.some((o) => o.id === l.id))
-      .map((l): Root => ({ path: `/Cloud/#${l.id}`, name: l.name || "", kind: "cloud", locked: true }));
+      .map((l): Root => ({ path: `/Locked/${l.id}`, name: l.name || t("加密的文件夹", "Encrypted folder"), kind: "cloud", locked: true }));
     const waiting = this.state.waiting.map((w): Root => ({ path: `/Device/${w.name}`, name: w.name, kind: "device", locked: true }));
     return [...roots, ...locked, ...waiting];
   }
