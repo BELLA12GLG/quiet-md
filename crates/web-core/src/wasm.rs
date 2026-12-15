@@ -127,6 +127,25 @@ pub fn vfs_list(path: &str) -> Vec<String> {
         if p.fs_is_dir() { n + "/" } else { n }
     }).collect()
 }
+/// A file left in OPFS (`len` bytes, changed at `modified_ms`): read through the loader when used.
+#[wasm_bindgen(js_name = vfsSeedBacked)]
+pub fn vfs_seed_backed(path: &str, len: f64, modified_ms: f64) { fdl_core::vfs::seed_backed(Path::new(path), Path::new(path), len as u64, modified_ms as u64) }
+/// Files left in OPFS are read by the script's global `quietRead(key)` (synchronous, Uint8Array or null).
+#[wasm_bindgen(js_name = vfsSetLoader)]
+pub fn vfs_set_loader() { fdl_core::vfs::set_loader(load) }
+fn load(key: &Path) -> Option<Vec<u8>> {
+    use wasm_bindgen::JsCast;
+    let f = js_sys::Reflect::get(&js_sys::global(), &"quietRead".into()).ok()?.dyn_into::<js_sys::Function>().ok()?;
+    let v = f.call1(&JsValue::NULL, &key.to_string_lossy().as_ref().into()).ok()?;
+    if v.is_null() || v.is_undefined() { return None }
+    Some(Uint8Array::new(&v).to_vec())
+}
+/// Let go of a file's bytes now kept in OPFS as `path` (not if it changed length or is open).
+#[wasm_bindgen(js_name = vfsEvict)]
+pub fn vfs_evict(path: &str, len: f64) -> bool { fdl_core::vfs::evict(Path::new(path), len as u64) }
+/// The OPFS key of a file not read into memory yet (after a rename or move: where it was).
+#[wasm_bindgen(js_name = vfsBackingKey)]
+pub fn vfs_backing_key(path: &str) -> Option<String> { fdl_core::vfs::backing_key(Path::new(path)).map(|p| p.to_string_lossy().into_owned()) }
 /// Record the files written from now on, for the backend to put back in OPFS (`takeJournal`).
 #[wasm_bindgen(js_name = vfsJournal)]
 pub fn vfs_journal(on: bool) { fdl_core::vfs::journal(on) }

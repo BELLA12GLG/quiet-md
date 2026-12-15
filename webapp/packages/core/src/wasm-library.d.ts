@@ -86,6 +86,16 @@ export function toHtml(bytes: Uint8Array, kind_: string, name: string): string;
 export function toMarkdown(bytes: Uint8Array, kind_: string, name: string): string;
 
 /**
+ * The OPFS key of a file not read into memory yet (after a rename or move: where it was).
+ */
+export function vfsBackingKey(path: string): string | undefined;
+
+/**
+ * Let go of a file's bytes now kept in OPFS as `path` (not if it changed length or is open).
+ */
+export function vfsEvict(path: string, len: number): boolean;
+
+/**
  * Record the files written from now on, for the backend to put back in OPFS (`takeJournal`).
  */
 export function vfsJournal(on: boolean): void;
@@ -103,6 +113,16 @@ export function vfsRemove(path: string): boolean;
  * A file put in as it already is on disk (OPFS): not journaled as a change.
  */
 export function vfsSeed(path: string, bytes: Uint8Array): void;
+
+/**
+ * A file left in OPFS (`len` bytes, changed at `modified_ms`): read through the loader when used.
+ */
+export function vfsSeedBacked(path: string, len: number, modified_ms: number): void;
+
+/**
+ * Files left in OPFS are read by the script's global `quietRead(key)` (synchronous, Uint8Array or null).
+ */
+export function vfsSetLoader(): void;
 
 export function vfsWrite(path: string, bytes: Uint8Array): void;
 
@@ -160,11 +180,15 @@ export interface InitOutput {
     readonly takeJournal: (a: number) => void;
     readonly toHtml: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly toMarkdown: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly vfsBackingKey: (a: number, b: number, c: number) => void;
+    readonly vfsEvict: (a: number, b: number, c: number) => number;
     readonly vfsJournal: (a: number) => void;
     readonly vfsList: (a: number, b: number, c: number) => void;
     readonly vfsRead: (a: number, b: number) => number;
     readonly vfsRemove: (a: number, b: number) => number;
     readonly vfsSeed: (a: number, b: number, c: number, d: number) => void;
+    readonly vfsSeedBacked: (a: number, b: number, c: number, d: number) => void;
+    readonly vfsSetLoader: () => void;
     readonly vfsWrite: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly __wbindgen_export: (a: number) => void;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
