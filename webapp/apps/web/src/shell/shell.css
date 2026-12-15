@@ -1,0 +1,90 @@
+/* The shell's own pieces Tailwind classes don't say well: the window, the note's surface, the card
+   faces and the thumbnails. Colours and shadows are @quiet/ui's tokens (tokens.css); a value with no
+   token cites where it comes from. */
+
+.q-shell {
+  /* The window's background: the desktop's glass (Theme::window) as one flat colour here. */
+  background: var(--q-window-opaque);
+  color: var(--q-text);
+  font-size: var(--ui-font);
+  /* craft::N1000 with an alpha (folder_card.rs `ca(craft::N1000, a)`): black in light, white in dark. */
+  --l5-ink: 0 0 0;
+}
+[data-theme=dark] .q-shell { --l5-ink: 255 255 255; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .q-shell { --l5-ink: 255 255 255; } }
+
+/* The note: a flat white surface flush with the window's top, right and bottom, one faint shadow
+   on its left edge (design::shadow::plane), the only structural exception (CLAUDE.md). */
+.q-note { background: var(--q-bg-body); box-shadow: var(--shadow-plane); }
+
+.q-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.q-scroll:hover { scrollbar-color: rgb(var(--l5-ink) / 0.18) transparent; }
+
+/* A document card: squircle-ish corners (radius 32 drawn as a continuous corner: ~19 at this size),
+   a 0.5px hairline (line_sheet), shadow::sheet inset 6 / 10, a 3px ring_sheet on hover. */
+.q-card { position: relative; border-radius: 19px; }
+.q-card-shadow { position: absolute; inset: 10px 6px 0 6px; border-radius: 19px; box-shadow: var(--shadow-sheet); }
+.q-card-face { position: absolute; inset: 0; border-radius: 19px; background: var(--q-bg-body); overflow: hidden; box-shadow: inset 0 0 0 0.5px var(--q-line-sheet); }
+.q-card-ring { position: absolute; inset: -3px; border-radius: 22px; box-shadow: inset 0 0 0 3px var(--q-ring-sheet); opacity: 0; transition: opacity 120ms; pointer-events: none; }
+.q-card:hover .q-card-ring, .q-card[data-menu] .q-card-ring { opacity: 1; }
+
+/* A folder card (folder_card.rs): back plate, three papers, frosted front; hover lifts the papers. */
+.q-folder { position: relative; }
+.q-folder .q-paper { position: absolute; border-radius: 10px; background: var(--q-bg-body); box-shadow: 0 0 0 0.5px rgb(var(--l5-ink) / 0.08), 0 3px 10px rgb(0 0 0 / 0.07);
+  transition: transform 320ms cubic-bezier(.2,.9,.3,1.15); overflow: hidden; }
+[data-theme=dark] .q-folder .q-paper { box-shadow: 0 0 0 0.5px rgb(var(--l5-ink) / 0.08), 0 3px 10px rgb(0 0 0 / 0.3); }
+.q-folder .q-glass, .q-folder .q-plate, .q-folder .q-label { transition: transform 260ms cubic-bezier(.2,.9,.3,1.1); }
+.q-folder-btns { opacity: 0; transition: opacity 160ms; }
+.q-folder:hover .q-folder-btns, .q-folder[data-menu] .q-folder-btns { opacity: 1; }
+
+/* Thumbnails: the document at 9px (thumb_style.rs), its own colours. */
+.q-thumb-body { font-size: 9px; line-height: 1.6; color: var(--doc-text, var(--q-text)); }
+.q-thumb-body > * + * { margin-top: 6px; }
+.q-thumb-p { margin: 0; }
+.q-thumb-h { font-weight: 600; color: var(--doc-text, var(--q-text)); margin-top: 9px; }
+.q-thumb-h1 { font-size: 15px; line-height: 1.35; }
+.q-thumb-h2 { font-size: 13px; line-height: 1.35; }
+.q-thumb-h3 { font-size: 11px; line-height: 1.4; }
+.q-thumb-h4 { font-size: 10px; }
+.q-thumb-li { display: flex; gap: 4px; margin-top: 2px !important; }
+.q-thumb-mark { flex: none; min-width: 1em; color: var(--q-text-caption); }
+.q-thumb-box { flex: none; width: 8px; height: 8px; margin-top: 3px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--q-todo-box); }
+.q-thumb-box[data-done] { background: var(--q-primary); box-shadow: none; }
+.q-thumb-quote { border-left: 2px solid var(--q-quote-bar); padding-left: 6px; color: var(--q-text-caption); }
+.q-thumb-callout { display: flex; gap: 7px; border-radius: 5px; border: 0.5px solid transparent; padding: 7px 9px; }
+.q-thumb-emoji { font-size: 11px; line-height: 14px; flex: none; }
+.q-thumb-pre { font: 8px/1.5 var(--font-mono); background: var(--q-code-bg); border: 0.5px solid var(--q-code-border); border-radius: 5px; padding: 6px 8px; white-space: pre-wrap; overflow: hidden; color: var(--q-code-text); margin: 0; }
+.q-thumb-code { font-family: var(--font-mono); font-size: 0.92em; background: var(--q-code-bg); border-radius: 2px; padding: 0 2px; }
+.q-thumb-hr { border: 0; border-top: 0.5px solid var(--q-line-divider); margin: 8px 0; }
+.q-thumb-img { border-radius: 5px; overflow: hidden; background: rgb(var(--l5-ink) / 0.04); aspect-ratio: 16 / 9; }
+.q-thumb-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.q-thumb-table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 8px; }
+.q-thumb-table td { border: 0.5px solid var(--q-table-line, var(--q-line-border)); padding: 2px 4px; height: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.q-thumb-file { border-radius: 5px; border: 0.5px solid var(--q-line-border); padding: 5px 7px; color: var(--q-text-caption); }
+.q-thumb-chip { color: var(--q-link); }
+
+/* While a row or a tab is carried: no text selection, the grabbing hand. */
+body[data-carrying], body[data-carrying] * { cursor: grabbing !important; user-select: none !important; }
+
+/* The tab strip (tabs-and-splits.md, Chrome's tab_style.cc): the current tab the page's colour,
+   top corners 10, reverse arcs of 12 at its feet joining it to the page; the others flat, a rounded
+   wash 8 on hover 4 in from top and bottom, a 16-high line between two that are neither current
+   nor hovered. */
+.q-tabs { scrollbar-width: none; }
+.q-tab-on { background: var(--q-bg-body); border-radius: 10px 10px 0 0; }
+.q-tab-on::before, .q-tab-on::after { content: ""; position: absolute; bottom: 0; width: 12px; height: 12px; pointer-events: none; }
+.q-tab-on::before { left: -12px; background: radial-gradient(circle at 0 0, transparent 11.5px, var(--q-bg-body) 12px); }
+.q-tab-on::after { right: -12px; background: radial-gradient(circle at 100% 0, transparent 11.5px, var(--q-bg-body) 12px); }
+.q-tab-off::before { content: ""; position: absolute; inset: 4px 0 4px 0; border-radius: 8px; background: transparent; transition: background 100ms; z-index: -1; }
+.q-tab-off { z-index: 0; }
+.group:hover > .q-tab-off::before { background: var(--q-sidebar-hover); }
+.q-tab-off:not(.q-tab-noline)::after { content: ""; position: absolute; right: -7px; top: 10px; height: 16px; width: 1px; background: var(--q-line-sheet); }
+.group:hover > .q-tab-off::after { opacity: 0; }
+
+/* A pane that isn't the current one, when the window is split: the page dims a touch. */
+.q-pane-idle { --q-pane-dim: 1; }
+
+/* 页面宽度 (设置 › 外观, 「…」› 页面设置): the editor's column. */
+.q-width-standard { --q-page-max: 820px; }
+.q-width-wide { --q-page-max: 1080px; }
+.q-width-full { --q-page-max: none; }

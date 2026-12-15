@@ -1,0 +1,19 @@
+resize 1440 900
+wait 2500
+row 欢迎使用 Quiet
+wait 1500
+move 1415 24
+wait 300
+click 1415 24
+wait 600
+shot docmenu
+row 文档信息
+wait 900
+shot docinfo
+key escape
+wait 400
+click 1415 24
+wait 600
+row 版本历史
+wait 1500
+shot history

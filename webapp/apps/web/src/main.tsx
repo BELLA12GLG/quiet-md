@@ -1,6 +1,18 @@
+// The web app's entry: the interface language, the browser backend (its library and sync workers,
+// the guides on a first visit), the offline service worker, then the app.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { preferredLang, setLang } from "@quiet/ui/i18n";
+import { WebBackend } from "@quiet/backend-web";
+import { registerOffline } from "@quiet/backend-web/offline";
 import { App } from "./App";
+import { savedLang } from "./shell";
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+const q = new URLSearchParams(location.search);
+const lang = savedLang() ?? preferredLang();
+await setLang(lang);
+const backend = new WebBackend({ lang, guides: "/guides/{lang}.bin", library: q.get("library") });
+if (import.meta.env.PROD) registerOffline();
+
+createRoot(document.getElementById("root")!).render(<StrictMode><App backend={backend} /></StrictMode>);

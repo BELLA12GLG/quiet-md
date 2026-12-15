@@ -1,0 +1,3 @@
+resize 390 844
+wait 2000
+shot phone-home

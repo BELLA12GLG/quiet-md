@@ -1,0 +1,7 @@
+resize 1440 900
+wait 2500
+row 设置
+wait 800
+row 回收站
+wait 800
+shot trash

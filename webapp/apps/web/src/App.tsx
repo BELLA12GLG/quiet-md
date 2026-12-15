@@ -1,4 +1,16 @@
-// The app's entry (L0). The shell (L5) mounts here; until it lands this is a placeholder.
-export function App() {
-  return <main className="p-8 text-sm">Quiet</main>;
+// The app: the shell (src/shell) over the browser backend, its Settings › 同步 page from the
+// backend's own panel; /sign-in is the backend's sign-in page, outside the shell.
+import { useEffect, useState } from "react";
+import type { WebBackend } from "@quiet/backend-web";
+import { SignIn, SyncSettings } from "@quiet/backend-web/ui";
+import { EditorSlot, Shell } from "./shell";
+
+const SIGN_IN = "/sign-in";
+
+export function App({ backend }: { backend: WebBackend }) {
+  const [path, setPath] = useState(location.pathname);
+  useEffect(() => { const f = () => setPath(location.pathname); addEventListener("popstate", f); return () => removeEventListener("popstate", f); }, []);
+  const go = (to: string) => { history.pushState(null, "", to); setPath(to); };
+  if (path === SIGN_IN) return <SignIn backend={backend} onSkip={() => go("/")} onServer={() => go("/settings/sync")} />;
+  return <Shell backend={backend} Editor={EditorSlot} syncPanel={<SyncSettings backend={backend} onSignIn={() => go(SIGN_IN)} />} />;
 }

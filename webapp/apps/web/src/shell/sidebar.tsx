@@ -1,0 +1,302 @@
+// The sidebar (src/sidebar.rs, tree.rs, sidebar_drag.rs): straight on the window's background, no
+// panel, border or shadow. 30px rows 1px apart, the selection pill 14 in with radius 9, glyphs in a
+// 20px box after 6, labels 9 after it; each top-level folder a group heading (its name semibold, a
+// chevron that only folds), its tree under it, 14 a level. Folders open only when the person opens
+// them. 置顶 above, 设置 at the foot; in 设置 the list is 设置's pages.
+import { useEffect, useRef, useState } from "react";
+import { Button, ContextMenu, ContextMenuTrigger, DropdownMenu, DropdownMenuTrigger, Tip, cn } from "@quiet/ui";
+import { t, useT } from "@quiet/ui/i18n";
+import type { Path } from "@quiet/backend";
+import { Glyph } from "./glyph";
+import { useCtx } from "./ctx";
+import { useShell } from "./store";
+import { KIND_GLYPH, make, move, rename, routeFor } from "./actions";
+import { createRows, MenuRows, rowRows } from "./menus";
+import { aimAt, pressToCarry, useCarry, type Carry } from "./drag";
+import { rootOf, type SettingsPage } from "./routes";
+import type { ShellEntry } from "./backend";
+import { SETTINGS_PAGES } from "./settings";
+
+export const ROW = "h-[30px] rounded-[9px]";
+
+export function Sidebar({ drawer = false }: { drawer?: boolean }) {
+  useT();
+  const c = useCtx();
+  const s = useShell(c.store);
+  const cur = s.current();
+  if (cur?.t === "settings" || cur?.t === "trash") return <SettingsNav page={cur.t === "trash" ? "trash" : cur.page} drawer={drawer} />;
+  const pinned = s.pinned();
+  return (
+    <nav className="flex h-full min-h-0 flex-col select-none" aria-label={t("侧栏", "Sidebar")} data-testid="sidebar">
+      <Header drawer={drawer} />
+      {pinned.length > 0 && (
+        <div className="flex flex-none flex-col px-[14px]">
+          <Section id="pinned" title={t("置顶", "Pinned")} />
+          {!s.prefs.folded.includes("pinned") && <div className="flex max-h-[33vh] flex-col gap-px overflow-y-auto">{pinned.map((e) => <TreeRow key={`pin-${e.path}`} e={e} depth={0} pinnedRow />)}</div>}
+          <div className="h-[10px]" />
+        </div>
+      )}
+      <div className="q-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-[14px] pb-2" data-testid="tree">
+        {!s.loaded ? <Skeleton /> : s.roots.length === 0 ? <Empty /> : s.roots.map((r, i) => <RootGroup key={r.path} path={r.path} first={i === 0 && pinned.length === 0} />)}
+      </div>
+      <Footer />
+    </nav>
+  );
+}
+
+function Header({ drawer }: { drawer: boolean }) {
+  const c = useCtx();
+  const toggle = <Tip label={t("收起侧栏", "Hide sidebar")} shortcut="⌘ ⌥ B"><Button variant="ghost" size="icon-sm" aria-label={t("收起侧栏", "Hide sidebar")} onClick={() => drawer ? c.ui.drawer(false) : c.store.setPrefs((p) => { p.sidebarOpen = false; })}><Glyph name={drawer ? "menu" : "sidebar"} size={18} /></Button></Tip>;
+  return (
+    <div className="-mb-1 flex h-12 flex-none items-center justify-end gap-0.5 pr-[18px] pl-3">
+      {!drawer && <Tip label={t("新建文件夹", "New Folder")} shortcut="⌘ ⇧ O"><Button variant="ghost" size="icon-sm" aria-label={t("新建文件夹", "New Folder")} data-testid="new-folder"
+        onClick={() => { const r = c.store.roots[0]; if (c.backend.newRoot) void c.backend.newRoot(t("新建文件夹", "New Folder")).then(() => c.store.refresh()); else if (r) void make(c, "folder", r.path); }}><Glyph name="folder-plus" size={18} /></Button></Tip>}
+      {toggle}
+    </div>
+  );
+}
+
+/** 置顶's heading: the title folds the list, an arrow showing on hover. */
+function Section({ id, title }: { id: string; title: string }) {
+  const c = useCtx();
+  const folded = c.store.prefs.folded.includes(id);
+  return (
+    <div className="group flex h-[34px] items-center pt-1.5 pl-1">
+      <button className="flex h-[22px] items-center rounded-md px-1 hover:bg-sidebar-hover" title={folded ? t("点击展开", "Click to expand") : t("点击折叠", "Click to collapse")}
+        onClick={() => c.store.setPrefs((p) => { p.folded = folded ? p.folded.filter((x) => x !== id) : [...p.folded, id]; })}>
+        <span className="pr-1 text-[length:var(--ui-font)] leading-5 font-semibold text-[var(--q-sidebar-section)]">{title}</span>
+        <Glyph name={folded ? "chevron-right" : "chevron-down"} size={10} className={cn("text-[var(--q-icon)]", !folded && "opacity-0 group-hover:opacity-100")} />
+      </button>
+    </div>
+  );
+}
+
+function RootGroup({ path, first }: { path: Path; first: boolean }) {
+  const c = useCtx();
+  const s = c.store;
+  const root = s.root(path)!;
+  const open = !s.prefs.folded.includes(path);
+  const kids = s.children(path);
+  const cur = s.current();
+  const selected = cur?.t === "folder" && cur.path === path;
+  const carry = useCarry();
+  const lit = carry?.drop?.t === "row" && carry.drop.path === path;
+  const [menu, setMenu] = useState(false);
+  return (
+    <div className={cn("flex flex-col gap-px", !first && "mt-3")}>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div data-row-path={path} data-row-heading="1" data-testid="root-heading"
+            className={cn("group relative flex cursor-default items-center pl-2", ROW, selected || lit ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
+            onClick={(e) => s.open({ t: "folder", path }, { newTab: e.metaKey || e.ctrlKey })} onAuxClick={(e) => e.button === 1 && s.open({ t: "folder", path }, { newTab: true, background: true })}>
+            {c.ui.renaming === path ? <RenameField path={path} title={root.name} heading /> : <>
+              <span className="min-w-0 shrink truncate pl-0.5 text-[length:var(--ui-font)] leading-[30px] font-semibold text-[var(--q-sidebar-section)]">{root.name}</span>
+              {root.locked && <Glyph name="lock" size={12} className="ml-1 text-[var(--q-icon)]" />}
+              <button aria-label={open ? t("点击折叠", "Click to collapse") : t("点击展开", "Click to expand")} data-testid="root-fold"
+                className="ml-0.5 flex size-[18px] flex-none items-center justify-center rounded-[5px] hover:bg-[var(--q-sidebar-hover)]"
+                onClick={(e) => { e.stopPropagation(); s.setPrefs((p) => { p.folded = open ? [...p.folded, path] : p.folded.filter((x) => x !== path); }); }}>
+                <Glyph name={open ? "chevron-down" : "chevron-right"} size={12} className="text-[var(--q-sidebar-chevron)]" />
+              </button>
+              <div className="flex-1" />
+              <RowButtons path={path} folder menuOpen={menu} setMenu={setMenu} root />
+            </>}
+          </div>
+        </ContextMenuTrigger>
+        <MenuRows kind="context" rows={rootRows(c, path)} />
+      </ContextMenu>
+      {open && kids.map((e) => <Branch key={e.path} e={e} depth={0} />)}
+    </div>
+  );
+}
+
+function rootRows(c: ReturnType<typeof useCtx>, path: Path) {
+  return [
+    { label: t("新建文档", "New Document"), icon: "doc", run: () => void make(c, "doc", path) },
+    { label: t("新建文件夹", "New Folder"), icon: "folder", run: () => void make(c, "folder", path) },
+    { label: t("在新标签页中打开", "Open in New Tab"), icon: "plus", run: () => c.store.open({ t: "folder", path }, { newTab: true }) },
+    { label: t("在右侧打开", "Open to the Side"), icon: "page-width", run: () => c.store.open({ t: "folder", path }, { side: "right" }) },
+    "sep" as const,
+    { label: t("评论", "Comments"), icon: "comment", run: () => c.store.open({ t: "comments", root: path }) },
+    { label: t("资源", "Assets"), icon: "image", run: () => c.store.open({ t: "assets", root: path }) },
+    { label: t("回收站", "Trash"), icon: "bin", run: () => c.store.open({ t: "trash", root: path }) },
+  ];
+}
+
+function Branch({ e, depth }: { e: ShellEntry; depth: number }) {
+  const c = useCtx();
+  const open = c.store.prefs.expanded.includes(e.path);
+  const kids = (e.kind === "folder") && open ? c.store.children(e.path) : [];
+  return <>
+    <TreeRow e={e} depth={depth} />
+    {kids.map((k) => <Branch key={k.path} e={k} depth={depth + 1} />)}
+  </>;
+}
+
+export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth: number; pinnedRow?: boolean }) {
+  const c = useCtx();
+  const s = c.store;
+  const [menu, setMenu] = useState(false);
+  const folder = e.kind === "folder" && !e.note;
+  const nests = e.kind === "folder";
+  const hasKids = nests && s.children(e.path).length > 0;
+  const open = s.prefs.expanded.includes(e.path);
+  const cur = s.current();
+  const target = routeFor(e);
+  const selected = !!cur && (cur.t === "doc" || cur.t === "folder") && (cur.path === e.path || (e.note != null && cur.path === e.note));
+  const carry = useCarry();
+  const drop = carry?.drop?.t === "row" && carry.drop.path === e.path && !pinnedRow ? carry.drop.place : null;
+  const renaming = c.ui.renaming === e.path && !pinnedRow;
+  const go = (ev: React.MouseEvent) => {
+    if (renaming) return;
+    s.open(target, { newTab: ev.metaKey || ev.ctrlKey, background: ev.metaKey || ev.ctrlKey });
+    if (folder && !open && !pinnedRow) s.toggleExpanded(e.path, true);
+    if (c.ui.narrow) c.ui.drawer(false);
+  };
+  const glyph = e.icon && e.kind !== "md" && !folder
+    ? <span className="text-[length:var(--ui-font)] leading-5">{e.icon}</span>
+    : <Glyph name={folder ? (drop === "into" ? "folder-input" : "folder") : KIND_GLYPH[e.kind]} size={18} className="text-[var(--q-icon)]" />;
+  return (
+    <ContextMenu onOpenChange={setMenu}>
+      <ContextMenuTrigger asChild>
+        <div data-row-path={pinnedRow ? undefined : e.path} data-row-folder={nests ? "1" : "0"} data-testid="tree-row" data-title={e.title} data-selected={selected || undefined}
+          className={cn("group relative flex w-full cursor-default items-center pr-1", ROW,
+            selected || drop === "into" || menu ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
+          style={{ paddingLeft: 6 + 14 * depth }}
+          onClick={go} onAuxClick={(ev) => { if (ev.button === 1) s.open(target, { newTab: true, background: true }); }}
+          onPointerDown={(ev) => !renaming && !pinnedRow && pressToCarry(ev, () => ({ paths: [e.path], label: e.title || t("未命名", "Untitled"), icon: folder ? "folder" : KIND_GLYPH[e.kind] }), (x, y) => aimAt(x, y, [e.path]), (cr) => void land(c, cr))}>
+          {drop === "before" && <span className="pointer-events-none absolute -top-px right-1 left-1 h-0.5 rounded bg-[var(--q-primary)]" />}
+          {drop === "after" && <span className="pointer-events-none absolute right-1 -bottom-px left-1 h-0.5 rounded bg-[var(--q-primary)]" />}
+          <span className={cn("relative flex size-5 flex-none items-center justify-center", hasKids && !pinnedRow && "rounded-[5px] hover:bg-[var(--q-sidebar-hover)]")}
+            onClick={hasKids && !pinnedRow ? (ev) => { ev.stopPropagation(); s.toggleExpanded(e.path); } : undefined} data-testid={hasKids ? "row-fold" : undefined}>
+            <span className={cn("flex items-center justify-center transition-opacity", hasKids && !pinnedRow && "group-hover:opacity-0")}>{glyph}</span>
+            {hasKids && !pinnedRow && <span className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
+              <Glyph name="disclosure" size={18} className={cn("text-[var(--q-icon)] transition-transform", open && "rotate-90")} /></span>}
+          </span>
+          {renaming ? <RenameField path={e.path} title={e.title} /> :
+            <span className={cn("min-w-0 flex-1 truncate pl-[9px] text-[length:var(--ui-font)] leading-[30px] transition-[margin]", selected ? "text-[var(--q-sidebar-text-on)]" : "text-[var(--q-sidebar-text)]",
+              menu ? (folder ? "mr-[52px]" : "mr-7") : folder ? "group-hover:mr-[52px]" : "group-hover:mr-7", selected && !folder && "mr-7")}>{e.title || t("未命名", "Untitled")}</span>}
+          {!renaming && <RowButtons path={e.path} folder={folder} menuOpen={menu} setMenu={setMenu} visible={selected && !folder} />}
+        </div>
+      </ContextMenuTrigger>
+      <MenuRows kind="context" rows={rowRows(c, e.path)} />
+    </ContextMenu>
+  );
+}
+
+/** "…" (and a folder's "+"), floating over the row's end on hover; the name gives way to them. */
+function RowButtons({ path, folder, menuOpen, setMenu, visible = false, root = false }: { path: Path; folder: boolean; menuOpen: boolean; setMenu(o: boolean): void; visible?: boolean; root?: boolean }) {
+  const c = useCtx();
+  const [add, setAdd] = useState(false);
+  const show = menuOpen || add || visible;
+  const btn = "flex size-6 items-center justify-center rounded-[7px] text-[var(--q-icon)] hover:bg-[var(--q-sidebar-hover)] data-[state=open]:bg-[var(--q-sidebar-hover)]";
+  return (
+    <div className={cn("absolute inset-y-0 right-1 flex items-center gap-0.5", show ? "opacity-100" : "opacity-0 group-hover:opacity-100")} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+      <DropdownMenu onOpenChange={setMenu}>
+        <DropdownMenuTrigger asChild><button className={btn} aria-label={t("更多", "More")} data-testid="row-more"><Glyph name="ellipsis" size={16} /></button></DropdownMenuTrigger>
+        <MenuRows kind="dropdown" rows={root ? rootRows(c, path) : rowRows(c, path)} />
+      </DropdownMenu>
+      {folder && <DropdownMenu onOpenChange={setAdd}>
+        <DropdownMenuTrigger asChild><button className={btn} aria-label={t("新建", "New")} data-testid="row-add"><Glyph name="plus" size={16} /></button></DropdownMenuTrigger>
+        <MenuRows kind="dropdown" rows={createRows(c, path)} />
+      </DropdownMenu>}
+    </div>
+  );
+}
+
+function RenameField({ path, title, heading = false }: { path: Path; title: string; heading?: boolean }) {
+  const c = useCtx();
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
+  const finish = (save: boolean) => {
+    if (done.current) return; done.current = true;
+    const v = ref.current?.value ?? "";
+    c.ui.rename(null);
+    if (save && !heading) void rename(c, path, v);
+    if (save && heading && c.backend.renameRoot) void c.backend.renameRoot(path, v).then(() => c.store.refresh());
+  };
+  return (
+    <span className={cn("relative mr-1 h-[26px] min-w-0 flex-1", heading ? "-ml-1" : "ml-0.5")} onClick={(e) => e.stopPropagation()}>
+      <span className="absolute -inset-[3px] rounded-[10px] bg-[var(--q-sidebar-field-ring)]" />
+      <input ref={ref} defaultValue={title} data-testid="rename-field" aria-label={t("重命名", "Rename")}
+        className="absolute inset-0 rounded-[7px] border border-[var(--q-sidebar-field-edge)] bg-[var(--q-bg-body)] px-1.5 text-[length:var(--ui-font)] text-[var(--q-text)] outline-none"
+        onKeyDown={(e) => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); e.stopPropagation(); }} onBlur={() => finish(true)} />
+    </span>
+  );
+}
+
+/** A carried row let go: into a folder, before or after a row, or onto a pane. */
+export async function land(c: ReturnType<typeof useCtx>, cr: Carry) {
+  const d = cr.drop;
+  if (!d) return;
+  const s = c.store;
+  if (d.t === "row") {
+    const target = s.entry(d.path);
+    if (d.place === "into") { await move(c, cr.paths, d.path); return; }
+    const parent = target?.parent ?? rootOf(d.path);
+    const sibs = s.children(parent).map((x) => x.path).filter((p) => !cr.paths.includes(p));
+    const i = sibs.indexOf(d.path);
+    const before = d.place === "before" ? d.path : sibs[i + 1];
+    await move(c, cr.paths, parent, before);
+    return;
+  }
+  const e = s.entry(cr.paths[0]);
+  if (!e) return;
+  const r = routeFor(e);
+  if (d.t === "tab") { s.open(r, { newTab: true, pane: d.pane }); const p = s.pane(d.pane); const tab = p.tabs.find((x) => x.id === p.active); if (tab) s.moveTab(tab.id, d.pane, d.index); return; }
+  if (d.zone === "center") s.open(r, { newTab: true, pane: d.pane });
+  else s.split(d.zone, r, d.pane);
+}
+
+function Footer() {
+  const c = useCtx();
+  const sync = c.store.sync;
+  return (
+    <div className="flex flex-none flex-col gap-px px-[14px] pt-1.5 pb-2.5">
+      {sync.signedIn && sync.account
+        ? <FooterRow icon="user" label={sync.account.name || sync.account.email} onClick={() => c.store.open({ t: "settings", page: "sync" })} testid="account" />
+        : null}
+      <FooterRow icon="settings-gear" label={t("设置", "Settings")} onClick={() => c.store.open({ t: "settings", page: "general" })} testid="open-settings" />
+    </div>
+  );
+}
+
+export function FooterRow({ icon, label, onClick, testid, selected }: { icon: string; label: string; onClick(): void; testid?: string; selected?: boolean }) {
+  return (
+    <button data-testid={testid} onClick={onClick} className={cn("flex items-center pr-1 pl-1.5 text-left", ROW, selected ? "bg-[var(--q-sidebar-selected)] text-[var(--q-sidebar-text-on)]" : "text-[var(--q-sidebar-text)] hover:bg-[var(--q-sidebar-hover)]")}>
+      <span className="mr-[9px] flex size-5 flex-none items-center justify-center"><Glyph name={icon} size={18} className="text-[var(--q-icon)]" /></span>
+      <span className="min-w-0 flex-1 truncate text-[length:var(--ui-font)] leading-5">{label}</span>
+    </button>
+  );
+}
+
+function Skeleton() {
+  return <div className="flex flex-col gap-px pt-1.5">{[70, 52, 60, 44, 66, 38].map((w, i) => <div key={i} className={cn("flex items-center gap-[9px] pl-1.5", ROW)}><span className="size-[18px] rounded bg-[var(--q-sidebar-hover)]" /><span className="h-3 animate-pulse rounded bg-[var(--q-sidebar-hover)]" style={{ width: `${w}%` }} /></div>)}</div>;
+}
+
+function Empty() {
+  const c = useCtx();
+  return <div className="flex flex-col items-start gap-2 px-2 pt-4 text-[length:var(--ui-font)] text-[var(--q-text-caption)]">
+    {t("还没有文件夹", "No folders yet")}
+    {c.backend.newRoot && <Button size="sm" variant="outline" onClick={() => void c.backend.newRoot!(t("我的笔记", "My Notes")).then(() => c.store.refresh())}>{t("新建文件夹", "New Folder")}</Button>}
+  </div>;
+}
+
+/** 设置's own list, in the sidebar's place: 返回 at the top, the pages under 设置. */
+function SettingsNav({ page, drawer }: { page: SettingsPage | "trash"; drawer: boolean }) {
+  const c = useCtx();
+  const back = () => { const tab = c.store.tab(); if (tab && c.store.canBack(tab)) c.store.back(); else if (c.store.roots[0]) c.store.open({ t: "folder", path: c.store.roots[0].path }); };
+  return (
+    <nav className="flex h-full min-h-0 flex-col select-none" data-testid="settings-nav">
+      <div className="-mb-1 flex h-12 flex-none items-center justify-end gap-0.5 pr-[18px] pl-3">
+        <Tip label={t("返回", "Back")}><Button variant="ghost" size="icon-sm" aria-label={t("返回", "Back")} data-testid="settings-back" onClick={back}><Glyph name="arrow-left" size={18} /></Button></Tip>
+        <Tip label={t("收起侧栏", "Hide sidebar")}><Button variant="ghost" size="icon-sm" onClick={() => drawer ? c.ui.drawer(false) : c.store.setPrefs((p) => { p.sidebarOpen = false; })}><Glyph name={drawer ? "menu" : "sidebar"} size={18} /></Button></Tip>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-[14px]">
+        <div className="flex h-[34px] items-center pt-1.5 pl-2 text-[length:var(--ui-font)] font-semibold text-[var(--q-sidebar-section)]">{t("设置", "Settings")}</div>
+        {SETTINGS_PAGES(c).map((p) => <FooterRow key={p.id} icon={p.icon} label={p.title()} selected={page === p.id} testid={`settings-${p.id}`}
+          onClick={() => { if (p.id === "trash") c.store.open({ t: "trash", root: c.store.roots[0]?.path ?? "" }, { replace: true }); else c.store.open({ t: "settings", page: p.id as SettingsPage }, { replace: true }); if (c.ui.narrow) c.ui.drawer(false); }} />)}
+      </div>
+    </nav>
+  );
+}
