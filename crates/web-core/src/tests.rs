@@ -633,3 +633,19 @@ fn history_settings_and_guides() {
     assert_eq!(title(&id), "页");
     assert!(lib.import_guides(b"junk", "x").is_err());
 }
+
+/// 显示引用列表: the page's `refs_hidden`, as app.rs `set_refs_hidden` keeps it.
+#[test]
+fn refs_hidden_in_the_meta() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-refs");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let id = lib.create("doc", "页", None).unwrap();
+    let hidden = |lib: &mut crate::library::Library| lib.list().as_array().unwrap().iter().find(|e| e["id"] == id.as_str()).unwrap()["refsHidden"].clone();
+    assert_eq!(hidden(&mut lib), false);
+    lib.set_refs_hidden(&id, true).unwrap();
+    assert_eq!(hidden(&mut lib), true);
+    let mut again = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    assert_eq!(hidden(&mut again), true, "kept");
+    again.set_refs_hidden(&id, false).unwrap();
+    assert_eq!(hidden(&mut again), false);
+}

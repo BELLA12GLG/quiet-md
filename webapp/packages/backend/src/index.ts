@@ -20,6 +20,8 @@ export interface Entry {
   modified: number;
   created: number;
   pinned: boolean;
+  /** 显示引用列表 turned off for this page (the desktop's meta `refs_hidden`, synced). */
+  refsHidden?: boolean;
   icon: string | null;
   /** The file's generation: a save carries the one it was read at (cloud-sync.md §12.3). */
   gen: number;
@@ -90,6 +92,9 @@ export interface Backend {
   move(paths: Path[], to: Path, before?: Path): Promise<void>;
   trash(paths: Path[]): Promise<void>;
   pin(path: Path, on: boolean): Promise<void>;
+  /** 显示引用列表 off (the list's ×, 「不再提示」 being the page's own) or on again (its page menu), as
+   *  the desktop's app.rs `set_refs_hidden`: in the page's meta, synced; the entry's `refsHidden` after. */
+  setRefsHidden?(path: Path, hidden: boolean): Promise<void>;
   /** A picture or attachment as a URL the page can show (blob: on the web). */
   assetUrl(doc: Path, src: string): Promise<string>;
   putAsset(doc: Path, name: string, bytes: Uint8Array): Promise<string>;

@@ -159,3 +159,13 @@ console.log("library: reorder / move across top-level folders / saveVersion / un
   assert.ok(h.list().some((e) => e.parent === g && e.title === "文档"));
   console.log("library: history settings / importGuides pass");
 }
+
+// 显示引用列表: the page's refs_hidden
+{
+  const r = Library.open("/refs");
+  const id = r.create("doc", "页");
+  assert.equal(r.list().find((e) => e.id === id).refsHidden, false);
+  r.setRefsHidden(id, true);
+  assert.equal(r.list().find((e) => e.id === id).refsHidden, true);
+  console.log("library: refsHidden pass");
+}

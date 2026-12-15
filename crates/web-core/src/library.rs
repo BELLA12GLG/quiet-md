@@ -33,6 +33,8 @@ impl Library {
             "folder": e.meta.folder.is_some(), "parent": e.meta.parent, "pinned": e.meta.pinned, "created": e.meta.created * 1000, "modified": e.meta.modified * 1000,
             // Its place among its siblings as the sidebar sorts them (`Meta::place`): 0 never placed by hand.
             "order": e.meta.place().1, "note": e.note, "tags": e.tags, "path": e.meta.rel,
+            // 显示引用列表 off for this page (its meta, synced: app.rs `set_refs_hidden`)
+            "refsHidden": e.meta.refs_hidden,
         })
     }
 
@@ -178,6 +180,8 @@ impl Library {
     pub fn rename(&mut self, id: &str, title: &str) -> Result<(), String> { self.store.rename(id, title).map(|_| ()).map_err(err) }
     pub fn set_parent(&mut self, id: &str, parent: Option<&str>) -> Result<(), String> { self.store.set_parent(id, parent).map(|_| ()).map_err(err) }
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.set_pinned(id, on).map_err(err) }
+    /// 显示引用列表 / its ×: the page's `refs_hidden`, in its meta as the desktop's app.rs `set_refs_hidden` keeps it.
+    pub fn set_refs_hidden(&mut self, id: &str, hidden: bool) -> Result<(), String> { self.store.update_meta(id, |m| m.refs_hidden = hidden).map_err(err) }
     pub fn trash(&mut self, id: &str) -> Result<(), String> { self.store.delete(id, None).map_err(err) }
     pub fn restore(&mut self, id: &str) -> Result<bool, String> { self.store.restore(id).map_err(err) }
     pub fn purge(&mut self, id: &str) -> Result<(), String> { self.store.purge(id).map_err(err) }

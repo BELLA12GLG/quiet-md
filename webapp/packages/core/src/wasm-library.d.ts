@@ -45,6 +45,7 @@ export class Library {
     setKeepsHistory(on: boolean): void;
     setParent(id: string, parent: string): void;
     setPinned(id: string, on: boolean): void;
+    setRefsHidden(id: string, hidden: boolean): void;
     /**
      * A new page's name when it has no title, in the interface's language (every library in this Worker).
      */
@@ -150,6 +151,7 @@ export interface InitOutput {
     readonly library_setKeepsHistory: (a: number, b: number, c: number) => void;
     readonly library_setParent: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_setPinned: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_setRefsHidden: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_setUntitled: (a: number, b: number) => void;
     readonly library_trash: (a: number, b: number, c: number, d: number) => void;
     readonly library_version: (a: number, b: number, c: number, d: number, e: number, f: number) => void;

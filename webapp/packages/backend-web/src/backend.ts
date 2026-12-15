@@ -236,6 +236,7 @@ export class WebBackend implements Backend {
   adopt(file: string) { return this.rpc.call<Path>("adopt", file); }
   trash(paths: Path[]) { return this.rpc.call<void>("trash", paths); }
   pin(path: Path, on: boolean) { return this.rpc.call<void>("pin", path, on); }
+  setRefsHidden(path: Path, hidden: boolean) { return this.rpc.call<void>("setRefsHidden", path, hidden); }
   async assetUrl(doc: Path, src: string): Promise<string> {
     if (/^(https?|data|blob):/.test(src)) return src;
     const key = `${doc}\n${src}`;
