@@ -43,6 +43,10 @@ export interface EditorProps {
   /** The interface language, for UI the editor does not translate itself (L8's Excalidraw). */
   lang?: string;
   onChange?: (c: Change) => void;
+  /** Changes another view made to the same session (a second pane on the page): `remote(apply)` is
+   *  called once and returns its unsubscribe; each `apply(c)` redraws what `c` names here, leaves this
+   *  view's selection, a composition and its scroll alone and calls no `onChange`. Keep it stable. */
+  remote?: (apply: (c: Change) => void) => () => void;
   className?: string;
 }
 
@@ -51,7 +55,7 @@ const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.t
 /** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
 const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
 
-export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", lang = "zh-CN", input = attachInput, keyBar, hooks, onChange, className }: EditorProps) {
+export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", lang = "zh-CN", input = attachInput, keyBar, hooks, onChange, remote, className }: EditorProps) {
   const store = useMemo(() => new EditorStore(session), [session]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -175,6 +179,20 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     onChangeRef.current?.(c);
     for (const l of changed.current) l();
   }, [store]);
+  // another view's Change, already in the session: drawn here, nothing else of ours moves
+  const applyRemote = useCallback((c: Change) => {
+    const keep = new Set<BlockId>();
+    const comp = ctl.current?.composingBlock;
+    if (comp != null) keep.add(comp);
+    for (const id of [...c.blocks, ...(c.title ? [TITLE] : [])]) if (!keep.has(id) && domOwned.current.delete(id)) store.renew(id);
+    if (c.structure && strayDom()) domOwned.current.clear();
+    // this view's own block / cell selection, not the other's
+    const extra = store.extra;
+    drawnGen.current = c.generation;
+    flushSync(() => store.apply({ ...c, extra }, undefined, keep));
+    for (const l of changed.current) l();
+  }, [store]);
+  useEffect(() => remote?.(applyRemote), [remote, applyRemote]);
   const noChange = (): Change => ({ blocks: [], removed: [], structure: false, title: false, selection: session.selection(), extra: store.extra, generation: session.generation() });
   const exec = useCallback((op: Op): Change => {
     // Through the input layer, which first commits what the browser typed and keeps its pending
