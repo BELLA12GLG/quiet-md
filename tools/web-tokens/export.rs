@@ -1,6 +1,6 @@
 //! The web stack's design tokens (docs/design/web-stack.md, L4): every colour, radius, size and
 //! shadow the web UI (webapp/packages/ui) draws with, read from the desktop's own `Theme`,
-//! `crate::design` and the document theme (`themes::PROPS`, the craft base), light and dark, and
+//! `crate::design` and the document themes (`themes::PROPS` and the bundled themes, feishu the default), light and dark, and
 //! written to webapp/packages/ui/src/tokens.{css,ts}. Nothing is copied by hand: change a token
 //! here in Rust and regenerate (tools/web-tokens/run.sh, `cargo test web_tokens -- --ignored`);
 //! `web_tokens_are_current` fails while the committed files lag behind.
@@ -40,10 +40,11 @@ fn colours() -> Vec<Pair> {
     v
 }
 
-/// The document and shell palette (`Theme`, the tokens a theme file may override) at the craft base.
+/// The document and shell palette (`Theme`, the tokens a theme file may override) as the theme
+/// being drawn (`themes::with_style`) has it.
 fn theme_colours() -> Vec<Pair> {
-    let mut v: Vec<Pair> = crate::editor_theme::TOKENS.iter().enumerate()
-        .map(|(i, n)| both(kebab(n), move || css(crate::editor_theme::base_color(i, false)))).collect();
+    let mut v: Vec<Pair> = crate::editor_theme::TOKENS.iter()
+        .map(|n| both(kebab(n), move || css(crate::themes::active().token(n)))).collect();
     use crate::theme::Theme as Th;
     macro_rules! extra { ($($n:ident),* $(,)?) => { $(v.push(both(kebab(stringify!($n)), || css(Th::$n())));)* } }
     extra!(line_sheet, ring_sheet, sidebar_text_on, sidebar_chevron, sidebar_drop, sidebar_drop_slot, sidebar_field_edge,
@@ -82,25 +83,56 @@ fn shadow_pairs() -> Vec<Pair> {
     sh!(xs, rest, sheet, plane, sm, frame, picked, toast, popover, sticky, dialog)
 }
 
-/// The document's type (the craft theme every library opens in): each length and weight of
-/// `themes::PROPS`, and its colours, light and dark.
-fn document() -> (Vec<(String, String)>, Vec<Pair>) {
-    use crate::themes::{Kind, PROPS};
-    let st = crate::themes::active();
+/// A family as CSS: the system's faces by their CSS names, others quoted, ahead of a generic.
+fn family(f: &str, mono: bool) -> String {
+    use crate::themes::{SYSTEM, SYSTEM_MONO};
+    let generic = if mono { "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" } else { "system-ui, -apple-system, \"PingFang SC\", \"Microsoft YaHei\", sans-serif" };
+    if f == SYSTEM || f == SYSTEM_MONO || f.starts_with('.') { generic.into() } else { format!("\"{f}\", {generic}") }
+}
+
+/// A document theme (`themes::PROPS` as `st` has them): its lengths, weights, fonts and switches
+/// as `--doc-<key>`, the frame of its base's code block (`editor::CODE_FRAME`) as `--doc-code-*`,
+/// and its colours, light and dark (the props' as `--doc-<key>`, its tokens as `--q-<token>`).
+fn document(st: &'static crate::themes::Style) -> (Vec<(String, String)>, Vec<Pair>) {
+    use crate::themes::{Kind, LineStyle, PROPS};
     let (mut lens, mut cols) = (vec![], vec![]);
-    for p in PROPS.iter() {
-        let k = kebab(&p.key);
-        match p.kind {
-            Kind::Len => lens.push((format!("doc-{k}"), len(st.num(&p.key)))),
-            Kind::Weight => lens.push((format!("doc-{k}"), num(st.num(&p.key)))),
-            Kind::Color => {
-                let key = p.key.clone();
-                if with_dark(false, || st.color(&key)).is_some() { cols.push(both(format!("doc-{k}"), move || css(st.color(&key).unwrap()))) }
+    crate::themes::with_style(st, || {
+        for p in PROPS.iter() {
+            let (k, key) = (format!("doc-{}", kebab(&p.key)), p.key.as_str());
+            let flag = |on: &str, off: &str| (if st.flag(key) { on } else { off }).to_string();
+            match p.kind {
+                Kind::Len => lens.push((k, len(st.num(key)))),
+                Kind::Weight => lens.push((k, num(st.num(key)))),
+                Kind::Font => lens.push((k, family(st.font(key), key.starts_with("pre") || key.starts_with("code")))),
+                Kind::Underline => lens.push((k, flag("underline", "none"))),
+                Kind::Strike => lens.push((k, flag("line-through", "none"))),
+                Kind::Display => lens.push((k, flag("block", "none"))),
+                Kind::Italic => lens.push((k, flag("italic", "normal"))),
+                Kind::LineStyle => lens.push((k, match st.line(key) { LineStyle::Dotted => "dotted", LineStyle::Solid => "solid", LineStyle::Dashed => "dashed" }.into())),
+                Kind::Color => {
+                    let key = p.key.clone();
+                    let f = move || st.color(&key).map_or("inherit".into(), css);
+                    cols.push(both(k, f))
+                }
             }
-            _ => {}
         }
-    }
+        let g = &crate::editor::CODE_FRAME[st.feishu as usize];
+        for (n, v) in [("head-h", g.head_h), ("head-pad", g.head_pt), ("folded-h", g.folded_h), ("pad-top", g.pt), ("pad-bottom", g.pb), ("pad-right", g.pr),
+            ("pad-left", g.pl), ("pad-left-short", g.pl_no_lines), ("gutter-w", g.gutter_w), ("number-pad", g.number_pr), ("number-gap", g.number_mr), ("number-size", g.number_size)] {
+            lens.push((format!("doc-code-{n}"), len(v)));
+        }
+        lens.push(("doc-code-gutter-fill".into(), (if g.gutter_fill { "1" } else { "0" }).into()));
+        cols.extend(theme_colours().into_iter().map(|(n, l, d)| (format!("q-{n}"), l, d)));
+    });
     (lens, cols)
+}
+
+/// The bundled document themes, the default first: a new install draws feishu (`Preferences::theme_id`).
+fn doc_themes() -> Vec<(&'static str, &'static crate::themes::Style)> {
+    let mut v: Vec<_> = crate::themes::BUNDLED.iter().map(|(id, css)| (*id, &*Box::leak(Box::new(crate::themes::parse(css, &[]).unwrap().0)))).collect();
+    let def = crate::settings::Preferences::default().theme_id();
+    v.sort_by_key(|(id, _)| *id != def);
+    v
 }
 
 fn geo_pairs(g: &Geo) -> Vec<(String, f32)> {
@@ -130,14 +162,15 @@ fn scalars() -> Vec<(String, String)> {
 const HEAD: &str = "Generated by tools/web-tokens (cargo test web_tokens -- --ignored) from src/theme.rs, src/design/mod.rs and src/themes.rs. Do not edit.";
 
 pub fn render() -> (String, String) {
-    let (cols, th, pal, sh) = (colours(), theme_colours(), palette(), shadow_pairs());
-    let (doc_lens, doc_cols) = document();
+    let (cols, pal, sh) = (colours(), palette(), shadow_pairs());
+    let themes: Vec<_> = doc_themes().into_iter().map(|(id, st)| (id, document(st))).collect();
+    let (doc_lens, doc_cols) = themes[0].1.clone();
     let geo = geo_pairs(&G);
     let touch = geo_pairs(&T);
     let sc = scalars();
     let mut c = format!("/* {HEAD} */\n\n");
     let pairs = |out: &mut String, dark: bool| {
-        for (pre, set) in [("", &cols), ("q-", &th), ("p-", &pal), ("", &sh), ("", &doc_cols)] {
+        for (pre, set) in [("", &cols), ("p-", &pal), ("", &sh), ("", &doc_cols)] {
             for (n, l, d) in set.iter() { let _ = writeln!(out, "  --{pre}{n}: {};", if dark { d } else { l }); }
         }
     };
@@ -157,6 +190,15 @@ pub fn render() -> (String, String) {
     let mut dark = String::new();
     pairs(&mut dark, true);
     let _ = write!(c, "[data-theme=dark] {{\n  color-scheme: dark;\n{dark}}}\n\n@media (prefers-color-scheme: dark) {{\n  :root:not([data-theme=light]) {{\n    color-scheme: dark;\n{}  }}\n}}\n", dark.lines().map(|l| format!("  {l}\n")).collect::<String>());
+    // The document themes: the default (feishu) is the root's above; `data-doc-theme` on the page
+    // (or any element; on or inside the one carrying `data-theme`) picks another.
+    let _ = writeln!(c, "\n/* Document themes: data-doc-theme={}. */", themes.iter().map(|t| t.0).collect::<Vec<_>>().join(" | "));
+    for (id, (lens, cols)) in &themes {
+        let set = |dark: bool| cols.iter().map(|(n, l, d)| format!("  --{n}: {};\n", if dark { d } else { l })).collect::<String>();
+        let _ = write!(c, "\n[data-doc-theme={id}] {{\n{}{}}}\n", lens.iter().map(|(n, v)| format!("  --{n}: {v};\n")).collect::<String>(), set(false));
+        let _ = write!(c, "[data-theme=dark][data-doc-theme={id}], [data-theme=dark] [data-doc-theme={id}] {{\n{}}}\n", set(true));
+        let _ = write!(c, "@media (prefers-color-scheme: dark) {{\n  :root:not([data-theme=light])[data-doc-theme={id}], :root:not([data-theme=light]) [data-doc-theme={id}] {{\n{}  }}\n}}\n", set(true).lines().map(|l| format!("  {l}\n")).collect::<String>());
+    }
 
     let mut t = format!("// {HEAD}\n\n");
     let obj = |t: &mut String, name: &str, set: &[Pair]| {
@@ -165,7 +207,6 @@ pub fn render() -> (String, String) {
         t.push_str("} as const;\n\n");
     };
     obj(&mut t, "color", &cols);
-    obj(&mut t, "theme", &th);
     obj(&mut t, "palette", &pal);
     obj(&mut t, "shadow", &sh);
     obj(&mut t, "docColor", &doc_cols);
@@ -183,6 +224,7 @@ pub fn render() -> (String, String) {
     };
     strs(&mut t, "scale", &sc);
     strs(&mut t, "doc", &doc_lens);
+    let _ = writeln!(t, "/** The bundled document themes (\\`data-doc-theme\\`), the default first. */\nexport const DOC_THEMES = {:?} as const;\n", themes.iter().map(|t| t.0).collect::<Vec<_>>());
     t.push_str("/** The option colours (单选 / 多选) by slot, as files store them: `chip(slot)` → CSS variables. */\nexport const CHIP_SLOTS = ");
     let _ = writeln!(t, "{};", chip::SLOTS);
     (c, t)

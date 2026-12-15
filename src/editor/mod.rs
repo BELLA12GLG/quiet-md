@@ -38,6 +38,8 @@ mod scrollbar;
 pub mod reminder;
 mod render;
 pub(crate) use render::equation_numbers;
+#[cfg(test)]
+pub(crate) use render::CODE as CODE_FRAME;
 mod subpages;
 pub mod vim;
 pub mod table;

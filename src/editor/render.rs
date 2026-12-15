@@ -809,7 +809,8 @@ impl R<'_> {
         let st = theme::style();
         let (code_size, code_line, radius) = (theme::doc_len(st.num("pre.size")), theme::doc_len(st.num("pre.line")), st.num("pre.radius"));
         // 显示行号 off on this block: no gutter, the code at the plain padding.
-        let gutter_w = if st.flag("pre.numbers") && code_lines(b) { GUTTER_W } else { 0. };
+        let k = &CODE[0];
+        let gutter_w = if st.flag("pre.numbers") && code_lines(b) { k.gutter_w } else { 0. };
         // SF Mono 13 on a 20pt line.
         let spec = TextSpec {
             size: code_size,
@@ -996,7 +997,7 @@ impl R<'_> {
                 d.child(outer_ring(Theme::code_hover_ring()))
             })
             // With a diagram the gutter runs beside the code only (below).
-            .when(!folded && !menu_on && gutter_w > 0. && diagram.is_none(), |d| {
+            .when(!folded && !menu_on && k.gutter_fill && gutter_w > 0. && diagram.is_none(), |d| {
                 d.child(
                     div()
                         .absolute()
@@ -1018,9 +1019,9 @@ impl R<'_> {
                     .top_0()
                     .left_0()
                     .right_0()
-                    .h(px(32.))
-                    .pt(px(6.))
-                    .pr(px(6.))
+                    .h(px(k.head_h))
+                    .pt(px(k.head_pt))
+                    .pr(px(k.head_pt))
                     .flex()
                     .items_center()
                     .font_family(theme::DOC_UI_FONT)
@@ -1081,32 +1082,32 @@ impl R<'_> {
                     ),
             )
             .child(fold_btn)
-            .when(folded, |d| d.child(div().h(px(36.))))
+            .when(folded, |d| d.child(div().h(px(k.folded_h))))
             .when(!folded && (diagram.is_none() || reveal || code_too), |d| {
                 d.child(
                     div()
                         .relative()
-                        .pt(px(36.))
-                        .pb(px(12.))
-                        .pr(px(16.))
+                        .pt(px(k.pt))
+                        .pb(px(k.pb))
+                        .pr(px(k.pr))
                         .flex()
-                        .when(!menu_on && gutter_w > 0. && diagram.is_some(), |d| {
+                        .when(!menu_on && k.gutter_fill && gutter_w > 0. && diagram.is_some(), |d| {
                             d.child(div().absolute().top_0().bottom_0().left_0().w(px(gutter_w)).rounded_tl(px(radius)).bg(Theme::code_gutter()).border_r_1().border_color(Theme::code_gutter_line()))
                         })
                         // Numbers turned off on this block: the code lines up with the caption.
-                        .when(gutter_w == 0., |d| d.pl(px(if code_lines(b) { 16. } else { 34. })))
+                        .when(gutter_w == 0., |d| d.pl(px(if code_lines(b) { k.pl } else { k.pl_no_lines })))
                         .when(gutter_w > 0., |d| d.child(
                             // Numbers right-aligned in the gutter, code 10pt past its hairline.
                             div()
                                 .flex_none()
                                 .w(px(gutter_w))
-                                .pr(px(9.))
-                                .mr(px(10.))
+                                .pr(px(k.number_pr))
+                                .mr(px(k.number_mr))
                                 .flex()
                                 .flex_col()
                                 .items_end()
                                 .font_family(theme::MONO_FONT)
-                                .text_size(px(12.))
+                                .text_size(px(k.number_size))
                                 .line_height(px(code_line))
                                 .text_color(Theme::code_line_number())
                                 .children(
@@ -1124,8 +1125,26 @@ impl R<'_> {
     }
 }
 
-/// Code blocks: SF Mono 13 / 20, a 36pt line-number gutter.
-const GUTTER_W: f32 = 36.;
+/// A code block's frame, by base (`CODE[0]` craft, `CODE[1]` feishu); the type and colours are the
+/// theme's (`pre.*`). Also the web's (tools/web-tokens: `--doc-code-*`).
+pub(crate) struct CodeGeo {
+    /// The header (caption, toolbar) over the code: its height and top/right inset.
+    pub head_h: f32, pub head_pt: f32,
+    /// Folded: the block's height.
+    pub folded_h: f32,
+    /// The code's box: top (under the header), bottom and right padding; left without line numbers
+    /// (`pl`, or `pl_no_lines` for a block too short to number, lining up with the caption).
+    pub pt: f32, pub pb: f32, pub pr: f32, pub pl: f32, pub pl_no_lines: f32,
+    /// The line numbers: their column (to the hairline), its right padding, the gap to the code, their size.
+    pub gutter_w: f32, pub number_pr: f32, pub number_mr: f32, pub number_size: f32,
+    /// Whether the numbers sit on a tinted gutter split off by a hairline (craft) or on the block (feishu).
+    pub gutter_fill: bool,
+}
+/// Craft: SF Mono 13 / 20, a 36pt line-number gutter. Feishu: 14 / 22, the numbers on the block, the code at 60.
+pub(crate) const CODE: [CodeGeo; 2] = [
+    CodeGeo { head_h: 32., head_pt: 6., folded_h: 36., pt: 36., pb: 12., pr: 16., pl: 16., pl_no_lines: 34., gutter_w: 36., number_pr: 9., number_mr: 10., number_size: 12., gutter_fill: true },
+    CodeGeo { head_h: 32., head_pt: 8., folded_h: 38., pt: 40., pb: 26., pr: 20., pl: 20., pl_no_lines: 28., gutter_w: 36., number_pr: 0., number_mr: 24., number_size: 14., gutter_fill: false },
+];
 
 /// A code block's 显示行号 (on unless turned off in its menu).
 fn code_lines(b: &Block) -> bool {
@@ -2689,6 +2708,7 @@ fn list_item_feishu(&self, b: &Block, siblings: &[Block], idx: usize, env: Env, 
 impl R<'_> {
 fn code_block_feishu(&self, b: &Block, lang: &str, wrap: bool, cx: &mut Context<Editor>) -> AnyElement {
         let st = theme::style();
+        let k = &CODE[1];
         let id = b.id;
         let g = SharedString::from(format!("code-{}", id.0));
         let line = theme::doc_len(st.num("pre.line"));
@@ -2880,9 +2900,9 @@ fn code_block_feishu(&self, b: &Block, lang: &str, wrap: bool, cx: &mut Context<
                     .top_0()
                     .left_0()
                     .right_0()
-                    .h(px(32.))
-                    .pt(px(8.))
-                    .pr(px(8.))
+                    .h(px(k.head_h))
+                    .pt(px(k.head_pt))
+                    .pr(px(k.head_pt))
                     .flex()
                     .items_center()
                     .font_family(theme::DOC_UI_FONT)
@@ -2943,28 +2963,28 @@ fn code_block_feishu(&self, b: &Block, lang: &str, wrap: bool, cx: &mut Context<
                     ),
             )
             .child(fold_btn)
-            .when(folded, |d| d.child(div().h(px(38.))))
+            .when(folded, |d| d.child(div().h(px(k.folded_h))))
             .when(!folded && (diagram.is_none() || reveal || code_too), |d| {
                 d.child(
                     div()
-                        .pt(px(40.))
-                        .pb(px(26.))
-                        .pr(px(20.))
+                        .pt(px(k.pt))
+                        .pb(px(k.pb))
+                        .pr(px(k.pr))
                         .flex()
                         // Without line numbers the text keeps the right edge's 20px inset; turned
                         // off on this block, it lines up with the caption (ml 28) instead.
-                        .when(!(st.flag("pre.numbers") && code_lines(b)), |d| d.pl(px(if code_lines(b) { 20. } else { 28. })))
+                        .when(!(st.flag("pre.numbers") && code_lines(b)), |d| d.pl(px(if code_lines(b) { k.pl } else { k.pl_no_lines })))
                         .when(st.flag("pre.numbers") && code_lines(b), |d| d.child(
                             // Number box spans x 0..36 of the outer block, text starts at 60.
                             div()
                                 .flex_none()
-                                .w(px(35.))
-                                .mr(px(24.))
+                                .w(px(k.gutter_w - 1.))
+                                .mr(px(k.number_mr))
                                 .flex()
                                 .flex_col()
                                 .items_end()
                                 .font_family(theme::mono_font())
-                                .text_size(px(14.))
+                                .text_size(px(k.number_size))
                                 .line_height(px(line))
                                 .text_color(st.color("pre.number-color").unwrap_or_else(Theme::text_caption))
                                 .children(
