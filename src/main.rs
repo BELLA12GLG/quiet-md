@@ -48,6 +48,10 @@ mod devtools {
     pub fn before_windows() {}
 }
 mod design;
+// The web stack's tokens, read from this crate's Theme and design (tools/web-tokens).
+#[cfg(test)]
+#[path = "../tools/web-tokens/export.rs"]
+mod web_tokens;
 mod disk_watch;
 mod disk_poll;
 mod docinfo;
