@@ -18,6 +18,7 @@ import "./gallery.css";
 
 const q = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = q.get("theme") === "dark" ? "dark" : "light";
+if (q.get("docTheme")) document.documentElement.dataset.docTheme = q.get("docTheme")!;
 
 const blocks = new Map<string, ComponentType<any>>();
 const inlines = new Map<string, ComponentType<any>>();
