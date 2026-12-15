@@ -67,7 +67,7 @@ console.log(`edit / save / 409 / read back: pass (${tb2.count} 条)`);
 
 // a new file (导入 CSV / 新建数据库)
 const NEW = "/lib/Databases/新表.sqlite";
-assert.equal(call("create", NEW, {}, lib.tableBlank("表格", "名称")).status, 200);
+assert.equal(call("create", NEW, {}, page.tableBlank("表格", "名称")).status, 200);
 assert.equal(call("is", NEW).status, 200);
 // text the search index takes
 assert.ok(dec.decode(call("text", P).body).includes("网页新加的一条"));

@@ -2,6 +2,9 @@
 // Worker over OPFS, fdl_core's Store and sync in wasm), the phone (L9: Tauri, fdl_core natively on
 // real files) and the agent panel (L10: MCP tools/call to the local `quiet` CLI). The views only
 // know this interface. Changing it goes through the lead session (L0).
+//
+// Every time here is milliseconds since 1970 (Entry.created / modified, Trashed.deleted, Version.at),
+// whatever the host keeps on disk (fdl_core's index has seconds: the host converts).
 
 export type Path = string;
 
@@ -19,7 +22,17 @@ export interface Entry {
   icon: string | null;
   /** The file's generation: a save carries the one it was read at (cloud-sync.md §12.3). */
   gen: number;
+  /** Its place among its siblings, a top-level page's `root_order` too: 1 first; 0 (or absent) never
+   *  placed by hand, sorted before the placed ones, most recently changed first (fdl_core `Meta::place`). */
+  order?: number;
+  /** A folder's 正文: the page of its own name in it, opened with the folder. */
+  note?: Path | null;
+  tags?: string[];
+  /** The file, relative to its top-level folder. */
+  file?: string;
 }
+
+export interface Trashed { path: Path; title: string; icon: string | null; deleted: number; parent: Path | null }
 
 export interface Opened { bytes: Uint8Array; gen: number; kind: "xml" | "md" }
 
@@ -43,6 +56,9 @@ export interface Backend {
   save(path: Path, bytes: Uint8Array, baseGen: number): Promise<number>;
   create(folder: Path, title: string, kind: Entry["kind"]): Promise<Entry>;
   rename(path: Path, title: string): Promise<Path>;
+  /** A drop: into folder `to` (a folder, a page, or a top-level folder's path; another top-level
+   *  folder than the one they are in is fine, their pictures and attachments go along), before
+   *  `before` (one of `to`'s children; left out: last), in the order given. */
   move(paths: Path[], to: Path, before?: Path): Promise<void>;
   trash(paths: Path[]): Promise<void>;
   pin(path: Path, on: boolean): Promise<void>;
@@ -52,6 +68,21 @@ export interface Backend {
   search(query: string, limit?: number): Promise<{ path: Path; title: string; snippet: string; block?: string }[]>;
   versions(path: Path): Promise<Version[]>;
   version(path: Path, id: string): Promise<Opened>;
+
+  // What a host may lack (the agent panel, a read-only folder): the views hide what needs a missing one.
+  /** The editor closed the page. */
+  close?(path: Path): Promise<void>;
+  listTrash?(root: Path): Promise<Trashed[]>;
+  /** Out of 回收站; true when it went to the top because the folder it was in is gone. */
+  restore?(path: Path): Promise<boolean>;
+  purge?(path: Path): Promise<void>;
+  /** 恢复: the present kept as a version first; the page as it now is. */
+  restoreVersion?(path: Path, id: string): Promise<Opened>;
+  /** 保存当前版本: false when the newest version already has this text. */
+  saveVersion?(path: Path): Promise<boolean>;
+  /** A new top-level folder (the browser: one kept in this browser). */
+  newRoot?(name: string): Promise<Path>;
+  renameRoot?(root: Path, name: string): Promise<void>;
   /** Changes made elsewhere (sync, another tab, the desktop app, an agent). */
   onChange(cb: (paths: Path[]) => void): () => void;
   sync(): SyncState;
