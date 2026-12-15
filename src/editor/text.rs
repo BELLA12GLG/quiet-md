@@ -2351,7 +2351,7 @@ mod tests {
             .iter()
             .map(|&(index, x)| ShapedGlyph { id: GlyphId(0), position: point(px(x), px(0.)), index, is_emoji: false })
             .collect();
-        let src = LineLayout { font_size: px(16.), width: px(60.), ascent: px(12.), descent: px(4.), runs: vec![ShapedRun { font_id: FontId(0), glyphs }], len: text.len() };
+        let src = LineLayout { font_size: px(16.), width: px(60.), ascent: px(12.), descent: px(4.), runs: vec![ShapedRun { font_id: FontId(0), glyphs: gpui::ShapedGlyphs::from_vec(glyphs) }], len: text.len() };
         let (runs, width) = super::widen_rtl_runs(&src, px(0.), &[(5, 50.)]);
         assert_eq!(width, px(100.));
         let widened = LineLayout { runs, width, ..src };
