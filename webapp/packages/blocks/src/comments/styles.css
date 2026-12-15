@@ -142,3 +142,5 @@
   .qb-comments-demo-fab { display: block; }
   .qb-comments-demo-unfold { display: none; }
 }
+/* folded: 展开评论 at the column's top right (comments.rs unfold tab) */
+.qb-comments-aside-tab { position: absolute; top: 12px; right: 0; }

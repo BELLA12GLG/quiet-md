@@ -261,7 +261,7 @@ await check("to-do click toggles", async () => {
 });
 
 await check("code block name: typed, Enter, caret into the code", async () => {
-  const p = await page("all-blocks&unfold=1");
+  const p = await page("all-blocks&unfold=1&blocks=0");
   const name = p.locator(".q-code .q-code-name").first();
   await name.click();
   await p.keyboard.press(`${mod}+a`);
@@ -296,8 +296,41 @@ await check("IME: pinyin in an empty list item and inside bold, then typing on",
   expect(/<li><b>世界<\/b>!<\/li>/.test(x), x);
 });
 
-await check("L3 slots: code frame around the editable code, highlighter, format bar tool", async () => {
+await check("IME as iOS Safari commits it: the empty block's element deleted with the composition, the text at the root", async () => {
+  // What WebKit on iPad did (seen with ?trace=1): deleteCompositionText takes the empty block's <div>
+  // with it, insertFromComposition puts the text straight into the root, then compositionend.
   const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  const ios = (text, commit) => p.evaluate(([text, commit]) => {
+    const root = document.querySelector(".q-root");
+    const blocks = [...root.querySelectorAll("[data-block]")];
+    const el = blocks[blocks.length - 1], tx = el.querySelector("[data-text]");
+    tx.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+    tx.textContent = text;
+    tx.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertCompositionText", data: text, isComposing: true }));
+    const parent = el.parentElement;
+    el.remove(); parent.append(document.createElement("br"));
+    parent.lastChild.remove();
+    const span = document.createElement("span"); span.textContent = commit; parent.append(span);
+    root.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromComposition", data: commit, isComposing: true }));
+    root.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: commit }));
+  }, [text, commit]);
+  await ios("ni hao", "你好");
+  let x = await xml(p);
+  expect(/<p>你好<\/p>/.test(x), x);
+  await p.keyboard.type("a");
+  x = await xml(p);
+  expect(/<p>你好a<\/p>/.test(x), x);
+  // Cancelled (Backspace over the marked text): the block comes back, empty.
+  await p.keyboard.press("Enter");
+  await ios("i", "");
+  x = await xml(p);
+  expect(/<p>你好a<\/p>\s*<p\s*\/>|<p>你好a<\/p>\s*<p><\/p>/.test(x), x);
+  expect(await p.locator(".q-blocks [data-block]").count() === 2, "blocks");
+});
+
+await check("L3 slots: code frame around the editable code, highlighter, format bar tool", async () => {
+  const p = await page("empty&blocks=0");
   await p.evaluate(() => {
     const React = window.__React;
     const { slots } = window.__q;
@@ -325,6 +358,81 @@ await check("L3 slots: code frame around the editable code, highlighter, format 
   await p.keyboard.press(`${mod}+Alt+m`);
   x = await xml(p);
   expect(/<b><em>hello<\/em><\/b>|<em><b>hello<\/b><\/em>/.test(x), "key handler ran: " + x);
+});
+
+await check("L3's blocks on the engine: code coloured by fdl_core's lexer, ⌘⌥M comments, the pane beside the page", async () => {
+  const a = await page("all-blocks&unfold=1");
+  const kw = a.locator(".q-code-slot .qb-hl-keyword").first();
+  await kw.scrollIntoViewIfNeeded();
+  expect(await kw.textContent() === "fn", "Rust coloured in L3's frame");
+  await a.close();
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("hello world");
+  await p.keyboard.press("Enter");
+  await p.keyboard.press(`${mod}+Alt+c`);
+  await p.keyboard.type("let a = 1");
+  let x = await xml(p);
+  expect(/<pre[^>]*><code>let a = 1<\/code><\/pre>/.test(x), "typed into the code: " + x);
+  const before = await p.locator(".q-root").boundingBox();
+  await clickEnd(p, "hello world");
+  await p.keyboard.press(`${mod}+Shift+ArrowLeft`);
+  await p.keyboard.press(`${mod}+Alt+m`);
+  const box = p.locator(".q-aside textarea").first();
+  await box.waitFor({ timeout: 3000 });
+  await box.fill("看一下");
+  await box.press("Enter");
+  await p.waitForTimeout(200);
+  const threads = await p.evaluate(() => window.__q.session.threads());
+  expect(threads.length === 1 && threads[0].replies[0].spans.map(s => s.text).join("") === "看一下", "thread sent: " + JSON.stringify(threads));
+  expect(await p.locator(".q-root [data-comments]").count() >= 1, "commented words marked");
+  const after = await p.locator(".q-root").boundingBox();
+  const aside = await p.locator(".q-aside").boundingBox();
+  expect(aside && aside.width > 200 && after.x + after.width <= aside.x + 1 && after.x < before.x, `page makes room: ${JSON.stringify({ before, after, aside })}`);
+  if (shots) await p.screenshot({ path: `${shots}/l3-comment-pane.png` });
+});
+
+await check("L8's board in the editor: the static picture, double-click opens Excalidraw over the page", async () => {
+  const p = await page("all-blocks&unfold=1");
+  const el = p.locator('.q-root [data-kind="board"]').first();
+  await el.scrollIntoViewIfNeeded();
+  await p.waitForFunction(() => !!document.querySelector('.q-root [data-kind="board"] svg'), null, { timeout: 15000 });
+  await el.dblclick();
+  await p.waitForSelector(".excalidraw canvas", { timeout: 20000 });
+  expect(await p.locator(".excalidraw").count() === 1, "excalidraw");
+});
+
+await check("block menu: a table's own (标题行 switch, no turning into), 评论 on a block opens L3's draft", async () => {
+  const p = await page("tables-zh");
+  const tb = p.locator('.q-root [data-kind="table"]').first();
+  await tb.scrollIntoViewIfNeeded();
+  const id = +(await tb.getAttribute("data-block"));
+  const before = await p.evaluate(id => window.__q.session.block(id).kind, id);
+  expect(before.t === "table", "a table: " + before.t);
+  const bb = await tb.boundingBox();
+  await p.mouse.move(bb.x - 20, bb.y + 10);
+  await p.waitForSelector(".q-handle");
+  await p.locator(".q-handle").click();
+  const menu = p.locator(".q-mi", { hasText: "标题行" });
+  await menu.waitFor({ timeout: 3000 });
+  expect(await p.locator(".q-mi", { hasText: "转换为" }).count() === 0 && await p.locator(".q-mi", { hasText: "颜色" }).count() === 0, "no turning into or colours");
+  const on = await menu.locator(".q-mi-switch").getAttribute("aria-checked");
+  await menu.click();
+  const after = await p.evaluate(id => window.__q.session.block(id).kind.headerRows, id);
+  expect((on === "true") === (after === 0), `标题行 toggled: was ${on}, headerRows ${before.headerRows} → ${after}`);
+  expect(await menu.locator(".q-mi-switch").getAttribute("aria-checked") === String(after > 0), "switch follows, menu stays open");
+  if (shots) await p.screenshot({ path: `${shots}/table-block-menu.png` });
+  await p.keyboard.press("Escape");
+  // 评论 from a paragraph's menu
+  const q = await page("empty");
+  await q.click(".q-blocks [data-text]");
+  await q.keyboard.type("block comment");
+  const pb = await q.locator("[data-text]", { hasText: "block comment" }).boundingBox();
+  await q.mouse.move(pb.x + 10, pb.y + 10);
+  await q.waitForSelector(".q-handle");
+  await q.locator(".q-handle").click();
+  await q.locator(".q-mi", { hasText: "评论" }).click();
+  await q.locator(".q-aside textarea").first().waitFor({ timeout: 3000 });
 });
 
 await check("long document: typing stays fast", async () => {

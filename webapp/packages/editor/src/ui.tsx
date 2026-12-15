@@ -53,15 +53,18 @@ export function Popover({ anchor, side = "bottom", align = "start", offset = 4, 
     return () => { clearTimeout(t); window.removeEventListener("pointerdown", down, true); window.removeEventListener("keydown", key, true) };
   }, [onClose]);
   return createPortal(
-    <div ref={ref} className={`q-editor-portal q-look-${look ?? "feishu"}${dark ? " q-dark" : ""}`} style={{ position: "fixed", left: pos?.x ?? -9999, top: pos?.y ?? -9999, zIndex: 60 }} onMouseDown={e => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault() }}>
+    <div ref={ref} className={`q-editor-portal q-look-${look ?? "feishu"}${dark ? " q-dark" : ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look ?? "feishu"} style={{ position: "fixed", left: pos?.x ?? -9999, top: pos?.y ?? -9999, zIndex: 60 }} onMouseDown={e => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault() }}>
       <div className={`q-pop ${className ?? ""}`} style={{ width, ...style }}>{children}</div>
     </div>,
     document.body,
   );
 }
 
-export function MenuItem({ icon, iconColor, label, hint, onSelect, selected, destructive, disabled, sub, active }: {
-  icon?: string; iconColor?: string; label: ReactNode; hint?: ReactNode; onSelect?: () => void; selected?: boolean; destructive?: boolean; disabled?: boolean; sub?: boolean; active?: boolean;
+export function MenuItem({ icon, iconColor, label, hint, onSelect, selected, on, destructive, disabled, sub, active }: {
+  icon?: string; iconColor?: string; label: ReactNode; hint?: ReactNode; onSelect?: () => void; selected?: boolean;
+  /** A switch at the row's end (标题行), on or off. */
+  on?: boolean;
+  destructive?: boolean; disabled?: boolean; sub?: boolean; active?: boolean;
 }) {
   return (
     <div role="menuitem" aria-disabled={disabled} className={`q-mi${destructive ? " q-mi-danger" : ""}${disabled ? " q-mi-off" : ""}${active ? " q-mi-active" : ""}`} onMouseDown={e => e.preventDefault()} onClick={() => !disabled && onSelect?.()}>
@@ -69,6 +72,7 @@ export function MenuItem({ icon, iconColor, label, hint, onSelect, selected, des
       <span className="q-mi-label">{label}</span>
       {hint && <span className="q-mi-hint">{hint}</span>}
       {selected && <Icon name="check" size={16} />}
+      {on !== undefined && <span className={`q-mi-switch${on ? " q-on" : ""}`} role="switch" aria-checked={on} />}
       {sub && <Icon name="chevron-right" size={16} style={{ opacity: 0.6 }} />}
     </div>
   );

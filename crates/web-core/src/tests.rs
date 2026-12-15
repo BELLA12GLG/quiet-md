@@ -263,6 +263,10 @@ fn boards_and_exports() {
     let wire = crate::extras::table_blank("表", "名称");
     let q = crate::extras::table_query(&wire, None, None).unwrap();
     assert!(q["records"].is_array(), "{q}");
+    let svg = crate::extras::board_svg(&scene, true, &Default::default(), &fdl_core::board::text_measure::TestMeasure).unwrap();
+    assert!(svg.starts_with("<svg"), "{svg}");
+    assert!(crate::extras::board_svg("nope", false, &Default::default(), &fdl_core::board::text_measure::TestMeasure).is_none());
+    assert_eq!(crate::extras::board_files("nope"), "{}");
 }
 
 /// Runs an edit script (webapp/packages/core/test/edits.json): `"u3"` / `"r1"` stand for the
@@ -400,4 +404,11 @@ fn marks_and_colours_on_selected_cells() {
     assert_eq!(cell(&s, 1)["color"], "red");
     run(&mut s, json!({ "op": "toggleMark", "mark": "bold" }));
     assert!(cell(&s, 1).get("bold").is_none());
+}
+
+#[test]
+fn highlight_in_utf16() {
+    let h = crate::render::highlight("let 名字 = \"😀\"; // é", "Rust");
+    assert_eq!(h, json!([{ "from": 0, "to": 3, "cls": "keyword" }, { "from": 9, "to": 13, "cls": "string" }, { "from": 15, "to": 19, "cls": "comment" }]));
+    assert_eq!(crate::render::highlight("x", "Plain Text"), json!([]));
 }

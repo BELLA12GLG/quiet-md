@@ -162,12 +162,10 @@ impl Session {
     }
 
     pub fn extra(&self) -> Value {
-        if let Some(c) = &self.core.cell_sel {
-            if let Some(BlockKind::Table(t)) = self.core.kind_of(c.table) {
-                let r = c.raw(t);
-                let kind = match c.kind { CellSelKind::Rows => "rows", CellSelKind::Cols => "cols", _ => "range" };
-                return json!({ "cells": { "table": c.table.0, "rows": [r.top, r.bottom], "cols": [r.left, r.right], "kind": kind } });
-            }
+        if let Some(c) = &self.core.cell_sel && let Some(BlockKind::Table(t)) = self.core.kind_of(c.table) {
+            let r = c.raw(t);
+            let kind = match c.kind { CellSelKind::Rows => "rows", CellSelKind::Cols => "cols", _ => "range" };
+            return json!({ "cells": { "table": c.table.0, "rows": [r.top, r.bottom], "cols": [r.left, r.right], "kind": kind } });
         }
         if self.core.block_sel.is_some() {
             return json!({ "blocks": self.core.block_sel_ids().iter().map(|b| b.0).collect::<Vec<_>>() });

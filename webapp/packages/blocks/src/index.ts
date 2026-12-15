@@ -10,11 +10,15 @@ import * as code from "./code/index";
 import * as inline from "./inline/index";
 import * as comments from "./comments/index";
 import * as misc from "./misc/index";
+import { setHighlighter } from "./code/highlight";
 
 export type * from "./host";
 export { CommentsPanel } from "./comments/panel";
+export { CommentsAside } from "./comments/aside";
 export { CommentButton, CommentTool, commentShortcut, isCommentShortcut, commentMarkClass, commentsChanged, setActiveComment } from "./comments/index";
 
-export function install(r: Registry) {
+/** Register the blocks. `engine`: the loaded engine (its `highlight` colours code blocks). */
+export function install(r: Registry, opts: { engine?: { highlight(code: string, lang: string): { from: number; to: number; cls: string }[] } } = {}) {
+  if (opts.engine) setHighlighter(opts.engine.highlight);
   for (const m of [table, image, file, math, code, inline, comments, misc]) m.register(r);
 }

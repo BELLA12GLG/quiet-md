@@ -11,8 +11,8 @@ import { TITLE } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
 import type { EditorApi, EditorHooks } from "./api";
 import { EditorStore } from "./store";
-import { BlockList, Ctx, kindIcon, renderSpans } from "./blocks";
-import { BLOCK_SEL, collapsed, domToPos, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
+import { BlockList, Cover, Ctx, kindIcon, renderSpans } from "./blocks";
+import { BLOCK_SEL, collapsed, domToPos, inTableCell, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
 import { handleKey, blockText } from "./keymap";
 import { onCopy, onPaste, insertFiles } from "./clipboard";
 import { dropAt, indicatorFor, type Drop, type Indicator } from "./drag";
@@ -39,6 +39,8 @@ export interface EditorProps {
   keyBar?: boolean | "force";
   /** What the app shell knows (opening documents, titles, the user, toasts), for the blocks (L3). */
   hooks?: EditorHooks;
+  /** The interface language, for UI the editor does not translate itself (L8's Excalidraw). */
+  lang?: string;
   onChange?: (c: Change) => void;
   className?: string;
 }
@@ -48,7 +50,7 @@ const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.t
 /** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
 const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
 
-export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", input = attachInput, keyBar, hooks, onChange, className }: EditorProps) {
+export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", lang = "zh-CN", input = attachInput, keyBar, hooks, onChange, className }: EditorProps) {
   const store = useMemo(() => new EditorStore(session), [session]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -63,6 +65,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const plainNext = useRef(false);
   const selectedEls = useRef<HTMLElement[]>([]);
   const focusEls = useRef<HTMLElement[]>([]);
+  /** Called after every redraw (the aside measures its anchors again). */
+  const changed = useRef(new Set<() => void>());
+  const [room, setRoom] = useState(0);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -161,6 +166,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     flushSync(() => { store.apply(c, undefined, keep); if (stray) { domOwned.current.clear(); setRootKey(k => k + 1) } });
     decorate(c.selection, !opts.keepSelection || remount || stray);
     onChangeRef.current?.(c);
+    for (const l of changed.current) l();
   }, [store]);
   const noChange = (): Change => ({ blocks: [], removed: [], structure: false, title: false, selection: session.selection(), extra: store.extra, generation: session.generation() });
   const exec = useCallback((op: Op): Change => {
@@ -180,7 +186,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
   const api: EditorApi = useMemo(() => ({
     ...hooks,
-    store, session, backend, docPath, dark, look, path: docPath ?? "", t,
+    store, session, backend, docPath, dark, look, path: docPath ?? "", t, lang,
     subscribe: (id, l) => store.subscribeBlock(id, l),
     parentOf: id => store.parents.get(id) ?? null,
     root: () => rootRef.current,
@@ -194,8 +200,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       const cb = ctl.current?.composing ? ctl.current.composingBlock : null;
       flushSync(() => { for (const id of ids ?? store.ids()) if (id !== cb) { store.redraw(id); domOwned.current.delete(id) } });
       if (rootRef.current?.contains(document.activeElement)) decorate(session.selection(), true);
+      for (const l of changed.current) l();
     },
-  }), [store, session, backend, docPath, dark, look, exec, decorate, hooks]);
+  }), [store, session, backend, docPath, dark, look, lang, exec, decorate, hooks]);
 
   // —— selection from the DOM ——
   useEffect(() => {
@@ -367,7 +374,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     const w = wrap.getBoundingClientRect();
     let best: HTMLElement | null = null;
     for (const el of Array.from(root.querySelectorAll<HTMLElement>(BLOCK_SEL))) {
-      if (el.dataset.kind === "column" || el.closest("td,th") || !el.offsetParent) continue;
+      if (el.dataset.kind === "column" || inTableCell(el) || !el.offsetParent) continue;
       const r = el.getBoundingClientRect();
       if (e.clientY < r.top - 6 || e.clientY > r.bottom + 6 || e.clientX < r.left - 90 || e.clientX > r.right + 20) continue;
       // the row a pointer is on: its own line, not its children's
@@ -517,7 +524,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
   return (
     <Ctx.Provider value={api}>
-      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
+      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} style={room ? { paddingRight: room } : undefined} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
         {session.cover() && <Cover api={api} src={session.cover()!} />}
         <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
           role="textbox" aria-multiline aria-label={t("文档")}
@@ -568,6 +575,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
             api.selectBlocks([b]);
             setMenu({ ids: [b], anchor: rectOf((caretRect() ?? el.getBoundingClientRect())) });
           }} />}
+        <AsideHost api={api} wrap={wrapRef} root={rootRef} changed={changed.current} room={room} setRoom={setRoom} />
         {barRects && !mouseDown.current && !link && !slash && !menu && <FormatBar api={api} rects={barRects} onLink={openLink} />}
       </div>
     </Ctx.Provider>
@@ -578,9 +586,37 @@ function same(a: Selection, b: Selection) {
   return a.anchor.block === b.anchor.block && a.anchor.offset === b.anchor.offset && a.head.block === b.head.block && a.head.offset === b.head.offset;
 }
 
-function Cover({ api, src }: { api: EditorApi; src: string }) {
-  const [url, setUrl] = useState<string | null>(/^(https?:|blob:|data:)/.test(src) ? src : null);
-  useEffect(() => { if (!url && api.backend && api.docPath) void api.backend.assetUrl(api.docPath, src).then(setUrl, () => {}) }, [src]);
-  // a cover that can't be shown keeps its place, grey, as on the desktop
-  return <div className="q-cover" contentEditable={false} style={url ? { backgroundImage: `url(${JSON.stringify(url)})` } : undefined} />;
+/** The registered column beside the page (L3's 评论 pane): absolute at the editor's right, as tall as
+ *  the page, its anchors measured after every redraw and on resize. */
+function AsideHost({ api, wrap, root, changed, room, setRoom }: { api: EditorApi; wrap: React.RefObject<HTMLDivElement | null>; root: React.RefObject<HTMLDivElement | null>; changed: Set<() => void>; room: number; setRoom(px: number): void }) {
+  const Aside = useSyncExternalStore(registry.subscribe, registry.aside);
+  const [tops, setTops] = useState<Map<string, number>>(() => new Map());
+  useEffect(() => {
+    if (!Aside) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const w = wrap.current, r = root.current;
+      if (!w || !r) return;
+      const top = w.getBoundingClientRect().top;
+      const m = new Map<string, number>();
+      for (const el of r.querySelectorAll<HTMLElement>("[data-comments]")) {
+        const y = el.getBoundingClientRect().top - top;
+        for (const id of el.dataset.comments!.split(" ")) if (!m.has(id) || m.get(id)! > y) m.set(id, y);
+      }
+      // a new comment's place: the selection's first line
+      const s = r.ownerDocument.getSelection();
+      if (s?.rangeCount && r.contains(s.anchorNode)) { const rc = s.getRangeAt(0).getClientRects()[0] ?? s.getRangeAt(0).getBoundingClientRect(); if (rc && (rc.width || rc.height)) m.set("draft", rc.top - top) }
+      setTops(prev => prev.size === m.size && [...m].every(([k, v]) => prev.get(k) === v) ? prev : m);
+    };
+    const later = () => { if (!raf) raf = requestAnimationFrame(measure) };
+    changed.add(later);
+    const ro = new ResizeObserver(later);
+    if (root.current) ro.observe(root.current);
+    later();
+    return () => { changed.delete(later); ro.disconnect(); if (raf) cancelAnimationFrame(raf) };
+  }, [Aside, changed, wrap, root]);
+  useEffect(() => { if (!Aside) setRoom(0) }, [Aside, setRoom]);
+  if (!Aside) return null;
+  return <div className="q-aside" contentEditable={false} style={{ width: room || undefined }}><Aside editor={api} tops={tops} setRoom={setRoom} /></div>;
 }

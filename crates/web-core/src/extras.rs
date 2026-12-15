@@ -15,6 +15,26 @@ pub fn board_file(scene: &str) -> Result<String, String> {
     fdl_core::whiteboard::Board::from_scene(scene, fdl_core::whiteboard::DEFAULT_HEIGHT).map(|b| b.file_json()).ok_or_else(|| "not an Excalidraw scene".into())
 }
 
+/// A board block's picture before Excalidraw loads (L8): `export_svg` as the desktop's thumbnail and
+/// exports draw it, the canvas color behind, `dark` through upstream's dark filter. `hrefs` maps an
+/// image file's id to the URL it shows (a blob: from `Backend.assetUrl`); text is measured by `m`
+/// (the page's canvas with the board fonts). No fonts are inlined: the page has them. None when
+/// `scene` isn't a scene.
+pub fn board_svg(scene: &str, dark: bool, hrefs: &serde_json::Map<String, Value>, m: &dyn fdl_core::board::text_measure::Measure) -> Option<String> {
+    use fdl_core::board::export_svg::{SvgExportOpts, export_to_svg};
+    let b = fdl_core::whiteboard::Board::from_scene(scene, fdl_core::whiteboard::DEFAULT_HEIGHT)?;
+    let href = |f: &fdl_core::board::types::FileData| hrefs.get(&f.id).and_then(Value::as_str).map(str::to_string).or_else(|| f.data_url.clone());
+    let opts = SvgExportOpts { background: b.app.view_background_color.clone(), dark, image_href: Some(&href), ..Default::default() };
+    Some(export_to_svg(&b.elements, &b.files, m, &opts))
+}
+
+/// The library paths of a scene's image files (id → `.assets/…`), for `Backend.assetUrl`.
+pub fn board_files(scene: &str) -> String {
+    let Some(b) = fdl_core::whiteboard::Board::from_scene(scene, fdl_core::whiteboard::DEFAULT_HEIGHT) else { return "{}".into() };
+    let m: serde_json::Map<String, Value> = b.files.iter().filter_map(|(k, f)| Some((k.clone(), json!({ "path": f.path.clone()?, "mimeType": f.mime_type })))).collect();
+    Value::Object(m).to_string()
+}
+
 /// Elements copied from a board (ours or excalidraw.com's) or a whole `.excalidraw`, as a scene.
 pub fn board_from_clipboard(text: &str) -> Option<String> { fdl_core::whiteboard::Board::from_clipboard(text).map(|b| b.scene_json()) }
 

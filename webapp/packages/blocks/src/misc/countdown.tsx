@@ -107,7 +107,7 @@ export function CountdownBlock({ block, editor, selected }: BlockProps) {
         ))}
         {SEP_RIGHT.map(r => <div key={r} className="qb-misc-cd-sep" style={{ right: r }}>:</div>)}
       </div>
-      {showTools && !dialog && (
+      {showTools && !dialog && !editor.readOnly && (
         <div className="qb-misc-cd-tools" onClick={e => e.stopPropagation()}>
           <Tooltip label={tr(editor, "设置")}><Button size="icon-xs" aria-label={tr(editor, "设置")} onClick={() => { setPalette(false); setDialog(true) }}><Icon name="pen-line" /></Button></Tooltip>
           <Popover open={palette} onOpenChange={setPalette}>

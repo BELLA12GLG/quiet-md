@@ -78,7 +78,7 @@ function readBlock(doc: MDoc, el: Element, parent: number | null): number[] {
     }
     case "checkbox": { const [t, k] = split(el); return make({ t: "todo", done: el.getAttribute("done") === "true" }, t, k) }
     case "blockquote": return make({ t: "quote" }, null, elements(el));
-    case "callout": return make({ t: "callout", emoji: el.getAttribute("emoji") ?? "💡", bg: el.getAttribute("background-color"), border: el.getAttribute("border-color"), textColor: el.getAttribute("text-color") }, null, elements(el));
+    case "callout": return make({ t: "callout", emoji: el.getAttribute("emoji") ?? "💡", bg: el.getAttribute("background-color"), border: el.getAttribute("border-color"), textColor: el.getAttribute("text-color"), md: null }, null, elements(el));
     case "grid": return make({ t: "grid" }, null, elements(el));
     case "column": return make({ t: "column", ratio: +(el.getAttribute("width-ratio") ?? "0.5") }, null, elements(el));
     case "hr": return make({ t: "divider" }, null, []);
@@ -89,13 +89,13 @@ function readBlock(doc: MDoc, el: Element, parent: number | null): number[] {
       return [b.id];
     }
     case "img": {
-      const b = newBlock(doc, { t: "image", src: el.getAttribute("href") ?? el.getAttribute("path") ?? "", width: num(el.getAttribute("width")), height: num(el.getAttribute("height")), caption: el.getAttribute("caption"), crop: null, share: num(el.getAttribute("width-ratio")) }, [], parent);
+      const b = newBlock(doc, { t: "image", src: el.getAttribute("href") ?? el.getAttribute("path") ?? "", srcKind: el.hasAttribute("href") ? "href" : "path", width: num(el.getAttribute("width")), height: num(el.getAttribute("height")), caption: el.getAttribute("caption"), crop: null, share: num(el.getAttribute("width-ratio")) }, [], parent);
       common(b, el);
       return [b.id];
     }
     case "whiteboard": return make({ t: "board", height: +(el.getAttribute("height") ?? "360"), scene: el.textContent ?? "" }, null, []);
     case "table": {
-      const b = newBlock(doc, { t: "table", colWidths: [], headerRows: 0, headerCol: false, caption: el.getAttribute("caption"), nowrap: false, rows: [] }, [], parent);
+      const b = newBlock(doc, { t: "table", colWidths: [], headerRows: 0, headerCol: false, caption: el.getAttribute("caption"), nowrap: [], rows: [] }, [], parent);
       const k = b.kind as Extract<BlockKind, { t: "table" }>;
       k.colWidths = Array.from(el.querySelectorAll("colgroup > col")).map(c => +(c.getAttribute("width") ?? "100"));
       k.headerRows = el.querySelectorAll("thead > tr").length;
@@ -113,7 +113,7 @@ function readBlock(doc: MDoc, el: Element, parent: number | null): number[] {
     case "file": return make({ t: "file", file: { src: el.getAttribute("path") ?? el.getAttribute("href") ?? "", name: el.getAttribute("name") ?? "" } }, null, []);
     case "sub-page-list": return make({ t: "subPageList" }, null, []);
     default: {
-      const b = newBlock(doc, { t: "raw", tag }, [], parent);
+      const b = newBlock(doc, { t: "raw", tag, summary: "" }, [], parent);
       (b as MBlock & { xml?: string }).xml = new XMLSerializer().serializeToString(el);
       return [b.id];
     }

@@ -54,11 +54,47 @@ export class Library {
     warnings(): string[];
 }
 
+export class TableSession {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    base(): string;
+    static blank(name: string, column: string): TableSession;
+    /**
+     * `sep` "," or "\t"; `ids` / `fields` empty: the whole view.
+     */
+    csv(table: number, view: number, sep: string, ids: Float64Array, fields: Float64Array): string;
+    exec(action: string): string;
+    find(table: number, view: number, needle: string): string;
+    formulaCheck(table: number, src: string): string;
+    /**
+     * A base as `Backend.table("load")` answers it (`table::wire`).
+     */
+    static open(wire: Uint8Array): TableSession;
+    pick(table: number, q: string, limit: number): string;
+    records(table: number, ids: Float64Array, fields: Float64Array): string;
+    replace(wire: Uint8Array): void;
+    takeSave(): Uint8Array | undefined;
+    view(table: number, view: number): string;
+}
+
 export function boardFile(scene: string): string;
+
+export function boardFiles(scene: string): string;
 
 export function boardFromClipboard(text: string): string | undefined;
 
 export function boardScene(file: string): string;
+
+/**
+ * `measure(text, size, family)` → width in px: the page's canvas with the board fonts.
+ */
+export function boardSvg(scene: string, dark: boolean, hrefs: string, measure: Function): string | undefined;
+
+/**
+ * `Engine.highlight`: a code block's tokens (UTF-16 ranges and classes) as JSON.
+ */
+export function highlight(code: string, lang: string): string;
 
 export function htmlToDocxml(html: string): string;
 
@@ -77,6 +113,23 @@ export function plainText(bytes: Uint8Array, kind_: string, name: string): strin
 export function start(): void;
 
 export function tableBlank(name: string, column: string): Uint8Array;
+
+/**
+ * The Worker's answer to `Backend.table(op, {path, …})`: `{status, body?: Uint8Array, count?, stamp?, error?}`.
+ */
+export function tableCall(op: string, path: string, query: string, body: Uint8Array): any;
+
+export function tableFormatDate(ms: number, fmt: string, time: boolean): string;
+
+/**
+ * A CSV or TSV file as a new 数据库's base (`Backend.table("create")`'s body), as the desktop imports
+ * one (src/transfer.rs `import_csv`): the first row names the columns, each column's type guessed.
+ */
+export function tableFromCsv(name: string, text: string): Uint8Array;
+
+export function tableMeta(): string;
+
+export function tableParseCell(field: string, text: string): string;
 
 export function tableQuery(wire: Uint8Array, table: string, view: string): string;
 
@@ -133,73 +186,106 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_docsession_free: (a: number, b: number) => void;
     readonly __wbg_library_free: (a: number, b: number) => void;
-    readonly boardFile: (a: number, b: number) => [number, number, number, number];
-    readonly boardFromClipboard: (a: number, b: number) => [number, number];
-    readonly boardScene: (a: number, b: number) => [number, number, number, number];
-    readonly docsession_block: (a: number, b: number) => [number, number];
-    readonly docsession_copy: (a: number) => [number, number];
-    readonly docsession_cover: (a: number) => [number, number];
-    readonly docsession_docxml: (a: number) => [number, number];
-    readonly docsession_exec: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly docsession_extra: (a: number) => [number, number];
+    readonly __wbg_tablesession_free: (a: number, b: number) => void;
+    readonly boardFile: (a: number, b: number, c: number) => void;
+    readonly boardFiles: (a: number, b: number, c: number) => void;
+    readonly boardFromClipboard: (a: number, b: number, c: number) => void;
+    readonly boardScene: (a: number, b: number, c: number) => void;
+    readonly boardSvg: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly docsession_block: (a: number, b: number, c: number) => void;
+    readonly docsession_copy: (a: number, b: number) => void;
+    readonly docsession_cover: (a: number, b: number) => void;
+    readonly docsession_docxml: (a: number, b: number) => void;
+    readonly docsession_exec: (a: number, b: number, c: number, d: number) => void;
+    readonly docsession_extra: (a: number, b: number) => void;
     readonly docsession_generation: (a: number) => number;
-    readonly docsession_icon: (a: number) => [number, number];
-    readonly docsession_props: (a: number) => [number, number];
-    readonly docsession_receive: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly docsession_roots: (a: number) => [number, number];
-    readonly docsession_selection: (a: number) => [number, number];
-    readonly docsession_serialize: (a: number) => [number, number];
+    readonly docsession_icon: (a: number, b: number) => void;
+    readonly docsession_props: (a: number, b: number) => void;
+    readonly docsession_receive: (a: number, b: number, c: number, d: number) => void;
+    readonly docsession_roots: (a: number, b: number) => void;
+    readonly docsession_selection: (a: number, b: number) => void;
+    readonly docsession_serialize: (a: number, b: number) => void;
     readonly docsession_setTyping: (a: number, b: number, c: number) => void;
-    readonly docsession_threads: (a: number) => [number, number];
-    readonly docsession_title: (a: number) => [number, number];
-    readonly docsession_units: (a: number) => [number, number];
-    readonly docsession_wordAt: (a: number, b: number, c: number) => [number, number];
-    readonly htmlToDocxml: (a: number, b: number) => [number, number];
+    readonly docsession_threads: (a: number, b: number) => void;
+    readonly docsession_title: (a: number, b: number) => void;
+    readonly docsession_units: (a: number, b: number) => void;
+    readonly docsession_wordAt: (a: number, b: number, c: number, d: number) => void;
+    readonly highlight: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly htmlToDocxml: (a: number, b: number, c: number) => void;
     readonly library_closeDoc: (a: number, b: number, c: number) => void;
-    readonly library_create: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
-    readonly library_list: (a: number) => [number, number];
-    readonly library_listTrash: (a: number) => [number, number];
-    readonly library_open: (a: number, b: number, c: number, d: number) => [number, number, number];
-    readonly library_openDoc: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly library_purge: (a: number, b: number, c: number) => [number, number];
-    readonly library_rename: (a: number, b: number, c: number, d: number, e: number) => [number, number];
-    readonly library_restore: (a: number, b: number, c: number) => [number, number, number];
-    readonly library_restoreVersion: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
-    readonly library_saveDoc: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
-    readonly library_search: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly library_setParent: (a: number, b: number, c: number, d: number, e: number) => [number, number];
-    readonly library_setPinned: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly library_trash: (a: number, b: number, c: number) => [number, number];
-    readonly library_version: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
-    readonly library_versions: (a: number, b: number, c: number) => [number, number];
-    readonly library_warnings: (a: number) => [number, number];
-    readonly markdownToDocxml: (a: number, b: number) => [number, number];
-    readonly openDoc: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
-    readonly plainText: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly library_create: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly library_list: (a: number, b: number) => void;
+    readonly library_listTrash: (a: number, b: number) => void;
+    readonly library_open: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_openDoc: (a: number, b: number, c: number, d: number) => void;
+    readonly library_purge: (a: number, b: number, c: number, d: number) => void;
+    readonly library_rename: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly library_restore: (a: number, b: number, c: number, d: number) => void;
+    readonly library_restoreVersion: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly library_saveDoc: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly library_search: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_setParent: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly library_setPinned: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_trash: (a: number, b: number, c: number, d: number) => void;
+    readonly library_version: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly library_versions: (a: number, b: number, c: number, d: number) => void;
+    readonly library_warnings: (a: number, b: number) => void;
+    readonly markdownToDocxml: (a: number, b: number, c: number) => void;
+    readonly openDoc: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly plainText: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly start: () => void;
-    readonly tableBlank: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly tableQuery: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
-    readonly takeJournal: () => [number, number];
-    readonly toHtml: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
-    readonly toMarkdown: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
-    readonly vfsBackingKey: (a: number, b: number) => [number, number];
+    readonly tableBlank: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly tableCall: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly tableFormatDate: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly tableFromCsv: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly tableMeta: (a: number) => void;
+    readonly tableParseCell: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly tableQuery: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly tablesession_base: (a: number, b: number) => void;
+    readonly tablesession_blank: (a: number, b: number, c: number, d: number) => number;
+    readonly tablesession_csv: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly tablesession_exec: (a: number, b: number, c: number, d: number) => void;
+    readonly tablesession_find: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly tablesession_formulaCheck: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly tablesession_open: (a: number, b: number, c: number) => void;
+    readonly tablesession_pick: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly tablesession_records: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly tablesession_replace: (a: number, b: number, c: number, d: number) => void;
+    readonly tablesession_takeSave: (a: number, b: number) => void;
+    readonly tablesession_view: (a: number, b: number, c: number, d: number) => void;
+    readonly takeJournal: (a: number) => void;
+    readonly toHtml: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly toMarkdown: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly vfsBackingKey: (a: number, b: number, c: number) => void;
     readonly vfsEvict: (a: number, b: number, c: number) => number;
     readonly vfsJournal: (a: number) => void;
-    readonly vfsList: (a: number, b: number) => [number, number];
-    readonly vfsRead: (a: number, b: number) => any;
+    readonly vfsList: (a: number, b: number, c: number) => void;
+    readonly vfsRead: (a: number, b: number) => number;
     readonly vfsRemove: (a: number, b: number) => number;
     readonly vfsSeed: (a: number, b: number, c: number, d: number) => void;
     readonly vfsSeedBacked: (a: number, b: number, c: number, d: number) => void;
     readonly vfsSetLoader: () => void;
-    readonly vfsWrite: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly __wbindgen_exn_store: (a: number) => void;
-    readonly __externref_table_alloc: () => number;
-    readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
-    readonly __externref_table_dealloc: (a: number) => void;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
-    readonly __externref_drop_slice: (a: number, b: number) => void;
+    readonly vfsWrite: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly rust_sqlite_wasm_host_epoch_timestamp_in_ms: (a: number) => number;
+    readonly rust_sqlite_wasm_host_sleep: (a: bigint, b: number) => void;
+    readonly rust_sqlite_wasm_host_random: (a: number, b: number) => number;
+    readonly rust_sqlite_wasm_abort: () => void;
+    readonly rust_sqlite_wasm_assert_fail: (a: number, b: number, c: number, d: number) => void;
+    readonly rust_sqlite_wasm_calloc: (a: number, b: number) => number;
+    readonly rust_sqlite_wasm_malloc: (a: number) => number;
+    readonly rust_sqlite_wasm_free: (a: number) => void;
+    readonly rust_sqlite_wasm_getentropy: (a: number, b: number) => number;
+    readonly rust_sqlite_wasm_host_fill_entropy: (a: number, b: number) => number;
+    readonly rust_sqlite_wasm_host_localtime: (a: bigint, b: number) => number;
+    readonly rust_sqlite_wasm_localtime: (a: number) => number;
+    readonly rust_sqlite_wasm_realloc: (a: number, b: number) => number;
+    readonly sqlite3_os_end: () => number;
+    readonly sqlite3_os_init: () => number;
+    readonly __wbindgen_export: (a: number) => void;
+    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
+    readonly __wbindgen_export2: (a: number, b: number) => number;
+    readonly __wbindgen_export3: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_export4: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

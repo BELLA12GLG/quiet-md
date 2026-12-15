@@ -33,6 +33,7 @@ pub mod git_push;
 #[cfg(test)]
 mod format_fuzz_tests;
 pub mod guides;
+pub mod highlight;
 pub mod html_page;
 pub mod lang;
 pub mod markdown;

@@ -43,7 +43,7 @@ export function Equation({ object, block, offset, editor, selected }: InlineProp
 
   const view = (
     <span className="qb-math" data-display={display || undefined} data-state={state} data-selected={selected || open || undefined}
-      role="button" tabIndex={-1} onClick={e => { e.stopPropagation(); setDraft(latex); setOpen(true) }}>
+      role={editor.readOnly ? undefined : "button"} tabIndex={-1} onClick={editor.readOnly ? undefined : e => { e.stopPropagation(); setDraft(latex); setOpen(true) }}>
       {state === "ok" ? <span className="qb-math-tex" dangerouslySetInnerHTML={{ __html: html! }} />
         : state === "error" ? <span className="qb-math-ph"><Icon name="editor/equation-error" size={14} className="qb-math-warn" />{tr(editor, "无效公式")}</span>
         : <span className="qb-math-ph">{tr(editor, "添加 LaTeX 公式")}</span>}
