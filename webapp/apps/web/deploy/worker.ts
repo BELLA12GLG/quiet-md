@@ -15,6 +15,8 @@ export default {
     const to = new URL(url.pathname + url.search, env.CLOUD);
     const headers = new Headers(req.headers);
     if (headers.has("origin")) headers.set("origin", to.origin);
+    // who the browser is on, so Google's sign-in comes back here (cloud/web's PROXIED_BY lists this site)
+    headers.set("quiet-site", url.origin);
     headers.delete("sec-fetch-site");
     const r = await fetch(to, { method: req.method, headers, body: req.body, redirect: "manual" });
     // a redirect back into the staging site lands here instead
