@@ -87,6 +87,15 @@ jobs:
           cd webapp && npm run build
           npm run build -w @quiet/panel
 
+      - name: The agent panel's page
+        # what scripts/publish-web-panel.sh publishes (API 2: one inlined panel.html)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-panel
+          path: webapp/apps/panel/dist/panel.html
+          if-no-files-found: error
+          retention-days: 14
+
       - name: The quiet CLI (the table and panel checks read back with it)
         run: cargo build --locked --profile quick -p quiet_cli --bin quiet
 

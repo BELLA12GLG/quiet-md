@@ -71,12 +71,12 @@ What the snapshot and the rescans list (writes go anywhere in a rw mount):
 ## The web build
 
 A project of its own beside the packages, which don't carry it (0.2.11–0.2.12 did: ~9 MB more in the DMG and
-the Windows installer, 15 in the AppImage). The same Rust code built to wasm (`web/build.sh`), published on its own
-by `scripts/publish-web-panel.sh` to download.quiet.md, whenever the panel should change:
+the Windows installer, 15 in the AppImage). Since API 2 it is the web stack's panel (`webapp/apps/panel`): one
+page, `panel.html`, with its script, styles and the engine's wasm inlined. `scripts/publish-web-panel.sh` builds it
+from a clean copy of HEAD and publishes it on its own to download.quiet.md, whenever the panel should change:
 
 - `web-panel/<build>/…`: a build's files (`<version>-<commit>`; immutable), and beside most a brotli copy
-  (`<file>.br`, for the files it makes ≥10% smaller: 35 → 11 MB in all, the wasm 26 → 7; R2 doesn't compress
-  `application/wasm`).
+  (`<file>.br`, for the files it makes ≥10% smaller; R2 doesn't compress what it serves).
 - `web-panel/<channel>.json` and its `.minisig`: which build `quiet` takes (cached 5 minutes). The channel is
   `a<API>-f<FORMAT>`: `API` in `crates/cli/src/panel/mod.rs` (what the web build and this server agree on: the
   routes below, `/boot`, the page's globals; raise it when an older side would misread the newer) and the
