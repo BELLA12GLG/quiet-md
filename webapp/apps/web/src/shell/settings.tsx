@@ -110,7 +110,7 @@ function General() {
         <Button variant="outline" size="sm" onClick={pick}>{t("选择图片…", "Choose Image…")}</Button>
       </Row>
       <Row title={t("昵称", "Name")} desc={t("评论和版本历史里显示的名字。", "The name on your comments and versions.")}>
-        <Input size="sm" className="w-[200px]" placeholder={t("我", "Me")} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => set((x) => { x.name = name.trim(); })} data-testid="nickname" />
+        <Input size="sm" className="w-[200px]" placeholder={t("我", "Me")} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => set((x) => { x.name = name.trim(); })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} data-testid="nickname" />
       </Row>
     </Group>
     <Group title={t("基本", "Basics")}>
@@ -175,7 +175,7 @@ function Editing() {
     <Group>
       <Row title={t("退格键回到标题", "Backspace to Title")} desc={t("在正文开头按退格键时回到标题，第一段文字并入标题。关闭后光标留在正文。", "Backspace at the start of the body goes back to the title. Off: the caret stays in the body.")}><Switch {...tog("backspaceToTitle")} /></Row>
       <Row title={t("中英文之间自动加空格", "Space Between CJK and Latin")} desc={t("输入时在汉字和英文字母、数字之间自动加一个空格，代码、链接和公式里不加。", "Adds a space between Chinese and Latin letters or digits as you type; not in code, links or math.")}><Switch {...tog("cjkSpacing")} /></Row>
-      <Row title={t("Markdown 快捷输入", "Markdown Shortcuts")} desc={t("输入 #、-、>、``` 加空格变成标题、列表、引用、代码块，**粗体**、`代码` 等变成对应样式。", "#, -, > and ``` with a space make headings, lists, quotes and code; **bold**, `code` and the like become styles.")}><Switch {...tog("mdShortcuts")} /></Row>
+      <Row testid="typing-markdown" title={t("Markdown 快捷输入", "Markdown Shortcuts")} desc={t("输入 #、-、>、``` 加空格变成标题、列表、引用、代码块，**粗体**、`代码` 等变成对应样式。", "#, -, > and ``` with a space make headings, lists, quotes and code; **bold**, `code` and the like become styles.")}><Switch {...tog("mdShortcuts")} /></Row>
       <Row title={t("自动配对括号和引号", "Pair Brackets and Quotes")} desc={t("输入左括号或引号时补上右边的；选中文字时输入，会把它括起来。", "Typing an opening bracket or quote adds the closing one; with text selected, wraps it.")}><Switch {...tog("autoPair")} /></Row>
       <Row title={t("智能标点", "Smart Punctuation")} desc={t("直引号变成弯引号，-- 变成破折号 —，... 变成省略号 …，代码里保持原样。", "Straight quotes curl, -- becomes —, ... becomes …; code stays as typed.")}><Switch {...tog("smartPunct")} /></Row>
       <Row title={t("输入算式得出结果", "Calculate on =")} desc={t("在算式后面输入 = 时补上结果，如 3.14*2.5+144^0.5=。支持加减乘除、乘方（开方写 ^0.5 或 √）和括号，代码里不算。", "Typing = after a sum fills in the result, as 3.14*2.5+144^0.5=; + − × ÷, powers (^0.5 or √) and brackets; not in code.")}><Switch {...tog("calc")} /></Row>

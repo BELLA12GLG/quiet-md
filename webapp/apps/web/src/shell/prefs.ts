@@ -68,7 +68,7 @@ export const DEFAULTS: Prefs = {
   pageSort: { sort: "manual", desc: false, foldersFirst: true, hiddenCols: [] }, visited: {},
   typing: { mdShortcuts: true, autoPair: false, smartPunct: false, cjkSpacing: false, calc: false, codeIndent: 4, backspaceToTitle: true },
   spellCheck: false, recent: [], keys: {}, order: {}, outlinePinned: [],
-  name: "", avatar: null, start: "folder", webSearch: "google", motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last",
+  name: "", avatar: null, start: "last", webSearch: "google", motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last",
 };
 
 /** The direction an order sorts by the first time it is picked (`PageSort::default_dir`). */
