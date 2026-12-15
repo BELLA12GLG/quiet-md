@@ -111,14 +111,19 @@ async fn revoke_device(s: S<'_>, device: String) -> R<()> { let c = s.cloud.clon
 /// The app came forward (or went to the background): sync now, and pick up what changed meanwhile.
 #[tauri::command]
 fn focus(s: S<'_>, on: bool) { if on { s.cloud.nudge() } else { platform::background_time(); s.cloud.nudge() } }
+// share, safe_area and take_inbox reach the activity on Android, whose calls run on the main
+// thread: they wait off it (a plain command would run there, and wait for itself).
 #[tauri::command]
-fn share(app: tauri::AppHandle, s: S<'_>, path: Option<String>, text: Option<String>, title: Option<String>) -> R<()> {
+async fn share(app: tauri::AppHandle, s: S<'_>, path: Option<String>, text: Option<String>, title: Option<String>) -> R<()> {
     let file = match path { Some(p) => Some(s.lib.call(move |l| l.file_of(&p))??), None => None };
-    platform::share(&app, file, text, title)
+    tauri::async_runtime::spawn_blocking(move || platform::share(&app, file, text, title)).await.map_err(|e| e.to_string())?
 }
 /// Links and shared things that arrived before the page was listening (cold start).
 #[tauri::command]
-fn take_inbox() -> Vec<Value> { platform::take_inbox() }
+async fn safe_area() -> Option<Value> { tauri::async_runtime::spawn_blocking(platform::safe_area).await.ok().flatten() }
+
+#[tauri::command]
+async fn take_inbox() -> Vec<Value> { tauri::async_runtime::spawn_blocking(platform::take_inbox).await.unwrap_or_default() }
 #[tauri::command]
 fn info(s: S<'_>) -> Value { json!({ "platform": local_platform(), "docs": s.docs, "version": env!("CARGO_PKG_VERSION") }) }
 
@@ -180,7 +185,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             roots, list, open, save, close, create, rename, move_to, trash, pin, list_trash, restore, purge, versions, version, restore_version,
             search, asset_path, put_asset, sync_state, sync_now, sign_in, cancel_sign_in, email_start, email_verify, sign_out,
-            e2ee_join, e2ee_confirm, e2ee_cancel, e2ee_recover, new_cloud_folder, account, revoke_device, focus, share, take_inbox, info,
+            e2ee_join, e2ee_confirm, e2ee_cancel, e2ee_recover, new_cloud_folder, account, revoke_device, focus, share, take_inbox, safe_area, info,
         ])
         .build(tauri::generate_context!())
         .expect("Quiet couldn't start")

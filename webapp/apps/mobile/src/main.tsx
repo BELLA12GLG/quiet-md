@@ -9,8 +9,10 @@ import { Shell } from "@quiet/shell";
 import { EditorSlot } from "@quiet/shell/editor-slot";
 import { MobileBackend } from "./backend";
 import { SignIn, SyncPanel, UnlockCard, useMobileState } from "./account";
-import { useNative } from "./native";
+import { installSafeArea, useNative } from "./native";
+import { invoke } from "@tauri-apps/api/core";
 
+installSafeArea(invoke);
 await setLang(preferredLang());
 const backend = new MobileBackend();
 await backend.ready();

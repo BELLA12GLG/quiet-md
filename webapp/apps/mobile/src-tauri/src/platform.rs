@@ -18,6 +18,14 @@ pub fn arrived(v: Value) {
     INBOX.lock().unwrap().push(v.clone());
     if let Some(a) = APP.get() { let _ = a.emit("quiet://inbox", v); }
 }
+/// The screen's safe area for the page, where the web view doesn't give it (Android).
+pub fn safe_area() -> Option<Value> {
+    #[cfg(target_os = "android")]
+    return android::safe_area().and_then(|s| serde_json::from_str(&s).ok());
+    #[cfg(not(target_os = "android"))]
+    None
+}
+
 pub fn take_inbox() -> Vec<Value> {
     #[cfg(target_os = "android")]
     android::pull_inbox();
@@ -60,7 +68,9 @@ pub fn prepare(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
         // SAFETY: set once at start, before the threads that read the environment are started.
         unsafe { std::env::set_var("HOME", &data); std::env::set_var("TMPDIR", &cache); }
         crate::platform::android::keystore();
-        let docs = android::documents_dir().map(PathBuf::from).unwrap_or_else(|| data.join("Documents"));
+        // MainActivity.documentsDir: <files>/Documents, where QuietDocumentsProvider looks (the
+        // activity may not be reachable this early: the same place from the data dir)
+        let docs = android::documents_dir().map(PathBuf::from).unwrap_or_else(|| data.join("files").join("Documents"));
         std::fs::create_dir_all(&docs)?;
         return Ok(docs)
     }
@@ -269,6 +279,20 @@ pub mod android {
         r
     }
 
+    /// `f` with MainActivity itself (ndk_context's context isn't it), on the main thread where wry
+    /// runs its JNI calls; waited for here, so never called on the main thread.
+    fn with_activity<T: Send + 'static>(f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T> + Send + 'static) -> Result<T, String> {
+        use tauri::Manager;
+        let app = super::APP.get().ok_or("not started")?;
+        let w = app.get_webview_window("main").ok_or("no window")?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        w.with_webview(move |v| v.jni_handle().exec(move |env, activity, _| {
+            let r = f(env, activity).map_err(|e| { let _ = env.exception_clear(); e.to_string() });
+            let _ = tx.send(r);
+        })).map_err(|e| e.to_string())?;
+        rx.recv_timeout(std::time::Duration::from_secs(3)).map_err(|e| e.to_string())?
+    }
+
     /// The cloud session in the Android Keystore (SharedPreferences encrypted with a key that
     /// never leaves it); without it, fdl_core keeps it in a file only this app can read.
     pub fn keystore() {
@@ -283,6 +307,14 @@ pub mod android {
         }
     }
 
+    /// The bars' insets in CSS px as JSON (MainActivity.safeArea).
+    pub fn safe_area() -> Option<String> {
+        with_activity(|env, activity| {
+            let s = env.call_method(activity, "safeArea", "()Ljava/lang/String;", &[])?.l()?;
+            Ok(env.get_string(&s.into())?.into())
+        }).ok()
+    }
+
     /// `<files>/Documents` (MainActivity.documentsDir), the folder the Files app shows.
     pub fn documents_dir() -> Option<String> {
         with_env(|env, activity| {
@@ -293,7 +325,7 @@ pub mod android {
 
     /// What MainActivity kept from intents (links, shortcuts, shared text), into the page's inbox.
     pub fn pull_inbox() {
-        let got: Result<String, String> = with_env(|env, activity| {
+        let got: Result<String, String> = with_activity(|env, activity| {
             let s = env.call_method(activity, "takeInbox", "()Ljava/lang/String;", &[])?.l()?;
             Ok(env.get_string(&s.into())?.into())
         });
@@ -303,9 +335,11 @@ pub mod android {
     /// The share sheet with text (a page's file goes as its text: no FileProvider yet).
     pub fn share(file: Option<PathBuf>, text: Option<String>, title: Option<String>) -> Result<(), String> {
         let body = match (file, text) { (Some(f), _) => std::fs::read_to_string(f).map_err(|e| e.to_string())?, (None, Some(t)) => t, (None, None) => return Ok(()) };
-        with_env(|env, activity| {
-            let intent = env.new_object("android/content/Intent", "(Ljava/lang/String;)V", &[JValue::Object(&env.new_string("android.intent.action.SEND")?)])?;
-            env.call_method(&intent, "setType", "(Ljava/lang/String;)Landroid/content/Intent;", &[JValue::Object(&env.new_string("text/plain")?)])?;
+        with_activity(move |env, activity| {
+            let action: JObject = env.new_string("android.intent.action.SEND")?.into();
+            let intent = env.new_object("android/content/Intent", "(Ljava/lang/String;)V", &[JValue::Object(&action)])?;
+            let kind: JObject = env.new_string("text/plain")?.into();
+            env.call_method(&intent, "setType", "(Ljava/lang/String;)Landroid/content/Intent;", &[JValue::Object(&kind)])?;
             let extra = env.new_string("android.intent.extra.TEXT")?;
             let value = env.new_string(&body)?;
             env.call_method(&intent, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;", &[JValue::Object(&extra), JValue::Object(&value)])?;
