@@ -58,7 +58,7 @@ export function Shell({ backend, engine: given, Editor, FileView, syncPanel, emb
 
 function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded, onStore, hostLook }: Required<Pick<ShellProps, "backend">> & { engine: Engine | null; loading: Promise<Engine> } & Pick<ShellProps, "Editor" | "FileView" | "syncPanel" | "embedded" | "onStore" | "hostLook">) {
   useT();
-  const store = useMemo(() => new ShellStore(backend, !embedded && typeof history !== "undefined"), [backend, embedded]);
+  const store = useMemo(() => new ShellStore(backend, !embedded && typeof globalThis.history !== "undefined"), [backend, embedded]);
   useEffect(() => onStore?.(store), [store, onStore]);
   const docs = useMemo(() => new Docs(backend, loading), [backend, loading]);
   const s = useShell(store);
