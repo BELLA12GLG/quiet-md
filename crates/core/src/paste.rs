@@ -544,7 +544,9 @@ fn node(n: &Handle, ctx: &Ctx, out: &mut Vec<Block>, para: &mut RichText) {
                     trim_end_spaces(para);
                     para.push("\n", ctx.marks.clone());
                 }
-                // Superscript / subscript text is wrapped in parentheses.
+                // Superscript / subscript text is wrapped in parentheses; an empty one is nothing (Gemini's
+                // citation marks: `<sup data-turn-source-index>` with no number in it, made "()" in every sentence).
+                "sup" | "sub" if { let mut t = String::new(); raw_text(n, &mut t); t.trim().is_empty() } => {}
                 "sup" | "sub" => {
                     let c = inline_ctx(n, &t, &st, ctx);
                     para.push("(", c.marks.clone());
@@ -675,8 +677,11 @@ fn node(n: &Handle, ctx: &Ctx, out: &mut Vec<Block>, para: &mut RichText) {
                             }
                         }
                     }
-                    // An empty paragraph is a blank line.
-                    if out.len() == before && t == "p" {
+                    // An empty paragraph is a blank line, but not the `<p></p>` a stray `</p>` leaves after a box of
+                    // the page's own controls that ended its paragraph (Gemini's sources chip: a `<div>` holding a
+                    // button, inside the `<p>`).
+                    let stray = n.children.borrow().is_empty() && prev_element(n).is_some_and(|p| tag(&p).as_deref() == Some("div") && { let mut t = String::new(); raw_text(&p, &mut t); t.trim().is_empty() } && find(&p, "img").is_none());
+                    if out.len() == before && t == "p" && !stray {
                         let mut b = Block::text("");
                         b.align = bctx.align.unwrap_or_default();
                         out.push(b);
@@ -1004,6 +1009,20 @@ fn code(pre: &Handle, label: Option<String>) -> Block {
     let lang = code_lang(pre).or_else(|| inner.as_ref().and_then(code_lang)).or(label);
     let lang = lang.map_or(crate::lang::from_token(""), |l| crate::lang::resolve(&l).to_string());
     Block::new(BlockKind::code(lang), RichText::plain(text))
+}
+
+/// The element before `n` among its parent's children (text of white space and comments aside).
+fn prev_element(n: &Handle) -> Option<Handle> {
+    let parent = n.parent.take();
+    let p = parent.as_ref().and_then(|w| w.upgrade());
+    n.parent.set(parent);
+    let kids = p?.children.borrow().clone();
+    let at = kids.iter().position(|c| std::rc::Rc::ptr_eq(c, n))?;
+    kids[..at].iter().rev().find(|c| match &c.data {
+        NodeData::Text { contents } => !contents.borrow().trim().is_empty(),
+        NodeData::Comment { .. } => false,
+        _ => true,
+    }).filter(|c| matches!(c.data, NodeData::Element { .. })).cloned()
 }
 
 /// Language from `language-x` / `lang-x` / `highlight-source-x` classes or a
@@ -3299,6 +3318,13 @@ mod tests {
         // MathJax 2's script, and MathML alone with its annotation.
         let x = xml("<p>设 <script type=\"math/tex\">x_1</script>，则</p><script type=\"math/tex; mode=display\">y=2</script><p><math display=\"block\"><semantics><mi>z</mi><annotation encoding=\"TeX\">z</annotation></semantics></math></p>");
         assert_eq!(x, "<title></title>\n<p>设 <latex>x_1</latex>，则</p>\n<p align=\"center\"><latex>y=2</latex></p>\n<p align=\"center\"><latex>z</latex></p>\n");
+    }
+
+    #[test]
+    fn citation_marks_with_nothing_in_them_leave_nothing() {
+        // Gemini's answer: an empty `<sup>` for each citation, its sources chip a `<div>` (a button) inside the `<p>`
+        let x = xml("<p>主要事务如下：<source-footnote><sup class=\"superscript\" data-turn-source-index=\"1\"><!----></sup></source-footnote><sources-carousel-inline>   <source-inline-chip><div class=\"source-inline-chip-container\"><button><span class=\"source-title\">中国新闻网</span></button></div></source-inline-chip></sources-carousel-inline></p><p>x<sup>2</sup></p>");
+        assert_eq!(x, "<title></title>\n<p>主要事务如下：</p>\n<p>x(2)</p>\n");
     }
 
     #[test]
