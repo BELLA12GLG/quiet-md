@@ -155,7 +155,8 @@ export class WebBackend implements Backend {
       case "fetched": this.set({ fetching: this.state.fetching.filter((x) => x !== m.id) }); break;
       case "signed_out": this.set({ user: null }); break;
       case "stale": this.set({ stale: m.files }); break;
-      case "forgotten": void this.endSession(); break;
+      // the service ended the session (signed out elsewhere, the account gone): the page says so (web.rs `sign_out_now`)
+      case "forgotten": void this.endSession(true); break;
       case "fatal": this.set({ fatal: m.message }); break;
       case "renamed": this.emitChange([m.to]); break;
       case "download": { const a = document.createElement("a"); a.href = m.url; a.download = m.name; a.click(); break; }
@@ -238,6 +239,7 @@ export class WebBackend implements Backend {
     this.urls.set(key, url);
     return url;
   }
+  writeFile(path: Path, bytes: Uint8Array) { return this.rpc.call<number>("writeFile", path, bytes); }
   putAsset(doc: Path, name: string, bytes: Uint8Array) { return this.rpc.call<string>("putAsset", doc, name, bytes); }
   search(query: string, limit = 50) { return this.rpc.call<{ path: Path; title: string; snippet: string }[]>("search", query, limit); }
   versions(path: Path) { return this.rpc.call<Version[]>("versions", path); }
@@ -407,10 +409,10 @@ export class WebBackend implements Backend {
     await Promise.all([clearCopies(this.state.device), clearKeys()]);
     await this.endSession();
   }
-  private async endSession() {
+  private async endSession(elsewhere = false) {
     try { localStorage.removeItem(USER); localStorage.removeItem("quiet.shell"); } catch {}
     if (!this.state.server) await fetch("/auth/sign-out", { method: "POST", headers: { "Quiet-Cleared": "1" }, credentials: "same-origin", redirect: "manual" }).catch(() => {});
-    location.href = "/";
+    location.href = elsewhere ? "/?signed-out=elsewhere" : "/";
   }
   /** The session ended with unsynced files here: sign in again (`signIn`), keep them (`exportUnsynced`), or clear them. */
   clearStale() { this.post({ t: "sign_out" }); }

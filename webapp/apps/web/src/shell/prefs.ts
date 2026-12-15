@@ -42,6 +42,8 @@ export interface Prefs {
   avatar: string | null;
   start: "last" | "folder";
   webSearch: "google" | "bing" | "baidu" | "duckduckgo";
+  /** 网络与隐私 › 自动下载网络图片 (settings.rs `remote_images`): off, a web picture waits for a click. */
+  remoteImages: boolean;
   /** 外观: 动画, 表情样式, 界面字号. */
   motion: "calm" | "rich";
   emoji: "fluent" | "system";
@@ -56,7 +58,7 @@ export const DEFAULTS: Prefs = {
   sidebarWidth: 280, sidebarOpen: true, folded: [], expanded: [], folders: {},
   typing: { mdShortcuts: true, autoPair: false, smartPunct: false, cjkSpacing: false, calc: false, codeIndent: 4, backspaceToTitle: true },
   spellCheck: false, recent: [], keys: {}, order: {}, outlinePinned: [],
-  name: "", avatar: null, start: "folder", webSearch: "google", motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last",
+  name: "", avatar: null, start: "folder", webSearch: "google", remoteImages: true, motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last",
 };
 
 export const FOLDER_DEFAULT: FolderPrefs = { view: "card", sort: "manual", desc: false, foldersFirst: true };

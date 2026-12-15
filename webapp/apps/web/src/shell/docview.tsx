@@ -10,6 +10,7 @@ import { useCtx } from "./ctx";
 import { useShell } from "./store";
 import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
 import { createRows, type MenuRow } from "./menus";
+import { boardImage, boardScene } from "./transfer";
 import { askDelete, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate } from "./actions";
 import type { OpenDoc } from "./docs";
 import { ThumbBlockView } from "./readonly";
@@ -35,7 +36,12 @@ function FileView({ path, kind, paneFirst }: { path: Path; kind: "board" | "tabl
     "sep",
     { label: t("创建副本", "Duplicate"), icon: "copy", run: () => void duplicate(c, path) },
     { label: t("复制链接", "Copy Link"), icon: "copy", run: () => void copyLink(c, { t: "doc", path }) },
-    { label: t("下载", "Download"), icon: "export", run: () => void download(c, path) },
+    // a board file's 导出 (docmenu.rs: its picture and its .excalidraw; no Markdown), and the web's 下载
+    ...(kind === "board" ? [{ label: t("导出", "Export"), icon: "export", sub: [
+      { label: "PNG / SVG…", run: () => boardImage(path) },
+      { label: "Excalidraw", run: () => boardScene(c, path) },
+      { label: t("下载", "Download"), run: () => void download(c, path) },
+    ] }] : [{ label: t("下载", "Download"), icon: "export", run: () => void download(c, path) }]),
     "sep",
     { label: t("删除", "Delete"), icon: "bin", destructive: true, run: () => askDelete(c, [path]) },
   ];
@@ -98,8 +104,11 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
       { label: t("复制为 Markdown", "Copy as Markdown"), icon: "doc-md", shortcut: "⌘ ⇧ C", run: () => void copyMarkdown(c, path) },
       { label: t("复制链接", "Copy Link"), icon: "link", run: () => void copyLink(c, { t: "doc", path }) },
     ] },
+    // 导出 › as docmenu.rs's (no PDF: printing.rs needs the app's WebKit), and the web's own 下载
     { label: t("导出", "Export"), icon: "export", sub: [
+      { label: "Markdown", run: () => c.ui.exportMd(path) },
       { label: t("下载", "Download"), run: () => void download(c, path) },
+      "sep",
       { label: t("打印", "Print"), run: () => window.print() },
     ] },
     "sep",

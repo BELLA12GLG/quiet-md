@@ -43,6 +43,41 @@ pub fn to_markdown(bytes: &[u8], kind: Kind, name: &str) -> Result<String, Strin
     Ok(fdl_core::markdown::export(&parse(bytes, kind, name)?, &Default::default()).text)
 }
 
+/// 导出 › Markdown (transfer.rs `export_markdown`, markdown.rs `export_to`): the text with its 属性 as
+/// front matter; with `assets` (所有内容) its local pictures named under that folder, as `files`
+/// (source, path beside the .md) for the page to fetch and pack, and what the export made (`generated`).
+pub fn export_markdown(bytes: &[u8], kind: Kind, name: &str, assets: Option<&str>, library: Option<&str>) -> Result<Value, String> {
+    let doc = parse(bytes, kind, name)?;
+    // The page has no library files (the worker keeps them): export resolves a local source only
+    // where a file is, so each one the document names is stood in for, empty, in the page's own
+    // memory under `library` (the document's top-level folder), and `files` gives the sources back as
+    // the document has them (the page fetches their bytes); the stand-ins go again after.
+    let root = std::path::PathBuf::from(library.filter(|l| l.starts_with('/')).unwrap_or("/quiet-export"));
+    let mut made = Vec::new();
+    if assets.is_some() {
+        let xml = fdl_core::docxml::serialize(&doc);
+        for attr in ["src=\"", "path=\""] {
+            for v in xml.split(attr).skip(1).filter_map(|r| r.split('"').next()) {
+                let v = v.replace("&amp;", "&").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&apos;", "'");
+                if v.is_empty() || v.contains("://") || v.starts_with("data:") || v.split('/').any(|c| c == "..") { continue }
+                let at = if v.starts_with('/') { std::path::PathBuf::from(&v) } else { root.join(&v) };
+                if !at.starts_with(&root) || fdl_core::vfs::PathExt::fs_exists(at.as_path()) { continue }
+                if let Some(d) = at.parent() { let _ = fdl_core::vfs::create_dir_all(d); }
+                if fdl_core::vfs::write(&at, b"").is_ok() { made.push(at); }
+            }
+        }
+    }
+    let out = fdl_core::markdown::export(&doc, &fdl_core::markdown::Options { assets, library_dir: Some(&root), ..Default::default() });
+    // a library's sources are its absolute paths, as the page's documents carry them; the scratch root's, relative
+    let src = |p: &std::path::Path| if library.is_some() { p.to_string_lossy().into_owned() } else { p.strip_prefix(&root).map(|r| r.to_string_lossy().into_owned()).unwrap_or_else(|_| p.to_string_lossy().into_owned()) };
+    let files: Vec<Value> = out.files.iter().map(|(p, rel)| json!({ "src": src(p), "rel": rel })).collect();
+    for f in made { let _ = fdl_core::vfs::remove_file(f); }
+    let mut text = out.text;
+    if let Some(yaml) = doc.props.as_deref().filter(|y| !fdl_core::props::parse(y).is_empty()) { text = format!("{}{text}", fdl_core::markdown::framed_front(yaml, "")); }
+    Ok(json!({ "text": text, "files": files,
+        "generated": out.generated.iter().map(|(rel, text)| json!({ "rel": rel, "text": text })).collect::<Vec<_>>() }))
+}
+
 /// A document as an HTML page (导出 › HTML and the clipboard's HTML).
 pub fn to_html(bytes: &[u8], kind: Kind, name: &str) -> Result<String, String> {
     let doc = parse(bytes, kind, name)?;

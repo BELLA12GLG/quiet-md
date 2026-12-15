@@ -72,6 +72,8 @@ export function boardScene(file: string): string;
  */
 export function boardSvg(scene: string, dark: boolean, hrefs: string, measure: Function): string | undefined;
 
+export function exportMarkdown(bytes: Uint8Array, kind_: string, name: string, assets?: string | null, library?: string | null): string;
+
 /**
  * `Engine.highlight`: a code block's tokens (UTF-16 ranges and classes) as JSON.
  */

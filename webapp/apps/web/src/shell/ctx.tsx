@@ -21,6 +21,8 @@ export interface ShellUi {
   info(path: string | null): void;
   /** 版本历史 of a page. */
   history(path: string | null): void;
+  /** 导出 › Markdown's 导出 Markdown 设置 for a page. */
+  exportMd(path: string | null): void;
   narrow: boolean;
 }
 

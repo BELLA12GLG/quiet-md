@@ -38,6 +38,7 @@ export class ShellStore {
   private stack: Step[] = [];
   private pos = 0;
   private saveTimer = 0;
+  private flushing = false;
 
   constructor(readonly backend: ShellBackend, readonly browser = typeof window !== "undefined" && typeof history !== "undefined") {
     this.prefs = loadPrefs();
@@ -164,7 +165,9 @@ export class ShellStore {
   setPrefs(f: (p: Prefs) => void) {
     f(this.prefs);
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => savePrefs(this.prefs), 200) as unknown as number;
+    this.saveTimer = setTimeout(() => { this.saveTimer = 0; savePrefs(this.prefs); }, 200) as unknown as number;
+    // a setting changed just before the page goes (reloaded, closed) still lands
+    if (!this.flushing && typeof addEventListener === "function") { this.flushing = true; addEventListener("pagehide", () => { if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = 0; savePrefs(this.prefs); } }); }
     this.emit();
   }
   toggleExpanded(p: Path, open?: boolean) {

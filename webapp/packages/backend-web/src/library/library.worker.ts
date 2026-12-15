@@ -445,6 +445,16 @@ const api: Record<string, (...a: any[]) => unknown> = {
     if (!e) throw new Error(`not in the library: ${file}`);
     return pathOf(root, e.id);
   },
+  /** A page's file written as it is (导入 Markdown 文件: transfer.rs copies the file, its lines and
+   *  spelling kept, where `save` would write the page's DocxXML back as Markdown). */
+  writeFile(path: string, bytes: Uint8Array) {
+    const { root, id } = split(path);
+    const e = find(root, id!);
+    const file = `${root}/${e.path}`;
+    Library.write(file, bytes);
+    changed(new Set([file])); pump();
+    return find(root, id!).modified;
+  },
   saveVersion(path: string) { const { root, id } = split(path); return libOf(root).saveVersion(id!); },
   trash(paths: string[]) { for (const p of paths) { const { root, id } = split(p); libOf(root).trash(id!); } pump(); },
   listTrash(root: string) { return libOf(root).listTrash().map((t) => ({ ...t, path: pathOf(root, t.id), parent: t.parent ? pathOf(root, t.parent) : null })); },

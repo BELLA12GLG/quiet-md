@@ -76,6 +76,8 @@ export interface Backend {
   /** A picture or attachment as a URL the page can show (blob: on the web). */
   assetUrl(doc: Path, src: string): Promise<string>;
   putAsset(doc: Path, name: string, bytes: Uint8Array): Promise<string>;
+  /** A page's file written as it is, not as the page (导入 Markdown 文件 keeps the file's own text). */
+  writeFile?(path: Path, bytes: Uint8Array): Promise<number>;
   /** Titles and text; `block`: the block that matched, where the host knows it. */
   search(query: string, limit?: number): Promise<{ path: Path; title: string; snippet: string; block?: string }[]>;
   versions(path: Path): Promise<Version[]>;

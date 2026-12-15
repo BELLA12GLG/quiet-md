@@ -202,6 +202,8 @@ pub fn board_svg(scene: &str, dark: bool, hrefs: &str, measure: &js_sys::Functio
 }
 #[wasm_bindgen(js_name = boardFiles)]
 pub fn board_files(scene: &str) -> String { extras::board_files(scene) }
+#[wasm_bindgen(js_name = exportMarkdown)]
+pub fn export_markdown(bytes: &[u8], kind_: &str, name: &str, assets: Option<String>, library: Option<String>) -> Result<String, JsError> { extras::export_markdown(bytes, kind(kind_)?, name, assets.as_deref(), library.as_deref()).map(|v| v.to_string()).map_err(js) }
 #[wasm_bindgen(js_name = toMarkdown)]
 pub fn to_markdown(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsError> { extras::to_markdown(bytes, kind(kind_)?, name).map_err(js) }
 #[wasm_bindgen(js_name = toHtml)]

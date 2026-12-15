@@ -134,11 +134,17 @@ function SignedOutHome({ backend, s, roots, onSignIn, ask }: { backend: WebBacke
   );
 }
 
+function staleNames(files: string[]) {
+  const names = files.slice(0, 3).map((f) => f.split("/").pop()!.replace(/\.(xml|md)$/i, "")).join(t("、", ", "));
+  return files.length > 3 ? t("{} 等 {} 个文件", "{} and others, {} files in all", [names, String(files.length)]) : names;
+}
+
 function StaleCard({ backend, s }: { backend: WebBackend; s: WebState }) {
   return (
     <Card data-testid="stale">
-      <CardHeader><CardTitle>{t("有 {n} 个文件还没上传", "{n|one:# file hasn’t|other:# files haven’t} uploaded", { n: s.stale!.length })}</CardTitle>
-        <CardDescription>{t("这个浏览器的登录已失效。重新登录就能接着同步；也可以先下载这些文件，或者清除。", "This browser was signed out. Sign in again to go on syncing, or download those files first, or clear them.")}</CardDescription></CardHeader>
+      {/* trash.rs Confirm::ClearBrowser */}
+      <CardHeader><CardTitle>{t("登录已失效", "You’ve been signed out")}</CardTitle>
+        <CardDescription>{t("这个浏览器里有改动还没上传到云端：{}。重新登录会接着上传；也可以先下载这些文件，再清除这个浏览器里的副本。", "Some changes in this browser haven’t reached the cloud: {}. Sign in again to upload them, or download these files and then clear this browser’s copies.", [staleNames(s.stale!)])}</CardDescription></CardHeader>
       <CardContent className="flex flex-wrap gap-2">
         <Button onClick={() => backend.signIn("google")}>{t("重新登录", "Sign In Again")}</Button>
         <Button variant="outline" onClick={() => backend.exportUnsynced()}>{t("下载这些文件", "Download Them")}</Button>
@@ -223,11 +229,9 @@ function Home({ backend, s, roots, go, ask }: { backend: WebBackend; s: WebState
       </Card>
       <Card className="gap-0 py-0"><div className="flex items-center gap-3.5 px-4 py-3.5" data-testid="sync-footer">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">{s.server ? t("断开后，这个浏览器里的副本会被清除，你服务器上的文件夹不受影响。", "Disconnecting clears the copies in this browser; the folders on your server stay as they are.") : t("这个浏览器里的副本会被清除，云端的文件夹不受影响。", "The copies in this browser are cleared; your folders in the cloud stay as they are.")}</p>
-        <Button variant="outline" size="sm" data-testid="sync-sign-out" disabled={leaving} onClick={() => {
-          const out = () => { setLeaving(true); void backend.signOut(false); };
-          if (!backend.sync().unsynced) return out();
-          ask({ title: t("还有改动没有上传", "Some changes haven’t uploaded"), text: t("这个浏览器里有改动还没传到云端，退出登录会清除它们。可以先联网等它们传完，或者先下载这些文件。", "This browser has changes that haven’t reached the cloud, and signing out clears them. Go online and let them upload, or download those files first."), button: t("仍然退出", "Sign Out Anyway"), destructive: true, run: out });
-        }}>{leaving && <Spinner />}{s.server ? t("断开连接", "Disconnect") : t("退出登录", "Sign out")}</Button>
+        {/* web.rs sign_out: this browser's copies go and the session ends, no question (what hadn't gone up
+            is asked about only when the session ends elsewhere: the stale card) */}
+        <Button variant="outline" size="sm" data-testid="sync-sign-out" disabled={leaving} onClick={() => { setLeaving(true); void backend.signOut(false); }}>{leaving && <Spinner />}{s.server ? t("断开连接", "Disconnect") : t("退出登录", "Sign out")}</Button>
       </div></Card>
     </>
   );

@@ -181,3 +181,12 @@ export function collectPageErrors(page: Page): string[] {
 }
 
 export { expect };
+
+/** A menu row's submenu (导出, 复制, 导入…): hovered open on a computer; on a phone (menus.tsx
+ *  `InlineSub`) a tap folds it open under the row, as the desktop's phone sheet does. */
+export async function openSubmenu(page: Page, name: string | RegExp): Promise<void> {
+  const row = page.getByRole('menuitem', { name }).first();
+  await row.waitFor({ state: 'visible', timeout: 6_000 });
+  if (isPhone(page)) await row.click(); else await row.hover();
+  await page.waitForTimeout(250);
+}
