@@ -16,7 +16,7 @@ import { aimAt, pressToCarry, useCarry, type Carry } from "./drag";
 import { land } from "./sidebar";
 import { FolderPage } from "./folder";
 import { DocView } from "./docview";
-import { SettingsView } from "./settings";
+import { SettingsView } from "./lazy";
 import { AssetsPage, CommentsPage, TemplatesPage, TrashPage } from "./pages";
 import type { Route } from "./routes";
 

@@ -6,7 +6,8 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import zlib, { brotliCompressSync } from "node:zlib";
 import { dirname, resolve } from "node:path";
 // by path, not the package name: so the config bundles it (Node would load the package's .ts as it is)
 import { quietOffline } from "../../packages/backend-web/src/offline/vite";
@@ -34,6 +35,19 @@ const earlyLibrary = { name: "early-library", apply: "build" as const,
     ];
   } } };
 
+// Each large script, style sheet and wasm also as `<file>.br` at brotli's best (q11), which the
+// deploy Worker sends to a browser that takes br (deploy/worker.ts): Cloudflare compresses what
+// it serves on the fly at a lower level, a third more bytes for the wasm (3.0 MB, not 2.0).
+const precompress = { name: "precompress", apply: "build" as const,
+  writeBundle(o: { dir?: string }, bundle: Record<string, { fileName: string }>) {
+    for (const { fileName } of Object.values(bundle)) {
+      if (!/\.(js|css|wasm)$/.test(fileName)) continue;
+      const p = resolve(o.dir ?? "dist", fileName), b = readFileSync(p);
+      if (b.length < 20_000) continue;
+      writeFileSync(p + ".br", brotliCompressSync(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length } }));
+    }
+  } };
+
 const target = process.env.QUIET_DEV_CLOUD ?? "http://localhost:8788";
 const cloud = {
   target, changeOrigin: true, ws: true, secure: true,
@@ -47,7 +61,7 @@ const proxy = { "^/(v1|auth)(/.*)?$": cloud, "/terms": cloud, "/privacy": cloud 
 const repo = fileURLToPath(new URL("../../..", import.meta.url));
 
 export default defineConfig({
-  plugins: [optionalWasm, earlyLibrary, react(), tailwind(), quietOffline(), quietBoardAssets()],
+  plugins: [optionalWasm, earlyLibrary, precompress, react(), tailwind(), quietOffline(), quietBoardAssets()],
   build: { target: "es2022" },
   worker: { format: "es" },
   optimizeDeps: { exclude: ["@quiet/core"] },

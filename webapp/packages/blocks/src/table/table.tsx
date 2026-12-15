@@ -8,7 +8,7 @@ import type { BlockId } from "@quiet/core";
 import { tr, type BlockHost, type BlockProps, type BlocksOp } from "../host";
 import { Menu, MenuContent, MenuItem, MenuTrigger, Tooltip } from "../ui";
 import { createPortal } from "react-dom";
-import katex from "katex";
+import { useKatex } from "../math/katex";
 import { CAPTION_EVENT } from "./menus";
 import { Icon } from "../ui/icon";
 import { CAPTION, canDrop, contains, docBg, expand, fillRegion, fillTarget, LONG, MIN_WIDTH, nowrapAt, OVERSCAN, REACH, REACH_R, ROW_GUESS, origin, span, widthsIn, type Range, type TableKind } from "./geom";
@@ -612,6 +612,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
  *  inline formulas `$…$` render unless it is being typed in. Empty, it takes no room till opened; Enter
  *  keeps what was typed, Esc puts it back. */
 function Caption({ text, open, placeholder, onOpen, onDone, onCancel }: { text: string; open: boolean; placeholder: string; onOpen(): void; onDone(v: string): void; onCancel(): void }) {
+  const katex = useKatex(/\$[^$]+\$/.test(text));
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   useEffect(() => { if (open) { done.current = false; input.current?.focus(); input.current?.select() } }, [open]);
@@ -626,6 +627,7 @@ function Caption({ text, open, placeholder, onOpen, onDone, onCancel }: { text: 
     </div>
   );
   const parts = text.split(/\$([^$]+)\$/);
+  const tex = (src: string) => { if (!katex) return "$" + escape(src) + "$"; try { return katex.renderToString(src, { throwOnError: true }) } catch { return "$" + escape(src) + "$" } };
   return (
     <div className="qb-table-caption" style={capStyle} data-caption-text onClick={onOpen}>
       {parts.map((p, i) => i % 2 ? <span key={i} className="qb-table-capmath" dangerouslySetInnerHTML={{ __html: tex(p) }} /> : p)}
@@ -634,7 +636,6 @@ function Caption({ text, open, placeholder, onOpen, onDone, onCancel }: { text: 
 }
 const capStyle = { fontSize: CAPTION.size, lineHeight: `${CAPTION.lineHeight}px`, fontWeight: CAPTION.weight, marginBottom: CAPTION.gap };
 const escape = (x: string) => x.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`);
-const tex = (src: string) => { try { return katex.renderToString(src, { throwOnError: true }) } catch { return "$" + escape(src) + "$" } };
 
 /** 填充选项: after a 填充柄 drop, the button 8 right of and 6 below the corner cell (`fill_knob`'s
  *  right −30, bottom −28, 22 square), drawn over everything (the scroller's clip would cut it), whose

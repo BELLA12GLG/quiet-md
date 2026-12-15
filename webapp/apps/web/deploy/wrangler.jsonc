@@ -7,6 +7,6 @@
   "compatibility_date": "2026-08-01",
   "workers_dev": true,
   "vars": { "CLOUD": "https://staging.app.quiet.md" },
-  "assets": { "directory": "../dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/v1/*", "/auth/*", "/auth", "/terms", "/privacy"] },
+  "assets": { "directory": "../dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/v1/*", "/auth/*", "/auth", "/terms", "/privacy", "/assets/*"] },
   "observability": { "enabled": true }
 }
