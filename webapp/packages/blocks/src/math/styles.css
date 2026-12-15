@@ -1,1 +1,29 @@
-/* math */
+/* 公式 (src/editor/text.rs eq_geom / paint): the view rounds 4, hover / pressed / selected fills;
+   KaTeX at 18px for the page's 15px words (math.rs FONT_PX), scaled with the words round it. */
+.q-editor .qb-math { display: inline-block; vertical-align: baseline; margin: 0 1px; padding: 0 2px; min-width: 16px; border-radius: 4px; cursor: pointer; line-height: normal; text-indent: 0; }
+.q-editor .qb-math:hover { background: var(--q-fill-hover-strong); }
+.q-editor .qb-math:active { background: var(--q-fill-pressed); }
+.q-editor .qb-math[data-selected] { background: var(--q-block-selected); }
+.q-editor .qb-math .katex { font-size: 1.2em; }
+.q-editor .qb-math .katex-display { margin: 0; }
+/* A display formula: its own line, centred (`.katex-display { margin: 1em 0 }` at 15px, content
+   padding-bottom 3); a wide one scrolls rather than spill out of the column. */
+.q-editor .qb-math[data-display] { display: block; margin: 0 1px; padding: 15px 2px 18px; text-align: center; overflow-x: auto; overflow-y: hidden; }
+.q-editor .qb-math[data-display][data-state=ok] .qb-math-tex { display: inline-block; }
+/* Empty or invalid: `.equation-block-placeholder` 14/20, padding 3px 8px, the craft N100 field
+   (hover N350, pressed N400: the table bar's grays). */
+.q-editor .qb-math[data-state=empty], .q-editor .qb-math[data-state=error] { display: inline-block; padding: 3px 8px; background: var(--q-bg-overlay); vertical-align: middle; }
+.q-editor .qb-math[data-state=empty]:hover, .q-editor .qb-math[data-state=error]:hover { background: var(--q-table-bar-hover); }
+.q-editor .qb-math[data-state][data-selected] { background: var(--q-block-selected); }
+.qb-math-ph { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; line-height: 20px; color: var(--q-text-caption); white-space: nowrap; }
+.qb-math[data-state=error] .qb-math-ph { color: var(--q-text); }
+/* text.rs paints equation-error.svg in #FF9200 (the orange swatch). */
+.qb-math-warn { color: var(--p-border-swatch-orange); }
+.qb-math-warn svg * { fill: currentColor; }
+
+/* The LaTeX editor (overlays.rs equation_editor): 400 wide, 16 / 16 / 8 padding, a Textarea up to 500
+   tall, the hint 12/20 muted. */
+.qb-math-editor.qb-popover { width: min(400px, calc(100vw - 16px)); box-sizing: border-box; padding: 16px 16px 8px; }
+.qb-math-input { display: block; width: 100%; box-sizing: border-box; max-height: 500px; min-height: 64px; resize: none; overflow-y: auto; padding: var(--g-area-pad, 10px); border: 1px solid var(--input); border-radius: var(--g-area-r, 10px); background: transparent; color: var(--foreground); font: 14px/20px var(--q-mono, ui-monospace, "SF Mono", Menlo, monospace); outline: none; }
+.qb-math-input:focus { border-color: var(--ring); box-shadow: 0 0 0 3px var(--focus-ring); }
+.qb-math-hint { margin-top: 8px; font-size: 12px; line-height: 20px; color: var(--muted-foreground); }

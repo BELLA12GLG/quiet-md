@@ -1,1 +1,102 @@
-/* code */
+/* 代码块. The desktop's default base is 飞书 (settings.rs Preferences::default feishu: true), drawn by
+   render.rs `code_block_feishu`; craft (`code_block`) under [data-doc-theme=craft]. The geometry is in
+   --qb-* variables so the two differ only here.
+   Colours: the token snapshot is craft's; the 飞书 base's own values stand in as local variables until
+   L4 exports the 飞书 tokens (feishu_theme.rs ud::*, dark = theme.rs `to_dark` of each, computed). */
+.q-editor {
+  /* themes.rs PROPS pre.size / pre.line / pre.radius, 飞书 column: 14 / 22 / 8. */
+  --qb-pre-size: 14px; --qb-pre-line: 22px; --qb-pre-radius: 8px;
+  --qb-pre-bg: #f5f6f7;      /* pre.bg = Like(bg_overlay): feishu_theme.rs ud::N50 */
+  --qb-pre-border: #dee0e3;  /* pre.border = Like(line_border): ud::N300 */
+  --qb-pre-text: #2b2f36;    /* pre.color = Like(text_code): ud::N800 */
+  --qb-pre-num: #646a73;     /* pre.number-color unset → Theme::text_caption: ud::N600 */
+  --qb-pre-hover: #336df4;   /* the hover rim: Theme::primary_500, ud::B500 */
+  /* render.rs code_block_feishu geometry */
+  --qb-head-pt: 8px; --qb-head-pr: 8px; --qb-cap-ml: 28px; --qb-cap-ml-off: 28px; --qb-fold-l: 3px; --qb-folded-h: 38px;
+  --qb-tool-icon: 16px; --qb-body-pt: 40px; --qb-body-pb: 26px; --qb-body-pr: 20px;
+  --qb-num-w: 35px; --qb-num-pr: 0px; --qb-num-mr: 24px; --qb-num-size: 14px; --qb-nolines-pl: 28px;
+  --qb-dia-top: 40px; --qb-dia-side: 20px; --qb-gutter-bg: none;
+}
+[data-theme=dark] .q-editor { --qb-pre-bg: #222324; --qb-pre-border: #303234; --qb-pre-text: #ccd2db; --qb-pre-num: #8d949d; --qb-pre-hover: #3f7bff; }
+/* craft (render.rs code_block): the snapshot's tokens; --q-code-bg in a --q-code-border rim, a 36px
+   --q-code-gutter gutter, 13/20, radius 6. */
+[data-doc-theme=craft] .q-editor, .q-editor[data-doc-theme=craft] {
+  --qb-pre-size: var(--doc-pre-size, 13px); --qb-pre-line: var(--doc-pre-line, 20px); --qb-pre-radius: var(--doc-pre-radius, 6px);
+  --qb-pre-bg: var(--q-code-bg); --qb-pre-border: var(--q-code-border); --qb-pre-text: var(--q-code-text); --qb-pre-num: var(--q-code-line-number);
+  --qb-pre-hover: color-mix(in srgb, var(--q-code-border), var(--q-text) 18%); /* craft N400, a step darker */
+  --qb-head-pt: 6px; --qb-head-pr: 6px; --qb-cap-ml: 46px; --qb-cap-ml-off: 34px; --qb-fold-l: 6px; --qb-folded-h: 36px;
+  --qb-tool-icon: 14px; --qb-body-pt: 36px; --qb-body-pb: 12px; --qb-body-pr: 16px;
+  --qb-num-w: 36px; --qb-num-pr: 9px; --qb-num-mr: 10px; --qb-num-size: 12px; --qb-nolines-pl: 34px;
+  --qb-dia-top: 36px; --qb-dia-side: 16px; --qb-gutter-bg: block;
+}
+
+.qb-code { position: relative; container-type: inline-size; border: 1px solid var(--qb-pre-border); border-radius: var(--qb-pre-radius); background: var(--qb-pre-bg); color: var(--qb-pre-text); font-size: 14px; }
+/* The pointer over the block: 飞书 outlines it in primary; craft darkens the rim a step. */
+.qb-code:not([data-folded]):not([data-selected]):hover { border-color: var(--qb-pre-hover); }
+.qb-code[data-selected] { border-color: var(--q-primary-500); }
+.qb-code-gutterbg { display: var(--qb-gutter-bg); position: absolute; top: 0; bottom: 0; left: 0; width: 36px; box-sizing: border-box; border-radius: var(--qb-pre-radius) 0 0 var(--qb-pre-radius); background: var(--q-code-gutter); border-right: 1px solid var(--q-code-gutter-line); }
+.qb-code-gutterbg-top { border-radius: var(--qb-pre-radius) 0 0 0; }
+
+/* Header: the name past the fold mark, the toolbar right-aligned (22 tall items, 17 apart). */
+.qb-code-head { position: absolute; top: 0; left: 0; right: 0; height: 32px; padding: var(--qb-head-pt) var(--qb-head-pr) 0 0; box-sizing: border-box; display: flex; align-items: center; z-index: 1; }
+.qb-code-caption { flex: 1; min-width: 50px; margin: 0 16px 0 var(--qb-cap-ml-off); height: 30px; padding: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 13px; line-height: 30px; color: var(--q-caption); text-overflow: ellipsis; }
+.qb-code[data-lines] .qb-code-caption { margin-left: var(--qb-cap-ml); }
+.qb-code-caption::placeholder { color: var(--q-text-placeholder); }
+.qb-code-tools { display: flex; flex: none; align-items: center; gap: 17px; opacity: 0; transition: opacity .12s; }
+.qb-code:hover .qb-code-tools, .qb-code-tools[data-on], .qb-code-tools:focus-within { opacity: 1; }
+.qb-code-tool { position: relative; height: 22px; padding: 0 4px 0 2px; display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 4px; background: transparent; font: inherit; font-size: 14px; line-height: 22px; color: var(--q-text-caption); white-space: nowrap; cursor: pointer; }
+.qb-code-tool:hover { background: var(--q-fill-hover-strong); }
+.qb-code-tool:active { background: var(--q-fill-pressed); }
+.qb-code-tool .qb-icon { color: var(--q-icon); width: var(--qb-tool-icon) !important; height: var(--qb-tool-icon) !important; }
+.qb-code-tool .qb-icon svg { width: 100%; height: 100%; }
+.qb-code-lang .qb-icon { --qb-tool-icon: 14px; }
+/* A 1px divider centred in the 17px gap after each item but the last. */
+.qb-code-tool:not(:last-child)::after { content: ""; position: absolute; top: 3px; right: -9px; width: 1px; height: 16px; background: var(--q-line-divider); }
+.qb-code-lang { padding: 0; gap: 0; color: var(--q-text); }
+.qb-code-lang > span:first-child { padding: 0 4px; }
+.qb-code-lang[data-state=open] { background: var(--q-fill-hover-strong); }
+.qb-code-langlabel { cursor: default; padding: 0 4px; }
+.qb-code-langlabel:hover { background: transparent; }
+
+/* The fold triangle at y 7: shown on hover, and always once folded. */
+.qb-code-fold { position: absolute; left: var(--qb-fold-l); top: 7px; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0; z-index: 2; }
+.qb-code-fold > span { width: 16px; height: 16px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--q-icon); }
+.qb-code-fold:hover > span { background: var(--q-fill-hover); }
+.qb-code:hover .qb-code-fold, .qb-code[data-folded] .qb-code-fold, .qb-code-fold:focus-visible { opacity: 1; }
+.qb-code-folded { height: var(--qb-folded-h); }
+/* Touch has no hover: the toolbar and the fold mark stay; a narrow block keeps the icons only. */
+@media (hover: none) { .qb-code-tools, .qb-code-fold { opacity: 1; } }
+@container (max-width: 480px) { .qb-code-label { display: none; } .qb-code-tools { gap: 13px; } .qb-code-tool:not(:last-child)::after { right: -7px; } }
+
+/* The code under the header; numbers right-aligned in their box (飞书: 35 wide, the code 24 past it,
+   14px; craft: the 36 gutter, 9 in from its hairline, the code 10 past it, 12px). Line numbers off
+   on the block: the code lines up with the name. */
+.qb-code-body { position: relative; display: flex; padding: var(--qb-body-pt) var(--qb-body-pr) var(--qb-body-pb) var(--qb-nolines-pl); }
+.qb-code[data-lines] .qb-code-body { padding-left: 0; }
+.qb-code-gutter { position: relative; flex: none; width: var(--qb-num-w); box-sizing: border-box; padding-right: var(--qb-num-pr); margin-right: var(--qb-num-mr); display: flex; flex-direction: column; align-items: flex-end; font: var(--qb-num-size)/var(--qb-pre-line) var(--q-mono, Menlo, ui-monospace, "SF Mono", monospace); color: var(--qb-pre-num); user-select: none; }
+.qb-code-col { position: relative; flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+.qb-code-text { font: var(--qb-pre-size)/var(--qb-pre-line) var(--q-mono, Menlo, ui-monospace, "SF Mono", monospace); color: var(--qb-pre-text); white-space: pre; width: max-content; min-width: 100%; tab-size: 4; }
+.qb-code[data-wrap] .qb-code-text { white-space: pre-wrap; overflow-wrap: anywhere; width: auto; }
+.qb-code-line { min-height: var(--qb-pre-line); }
+.qb-hl-comment { font-style: italic; }
+
+/* Mermaid: the diagram in place of the code (clear of the toolbar), or under it past a divider while
+   the caret is in the block. */
+.qb-code-diagram { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: var(--qb-dia-top) var(--qb-dia-side) 12px; cursor: text; }
+.qb-code-diagram[data-below] { margin-top: -4px; padding-top: 12px; border-top: 1px solid var(--q-line-divider); cursor: default; }
+.qb-code-diagram img { display: block; max-width: 100%; object-fit: contain; }
+.qb-code-note { width: 100%; font: 12px/18px var(--q-mono, Menlo, ui-monospace, "SF Mono", monospace); color: var(--q-text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
+.qb-code-expand { position: absolute; top: var(--qb-dia-top); right: var(--qb-dia-side); width: 28px; height: 28px; padding: 0; border-radius: 6px; border: 1px solid var(--q-line-border); background: var(--q-bg-body); color: var(--q-icon); display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0; }
+.qb-code-diagram[data-below] .qb-code-expand { top: 12px; }
+.qb-code:hover .qb-code-expand { opacity: 1; }
+.qb-code-expand:hover { background: color-mix(in srgb, var(--q-bg-body), var(--q-text) 4.5%); }
+@media (hover: none) { .qb-code-expand { opacity: 1; } }
+.qb-code-viewer { max-width: 92vw; max-height: 88vh; overflow: auto; padding: 24px; border-radius: var(--g-dialog-r, 16px); background: var(--qb-pre-bg); box-shadow: var(--shadow-popover); }
+
+/* The language list: a menu 240 wide, a small search field, at most 288 of names. */
+.qb-code-langmenu.qb-popover { width: 240px; padding: var(--g-menu-pad, 4px); }
+.qb-code-search { display: flex; align-items: center; gap: 6px; height: var(--g-field-sm-h, 32px); margin-bottom: 6px; padding: 0 var(--g-field-px, 10px); border: 1px solid var(--input); border-radius: var(--g-field-sm-r, 10px); color: var(--muted-foreground); }
+.qb-code-search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px var(--focus-ring); }
+.qb-code-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: var(--text-sm, 14px); color: var(--foreground); }
+.qb-code-langlist { max-height: 288px; overflow-y: auto; }
+.qb-code-none { height: var(--g-menu-row-h, 32px); padding: 0 8px; display: flex; align-items: center; color: var(--muted-foreground); }
