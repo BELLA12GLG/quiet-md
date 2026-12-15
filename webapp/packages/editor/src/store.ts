@@ -78,6 +78,17 @@ export class EditorStore {
     };
     walk(this.session.roots(), null);
   }
+  /** Everything drawn again from the session: another view of it (a second pane on the same page)
+   *  changed it, and no Change of ours named what. */
+  resync() {
+    this.reindex();
+    for (const id of this.parents.keys()) { this.shapes.set(id, this.shapeOf(id)); this.redraw(id) }
+    this.redraw(TITLE);
+    this.structure++;
+    for (const l of this.structureListeners) l();
+    this.selVersion++;
+    for (const l of this.selListeners) l();
+  }
   version(id: BlockId) { return this.versions.get(id) ?? 0 }
   /** Every block drawn so far. */
   ids(): BlockId[] { return [...this.parents.keys()] }

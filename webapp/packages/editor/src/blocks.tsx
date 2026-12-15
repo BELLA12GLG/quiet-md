@@ -62,13 +62,46 @@ function ObjPlaceholder({ o }: { o: InlineObject }) {
   }
 }
 
+/** ui.rs `is_cjk_punct`: full-width punctuation. */
+const CJK_PUNCT = /[\u3001-\u3003\u3008-\u3011\u3014-\u301B\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/;
+const LATIN = /\p{Script=Latin}/u;
+/** CoreText (the desktop on a Mac, Safari) puts 1/8 em before full-width punctuation that follows a Latin
+ *  letter, where the run changes font (「Quiet。」: 2pt at 16): the rest of the line moves over with it.
+ *  Drawn the same on Apple's systems, where the desktop does it; not elsewhere. */
+const KERN_CJK = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+function kernCjk(text: string, prev: string, key: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const before = i ? text[i - 1]! : prev;
+    if (!CJK_PUNCT.test(text[i]!) || !LATIN.test(before)) continue;
+    if (i > from) out.push(text.slice(from, i));
+    out.push(<span key={`${key}k${i}`} className="q-kern">{text[i]}</span>);
+    from = i + 1;
+  }
+  if (from < text.length) out.push(from ? text.slice(from) : text);
+  return out;
+}
+
+/** How many marks `renderSpans` gives the 1/8 em (0 where it gives none). */
+export function kernCount(spans: Span[]): number {
+  if (!KERN_CJK) return 0;
+  let n = 0, prev = "";
+  for (const s of spans) {
+    if (s.marks.inline) { prev = ""; continue }
+    for (let i = 0; i < s.text.length; i++) if (CJK_PUNCT.test(s.text[i]!) && LATIN.test(i ? s.text[i - 1]! : prev)) n++;
+    if (s.text) prev = s.text[s.text.length - 1]!;
+  }
+  return n;
+}
+
 export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: number; to: number; cls: string }[], api?: EditorApi): ReactNode[] {
   const mc = api && registry.markClass();
   const out: ReactNode[] = [];
-  let at = 0, k = 0;
+  let at = 0, k = 0, prev = "";
   for (const s of spans) {
     const m = s.marks;
-    if (m.inline) { out.push(<InlineObj key={k++} o={m.inline} block={block} offset={at} />); at += 1; continue }
+    if (m.inline) { out.push(<InlineObj key={k++} o={m.inline} block={block} offset={at} />); at += 1; prev = ""; continue }
     const cls: string[] = [];
     if (m.bold) cls.push("q-b");
     if (m.italic) cls.push("q-i");
@@ -92,7 +125,9 @@ export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: n
         p = b;
       }
       if (p < s.text.length) pieces.push(s.text.slice(p));
-    } else pieces.push(s.text);
+    } else if (KERN_CJK) pieces.push(...kernCjk(s.text, prev, String(k)));
+    else pieces.push(s.text);
+    prev = s.text ? s.text[s.text.length - 1]! : prev;
     const cm = comments?.length ? comments.join(" ") : undefined;
     let el: ReactNode = cls.length || style || cm ? <span key={k++} className={cls.join(" ") || undefined} style={style} data-comments={cm}>{pieces}</span> : pieces.length === 1 && typeof pieces[0] === "string" ? <span key={k++}>{pieces}</span> : <span key={k++}>{pieces}</span>;
     if (m.link != null) el = <a key={k++} className="q-a" href={m.link} data-href={m.link} onClick={e => { if (!(e.metaKey || e.ctrlKey)) e.preventDefault() }} target="_blank" rel="noreferrer noopener">{el}</a>;
