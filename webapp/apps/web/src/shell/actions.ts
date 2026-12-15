@@ -70,11 +70,10 @@ export async function rename(c: ShellCtx, path: Path, title: string) {
   const e = c.store.entry(path);
   if (!e || title.trim() === "" || title === e.title) return;
   try {
-    // an open page's title lives in its session: saved first, then the renamed file merged back into
-    // it, or the session's next save would put the old title back (SB-008)
-    await c.docs.save(path);
+    // an open page's title lives in its session: changed there first, or its next save (and the
+    // sidebar following its title line) would put the old one back (SB-008)
+    await c.docs.setTitle(path, title.trim());
     const to = await c.backend.rename(path, title.trim());
-    await c.docs.reload(to);
     await c.store.refresh();
     if (to !== path) c.store.renamed(path, to);
   } catch (err) { toast(t("无法重命名", "Couldn't rename it"), { description: String((err as Error).message ?? err) }, "error"); }
@@ -112,6 +111,39 @@ export async function del(c: ShellCtx, paths: Path[]) {
   await c.store.refresh();
   const undo = c.backend.restore ? { label: t("撤销", "Undo"), onClick: async () => { for (const p of paths) await c.backend.restore!(p); await c.store.refresh(); } } : undefined;
   toast(t("已移到回收站", "Moved to the trash"), { action: undo }, "success");
+}
+
+/** 转换为 Markdown / 转换为 Quiet 文档 (docmenu.rs `ask_convert`): the page saved first; what the other
+ *  format would drop asked about, listed (none: at once). */
+export async function askConvert(c: ShellCtx, path: Path, markdown: boolean) {
+  if (!c.backend.convert) return;
+  await c.docs.save(path);
+  let losses: string[] = [];
+  try { losses = markdown ? await c.backend.convertLosses?.(path, markdown) ?? [] : []; }
+  catch (e) { toast(t("转换失败：{}", "Couldn’t convert: {}", [String((e as Error)?.message ?? e)]), {}, "error"); return; }
+  if (!losses.length) return void convert(c, path, markdown);
+  // the words for them, in the library's chunk (loaded only when there is something to list)
+  const { CONVERT_LOSSES } = await import("@quiet/core/library");
+  const zh = t("中", "en") === "中";
+  const names = losses.map((k) => { const w = (CONVERT_LOSSES as Record<string, readonly [string, string]>)[k]; return w ? w[zh ? 0 : 1] : k; });
+  c.ui.confirm({
+    title: markdown ? t("转换为 Markdown？", "Convert to Markdown?") : t("转换为 Quiet 文档？", "Convert to a Quiet document?"),
+    body: t("转换后会丢失：{}。原文件会移到回收站，可以从那里恢复。", "Converting drops {}. The original goes to the trash, where you can restore it.", [names.join(zh ? "、" : ", ")]),
+    action: t("转换", "Convert"),
+    run: () => void convert(c, path, markdown),
+  });
+}
+
+/** The conversion itself (docmenu.rs `convert_doc`): same path, so the open page is read again in its new format. */
+async function convert(c: ShellCtx, path: Path, markdown: boolean) {
+  try {
+    await c.docs.save(path);
+    const { warnings } = await c.backend.convert!(path, markdown);
+    await c.store.refresh();
+    await c.docs.reload(path);
+    if (warnings.length) for (const w of warnings) toast(w, {}, "error");
+    else toast(markdown ? t("已转换为 Markdown", "Converted to Markdown") : t("已转换为 Quiet 文档", "Converted to a Quiet document"), {}, "success");
+  } catch (e) { toast(t("转换失败：{}", "Couldn’t convert: {}", [String((e as Error)?.message ?? e)]), {}, "error"); }
 }
 
 export async function duplicate(c: ShellCtx, path: Path) {

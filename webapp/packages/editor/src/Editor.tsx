@@ -26,6 +26,7 @@ import { MentionPanel, docMatches, mentionQuery, type MentionState } from "./ove
 import { CoverPanel, DocCover, useCover } from "./cover";
 import { RefsList } from "./refs";
 import { FindBar } from "./overlays/Find";
+import { textElOf } from "./input/dom";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
 import { Button, Tip } from "@quiet/ui";
 import { follow, Icon, type Anchor, type HangOn } from "./ui";
@@ -40,8 +41,9 @@ export interface EditorProps {
   backend?: Backend | null;
   docPath?: string | null;
   dark?: boolean;
-  /** The document's look (设置 › 外观 › 文档风格): "feishu", the desktop's default for new libraries, or "craft". */
-  look?: "feishu" | "craft";
+  /** The document's look (设置 › 外观 › 文档主题, themes.rs BUNDLED): "feishu", the desktop's default for new
+   *  libraries, "craft", "notion" or "obsidian" (the last two drawn as Craft until their CSS is ported). */
+  look?: "feishu" | "craft" | "notion" | "obsidian";
   /** The input layer: L12's `attachInput` (src/input), given this view as its host. */
   input?: (host: InputHost, opts: InputOptions) => InputController;
   /** The phone key bar above the keyboard (L12's): on by default where the pointer is coarse;
@@ -64,13 +66,21 @@ const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.t
 /** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
 const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
 
-// the pages showing, for a menu outside them (the shell's 文档 menu: 查找和替换, 全文评论, 历史评论)
-const shown = new Set<{ api: EditorApi; wrap: () => HTMLElement | null }>();
-/** The page in view: the last opened of those that show (another tab's is hidden). */
-export function currentEditor(): EditorApi | null {
-  let last: EditorApi | null = null;
-  for (const e of shown) if (e.wrap()?.getClientRects().length) last = e.api;
-  return last;
+/** The `n`th block in the page as the core's for_each_block walks it (a block, its children, a table's
+ *  cells' blocks): where 反向引用's lines and search hits point. */
+export function blockAtPlace(api: EditorApi, n: number): BlockId | null {
+  let k = 0, found: BlockId | null = null;
+  const walk = (ids: BlockId[]): boolean => {
+    for (const id of ids) {
+      if (k++ === n) { found = id; return true }
+      const b = api.session.block(id);
+      if (walk(b.children)) return true;
+      if (b.kind.t === "table") for (const r of b.kind.rows) for (const c of r) if (walk(c.blocks)) return true;
+    }
+    return false;
+  };
+  walk(api.session.roots());
+  return found;
 }
 
 export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", lang = "zh-CN", input = attachInput, keyBar, hooks, onChange, remote, className }: EditorProps) {
@@ -512,7 +522,25 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     for (const h of registry.keyHandlers()) if (h(api, e)) { e.preventDefault(); e.stopPropagation(); updateBar(); return }
     if (handleKey(e, { api, openLink, openSlash: () => {}, plainPaste: () => { plainNext.current = true } })) { done(); updateBar(); return }
   };
-  useEffect(() => { const me = { api, wrap: () => wrapRef.current }; shown.add(me); return () => { shown.delete(me) } }, [api]);
+  // the page's commands for the shell's 文档 menu and routes (EditorHooks.onCommands)
+  useEffect(() => {
+    const on = hooksRef.current?.onCommands;
+    if (!on) return;
+    on({
+      pageComment: () => { api.command("pageComment") },
+      commentHistory: () => { api.command("commentHistory") },
+      find: replace => api.openFind(!!replace && !api.readOnly),
+      // the block in view, centred, the caret at its start (an object: the block selected)
+      reveal: block => {
+        const id = typeof block === "number" ? blockAtPlace(api, block) : Number(block);
+        if (id == null || Number.isNaN(id)) return;
+        const el = rootRef.current?.querySelector<HTMLElement>(`[data-block="${id}"]`);
+        if (el && textElOf(el)) api.caretTo({ block: id, offset: 0 }); else api.selectBlocks([id]);
+        requestAnimationFrame(() => rootRef.current?.querySelector(`[data-block="${id}"]`)?.scrollIntoView({ block: "center" }));
+      },
+    });
+    return () => on(null);
+  }, [api]);
   // ⌘F 查找, ⌘⇧H (Windows Ctrl+H too) and ⌘⌥F 查找和替换: the window's keys while this page shows (app.rs
   // FindInDoc / ReplaceInDoc), not only with the caret in it
   useEffect(() => {

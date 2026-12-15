@@ -69,6 +69,7 @@ test.describe('侧栏 (SB)', () => {
   });
 
   test('SB-006 点击侧栏顶部「新建文件夹」创建文件夹并内联命名', async ({ page }) => {
+    test.skip(isPhone(page), '手机的侧栏抽屉没有「新建文件夹」：从「＋」› 文件夹新建（SB-012、SB-014 走那条）');
     await openApp(page);
     // 手机抽屉里没有顶部的按钮，newFolder 走顶层文件夹标题的 ⋯；改名框要接住焦点（菜单关闭不把焦点抢回 ⋯）
     await newFolder(page, '测试目录');
@@ -142,7 +143,7 @@ test.describe('侧栏 (SB)', () => {
     expect(pinnedCount).toBeGreaterThanOrEqual(2);
     const firstRow = page.getByTestId('tree-row').filter({ hasText: '欢迎使用 Quiet' }).first();
     await openRowMenu(page, firstRow);
-    await page.getByRole('menuitem', { name: '取消置顶' }).click();
+    await page.getByRole('menuitem', { name: /从“置顶”移除|取消置顶/ }).click(); // docmenu.rs: 添加到“置顶” / 从“置顶”移除
     await page.waitForTimeout(500);
     const afterCount = await page.getByTestId('tree-row').filter({ hasText: '欢迎使用 Quiet' }).count();
     expect(afterCount).toBe(1);
@@ -168,7 +169,7 @@ test.describe('侧栏 (SB)', () => {
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: '删除' }).click();
     const ok = page.getByTestId('confirm-ok').or(page.getByRole('button', { name: /删除|确定/ }).last());
-    if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) {
+    if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) {
       await ok.click();
     }
     await page.waitForTimeout(600);
@@ -208,7 +209,7 @@ test.describe('侧栏 (SB)', () => {
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: '转换为 Markdown' }).click();
     const ok = page.getByTestId('confirm-ok');
-    if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
+    if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await ok.click();
     await page.waitForTimeout(700);
     const row2 = await treeRow(page, '格式转换测试');
     await openRowMenu(page, row2);

@@ -3,7 +3,7 @@
 // worker, and keeps what the sync worker says of the account, the folders' sync and end-to-end
 // encryption, for the shell and Settings › Sync (`WebState`, `onState`). Signing in is the site's
 // (cloud/web `/auth/*`, the session cookie); signing out clears this browser's copies first.
-import type { Backend, Conflict, Entry, Opened, Path, Root, RootSync, SiyuanImport, SyncState, Trashed, Version } from "@quiet/backend";
+import type { Backend, Backlink, Conflict, Entry, LocalHistory, Opened, Path, Root, RootSync, SiyuanImport, SyncState, Trashed, Version } from "@quiet/backend";
 import { Rpc } from "./rpc";
 import { stateText } from "./words";
 import { t } from "@quiet/ui/i18n";
@@ -222,6 +222,14 @@ export class WebBackend implements Backend {
   rename(path: Path, title: string) { return this.rpc.call<Path>("rename", path, title); }
   move(paths: Path[], to: Path, before?: Path) { return this.rpc.call<void>("move", paths, to, before); }
   saveVersion(path: Path) { return this.rpc.call<boolean>("saveVersion", path); }
+  localHistory() { return this.rpc.call<LocalHistory>("localHistory"); }
+  setKeepsHistory(on: boolean) { return this.rpc.call<void>("setKeepsHistory", on); }
+  setHistoryLimit(n: number) { return this.rpc.call<number>("setHistoryLimit", n); }
+  clearLocalHistory() { return this.rpc.call<void>("clearLocalHistory"); }
+  importGuides(root?: Path) { return this.rpc.call<Path>("importGuides", root); }
+  deleteVersion(path: Path, id: string) { return this.rpc.call<void>("deleteVersion", path, id); }
+  convertLosses(path: Path, markdown: boolean) { return this.rpc.call<string[]>("convertLosses", path, markdown); }
+  convert(path: Path, markdown: boolean) { return this.rpc.call<{ warnings: string[] }>("convert", path, markdown); }
   /** 从 CSV 新建: where a new 数据库 named `name` goes in `folder`, and, once the table engine has
    *  written it there, the page it became. */
   tableFile(folder: Path, name: string) { return this.rpc.call<string>("tableFile", folder, name); }
@@ -242,6 +250,7 @@ export class WebBackend implements Backend {
   importSiyuan(at: Path, name: string, zip: Uint8Array, labels: Record<string, string>, wrap: string) { return this.rpc.call<SiyuanImport>("importSiyuan", at, name, zip, labels, wrap); }
   writeFile(path: Path, bytes: Uint8Array) { return this.rpc.call<number>("writeFile", path, bytes); }
   putAsset(doc: Path, name: string, bytes: Uint8Array) { return this.rpc.call<string>("putAsset", doc, name, bytes); }
+  backlinks(path: Path) { return this.rpc.call<Backlink[]>("backlinks", path); }
   search(query: string, limit = 50) { return this.rpc.call<{ path: Path; title: string; snippet: string }[]>("search", query, limit); }
   versions(path: Path) { return this.rpc.call<Version[]>("versions", path); }
   version(path: Path, id: string) { return this.rpc.call<Opened>("version", path, id); }

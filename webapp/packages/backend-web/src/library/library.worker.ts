@@ -466,6 +466,32 @@ const api: Record<string, (...a: any[]) => unknown> = {
     return find(root, id!).modified;
   },
   saveVersion(path: string) { const { root, id } = split(path); return libOf(root).saveVersion(id!); },
+  // 设置 › 版本历史: one switch and one number for every top-level folder here, as the desktop's
+  // (shared_store.rs sets 保存本机历史版本 on each); read from the first.
+  localHistory() {
+    const roots = [...folders.keys()];
+    const first = roots[0] ? libOf(roots[0]) : null;
+    let count = 0, bytes = 0;
+    for (const r of roots) { const u = libOf(r).historyUsage(); count += u.count; bytes += u.bytes; }
+    return { keep: first?.keepsHistory() ?? true, limit: first?.historyLimit() ?? 20, count, bytes };
+  },
+  setKeepsHistory(on: boolean) { for (const r of folders.keys()) libOf(r).setKeepsHistory(on); pump(); },
+  setHistoryLimit(n: number) { let kept = Math.min(30, Math.max(1, Math.round(n))); for (const r of folders.keys()) kept = libOf(r).setHistoryLimit(n); pump(); return kept; },
+  clearLocalHistory() { for (const r of folders.keys()) libOf(r).clearHistory(); pump(); },
+  async importGuides(root?: string) {
+    const at = root ?? [...folders.keys()][0];
+    if (!at) throw new Error(lang.startsWith("zh") ? "没有可以导入到的文件夹" : "No folder to import into");
+    if (!guidesUrl) throw new Error("guides: no bundle");
+    const r = await fetch(guideUrl());
+    if (!r.ok) throw new Error(`guides: ${r.status}`);
+    const id = libOf(at).importGuides(new Uint8Array(await r.arrayBuffer()), guideName());
+    pump();
+    changed(new Set([at + "/"]));
+    return pathOf(at, id);
+  },
+  deleteVersion(path: string, name: string) { const { root, id } = split(path); libOf(root).deleteVersion(id!, name); pump(); },
+  convertLosses(path: string, markdown: boolean) { const { root, id } = split(path); return libOf(root).convertLosses(id!, markdown); },
+  convert(path: string, markdown: boolean) { const { root, id } = split(path); const r = libOf(root).convert(id!, markdown); pump(); return r; },
   trash(paths: string[]) { for (const p of paths) { const { root, id } = split(p); libOf(root).trash(id!); } pump(); },
   listTrash(root: string) { return libOf(root).listTrash().map((t) => ({ ...t, path: pathOf(root, t.id), parent: t.parent ? pathOf(root, t.parent) : null })); },
   restore(path: string) { const { root, id } = split(path); const r = libOf(root).restore(id!); pump(); return r; },
@@ -491,6 +517,17 @@ const api: Record<string, (...a: any[]) => unknown> = {
     Library.write(`${base}/.assets/${n}`, bytes);
     pump();
     return `.assets/${encodeURI(n)}`;
+  },
+  /** 反向引用 across every top-level folder (a mention is by id, as the desktop's entries have it). */
+  backlinks(path: string) {
+    const { id } = split(path);
+    const roots = [...folders.values()].map((f) => f.path);
+    const where = new Map<string, string>();
+    for (const r of roots) for (const e of libOf(r).list()) where.set(e.id, r);
+    return roots.flatMap((r) => libOf(r).backlinks(id!).map((b) => ({
+      path: pathOf(r, b.id), title: b.title, icon: b.icon, kind: b.kind, snippet: b.snippet,
+      lines: b.lines.map((l) => ({ block: l.block, text: l.text, parts: l.parts.map((p) => ({ text: p.text, link: p.link && where.has(p.link) ? pathOf(where.get(p.link)!, p.link) : null })) })),
+    })));
   },
   search(q: string, limit = 50) {
     const out: { path: string; title: string; snippet: string; in: string }[] = [];

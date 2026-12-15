@@ -2,6 +2,7 @@
 // `<Editor>`, handed in by the app as `Editor`); without one, the page read-only. The session is the
 // Docs' (one per page), so two panes on one page edit as one and each redraws on the other's change.
 import { useCallback, useEffect, useState } from "react";
+import type { EditorCommands } from "@quiet/editor";
 import type { Change } from "@quiet/core";
 import { t, useT } from "@quiet/ui/i18n";
 import { Spinner, cn } from "@quiet/ui";
@@ -16,11 +17,11 @@ import type { OpenDoc } from "./docs";
 import { ThumbBlockView } from "./readonly";
 import { isDarkNow } from "./theme";
 
-export function DocView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean; paneId: string }) {
+export function DocView({ path, block, paneFirst, paneId }: { path: Path; block?: string; paneFirst: boolean; paneId: string }) {
   const c = useCtx();
   const kind = c.store.entry(path)?.kind;
   if (c.FileView && (kind === "board" || kind === "table")) return <FileView path={path} kind={kind} paneFirst={paneFirst} />;
-  return <PageView path={path} paneFirst={paneFirst} paneId={paneId} />;
+  return <PageView path={path} block={block} paneFirst={paneFirst} paneId={paneId} />;
 }
 
 /** A board or 数据库 file: the same header (path, 新建, 搜索, "…"), the file's own view filling the rest. */
@@ -59,7 +60,7 @@ function FileView({ path, kind, paneFirst }: { path: Path; kind: "board" | "tabl
   );
 }
 
-function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean; paneId: string }) {
+function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: string; paneFirst: boolean; paneId: string }) {
   useT();
   const c = useCtx();
   const s = useShell(c.store);
@@ -87,12 +88,17 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
   // a phone's 目录: a drawer from the top bar's button, which shows while the page has headings
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [hasOutline, setHasOutline] = useState(false);
+  const [cmds, onCommands] = useState<EditorCommands | null>(null);
+  // the route's ?block= (反向引用's line, a search hit, an image in 图片和附件): there once the editor is up
+  useEffect(() => { if (cmds && block) cmds.reveal(/^\d+$/.test(block) ? Number(block) : block); }, [cmds, block]);
   useEffect(() => { setOutlineOpen(false); }, [path]);
   const width = s.prefs.pageWidth;
   const rows: MenuRow[] = [
     { label: t("页面设置", "Page Setup"), icon: "page-width", sub: [
       ...(["standard", "wide", "full"] as const).map((w) => ({ label: { standard: t("标准", "Standard"), wide: t("较宽", "Wide"), full: t("全宽", "Full Width") }[w], checked: width === w, run: () => s.setPrefs((p) => { p.pageWidth = w; }) })),
     ] },
+    // 查找和替换 (docmenu.rs Find, after 页面设置 / 视图): the page's own box, as ⌘⇧H
+    ...(cmds ? [{ label: t("查找和替换", "Find and Replace"), icon: "text-search", shortcut: "⌘ ⇧ H", run: () => cmds.find(true) }] : []),
     "sep",
     { label: t("移动到", "Move To"), icon: "folder-input", run: () => c.ui.moveTo([path]) },
     { label: e?.pinned ? t("从“置顶”移除", "Remove from Pinned") : t("添加到“置顶”", "Add to Pinned"), icon: e?.pinned ? "pin-off" : "pin", run: () => void pin(c, path, !e?.pinned) },
@@ -117,7 +123,10 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
     "sep",
     { label: t("文档信息", "Document Info"), icon: "info", run: () => c.ui.info(path) },
     { label: t("版本历史", "Version history"), icon: "history", run: () => c.ui.history(path) },
-    { label: t("历史评论", "Comment history"), icon: "comment", run: () => s.open({ t: "comments", root: s.root(path)?.path ?? path }) },
+    // 全文评论 and 历史评论 (docmenu.rs: the editor's start_page_comment / toggle_history); until the editor
+    // gives its commands, 历史评论 is the top-level folder's page of them
+    ...(cmds ? [{ label: t("全文评论", "Comment on page"), icon: "comment", run: () => cmds.pageComment() }] : []),
+    { label: t("历史评论", "Comment history"), icon: "comment", run: () => cmds ? cmds.commentHistory() : s.open({ t: "comments", root: s.root(path)?.path ?? path }) },
     "sep",
     { label: t("删除", "Delete"), icon: "bin", destructive: true, run: () => askDelete(c, [path]) },
   ];
@@ -136,7 +145,7 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
         {err ? <div className="p-10 text-[14px] text-[var(--q-text-caption)]">{t("无法打开这篇文档", "Couldn't open this document")}: {err}</div>
           : !doc ? <div className="flex h-40 items-center justify-center"><Spinner /></div>
           : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited} remote={remote}
-              outlineOpen={outlineOpen} onOutlineOpen={setOutlineOpen} onOutlineAvailable={setHasOutline} />
+              outlineOpen={outlineOpen} onOutlineOpen={setOutlineOpen} onOutlineAvailable={setHasOutline} onCommands={onCommands} />
           : <ThumbBlockView session={doc.session} path={path} />}
       </div>
     </div>

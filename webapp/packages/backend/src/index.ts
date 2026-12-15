@@ -49,6 +49,15 @@ export interface SyncState {
 }
 
 /** What 导入思源笔记 did (fdl_core `siyuan::Report`), `top` the folder to show. */
+/** A page linking to another (`Backend.backlinks`). */
+/** 设置 › 版本历史, as `Backend.localHistory` reads it. */
+export interface LocalHistory { keep: boolean; limit: number; count: number; bytes: number }
+
+export interface Backlink {
+  path: Path; title: string; icon: string | null; kind: string; snippet: string;
+  lines: { block: number; text: string; parts: { text: string; link: Path | null }[] }[];
+}
+
 export interface SiyuanImport {
   top: Path | null; docs: number; failed: string[]; degraded: Record<string, number>;
   block_refs: { doc: string; page: string; text: string }[]; broken_refs: { doc: string; page: string; text: string }[];
@@ -88,6 +97,11 @@ export interface Backend {
   importSiyuan?(at: Path, name: string, zip: Uint8Array, labels: Record<string, string>, wrap: string): Promise<SiyuanImport>;
   /** A page's file written as it is, not as the page (导入 Markdown 文件 keeps the file's own text). */
   writeFile?(path: Path, bytes: Uint8Array): Promise<number>;
+  /** 反向引用: the pages whose @文档 mentions (or 数据表 笔记 cells) point at `path`, in the library's order,
+   *  as the desktop lists them (app.rs `sync_links`). Found by id, so a renamed or moved page still is; a
+   *  line's titles are the pages' titles now. `lines`: one per block, `block` its place in the page (to
+   *  open it there); a part with `link` is a mention of that page. */
+  backlinks?(path: Path): Promise<Backlink[]>;
   /** Titles and text; `block`: the block that matched, where the host knows it. */
   search(query: string, limit?: number): Promise<{ path: Path; title: string; snippet: string; block?: string }[]>;
   versions(path: Path): Promise<Version[]>;
@@ -104,6 +118,31 @@ export interface Backend {
   restoreVersion?(path: Path, id: string): Promise<Opened>;
   /** 保存当前版本: false when the newest version already has this text. */
   saveVersion?(path: Path): Promise<boolean>;
+  /** 设置 › 编辑 › 版本历史 (the desktop's settings.rs `history_rows`), every top-level folder's history
+   *  here at once: 保存本机历史版本, 保留份数 (1–30, 20 unless set), what 清除本机历史版本 would delete. */
+  localHistory?(): Promise<LocalHistory>;
+  /** Off (asked first: 「不再保存本机历史版本？」) keeps the versions there; only new ones stop. On at once. */
+  setKeepsHistory?(on: boolean): Promise<void>;
+  /** Clamped to 1–30, the number kept back; fewer trims each page's versions to it now, the newest kept. */
+  setHistoryLimit?(n: number): Promise<number>;
+  /** 清除本机历史版本 (asked first, with `localHistory`'s count and bytes): every version kept in this
+   *  browser, named ones too. The pages and the cloud's history stay (not `clearHistory`, the cloud's). */
+  clearLocalHistory?(): Promise<void>;
+  /** 关于 › 导入最新的开始指南 (the desktop's transfer.rs `import_guides`): this build's guides, in the
+   *  interface's language, as a new folder 「Quiet 指南」/「Quiet Guide」 (numbered when taken) first at
+   *  the top of `root` (else the first top-level folder); what is there stays as it was. The folder,
+   *  to show in the sidebar with its first page opened (toast 「已导入「{folder}」到「{root}」」). */
+  importGuides?(root?: Path): Promise<Path>;
+  /** 删除 a version (版本历史's row menu; history.rs `delete_selected_version`). */
+  deleteVersion?(path: Path, id: string): Promise<void>;
+  /** What 转换为 Markdown would drop (keys of @quiet/core's `CONVERT_LOSSES`): none, convert straight away;
+   *  some, ask first, listing them (docmenu.rs `ask_convert`). Always none to a Quiet document. */
+  convertLosses?(path: Path, markdown: boolean): Promise<string[]>;
+  /** 转换为 Markdown / 转换为 Quiet 文档 (the desktop's `Store::convert`): the page written in the other
+   *  format beside it under the same path (its id kept, so its place, settings, history and the links to it
+   *  stay), its text before kept as a version, the old file in the 回收站. The open page is to be opened
+   *  again. `warnings`: shown instead of 「已转换为 Markdown」/「已转换为 Quiet 文档」. */
+  convert?(path: Path, markdown: boolean): Promise<{ warnings: string[] }>;
   /** A new top-level folder (the browser: one kept in this browser). */
   newRoot?(name: string): Promise<Path>;
   renameRoot?(root: Path, name: string): Promise<void>;

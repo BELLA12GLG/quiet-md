@@ -2,7 +2,7 @@
 // hooks — page links open in the shell, titles and glyphs come from its entries, toasts are its own.
 // The app passes `Editor={EditorSlot}` to `<Shell>`.
 import { useMemo, useRef } from "react";
-import { Editor, registerAside, registerBlock, registerCommand, registerCommenter, registerPageEnd, registerFormatTool, registerHighlighter, registerInline, registerKeyHandler, registerMarkClass, type EditorHooks } from "@quiet/editor";
+import { Editor, type DocPrefs, registerAside, registerBlock, registerCommand, registerCommenter, registerPageEnd, registerFormatTool, registerHighlighter, registerInline, registerKeyHandler, registerMarkClass, type EditorHooks } from "@quiet/editor";
 import { install } from "@quiet/blocks";
 import { installLater } from "./lazy";
 import type { Engine } from "@quiet/core";
@@ -24,7 +24,7 @@ function once(engine: Engine | null) {
   installLater(slots);
 }
 
-export function EditorSlot({ session, path, dark, look, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable }: EditorSlotProps) {
+export function EditorSlot({ session, path, dark, look, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands }: EditorSlotProps) {
   const c = useCtx();
   once(c.engine ?? c.docs.engineNow);
   const s = c.store;
@@ -36,8 +36,16 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
   const md = s.entry(path)?.kind === "md";
   // setPrefs changes prefs in place: the typing helpers compared by value
   const typingKey = JSON.stringify(s.prefs.typing);
+  // 设置 › 外观 › 文档 and 编辑, the editor's DocPrefs (compared by value too)
+  const p = s.prefs;
+  const doc: DocPrefs = { size: p.docSize, line: p.lineHeight, gap: p.paraGap, width: p.pageWidth, font: p.docFont, codeFont: p.codeFont, title: p.titleSize,
+    info: p.docInfo, props: p.docProps, codeWrap: p.codeWrap, pastePlain: p.pastePlain, smoothCaret: p.smoothCaret, typewriter: p.typewriter, paraFocus: p.paraFocus,
+    vim: p.vim, imageWidth: p.imageWidth, imageAlign: p.imageAlign, commentPane: p.commentPane };
+  const docKey = JSON.stringify(doc);
   const hooks: EditorHooks = useMemo(() => ({
     openDoc: (id) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}` }),
+    // 反向引用's line: the page, scrolled to that block (app.rs open_at; the route's ?block=, DocView)
+    openDocAt: (id, block) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}`, block: String(block) }),
     docTitle: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.title ?? null,
     docIcon: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.icon ?? null,
     duplicatePage: () => void duplicate(cur.current, path),
@@ -71,20 +79,21 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
     },
     user: s.prefs.name || undefined,
     toast: (m, kind = "info", action, description) => toast(m, { ...(action ? { action: { label: action.label, onClick: action.run } } : {}), ...(description ? { description } : {}) }, kind),
-    // 目录: on the left, as the desktop's (it has no setting for the side); folded to its button unless pinned
-    outline: "left",
+    // 外观 › 文档大纲: its side, or none; folded to its button unless pinned
+    outline: s.prefs.outline,
     outlinePinned: pinned,
     onOutlinePinned: (p) => s.setPrefs((x) => { x.outlinePinned = [...x.outlinePinned.filter((q) => q !== path), ...(p ? [path] : [])]; }),
-    outlineOpen, onOutlineOpen, onOutlineAvailable,
+    outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands,
     // a Markdown file offers only what Markdown keeps (menus.rs markdown_ok); 复制为 Markdown through the engine's export
     markdown: md,
     // 设置 › 编辑's typing helpers, done by the engine (ST-011)
     typing: { ...s.prefs.typing },
+    doc: { ...doc, set: (ch) => s.setPrefs((x) => { Object.assign(x, ch); }) },
     toMarkdown: (xml, title) => {
       const w = (cur.current.engine ?? cur.current.docs.engineNow) as (Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } }) | null;
       return w?.wasm ? w.wasm.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;
     },
-  }), [s, path, root, s.prefs.name, typingKey, pinned, md, outlineOpen, onOutlineOpen, onOutlineAvailable]);
+  }), [s, path, root, s.prefs.name, typingKey, docKey, s.prefs.outline, pinned, md, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands]);
   const lang = getLang() === "zh" ? "zh-CN" : getLang();
   // The same element while nothing it shows changed: the shell renders afresh on every store change
   // (a title typed changes the store on each key), and a render of the editor from above writes its

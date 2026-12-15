@@ -14,6 +14,7 @@ import {
   openRowMenu,
   openSettings,
   treeRow,
+  closeDrawer,
 } from './helpers';
 
 test.use({ trace: 'off' });
@@ -459,6 +460,7 @@ test.describe('弹层几何 (GM)', () => {
   test('GM-012 设置页下拉选择弹层几何位置', async ({ page }, info) => {
     await openApp(page);
     await openSettings(page);
+    await closeDrawer(page); // a phone's openSettings leaves its list in the drawer, over the page
     const vp = page.viewportSize()!;
 
     const trigger = page.locator('button[role="combobox"], [data-slot="select-trigger"]').first();

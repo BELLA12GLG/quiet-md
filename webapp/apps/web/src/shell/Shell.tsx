@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Toaster, TooltipProvider, cn, setLook } from "@quiet/ui";
 import { getLang, setLang, preferredLang, strings, useT, type Lang } from "@quiet/ui/i18n";
+import { stack } from "./fonts";
 import type { Engine } from "@quiet/core";
 import type { Path } from "@quiet/backend";
 import { Ctx, useCtx, type EditorSlotProps, type FileViewProps, type ShellCtx, type ShellUi } from "./ctx";
@@ -93,6 +94,12 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded
   // the picture blocks read it where they fetch (blocks/image/asset.ts)
   useEffect(() => { document.documentElement.dataset.remoteImages = s.prefs.remoteImages === false ? "off" : "on"; }, [s.prefs.remoteImages]);
   useEffect(() => { document.documentElement.style.setProperty("--ui-font", { small: "12px", standard: "13px", large: "14px" }[s.prefs.uiSize]); }, [s.prefs.uiSize]);
+  // 外观 › 界面字体: the family put before @quiet/ui's sans stack, for the shell and its popups alike
+  useEffect(() => {
+    const root = document.documentElement.style;
+    root.removeProperty("--font-sans");
+    if (s.prefs.uiFont) root.setProperty("--font-sans", stack(s.prefs.uiFont, getComputedStyle(document.documentElement).getPropertyValue("--font-sans")));
+  }, [s.prefs.uiFont]);
   // whatever a tab shows, the drawer closes once it opens
   const cur = s.current();
   useEffect(() => { setDrawer(false); setBatch(null); }, [cur && store.key(cur)]);

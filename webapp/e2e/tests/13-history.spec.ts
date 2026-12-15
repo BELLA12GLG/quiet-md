@@ -35,7 +35,7 @@ test.describe('版本历史 (VH)', () => {
     await waitForSave(page, 1200);
     await openHistoryDrawer(page);
     const saveBtn = page.getByRole('button', { name: /保存.*版本/ }).first();
-    if (await saveBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+    if (await saveBtn.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) {
       await saveBtn.click();
       await page.waitForTimeout(400);
     }
@@ -49,7 +49,7 @@ test.describe('版本历史 (VH)', () => {
     await waitForSave(page, 1200);
     await openHistoryDrawer(page);
     const saveBtn = page.getByRole('button', { name: /保存.*版本/ }).first();
-    if (await saveBtn.isVisible({ timeout: 2000 }).catch(() => false)) await saveBtn.click();
+    if (await saveBtn.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await saveBtn.click();
     await page.locator('[data-testid="history-row"], .q-history-row').first().click();
     await page.waitForTimeout(300);
     await expect(page.getByRole('button', { name: /恢复此版本|恢复/ }).first()).toBeVisible();
@@ -78,7 +78,7 @@ test.describe('版本历史 (VH)', () => {
     await waitForSave(page, 1200);
     await openHistoryDrawer(page);
     const saveBtn = page.getByRole('button', { name: /保存.*版本/ }).first();
-    if (await saveBtn.isVisible({ timeout: 2000 }).catch(() => false)) await saveBtn.click();
+    if (await saveBtn.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await saveBtn.click();
     await page.locator('[data-testid="history-row"], .q-history-row').first().click();
     await page.getByRole('button', { name: /恢复此版本|恢复/ }).first().click();
     await page.waitForTimeout(400);
@@ -96,34 +96,40 @@ test.describe('版本历史 (VH)', () => {
     await saveBtn.click();
   });
 
-  test('VH-008 将历史版本「另存为副本」创建新文档', async ({ page }) => {
+  test('VH-008 将历史版本「另存副本」创建新文档', async ({ page }) => {
+    // history.rs: 另存副本 is a button over the version being looked at (no row menu)
     await openApp(page);
     await newBlankDoc(page, '另存副本历史');
     await page.keyboard.type('版本内容');
     await waitForSave(page, 1200);
     await openHistoryDrawer(page);
-    const row = page.locator('[data-testid="history-row"], .q-history-row').first();
-    await row.click({ button: 'right' });
-    await expect(page.getByRole('menuitem', { name: /另存为副本/ }).first()).toBeVisible();
+    await page.getByTestId('history-save').click();
+    await page.waitForTimeout(800);
+    await page.getByTestId('history-row').nth(1).click(); // the first is 当前版本: nothing to look at
+    await page.getByTestId('history-copy').click();
+    await page.waitForTimeout(1500);
+    await ensureSidebar(page);
+    await expect(page.getByTestId('tree')).toContainText(/另存副本历史（\d\d:\d\d）/);
   });
 
   test('VH-009 删除单条历史快照', async ({ page }) => {
+    // history.rs: 删除 beside 另存副本, over the version being looked at; the page itself stays
     await openApp(page);
-    await newBlankDoc(page, '删除快照测试');
+    await newBlankDoc(page, '删除快照历史');
     await page.keyboard.type('快照内容');
     await waitForSave(page, 1200);
     await openHistoryDrawer(page);
-    const row = page.locator('[data-testid="history-row"], .q-history-row').first();
-    await row.click({ button: 'right' });
-    await expect(page.getByRole('menuitem', { name: /删除/ }).first()).toBeVisible();
+    await page.getByTestId('history-save').click();
+    await page.waitForTimeout(800);
+    const rows = page.getByTestId('history-row');
+    const before = await rows.count();
+    await rows.nth(1).click(); // the first is 当前版本
+    await page.getByTestId('history-delete').click();
+    await expect(rows).toHaveCount(before - 1, { timeout: 5000 });
   });
 
-  test('VH-010 顶层文件夹「…」›「版本历史」查看文件夹级改动', async ({ page }) => {
-    await openApp(page);
-    await ensureSidebar(page);
-    await page.getByTestId('root-heading').first().click({ button: 'right' });
-    await page.waitForTimeout(250);
-    await expect(page.getByRole('menuitem', { name: /版本历史/ }).first()).toBeVisible();
+  test('VH-010 顶层文件夹「…」›「版本历史」查看文件夹级改动', async () => {
+    test.skip(true, 'history_folder.rs：文件夹级版本历史只在桌面，网页和手机的菜单不提供');
   });
 
   test('VH-011 版本历史随文档移入回收站并恢复保留', async ({ page }) => {
@@ -135,7 +141,7 @@ test.describe('版本历史 (VH)', () => {
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: '删除' }).click();
     const ok = page.getByTestId('confirm-ok');
-    if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
+    if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await ok.click();
     await page.waitForTimeout(500);
     await openSettings(page);
     await settingsPage(page, 'trash');

@@ -4849,6 +4849,15 @@ impl Store {
         let (n, b) = crate::versions::usage(&self.history_base());
         (n + self.objects().map_or(0, |o| o.log().len()), b + crate::objects::usage(&self.history_base()))
     }
+    /// The history down to 保留份数 now (a smaller one set), not at its next 空间回收 or a page's next
+    /// snapshot: each page's newest `history_limit` kept, named versions too in the object store
+    /// (`Objects::prune`, without its budget). For a browser, which has no background pruning.
+    pub fn trim_history(&self) -> Result<()> {
+        let limit = self.settings().history_limit();
+        crate::versions::trim_all(&self.history_base(), limit);
+        if let Some(o) = self.objects() { o.prune(limit as usize, u64::MAX)?; }
+        Ok(())
+    }
     /// 清除本机历史版本: every snapshot this library keeps and its object store (#611); its cloud history is its own.
     pub fn clear_history(&self) -> Result<()> { crate::versions::clear(&self.history_base())?; crate::objects::clear(&self.history_base()) }
     pub fn delete_version(&self, id: &str, name: &str) -> Result<()> {
