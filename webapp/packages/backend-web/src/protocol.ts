@@ -41,7 +41,9 @@ export type Unlock =
 export type ToLib =
   | { t: "files"; files: WireFile[] }
   | { t: "renamed"; id: string; from: string; to: string }
-  | { t: "folders"; opened: OpenedLib[]; listed: string[]; device?: { id: string; name: string }; signedIn: boolean | null };
+  | { t: "folders"; opened: OpenedLib[]; listed: string[]; device?: { id: string; name: string }; signedIn: boolean | null;
+      /** The files kept in this browser (OPFS) have all been sent: till then, a folder not there yet may only not be read yet. */
+      loaded?: boolean };
 /** library worker → sync worker. */
 export type FromLib = { t: "edits"; files: WireFile[] } | { t: "ack"; gen: number };
 

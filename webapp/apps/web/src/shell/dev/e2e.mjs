@@ -92,6 +92,19 @@ await p.goto(`${URL}/settings/appearance?lang=zh`); await wait(900);
 await p.keyboard.press("Meta+,"); await wait(400);
 ok("settings route", p.url().includes("/settings"));
 
+// The title as typed: the sidebar row follows it at once; on the browser's own library a refresh
+// leaves the one page under its new name (a refresh once seeded the guides again beside it).
+await p.setViewportSize({ width: 1440, height: 900 }); await p.goto(`${URL}/?lang=zh`); await wait(1500);
+await row("欢迎使用 Quiet").click(); await wait(1500);
+await p.locator("[contenteditable=true]").first().click(); await p.keyboard.press("Meta+ArrowUp"); await p.keyboard.press("Home");
+await p.keyboard.type("改"); await wait(600);
+ok("sidebar follows the title as typed", await row("改欢迎使用 Quiet").count() === 1);
+if (!URL.includes(":5195")) {
+  await wait(2500); await p.reload(); await row("改欢迎使用 Quiet").waitFor({ timeout: 30000 }); await wait(1500);
+  const t = (await p.getByTestId("tree").innerText()).split("\n");
+  ok("renamed page alone after a refresh", t.filter((x) => x.includes("欢迎使用 Quiet")).length === 1, t.join(" | "));
+}
+
 // Phone: the drawer opens and closes on navigating.
 await p.setViewportSize({ width: 390, height: 844 }); await p.goto(`${URL}/?lang=zh`); await wait(1500);
 await p.getByTestId("open-sidebar").click(); await wait(500);

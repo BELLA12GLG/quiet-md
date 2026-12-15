@@ -27,7 +27,7 @@ function once(engine: Engine | null) {
 
 export function EditorSlot({ session, path, dark, look, onChange }: EditorSlotProps) {
   const c = useCtx();
-  once(c.engine);
+  once(c.engine ?? c.docs.engineNow);
   const s = c.store;
   const root = rootOf(path);
   const hooks: EditorHooks = useMemo(() => ({

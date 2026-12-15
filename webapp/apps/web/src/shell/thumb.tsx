@@ -44,9 +44,8 @@ export function thumbOf(c: ShellCtx, e: ShellEntry): Promise<Thumb> {
     p = (async () => {
       const open = c.docs.get(path);
       if (open) return read(open.session);
-      if (!c.engine) return { blocks: [], text: "" };
-      const o = await c.backend.open(path);
-      const s = c.engine.open(o.bytes, o.kind, e.title);
+      const [o, engine] = await Promise.all([c.backend.open(path), c.docs.engine]);
+      const s = engine.open(o.bytes, o.kind, e.title);
       try { return read(s); } finally { s.dispose(); }
     })();
     cache.set(key, p);
