@@ -209,6 +209,8 @@ impl DocSession {
     pub fn set_typing(&mut self, json: &str) { if let Ok(v) = serde_json::from_str(json) { self.0.set_typing(&v) } }
     #[wasm_bindgen(js_name = wordAt)]
     pub fn word_at(&self, id: f64, offset: u32) -> String { self.0.word_at(id as u64, offset as usize).to_string() }
+    #[wasm_bindgen(js_name = vimVisualRange)]
+    pub fn vim_visual_range(&self, id: f64) -> String { self.0.vim_visual_range(id as u64).to_string() }
 }
 
 // ---- boards, exports, 数据表

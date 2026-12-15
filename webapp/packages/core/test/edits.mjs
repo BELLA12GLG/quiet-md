@@ -81,3 +81,27 @@ console.log(`edits: ${n} scripts match the desktop's Core; contract checks pass`
   assert.equal(s.props(), yaml);
   console.log("edits: 文档属性 pass");
 }
+
+// Vim and 代码块自动换行 through the page build (web-core tests.rs has the rest)
+{
+  const s = engine.open(new TextEncoder().encode("<title>T</title><p>hello</p>"), "xml", "t");
+  const b = s.roots()[0];
+  s.exec({ op: "select", selection: { anchor: { block: b, offset: 0 }, head: { block: b, offset: 0 } } });
+  assert.equal(s.exec({ op: "vim", key: { ch: "x" } }).vim.consumed, false, "off");
+  s.setTyping({ vim: true });
+  const c = s.exec({ op: "vim", key: { ch: "x" } });
+  assert.equal(c.vim.consumed, true);
+  assert.equal(c.vim.mode, "normal");
+  assert.ok(c.blocks.includes(b));
+  assert.equal(s.exec({ op: "vim", key: { ch: "v" } }).vim.mode, "visual");
+  assert.deepEqual(s.vimVisualRange(b), [0, 1]);
+  assert.equal(s.exec({ op: "vim", key: { named: "escape" } }).vim.badge.length > 0, true);
+  // 代码块自动换行: a new code block wraps
+  s.setTyping({ codeWrap: true });
+  const w = engine.open(new TextEncoder().encode("<title>T</title><p>x</p>"), "xml", "t");
+  w.exec({ op: "select", selection: { anchor: { block: w.roots()[0], offset: 1 }, head: { block: w.roots()[0], offset: 1 } } });
+  w.exec({ op: "turnInto", kind: "code" });
+  assert.equal(w.block(w.roots()[0]).kind.wrap, true, w.docxml());
+  s.setTyping({ codeWrap: false });
+  console.log("edits: vim / codeWrap pass");
+}
