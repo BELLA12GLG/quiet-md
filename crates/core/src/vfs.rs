@@ -365,6 +365,11 @@ mod mem {
             true
         })
     }
+    /// Where a file not read into memory yet is kept by the loader (its key), if it is such a file:
+    /// a rename or move carries the key along, so the backer can be told where it went.
+    pub fn backing_key(path: &Path) -> Option<PathBuf> {
+        with(|m| match m.get(&norm(path)) { Some(Node::Backed { key, .. }) => Some(key.clone()), _ => None })
+    }
     fn parent_is_dir(m: &BTreeMap<PathBuf, Node>, p: &Path) -> bool {
         p.parent().is_none_or(|d| matches!(m.get(d), Some(Node::Dir(_))))
     }

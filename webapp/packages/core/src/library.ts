@@ -88,6 +88,14 @@ export class Library {
   static remove(path: string): boolean { return w.vfsRemove(path) }
   /** Names in a folder, a folder's ending in `/`. */
   static readDir(path: string): string[] { return w.vfsList(path) }
+  /** A file left in OPFS (`len` bytes, changed at `modifiedMs`), read through the loader when used. */
+  static seedBacked(path: string, len: number, modifiedMs: number): void { w.vfsSeedBacked(path, len, modifiedMs) }
+  /** Files left in OPFS are read by the Worker's global `quietRead(key)`: synchronous, a Uint8Array or null. */
+  static setLoader(): void { w.vfsSetLoader() }
+  /** Let go of a file's bytes now kept in OPFS as `path`; false if it changed length or is open. */
+  static evict(path: string, len: number): boolean { return w.vfsEvict(path, len) }
+  /** The OPFS key of a file not read into memory yet (after a rename or move: where it was). */
+  static backingKey(path: string): string | null { return w.vfsBackingKey(path) ?? null }
   /** Start recording the files the library writes or removes; `journal()` hands them over. */
   static record(on = true): void { w.vfsJournal(on) }
   /** The paths written or removed since last asked: read each (`read`; null: removed) into OPFS. */
