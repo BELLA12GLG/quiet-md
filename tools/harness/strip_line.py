@@ -1,6 +1,8 @@
 """The tab strip on the header's line (user report, 2026-12-15): with the sidebar closed and the strip
 in the window's top-left corner (two tabs, or 向右分屏), the sidebar's button and the tabs stand level
-with the traffic lights, which stay where a one-tab page's header has them.
+with the traffic lights, which stay where a one-tab page's header has them: every mark in the top
+row (lights, sidebar button, tabs, breadcrumb) on the header's middle, 24pt, in all four states
+(sidebar closed or open, one pane or split).
 
 Each case (light, dark) runs in a temporary library (Alpha, Bravo). It takes `winshot`s, the
 window as the system composes it, lights included: closed with one tab, two tabs, split right,
@@ -52,15 +54,17 @@ def run(look):
                        env=dict(os.environ, FDL_NOBLINK="1"), timeout=180)
     log = (out / "log").read_text(errors="replace") if (out / "log").exists() else ""
     assert r.returncode == 0, log[-800:]
-    for s in ("single", "tabs", "split"):
+    # every mark in the top row on the header's middle (HEADER_H / 2 = 24), the traffic lights fixed there
+    marks = {"single": {"sidebar button": (97, 116), "breadcrumb": (142, 165)},
+             "tabs": {"sidebar button": (97, 116), "tab": (142, 165)},
+             "split": {"sidebar button": (97, 116), "tab": (142, 165)},
+             "open": {"sidebar's button": (236, 256), "tab": (300, 318)}}
+    for s, where in marks.items():
         img = Image.open(out / f"{s}.png").convert("RGB")
         scale = round(img.size[0] / 1000)
-        lights, button = middle(img, 21, 35, scale), middle(img, 97, 116, scale)
-        print(f"{look} {s}: lights {lights}, sidebar button {button}")
-        assert abs(lights - button) <= 1, f"{look} {s}: the lights' middle {lights} is off the sidebar button's {button}"
-        if s != "single":
-            tab = middle(img, 142, 165, scale)
-            assert abs(lights - tab) <= 1, f"{look} {s}: the lights' middle {lights} is off the tab's {tab}"
+        got = {"traffic lights": middle(img, 21, 35, scale)} | {k: middle(img, a, b, scale) for k, (a, b) in where.items()}
+        print(f"{look} {s}: " + ", ".join(f"{k} {v}" for k, v in got.items()))
+        for k, v in got.items(): assert abs(v - 24) <= 1, f"{look} {s}: the {k}'s middle is at {v}, not 24"
     left = subprocess.run(["pgrep", "-fl", "quiet_md"], capture_output=True, text=True).stdout
     assert str(out / "lib") not in left, f"still running: {left}"
 
