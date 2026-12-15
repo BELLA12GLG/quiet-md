@@ -50,7 +50,7 @@
 | 组件 | 构造 | 变体 / 尺寸 | 状态和插槽 | 可挂的处理 |
 |---|---|---|---|---|
 | `Button` | `Button::new(id, ButtonVariant)`，或 `primary / outline / secondary / ghost / destructive / link(id)` | `ButtonVariant::{Primary, Outline, Secondary, Ghost, Destructive, Link}`；`.sized(ButtonSize::{Lg 40, Default 36, Sm 32, Tool 28, Xs 24})`（`ButtonSize::h()` 给按尺寸算位置的地方用）（`ghost` 默认 `Tool`；Xs 是 12 号字、12 的图标）；`.variant(v)` 换掉别处建好的按钮的变体 | `.label(s)`、`.icon(name)`（只有图标时是方形按钮；图标和文字同色）、`.editor_icon(name)`（编辑器图标集的同名图标）、`.icon_end(name)`（有图标、没文字、带尾部箭头时是菜单触发器，不是方形）、`.selected(bool)`（在用：shadcn 的 `aria-expanded` / Toggle 的按下，`muted` 底；ghost 悬停也是 `muted`，深色 `muted/50`；在深色弹层、对话框、卡片上提一档：悬停白 6%、在用 `accent`）、`.disabled(bool)`（整体 50%）、`.invalid(bool)`（`aria-invalid`：`destructive` 边和 3pt 环）；所有变体都有透明 1px 边，键盘焦点时变 `ring`（destructive 是 `destructive/40`）；按下时下移 1pt；`.child()` 加在图标和文字前面（要自定颜色的图标、记位置的 canvas） | `Styled`、`InteractiveElement`、`.on_click`（自己的：↩ 在按下时点，空格在松开时点）、`TipExt`（`.tip`）、`ParentElement` |
-| `Popover` | `Popover::new(id)` | `.menu()`（一列菜单项，上下 `PAD`）、`.padded()`（表单弹窗：内边距 16、间距 16） | 子元素随意（`ParentElement`） | 同上，另有 `.on_mouse_down_out` 等 |
+| `Popover` | `Popover::new(id)` | `.menu()`（一列菜单项，上下 `PAD`）、`.padded()`（表单弹窗：内边距 16、间距 16） | 子元素随意（`ParentElement`）；`.modal(close)`（点外面只关菜单，不落到下面；带 `.keyboard` 的菜单自动 modal） | 同上，另有 `.on_mouse_down_out` 等 |
 | `MenuItem` | `MenuItem::new(id)` | — | `.label(s)`、`.icon(name)`、`.leading(el)`、`.description(s)`（两行）、`.shortcut(s)`、`.checked(bool)`（单选标记，关时留位）、`.submenu(bool)`、`.inset()`、`.editor_icon(name)`（编辑器图标集里的同名图标）、`.selected(bool)`（键盘当前行）、`.open(bool)`（子菜单开着：一直亮着）、`.destructive(bool)`、`.disabled(bool)`（整行 50%）；亮的行文字、图标、快捷键都是 `accent-foreground`，见下面「菜单的高亮」；`.child()` 加在文字后面 | 同 `Button` |
 | `MenuLabel` | `MenuLabel::new(s)` | — | — | `Styled` |
 | `MenuSeparator` | `MenuSeparator::new()` | — | — | — |
@@ -131,6 +131,7 @@ shadcn 没有 Toolbar，这里按它已有的零件拼（2026-11-23，维护者�
 - 亮的行文字、图标、快捷键、说明都换成 `accent-foreground`。行在排版时读上一帧定下的亮行；定下的亮行变了，就再画一帧。
 - 子菜单开着的那一行用 `.open(true)`：不管指针在哪都亮着（shadcn 的 `data-open:bg-accent`）。照 Radix，指针移到同一菜单的兄弟行时，调用方把子菜单关上。
 - 指针斜着往子菜单走时有缓冲（Radix 的 pointer grace）：离开开着子菜单的行（`.submenu(true).open(true)`）时，离开点和子菜单靠近一侧的两个角围成一块区域，指针在里面朝子菜单那一侧移动，路过的兄弟行不亮、不接手；离开区域、掉头，或离开那一行 300ms（`menu::GRACE_MS`）后，指针所在的行照常接手。点击和按键立刻结束缓冲，键盘不受影响。左右两侧都适用。调用方要做两件事：打开 / 关闭子菜单的悬停处理包一层 `design::sub_hover`（`on_hover`）或 `sub_move`（`on_mouse_move`）；子菜单用 `Popover::submenu()` 标出位置，不是 `Popover` 的子面板加一个 `design::submenu_area()`。
+- 点菜单外面：照 Base UI 的 `modal` 菜单，外面铺一层看不见的遮挡，点外面只关菜单，不落到下面的按钮、行、正文上。带 `.keyboard(close)` 的菜单（不算子菜单）自动这样；没接键盘的菜单用 `.modal(close)`。子菜单、斜杠 / @ 补全、which-key 不 modal。
 - 指针在不可用的行上时谁都不亮。不在任何 `Popover` 里的 `MenuItem`（对话框里嵌的列表）照旧：悬停、`selected` 或 `open` 就亮。
 - 2026-11-23 起，表示「子菜单开着」的调用点从 `.selected` 改成了 `.open`：`docmenu.rs` 的 `menu_item`、`sidebar.rs` 的「下载」、`editor/overlays.rs` 的 `row`（块菜单的缩进、颜色、在下方添加）和斜杠菜单里带子面板的行（`.open(sub && n == selected)`）、组件面板的子菜单演示。
 

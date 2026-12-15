@@ -921,7 +921,8 @@ impl Editor {
                 }
             }))
         };
-        let mut m = Popover::new("block-menu").menu().w(px(MENU_W));
+        // modal (Base UI): a press outside, its handle too, only closes it, as the handle's second click did
+        let mut m = Popover::new("block-menu").menu().w(px(MENU_W)).modal(super::view::on_editor(cx, |e, cx| { e.menu = None; e.core.clear_block_sel(); cx.notify(); }));
         let mut turn = shape.turn_items();
         if self.markdown { turn.retain(|t| !matches!((t.kind)(), BlockKind::Callout { .. })); }
         if !turn.is_empty() {

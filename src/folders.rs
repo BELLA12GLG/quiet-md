@@ -229,6 +229,7 @@ impl Workspace {
             .on_click(cx.listener(|w, _, _, cx| { w.create_nav.sub = Some(Sub::Import); cx.notify(); }));
         let focus = nav.focus.clone();
         let menu = Popover::new("create-items").menu().fit(crate::design::room(pos, corner)).w(px(menu_w::SM))
+            .modal(crate::docmenu::on_ws(cx, |w, cx| { w.create_menu = None; cx.notify(); }))
             .when_some(focus, |d, f| d.track_focus(&f))
             .on_key_down(cx.listener(|w, ev: &KeyDownEvent, window, cx| if w.create_menu_key(&ev.keystroke.key, window, cx) { cx.stop_propagation(); }))
             .on_mouse_down_out(cx.listener(move |w, ev: &MouseDownEvent, _, cx| {

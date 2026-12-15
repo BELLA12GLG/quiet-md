@@ -117,11 +117,11 @@ pub const MIN_W: f32 = 128.;
 /// It has an opaque ground, which the shadow-drawn edge needs. `menu()` makes it a column of rows
 /// (`DropdownMenuContent`: p-1, at least 128 wide).
 #[derive(IntoElement)]
-pub struct Popover { id: ElementId, base: Stateful<Div>, menu: bool, padded: bool, fit: Option<f32>, handle: Option<ScrollHandle>, inset: Option<f32>, sub: bool, keys: Option<Rc<dyn Fn(&mut Window, &mut App)>>, still: bool }
+pub struct Popover { id: ElementId, base: Stateful<Div>, menu: bool, padded: bool, fit: Option<f32>, handle: Option<ScrollHandle>, inset: Option<f32>, sub: bool, keys: Option<Rc<dyn Fn(&mut Window, &mut App)>>, still: bool, modal: Option<Rc<dyn Fn(&mut Window, &mut App)>> }
 element!(Popover, parent);
 
 impl Popover {
-    pub fn new(id: impl Into<ElementId>) -> Self { let id = id.into(); Popover { base: div().id(id.clone()), id, menu: false, padded: false, fit: None, handle: None, inset: None, sub: false, keys: None, still: false } }
+    pub fn new(id: impl Into<ElementId>) -> Self { let id = id.into(); Popover { base: div().id(id.clone()), id, menu: false, padded: false, fit: None, handle: None, inset: None, sub: false, keys: None, still: false, modal: None } }
     /// A column of menu rows, `PAD` above and below them (rows keep `PAD` from the sides), `min-w-32`.
     pub fn menu(mut self) -> Self { self.menu = true; self }
     /// A popover holding a form: padded 16 (p-4), a column with 16 between its fields (gap-4).
@@ -143,7 +143,15 @@ impl Popover {
     /// and space click the row, → opens a row's submenu (`MenuItem::opens`) with the focus on its
     /// first row, ← and Esc on a submenu shut it (`close`) back to its row, Esc on a menu runs
     /// `close`; Tab stays put. Once it is gone the focus goes back where it was (`focus::restore`).
+    /// A menu (not a submenu) with the keys is `modal` with the same `close`.
     pub fn keyboard(mut self, close: impl Fn(&mut Window, &mut App) + 'static) -> Self { self.keys = Some(Rc::new(close)); self }
+    /// Base UI's modal menu (`Menu.Root` `modal`, on by default; a `ContextMenu` too): while it is
+    /// open the rest of the window doesn't answer the pointer. A press outside it only runs `close`
+    /// (with the caller's own `on_mouse_down_out`, which still sees it): the row, button or page
+    /// under the pointer neither lights up nor takes the press, the wheel doesn't scroll what is
+    /// under it. A submenu is part of its menu's and never modal itself; nor is a popover that isn't
+    /// a menu (Base UI's `Popover` `modal` is off by default).
+    pub fn modal(mut self, close: impl Fn(&mut Window, &mut App) + 'static) -> Self { self.modal = Some(Rc::new(close)); self }
     /// It doesn't come in (`motion::Enter`): a popover's face on something that isn't a layer
     /// opening (a floating toolbar following the selection).
     pub fn still(mut self) -> Self { self.still = true; self }
@@ -195,7 +203,8 @@ impl RenderOnce for Popover {
                 .on_key_down(move |ev, window, cx| menu_key(ev, &rows, &handle, sub, &close, &k, window, cx)),
             _ => d,
         };
-        let scope = MenuScope { id: self.id.clone(), child: d.into_any_element(), rows };
+        let modal = if self.sub || !menu { None } else { self.modal.clone().or(self.keys.clone()) };
+        let scope = MenuScope { id: self.id.clone(), child: d.into_any_element(), rows, modal };
         // `data-open:animate-in`, from the side the pointer that opened it is on
         if self.still { scope.into_any_element() } else { super::motion::Enter::new((self.id, "enter"), scope, super::motion::MENU).into_any_element() }
     }
@@ -372,7 +381,7 @@ fn in_scope<R>(rows: Shared, f: impl FnOnce() -> R) -> R {
 }
 fn scope() -> Option<Shared> { SCOPE.with(|s| s.borrow().clone()) }
 
-struct MenuScope { id: ElementId, child: AnyElement, rows: Option<Shared> }
+struct MenuScope { id: ElementId, child: AnyElement, rows: Option<Shared>, modal: Option<Rc<dyn Fn(&mut Window, &mut App)>> }
 impl MenuScope {
     /// The rows: a keyboard menu's own (its key handler reads them too), else kept under its id.
     fn rows(&self, id: Option<&GlobalElementId>, window: &mut Window) -> Shared {
@@ -382,7 +391,7 @@ impl MenuScope {
 }
 impl Element for MenuScope {
     type RequestLayoutState = ();
-    type PrepaintState = bool;
+    type PrepaintState = (bool, Option<Hitbox>);
     fn id(&self) -> Option<ElementId> { Some(self.id.clone()) }
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> { None }
     fn request_layout(&mut self, id: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
@@ -395,14 +404,25 @@ impl Element for MenuScope {
         DEPTH.with(|d| d.set(d.get() - 1));
         (l, ())
     }
-    /// Whether a scrollbar inside found its room a frame behind (`scroll::unsettled`): this frame isn't painted.
-    fn prepaint(&mut self, id: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> bool {
+    /// Whether a scrollbar inside found its room a frame behind (`scroll::unsettled`): this frame
+    /// isn't painted. A modal menu first lays a sheet over the whole window, under itself and
+    /// whatever it hangs off later (its submenus): what is under the sheet isn't hovered.
+    fn prepaint(&mut self, id: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> (bool, Option<Hitbox>) {
+        let sheet = self.modal.as_ref().map(|_| window.insert_hitbox(Bounds::new(Point::default(), window.viewport_size()), HitboxBehavior::BlockMouse));
         let rows = self.rows(id, window);
         rows.borrow_mut().now.clear();
-        super::scroll::unsettled(|| { in_scope(rows, || self.child.prepaint(window, cx)); })
+        (super::scroll::unsettled(|| { in_scope(rows, || self.child.prepaint(window, cx)); }), sheet)
     }
-    fn paint(&mut self, id: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), unsettled: &mut bool, window: &mut Window, cx: &mut App) {
+    fn paint(&mut self, id: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), (unsettled, sheet): &mut (bool, Option<Hitbox>), window: &mut Window, cx: &mut App) {
         if *unsettled { return; }
+        // a press on the sheet (outside the menu and its submenus) closes it and goes no further
+        if let (Some(sheet), Some(close)) = (sheet.clone(), self.modal.clone()) {
+            window.on_mouse_event(move |_: &MouseDownEvent, phase, window, cx| {
+                if phase != DispatchPhase::Bubble || !sheet.is_hovered(window) { return }
+                cx.stop_propagation();
+                close(window, cx);
+            });
+        }
         let rows = self.rows(id, window);
         {
             let r = &mut *rows.borrow_mut();

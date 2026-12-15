@@ -140,6 +140,7 @@ impl Workspace {
         let menu_h = 2. * crate::design::menu::PAD + ACCOUNT_LABEL_H + 3. * ROW_ITEM + 2. * ROW_DIVIDER;
         let (pos, corner) = crate::design::hang(b, crate::design::Align::Start, Some(menu_h));
         let menu = Popover::new("account-menu").menu().w(px(f32::from(b.size.width).max(224.)))
+            .modal(crate::docmenu::on_ws(cx, |w, cx| { w.account_menu = None; cx.notify(); }))
             .on_mouse_down_out(cx.listener(|w, _, _, cx| { w.account_menu = None; cx.notify(); }))
             .child(div().h(px(ACCOUNT_LABEL_H)).px(px(4.)).flex().items_center().child(account_who(&name, &email, picture, 32., 8.)))
             .child(MenuSeparator::new())

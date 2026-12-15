@@ -185,6 +185,8 @@ impl Editor {
     /// The right-click menu at `pos` (page coordinates).
     pub(super) fn ctx_menu(&self, pos: Point<Pixels>, kind: CtxKind, sub: Option<CtxSub>, cx: &mut Context<Self>) -> Option<AnyElement> {
         let mut p = Panel::new();
+        // a ContextMenu is modal (Base UI): a press outside only closes it
+        p.div = p.div.modal(super::view::on_editor(cx, |e, cx| { e.menu = None; cx.notify(); }));
         // The caret menu's rows, top down: 粘贴 / 粘贴为纯文本 / 全选, a rule,
         // 插入, a rule, 转换为, 对齐, 上移块, 下移块. Each submenu hangs at its
         // own row, so these follow the same constants the panel is built from.

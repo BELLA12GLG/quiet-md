@@ -78,6 +78,7 @@
 | sub-trigger | `.cn-dropdown-menu-sub-trigger`：`data-open:bg-accent text-accent-foreground`，chevron size-4 ml-auto 继承颜色 | `MenuItem::open(true)` 一直亮；chevron 16，和文字同色 | 改（新增 `.open()`；chevron 原来 14、muted） |
 | 高亮规则 | Radix：同一菜单最多一行亮；指针离开所有行时都不亮；键盘移动时键盘行亮 | 同 | 改（原来指针离开后会回到 `selected` 行） |
 | 子菜单和兄弟行 | Radix：指针移到兄弟行，子菜单关上 | 应用里本来如此；组件面板的演示改成这样 | 改（面板） |
+| 点外面 | Base UI `Menu.Root` `modal` 默认 true（右键菜单也是；子菜单、悬停打开的不算）：外面一层看不见的遮挡，点外面只关菜单 | 带 `.keyboard(close)` 或 `.modal(close)` 的菜单在 prepaint 铺一层全窗口的 `BlockMouse` 命中区，点外面只跑 `close`，不落到下面；子菜单、斜杠 / @ 补全、which-key 不 modal | 改（原来点外面那一下会同时点到下面的东西） |
 | 两行（说明） | 无 | `.description()` | 我们的 |
 
 ## Input / Field、Select trigger、Textarea、Label（`src/design/field.rs`）

@@ -1487,6 +1487,7 @@ impl Workspace {
         let anchors = self.pref_anchors.clone();
         let id = m.id.clone();
         let menu = Popover::new("pref-menu").menu().w(px(crate::design::menu_w::SM))
+            .modal(crate::docmenu::on_ws(cx, |w, cx| { w.pref_menu = None; cx.notify(); }))
             .on_mouse_down_out(cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
                 if anchors.borrow().get(&id).is_some_and(|b| b.contains(&ev.position)) { return }
                 w.pref_menu = None;
@@ -1790,6 +1791,7 @@ impl Workspace {
         let b = self.lang_anchor.get()?;
         let anchor = self.lang_anchor.clone();
         let menu = Popover::new("lang-menu").menu().w(px(crate::design::menu_w::SM))
+            .modal(crate::docmenu::on_ws(cx, |w, cx| { w.lang_menu = None; cx.notify(); }))
             .on_mouse_down_out(cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
                 if anchor.get().is_some_and(|b| b.contains(&ev.position)) { return }
                 w.lang_menu = None;

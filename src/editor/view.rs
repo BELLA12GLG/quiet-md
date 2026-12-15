@@ -4103,6 +4103,13 @@ fn guard<A: Action, F: Fn(&mut Editor, &A, &mut Window, &mut Context<Editor>) + 
 
 impl Editor { pub(crate) fn refresh_theme(&mut self) { self.items_key = None; self.menu = None; } }
 
+/// `f` on this editor, for what a component calls without a view at hand (a modal menu's `close`:
+/// `Popover::modal`).
+pub(crate) fn on_editor(cx: &Context<Editor>, f: impl Fn(&mut Editor, &mut Context<Editor>) + 'static) -> impl Fn(&mut Window, &mut App) + 'static {
+    let ed = cx.entity().downgrade();
+    move |_, cx| { let _ = ed.update(cx, |e, cx| f(e, cx)); }
+}
+
 /// A blank `.sqlite` in the library's assets for a new 数据库 block; its path relative to the library
 /// (None in the web build, unless an agent's panel, whose server makes it).
 fn new_table_file() -> Option<String> {
