@@ -687,8 +687,8 @@
    crisp corners (5; its rows' hovers 4) */
 .q-refs { margin: 40px 0; padding: 8px 0 0 20px; border-radius: 5px; background: var(--q-fill-hover); user-select: none; cursor: default; }
 .q-refs-tabs { display: flex; align-items: center; justify-content: space-between; margin-right: 20px; border-bottom: 1px solid var(--q-line-divider); }
-.q-refs-tablist { display: flex; align-items: center; }
-.q-refs-tab { position: relative; display: flex; align-items: center; margin-right: 32px; padding: 10px 2px; font-size: 13px; line-height: 20px; color: var(--q-caption); cursor: pointer; }
+.q-refs-tablist { display: flex; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.q-refs-tab { position: relative; flex: none; white-space: nowrap; display: flex; align-items: center; margin-right: 32px; padding: 10px 2px; font-size: 13px; line-height: 20px; color: var(--q-caption); cursor: pointer; }
 .q-refs-tab:hover { color: var(--q-text); }
 .q-refs-tab[aria-selected=true] { color: var(--foreground); font-weight: 600; }
 .q-refs-tab[aria-selected=true]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 1px; background: var(--foreground); }
@@ -715,3 +715,36 @@
 .q-refs-line:hover { background: color-mix(in srgb, var(--q-text) 8%, transparent); }
 .q-refs-link { color: var(--q-link); }
 .q-refs-more { margin-top: 4px; font-size: 13px; line-height: 20px; color: var(--foreground); cursor: pointer; }
+
+/* 查找和替换 (find.rs find_box): pinned to the top right of the page as it scrolls (a sticky strip with no
+   height), 404 wide (a phone: the page's width less 8 each side); tabs 44 high, the chosen one semibold over
+   a 2px bar; the hits painted by the Custom Highlight API */
+.q-find-pin { position: sticky; top: 0; height: 0; z-index: 30; }
+.q-find { position: absolute; top: 8px; right: 16px; min-width: 404px; max-width: calc(100% - 16px); cursor: default; user-select: none; }
+.q-find-tabs { position: relative; height: 44px; padding: 0 20px; display: flex; gap: 24px; border-bottom: 1px solid var(--q-line-divider); }
+.q-find-tab { position: relative; height: 100%; display: flex; align-items: center; border: 0; background: none; padding: 0; font: inherit; font-size: 15px; color: var(--q-caption); cursor: pointer; }
+.q-find-tab:hover { color: var(--q-text); }
+.q-find-tab[aria-selected=true] { color: var(--foreground); font-weight: 600; }
+.q-find-tab[aria-selected=true]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--foreground); }
+.q-find-close { position: absolute; top: 10px; right: 10px; }
+.q-find-body { padding: 16px 20px 20px; display: flex; flex-direction: column; }
+.q-find-label { font-size: 13px; line-height: 20px; color: var(--q-text); margin-bottom: 6px; }
+.q-find-label-2 { margin-top: 14px; }
+.q-find-field { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 10px; }
+.q-find-field:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px var(--focus-ring); }
+.q-find-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 13px; line-height: 20px; color: var(--foreground); }
+.q-find-field input::placeholder { color: var(--placeholder); }
+.q-find-count { flex: none; font-size: 12px; line-height: 20px; color: var(--q-caption); }
+.q-find-count[data-invalid] { color: var(--destructive); }
+.q-find-regex { width: 24px; padding: 0; font-weight: 600; }
+.q-find-buttons { margin-top: 20px; display: flex; justify-content: flex-end; gap: 8px; }
+.q-find-btn { min-width: 80px; }
+@media (max-width: 436px) {
+  .q-find { left: 8px; right: 8px; min-width: 0; max-width: none; }
+  .q-find-tabs, .q-find-body { padding-left: 12px; padding-right: 12px; }
+  .q-find-body { padding-top: 12px; padding-bottom: 12px; }
+  .q-find-buttons { margin-top: 8px; flex-wrap: wrap; }
+  .q-find-btn { flex: 1; }
+}
+::highlight(q-find) { background-color: color-mix(in srgb, #ffc53d 45%, transparent); }
+::highlight(q-find-current) { background-color: #ff9a2e; color: #1f2329; }

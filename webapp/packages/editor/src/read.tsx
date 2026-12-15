@@ -114,7 +114,7 @@ export function ReadView({ doc, backend = null, docPath = null, dark = false, lo
     subscribe: (id, l) => store.subscribeBlock(id, l),
     parentOf: id => store.parents.get(id) ?? null,
     root: () => rootRef.current,
-    exec: op => store.exec(op), openEmoji: () => {},
+    exec: op => store.exec(op), openEmoji: () => {}, openFind: () => {},
     group(f) { f() },
     selectBlocks() {}, caretTo() {}, focus() {},
     redraw(ids) { for (const id of ids ?? store.ids()) store.redraw(id) },

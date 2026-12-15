@@ -573,6 +573,61 @@ await check("KM-005", "⌘⇧L/E/R 对齐、⌃⇧↑↓ 移动块", async P => 
   await key(p, "Control+Shift+ArrowUp"); expect(/<p>乙<\/p>\n<p>甲<\/p>/.test(await body(p)), await body(p));
 });
 
+await check("SR-012", "⌘F 查找：计数、↵/⇧↵ 前后跳、高亮、Esc 关闭并选中当前一处", async P => {
+  const p = P(await page()); await type(p, "苹果 香蕉 苹果"); await key(p, "Enter"); await type(p, "又一个苹果");
+  await key(p, `${mod}+f`); await p.waitForTimeout(150);
+  const f = p.getByTestId("find-input"); expect(await f.evaluate(e => e === document.activeElement), "find field focused");
+  await f.fill("苹果"); await p.waitForTimeout(120);
+  const count = () => p.locator(".q-find-count").textContent();
+  expect(/\d \/ 3/.test(await count()), await count());
+  const c0 = await count(); await f.press("Enter"); await p.waitForTimeout(60); const c1 = await count(); expect(c0 !== c1, `${c0} → ${c1}`);
+  await f.press("Shift+Enter"); await p.waitForTimeout(60); expect(await count() === c0, await count());
+  expect(await p.evaluate(() => CSS.highlights.get("q-find")?.size === 2 && CSS.highlights.get("q-find-current")?.size === 1), "highlights");
+  await f.fill("没有"); await p.waitForTimeout(80); expect(await count() === "0 / 0", await count());
+  await f.fill("香蕉"); await p.waitForTimeout(80);
+  await f.press("Escape"); await p.waitForTimeout(80);
+  expect(await p.locator(".q-find").count() === 0, "closed");
+  const s = await sel(p); expect(s.anchor.offset === 3 && s.head.offset === 5, JSON.stringify(s));
+  expect(await p.evaluate(() => !CSS.highlights.get("q-find")), "highlights cleared");
+});
+await check("SR-013", "「.*」正则：计数、写错提示、分组替换", async P => {
+  const p = P(await page()); await type(p, "abc123 def456");
+  await key(p, `${mod}+Shift+h`); await p.waitForTimeout(150);
+  const regex = p.getByRole("button", { name: "正则表达式" });
+  if (await regex.getAttribute("aria-pressed") !== "true") await regex.click();
+  await p.getByTestId("find-input").fill("[0-9]+"); await p.waitForTimeout(100);
+  expect(/1 \/ 2/.test(await p.locator(".q-find-count").textContent()), await p.locator(".q-find-count").textContent());
+  await p.getByTestId("find-input").fill("([a-z]+)(\\d+"); await p.waitForTimeout(100);
+  expect((await p.locator(".q-find-count").textContent()) === "正则有误", "invalid");
+  await p.getByTestId("find-input").fill("([a-z]+)(?<n>\\d+)"); await p.getByTestId("replace-input").fill("${n}-$1$$");
+  await p.getByRole("button", { name: "全部替换" }).click(); await p.waitForTimeout(100);
+  await has(p, "123-abc$ 456-def$");
+  await regex.click();
+});
+await check("SR-014", "⌘⇧H 替换一处，当前移到下一处；每次替换一步撤销", async P => {
+  const p = P(await page()); await type(p, "苹果 香蕉 苹果");
+  await key(p, "Home");
+  await key(p, `${mod}+Shift+h`); await p.waitForTimeout(150);
+  await p.getByTestId("find-input").fill("苹果"); await p.getByTestId("replace-input").fill("橘子");
+  await p.getByRole("button", { name: "替换", exact: true }).click(); await p.waitForTimeout(100);
+  await has(p, "橘子 香蕉 苹果");
+  expect(/1 \/ 1/.test(await p.locator(".q-find-count").textContent()), await p.locator(".q-find-count").textContent());
+  await p.getByRole("button", { name: "替换", exact: true }).click(); await p.waitForTimeout(100);
+  await has(p, "橘子 香蕉 橘子");
+  await key(p, "Escape"); await key(p, `${mod}+z`); await p.waitForTimeout(80); await has(p, "橘子 香蕉 苹果");
+  await key(p, `${mod}+z`); await p.waitForTimeout(80); await has(p, "苹果 香蕉 苹果");
+});
+await check("SR-015", "全部替换跨段落，⌘Z 一次撤销全部", async P => {
+  const p = P(await page()); await type(p, "苹果 香蕉 苹果"); await key(p, "Enter"); await type(p, "苹果派");
+  await key(p, `${mod}+Shift+h`); await p.waitForTimeout(150);
+  await p.getByTestId("find-input").fill("苹果"); await p.getByTestId("replace-input").fill("梨子");
+  await p.getByRole("button", { name: "全部替换" }).click(); await p.waitForTimeout(100);
+  await has(p, "梨子 香蕉 梨子"); await has(p, "梨子派");
+  expect((await p.locator(".q-find-count").textContent()) === "0 / 0", "no hits left");
+  await key(p, "Escape"); await key(p, `${mod}+z`); await p.waitForTimeout(80);
+  await has(p, "苹果 香蕉 苹果"); await has(p, "苹果派");
+});
+
 await browser.close();
 console.log(`${passed} passed, ${failed} failed${fails.length ? ": " + fails.join(" ") : ""}`);
 process.exit(failed ? 1 : 0);

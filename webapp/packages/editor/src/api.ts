@@ -30,6 +30,8 @@ export interface EditorApi extends EditorHooks {
   redraw(ids?: BlockId[]): void;
   /** The emoji picker on `el`: the page's icon (null) or a callout's emoji (its id). */
   openEmoji(target: BlockId | null, el: Element): void;
+  /** 查找 (⌘F) or 查找和替换 (⌘⇧H): the box at the page's top right (find.rs `open_find`); the 文档 menu's items too. */
+  openFind(replace: boolean): void;
   /** Interface strings, keyed by the Chinese source. */
   t(zh: string): string;
   /** The interface language (BCP 47, "zh-CN" by default): for third-party UI such as Excalidraw's. */

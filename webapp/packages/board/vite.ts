@@ -7,7 +7,7 @@ import type { Plugin } from "vite";
 import { createRequire } from "node:module";
 import { cpSync, existsSync, statSync, createReadStream } from "node:fs";
 import { dirname, join, normalize } from "node:path";
-import { ZH_CN } from "./src/locale-zh";
+import { ZH_CN } from "./src/locale-zh.ts";
 
 // fill `o`'s missing or empty strings from `x`, its nesting followed (run in the locale's chunk)
 const fill = `function fill(o, x) { for (const k in x) { if (typeof x[k] === "object") fill(o[k] ??= {}, x[k]); else if (!o[k]) o[k] = x[k] } }`;
