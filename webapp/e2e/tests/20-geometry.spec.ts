@@ -396,8 +396,15 @@ test.describe('弹层几何 (GM)', () => {
     const n = await headers.count();
     expect(n, 'database column headers found').toBeGreaterThan(0);
 
+    // As the desktop's head (table/grid.rs): the ▾ shows on hover, or on a selected column; on a phone,
+    // with no hover, a tap selects the column and shows it (right-clicking the head opens the same menu)
+    const reveal = async (h: Locator) => {
+      if (isPhone(page)) await h.click({ position: { x: (await h.boundingBox())!.width / 2, y: 8 } });
+      else await h.hover();
+    };
     // Leftmost column header menu button
     const leftH = headers.first();
+    await reveal(leftH);
     const leftTrigBtn = leftH.locator('.qt-hc-menu').first();
     const leftTrig = await getBox(leftTrigBtn, 'db left col menu trigger');
     await leftTrigBtn.click();
@@ -413,6 +420,7 @@ test.describe('弹层几何 (GM)', () => {
     // Rightmost visible column header menu button
     const rightH = headers.nth(Math.min(n - 1, isPhone(page) ? 1 : 4));
     await rightH.scrollIntoViewIfNeeded();
+    await reveal(rightH);
     const rightTrigBtn = rightH.locator('.qt-hc-menu').first();
     await rightTrigBtn.click();
     await page.waitForTimeout(300);
@@ -482,14 +490,13 @@ test.describe('弹层几何 (GM)', () => {
     await shot(page, info, 'GM-013-search-dialog');
   });
 
+  // a tooltip hangs 10 off its trigger, not a popover's 4: the desktop's bubble (src/ui.rs TIP_GAP;
+  // @quiet/ui tooltip.tsx sideOffset 10)
+  const TIP_GAP = 10;
   test('GM-014 Tooltip 贴近触发元素、不遮挡触发元素且在视口内', async ({ page }, info) => {
     test.skip(isPhone(page), '手机触屏无 hover Tooltip');
     await openApp(page);
     const vp = page.viewportSize()!;
-    // the bubble stands TIP off its trigger: the desktop's design::tooltip gap (ui.rs TIP_GAP, 10 today; the
-    // design audit may make it 4). When the user settles it the tokens are regenerated and @quiet/ui's
-    // TooltipContent sideOffset follows: change this with it.
-    const TIP = 10;
 
     // Left edge tooltip (sidebar button)
     const leftTrig = page.getByTestId('sidebar').locator('[data-slot="tooltip-trigger"]').first();
@@ -500,7 +507,7 @@ test.describe('弹层几何 (GM)', () => {
     const leftTipBox = await getBox(leftTip, 'left tooltip');
     assertInViewport(leftTipBox, vp, 'left tooltip');
     assertDoesNotCoverTrigger(leftTipBox, leftTrigBox, 'left tooltip');
-    assertAdjacentToTrigger(leftTipBox, leftTrigBox, 'left tooltip', TIP);
+    assertAdjacentToTrigger(leftTipBox, leftTrigBox, 'left tooltip', TIP_GAP);
     await shot(page, info, 'GM-014-tooltip-left');
 
     // Right edge tooltip (top-bar right button)
@@ -512,7 +519,7 @@ test.describe('弹层几何 (GM)', () => {
     const rightTipBox = await getBox(rightTip, 'right tooltip');
     assertInViewport(rightTipBox, vp, 'right tooltip');
     assertDoesNotCoverTrigger(rightTipBox, rightTrigBox, 'right tooltip');
-    assertAdjacentToTrigger(rightTipBox, rightTrigBox, 'right tooltip', TIP);
+    assertAdjacentToTrigger(rightTipBox, rightTrigBox, 'right tooltip', TIP_GAP);
     await shot(page, info, 'GM-014-tooltip-right');
   });
 });

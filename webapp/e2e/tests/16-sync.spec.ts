@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
 import {
   ensureSidebar,
   expect,
@@ -6,7 +6,7 @@ import {
   openApp,
   waitForSave,
 } from './helpers';
-import { closeDrawer, confirmAsk, freshEmail, needsSignIn, newCloudFolder, openSyncSettings, secondDevice, showTree, signIn, afterSignOut } from './platform';
+import { closeDrawer, confirmAsk, freshEmail, needsSignIn, newCloudFolder, openSyncSettings, secondDevice, showTree, signIn, afterSignOut, cloudDoc, openCloudDoc, cliDevice } from './platform';
 
 // 设置 › 同步 follows the desktop's page (src/cloud/ui/page.rs, its web branches); signed in, the
 // tests sign in with the site's test sign-in (platform.ts), each its own account.
@@ -67,14 +67,34 @@ test.describe('同步和 E2EE (SY)', () => {
     await b.context().close();
   });
 
-  test.fixme('SY-005 多端实时同步（Live Feed）：A 端编辑实时推送到 B 端打开的页面', async () => {
-    // 双端登录已能自动化（platform.ts）；还差在云端文件夹里建文档并两端同时打开的步骤，下一轮补
+  test('SY-005 多端实时同步（Live Feed）：A 端编辑实时推送到 B 端打开的页面', async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    await openApp(page);
+    needsSignIn(page);
+    const email = freshEmail('sy5');
+    await signIn(page, email);
+    await newCloudFolder(page, '实时夹');
+    await cloudDoc(page, '实时夹', '两端同看', '第一行');
+    const b = await secondDevice(browser, page, email);
+    await openCloudDoc(b, '实时夹', '两端同看');
+    const bBody = b.locator('.q-root > .q-blocks').first();
+    await expect(bBody).toContainText('第一行', { timeout: 60_000 });
+    // A writes on; B, the page open, gets it without reopening (the account's live feed)
+    await page.locator('.q-root > .q-blocks').first().click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+End' : 'Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('A 端新写的一句');
+    await expect(bBody).toContainText('A 端新写的一句', { timeout: 60_000 });
+    await b.context().close();
   });
 
   test.fixme('SY-006 并发编辑同段冲突解决横幅（保留本地 / 用对方的 / 都保留）', async () => {
-    // 「待确认的改动」页已有（sync-conflicts.tsx，按钮 conflict-mine / conflict-theirs / conflict-both）；
-    // 造冲突要两端离线改同一段再先后上线，下一轮补
+    // 12-16 试过：两个 context 同一账号，B setOffline 后改这一段（OPFS 里确是 B 的版本），A 在线改同一段，
+    // B 恢复联网后两端都成了 A 的版本，A、B 都没有冲突记录（待确认的改动），A 的 设置 › 同步 还显示
+    // 「没有打开文件夹」。是 setOffline 没切断同步 Worker，还是同步真的丢了 B 的改动，未查清，已报总控。
+    // 查清前这条不自动化。
   });
+
 
   test('SY-007 同步设置 ›「云端空间」查看用量与清理旧历史/回收站', async ({ page }) => {
     test.setTimeout(90_000);
@@ -135,12 +155,43 @@ test.describe('同步和 E2EE (SY)', () => {
     await expect(page.getByTestId('e2ee-state')).toBeVisible();
   });
 
-  test.fixme('SY-011 E2EE 新设备配对：4 位 SAS 验证码确认与 180 秒超时', async () => {
-    // 网页端不能允许新设备（src/cloud/e2ee.rs hold 是 cfg(not wasm)），要桌面端在场
+  test('SY-011 E2EE 新设备配对：4 位 SAS 验证码确认与 180 秒超时', async ({ page }) => {
+    // 有密钥的「桌面」由 quiet 命令行扮演（cliDevice）；这个浏览器登录后自己请求加入，显示四位数，
+    // 命令行 `allow` 显示同样四位、核对一致后允许。180 秒超时没测：要干等三分钟，由 crates/web-sync 的单测管
+    test.setTimeout(150_000);
+    await openApp(page);
+    const email = freshEmail('sas');
+    const desk = await cliDevice(page, email);
+    try {
+      await signIn(page, email);
+      await openSyncSettings(page);
+      const digits = page.getByTestId('e2ee-digits');
+      const said = desk.allow(async () => { await expect(digits).toHaveText(/^\d{4}$/, { timeout: 60_000 }); return (await digits.textContent())!.trim(); });
+      expect(await said).toContain('has the keys now');
+      await expect(page.getByTestId('e2ee-asking')).toBeHidden({ timeout: 30_000 });
+    } finally { desk.done(); }
   });
 
-  test.fixme('SY-012 E2EE 使用恢复码或恢复密码在新设备恢复密钥', async () => {
-    // 需要已开启 E2EE 的账号与有效恢复码（恢复码只在桌面端生成）
+  test('SY-012 E2EE 使用恢复码或恢复密码在新设备恢复密钥', async ({ page }) => {
+    // 恢复码由 quiet 命令行 `sync e2ee setup` 生成（同桌面「设置端到端加密」），这个浏览器用它找回密钥
+    test.setTimeout(120_000);
+    await openApp(page);
+    const email = freshEmail('recover');
+    const desk = await cliDevice(page, email);
+    try {
+      await signIn(page, email);
+      await openSyncSettings(page);
+      const card = page.getByTestId('e2ee-asking');
+      await expect(card).toBeVisible({ timeout: 30_000 });
+      await card.getByRole('button', { name: '输入恢复码…' }).click();
+      // 错的先：「恢复码不对」
+      await card.getByLabel('恢复码').fill('AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG');
+      await card.getByRole('button', { name: '找回' }).click();
+      await expect(card).toContainText('恢复码不对', { timeout: 20_000 });
+      await card.getByLabel('恢复码').fill(desk.code.toLowerCase().replace(/-/g, ' '));
+      await card.getByRole('button', { name: '找回' }).click();
+      await expect(card).toBeHidden({ timeout: 30_000 });
+    } finally { desk.done(); }
   });
 
   test('SY-013 侧栏同步状态指示器（同步中旋转 / 离线云斜线 / 需处理黄点）', async ({ page, context }) => {

@@ -237,6 +237,14 @@ await check("BK-021b", "JSON 有误：不改（桌面提示行列）", async P =
   const q = P(await page()); await type(q, "```json "); await type(q, `{"a":}`); await key(q, "Alt+Shift+m"); await q.waitForTimeout(100);
   await has(q, `<code>{"a":}</code>`);
 });
+await check("BK-021c", "跨段落选中的 JSON ⌥⇧N 压缩成一段（format_json_selection）", async P => {
+  const p = P(await page());
+  await type(p, `{"a": 1,`); await key(p, "Enter"); await type(p, `"b": 2}`);
+  // from the end of the second paragraph back to the start of the first
+  await key(p, "Shift+ArrowUp"); await key(p, "Shift+Home"); await p.waitForTimeout(50);
+  await key(p, "Alt+Shift+n"); await p.waitForTimeout(150);
+  await has(p, `<p>{"a":1,"b":2}</p>`);
+});
 await check("BK-022", "引用块 ⌘⇧>：多段", async P => {
   const p = P(await page());
   await key(p, `${mod}+Shift+Period`); await type(p, "第一段"); await key(p, "Enter"); await type(p, "第二段");
@@ -314,8 +322,23 @@ await check("BK-044", "⌃⇧↑ / ⌃⇧↓ 上下移块", async P => {
 await check("BK-045", "@ 提及文档", async P => {
   const p = P(await page());
   await type(p, "见 @"); await p.waitForTimeout(250);
-  const m = p.locator(".q-pop .q-mi").first(); expect(await m.count() === 1, "no mention menu"); await key(p, "Enter"); await p.waitForTimeout(150);
+  // the most recently opened first; top-level folders last
+  const rows = p.locator(".q-mention .q-mention-row");
+  expect((await rows.first().textContent()).includes("入门指南"), await rows.first().textContent());
+  expect((await rows.last().textContent()).includes("工作"), await rows.last().textContent());
+  // the query filters, ↓ moves, Enter puts the link in place of 「@…」
+  await type(p, "笔"); await p.waitForTimeout(150);
+  expect(await rows.count() === 1, `${await rows.count()} rows`);
+  await key(p, "Backspace"); await type(p, "会"); await p.waitForTimeout(150);
+  await key(p, "Enter"); await p.waitForTimeout(150);
+  expect(await p.locator(".q-mention").count() === 0, "panel stays");
   await has(p, `<cite type="doc"`);
+  expect(!(await body(p)).includes("@"), await body(p));
+  expect((await p.locator(".q-root .qb-inline-mention").first().textContent()).includes("会议纪要"), "no mention shown");
+  // Escape closes, 「@」 stays as typed
+  await type(p, " @"); await p.waitForTimeout(250); await key(p, "Escape"); await p.waitForTimeout(100);
+  expect(await p.locator(".q-mention").count() === 0, "Escape");
+  expect((await body(p)).includes("@"), await body(p));
 });
 await check("BK-046", "行内算式 12+34= 出结果（开启时，同桌面默认关）", async P => {
   const p = P(await page()); await p.evaluate(() => window.__q.session.setTyping({ calc: true })); await type(p, "12+34="); await p.waitForTimeout(100);
@@ -484,6 +507,40 @@ await check("TB-020", "单元格：Esc 选中本格、出填充柄，再 Esc 放
   expect(/"cells"/.test(x) && await p.locator(".qb-table-knob").count() === 1, x);
   await key(p, "Escape"); await p.waitForTimeout(60);
   expect(await p.locator(".qb-table-knob").count() === 0 && (await p.locator(".q-blocksel").count()) === 0, "second Esc");
+});
+await check("SC-007", "框选（view.rs Marquee）：页边空白处拖出框，选中所跨的块，退格删掉", async P => {
+  const p = P(await page());
+  await type(p, "框选一"); await key(p, "Enter"); await type(p, "框选二"); await key(p, "Enter"); await type(p, "框选三");
+  const b = n => p.locator(".q-root > .q-blocks > [data-block]").nth(n).boundingBox();
+  const b1 = await b(0), b2 = await b(1), b3 = await b(2);
+  // from the right margin by the first block to the second
+  await p.mouse.move(b1.x + b1.width + 40, b1.y + 4); await p.mouse.down();
+  await p.mouse.move(b2.x + b2.width + 20, b2.y + b2.height - 2, { steps: 8 });
+  expect(await p.locator(".q-marquee").count() === 1, "no box");
+  await p.mouse.up();
+  expect(await p.locator(".q-marquee").count() === 0, "box stays");
+  expect(await p.locator(".q-block.q-selected").count() === 2, `${await p.locator(".q-block.q-selected").count()} selected`);
+  await key(p, "Backspace"); await p.waitForTimeout(100);
+  const x = await body(p); expect(!x.includes("框选一") && !x.includes("框选二") && x.includes("框选三"), x);
+  // a click in the margin is no box: the caret, nothing selected
+  await p.mouse.click(b3.x + b3.width + 40, (await b(0)).y + 4); await p.waitForTimeout(50);
+  expect(await p.locator(".q-block.q-selected").count() === 0, "a click selected");
+});
+await check("SC-023", "点选图片后 ⌘C、下移、⌘V：复制出一张（光标留在图片上，不被浏览器选区拉回正文）", async P => {
+  const p = P(await page());
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await type(p, "x");
+  await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 400; c.height = 200; const g = c.getContext("2d"); g.fillStyle = "#88f"; g.fillRect(0, 0, 400, 200);
+    window.__q.view.apply(window.__q.session.exec({ op: "insertBlocks", docxml: `<p>上</p><img href="${c.toDataURL()}" align="left"/><p>下</p>` })) });
+  await p.waitForTimeout(300);
+  // from the title, as a page just opened has it (e2e SC-023)
+  { const t = await p.locator(".q-title").boundingBox(); await p.mouse.click(t.x + 4, t.y + t.height / 2) }
+  const pic = p.locator("[data-kind=image] .qb-image-img").first(); await pic.waitFor({ state: "visible" });
+  const bx = await pic.boundingBox();
+  await p.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.waitForTimeout(50);
+  await p.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.waitForTimeout(100);
+  await key(p, `${mod}+c`); await key(p, "ArrowDown"); await key(p, `${mod}+v`); await p.waitForTimeout(300);
+  expect(await p.locator("[data-kind=image]").count() === 2, `${await p.locator("[data-kind=image]").count()} images`);
 });
 await check("SC-008", "右键菜单（ctxmenu.rs）：选区不丢、行按桌面顺序；光标处「转换为」与键盘同一条路", async P => {
   const p = P(await page()); await type(p, "右键选区内容"); await key(p, `${mod}+a`);

@@ -9,7 +9,7 @@ import {
   openSubmenu,
   waitForSave,
 } from './helpers';
-import { closeDrawer, freshEmail, needsSignIn, newCloudFolder, openSettingsPage, openSyncSettings, showTree, signIn } from './platform';
+import { closeDrawer, cloudDoc, freshEmail, needsSignIn, newCloudFolder, openCloudDoc, openSettingsPage, openSyncSettings, showTree, signIn, secondDevice } from './platform';
 
 test.describe('离线 (OF)', () => {
   test('OF-001 断网状态下在本地 OPFS 库编辑文档自动保存 @smoke', async ({ page, context }) => {
@@ -118,7 +118,7 @@ test.describe('离线 (OF)', () => {
     const sw = page.getByTestId('pref-remote');
     await expect(sw).toBeVisible();
     await sw.click();
-    await expect(sw).toHaveAttribute('data-state', 'unchecked');
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
     // a page with a web picture (导入 a Markdown file that shows one)
     const asked: string[] = [];
     page.on('request', (r) => { if (r.url().includes('picture.example.com')) asked.push(r.url()); });
@@ -135,7 +135,31 @@ test.describe('离线 (OF)', () => {
     await expect.poll(() => asked.length, { timeout: 8_000 }).toBeGreaterThan(0);
   });
 
-  test.fixme('OF-008 登录态断网编辑后恢复联网自动同步到另一端', async () => {
-    // 需要已登录双端云同步环境（QUIET_TEST_TOKEN）
+  test('OF-008 登录态断网编辑后恢复联网自动同步到另一端', async ({ page, context, browser }) => {
+    test.setTimeout(180_000);
+    await openApp(page);
+    needsSignIn(page);
+    const email = freshEmail('of8');
+    await signIn(page, email);
+    await newCloudFolder(page, '断网同步夹');
+    await cloudDoc(page, '断网同步夹', '断网写的', '联网时写的');
+    const b = await secondDevice(browser, page, email);
+    await openCloudDoc(b, '断网同步夹', '断网写的');
+    await expect(b.locator('.q-root > .q-blocks').first()).toContainText('联网时写的', { timeout: 60_000 });
+    // A goes offline and writes: kept here (OPFS), nothing reaches B
+    await context.setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await page.locator('.q-root > .q-blocks').first().click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+End' : 'Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('断网时加的一句');
+    await waitForSave(page, 1500);
+    await b.waitForTimeout(3000);
+    await expect(b.locator('.q-root > .q-blocks').first()).not.toContainText('断网时加的一句');
+    // back online: it goes up by itself and B has it
+    await context.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(b.locator('.q-root > .q-blocks').first()).toContainText('断网时加的一句', { timeout: 90_000 });
+    await b.context().close();
   });
 });

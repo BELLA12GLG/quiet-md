@@ -5,6 +5,7 @@ import {
   dispatchPaste,
   expect,
   focusBody,
+  isPhone,
   newBlankDoc,
   openApp,
   openDoc,
@@ -177,6 +178,15 @@ test.describe('编辑器各类 block (BK)', () => {
   test('BK-013 文档目录（TOC）：点击跳转、滚动高亮、折叠收起', async ({ page }) => {
     await openApp(page);
     await openDoc(page, '书写：文字、列表与高亮块');
+    if (isPhone(page)) {
+      // 手机上目录是右侧抽屉，从顶栏的「目录」打开（editor/outline.tsx `drawer`），点条目跳转后收起
+      await page.getByTestId('open-outline').click();
+      const items = page.locator('.q-cat-panel').getByRole('treeitem');
+      await expect(items.nth(1)).toBeVisible();
+      await items.nth(1).click();
+      await expect(page.locator('.q-cat-panel')).toBeHidden();
+      return;
+    }
     const toc = page.locator('.q-cat').first();
     await expect(toc).toBeVisible();
     // 目录默认收成左侧一条，点「展开目录」钉开（catalogue.rs）；条目是 treeitem（editor/outline.tsx）
@@ -518,9 +528,23 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.locator('.q-header, .q-title-row').first().hover();
     const addCover = page.getByRole('button', { name: /添加封面/ }).first();
     await expect(addCover).toBeVisible();
+    // 添加封面 opens 选择图片 (src/editor/cover.rs add_cover); a thumbnail of 官方图库 makes it the cover
     await addCover.click();
-    await page.waitForTimeout(400);
-    await expect(page.locator('.q-cover').first()).toBeVisible();
+    await page.locator('.q-cover-thumb').first().click();
+    const cover = page.locator('.q-cover').first();
+    await expect(cover.locator('.q-cover-img')).toBeVisible();
+    // 编辑封面 › 选择图片 › 随机: another picture (a random series, then one in it)
+    await cover.hover();
+    await page.getByRole('button', { name: '编辑封面' }).click();
+    await page.getByRole('menuitem', { name: '选择图片' }).click();
+    await page.getByRole('button', { name: '随机' }).click();
+    await expect(page.locator('.q-cover-panel')).toHaveCount(0);
+    await expect(cover.locator('.q-cover-img')).toBeVisible();
+    // 移除封面
+    await cover.hover();
+    await page.getByRole('button', { name: '编辑封面' }).click();
+    await page.getByRole('menuitem', { name: '移除封面' }).click();
+    await expect(page.locator('.q-cover')).toHaveCount(0);
   });
 
   test('BK-043 块手柄菜单：转换为、颜色、复制、删除、在下方添加', async ({ page }) => {
@@ -555,8 +579,12 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.waitForTimeout(400);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(300);
-    const mention = page.locator('.q-root .q-mention, .q-root a').filter({ hasText: '欢迎使用 Quiet' }).first();
+    // the link in place of 「@欢迎」 (links.rs pick_mention); a click opens the document
+    const mention = page.locator('.q-root .qb-inline-mention').filter({ hasText: '欢迎使用 Quiet' }).first();
     await expect(mention).toBeVisible();
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('@');
+    await mention.click();
+    await expect(page.locator('.q-title').first()).toContainText('欢迎使用 Quiet');
   });
 
   test('BK-046 行内算式自动计算（输入 12+34= 自动出结果）', async ({ page }) => {

@@ -210,10 +210,11 @@ test.describe('Markdown 快捷输入 (MD)', () => {
     await openSettings(page);
     await page.getByText('编辑').first().click();
     await page.waitForTimeout(300);
+    // waited for (isVisible doesn't wait: a slow settings page skipped the switch, the test typing with it off)
     const sw = page.getByRole('switch', { name: /中英文|空格/ }).first();
-    if (await sw.isVisible({ timeout: 2000 }).catch(() => false)) {
-      if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
-    }
+    await expect(sw).toBeVisible();
+    if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
     await page.getByTestId('settings-back').click();
     await newBlankDoc(page, '盘古之白');
     await page.keyboard.type('使用Quiet写笔记');

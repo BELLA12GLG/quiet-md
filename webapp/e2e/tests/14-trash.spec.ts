@@ -3,13 +3,14 @@ import {
   ensureSidebar,
   expect,
   newBlankDoc,
+  newFolder,
   openApp,
   openRowMenu,
+  leaveSettings,
   openSettings,
+  settingsPage,
   treeRow,
   waitForSave,
-  settingsNav,
-  newFolder,
 } from './helpers';
 
 async function deleteDocByName(page: import('@playwright/test').Page, name: string) {
@@ -23,7 +24,7 @@ async function deleteDocByName(page: import('@playwright/test').Page, name: stri
 
 async function openTrash(page: import('@playwright/test').Page) {
   await openSettings(page);
-  await settingsNav(page, 'trash');
+  await settingsPage(page, 'trash');
   await page.waitForTimeout(700);
 }
 
@@ -48,16 +49,16 @@ test.describe('回收站 (TR)', () => {
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
     await page.waitForTimeout(600);
-    await settingsNav(page, 'back');
+    await leaveSettings(page);
     await ensureSidebar(page);
     await expect(page.getByTestId('tree')).toContainText('回收站恢复测试');
   });
 
   test('TR-003 原父文件夹已删除时恢复文档落至顶层目录', async ({ page }) => {
+    test.setTimeout(60_000); // 建夹、建文档、删两次、恢复：手机上一长串
     await openApp(page);
-    const folder = await newFolder(page, '临时父夹');
-    await ensureSidebar(page);
-    await (await treeRow(page, folder)).click();
+    await newFolder(page, '临时父夹');
+    await (await treeRow(page, '临时父夹')).click();
     await page.waitForTimeout(400);
     await newBlankDoc(page, '孤儿恢复文档');
     await waitForSave(page, 500);
@@ -68,7 +69,7 @@ test.describe('回收站 (TR)', () => {
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
     await page.waitForTimeout(600);
-    await settingsNav(page, 'back');
+    await leaveSettings(page);
     await ensureSidebar(page);
     await expect(page.getByTestId('tree')).toContainText('孤儿恢复文档');
   });
@@ -106,15 +107,15 @@ test.describe('回收站 (TR)', () => {
 
   test('TR-006 删除整个文件夹后可在回收站恢复文件夹及其子文档', async ({ page }) => {
     await openApp(page);
-    const folder = await newFolder(page, '待删整夹');
-    await deleteDocByName(page, folder);
+    await newFolder(page, '待删整夹');
+    await deleteDocByName(page, '待删整夹');
     await openTrash(page);
     const trashed = page.getByTestId('trash-row').filter({ hasText: folder }).first();
     await expect(trashed).toBeVisible();
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
     await page.waitForTimeout(600);
-    await settingsNav(page, 'back');
+    await leaveSettings(page);
     await ensureSidebar(page);
     await expect(page.getByTestId('tree')).toContainText(folder);
   });

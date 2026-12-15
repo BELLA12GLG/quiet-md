@@ -5,12 +5,12 @@ import {
   expect,
   isPhone,
   newBlankDoc,
+  newFolder,
   openApp,
   openDoc,
   openRowMenu,
   treeRow,
   waitForSave,
-  newFolder,
 } from './helpers';
 
 test.describe('侧栏 (SB)', () => {
@@ -71,15 +71,8 @@ test.describe('侧栏 (SB)', () => {
   test('SB-006 点击侧栏顶部「新建文件夹」创建文件夹并内联命名', async ({ page }) => {
     test.skip(isPhone(page), '手机的侧栏抽屉没有「新建文件夹」：从「＋」› 文件夹新建（SB-012、SB-014 走那条）');
     await openApp(page);
-    await ensureSidebar(page);
-    await page.getByTestId('new-folder').click();
-    await page.waitForTimeout(300);
-    const field = page.getByTestId('rename-field');
-    if (await field.isVisible().catch(() => false)) {
-      await field.fill('测试目录');
-      await field.press('Enter');
-      await page.waitForTimeout(500);
-    }
+    // 手机抽屉里没有顶部的按钮，newFolder 走顶层文件夹标题的 ⋯；改名框要接住焦点（菜单关闭不把焦点抢回 ⋯）
+    await newFolder(page, '测试目录');
     await expect(page.getByTestId('tree')).toContainText('测试目录');
   });
 
@@ -150,7 +143,7 @@ test.describe('侧栏 (SB)', () => {
     expect(pinnedCount).toBeGreaterThanOrEqual(2);
     const firstRow = page.getByTestId('tree-row').filter({ hasText: '欢迎使用 Quiet' }).first();
     await openRowMenu(page, firstRow);
-    await page.getByRole('menuitem', { name: /从“置顶”移除|取消置顶/ }).click(); // docmenu.rs: 添加到“置顶” / 从“置顶”移除
+    await page.getByRole('menuitem', { name: '取消置顶' }).click();
     await page.waitForTimeout(500);
     const afterCount = await page.getByTestId('tree-row').filter({ hasText: '欢迎使用 Quiet' }).count();
     expect(afterCount).toBe(1);
@@ -158,13 +151,12 @@ test.describe('侧栏 (SB)', () => {
 
   test('SB-012 文件夹置顶后在置顶区显示文件夹图标并可打开', async ({ page }) => {
     await openApp(page);
-    const folder = await newFolder(page, '置顶夹');
-    await ensureSidebar(page);
-    const row = await treeRow(page, folder);
+    await newFolder(page, '置顶夹');
+    const row = await treeRow(page, '置顶夹');
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: '置顶' }).click();
     await page.waitForTimeout(500);
-    const pinned = page.getByTestId('tree-row').filter({ hasText: folder }).first();
+    const pinned = page.getByTestId('tree-row').filter({ hasText: '置顶夹' }).first();
     await pinned.click();
     await expect(page).toHaveURL(/\/f\//);
   });
@@ -186,16 +178,16 @@ test.describe('侧栏 (SB)', () => {
 
   test('SB-014 文档行右键「移动到」将文档移入子文件夹', async ({ page }) => {
     await openApp(page);
-    const folder = await newFolder(page, '目标夹');
+    await newFolder(page, '目标夹');
     await newBlankDoc(page, '待移动文档');
     await waitForSave(page, 600);
     const row = await treeRow(page, '待移动文档');
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: /移动到/ }).click();
     await page.waitForTimeout(300);
-    await page.getByRole('dialog').getByText(folder).first().click();
+    await page.getByRole('dialog').getByText('目标夹').first().click();
     await page.waitForTimeout(600);
-    await expect(page.getByTestId('tree')).toContainText(folder);
+    await expect(page.getByTestId('tree')).toContainText('目标夹');
   });
 
   test('SB-015 文档行右键「新建子文档」创建层级子文档', async ({ page }) => {
@@ -210,7 +202,6 @@ test.describe('侧栏 (SB)', () => {
   });
 
   test('SB-016 文档行右键「转换为 Markdown」与「转换为 Quiet 文档」', async ({ page }) => {
-    test.skip(true, '等核心：wasm Library 没有 convert（桌面 store.convert 保留 id 和历史）');
     await openApp(page);
     await newBlankDoc(page, '格式转换测试');
     await waitForSave(page, 600);

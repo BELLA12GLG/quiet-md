@@ -34,6 +34,9 @@ export interface InputHost {
   /** Optional: is the block plain editable text the browser may type into (not code with its own
    *  input, not a table cell the view handles)? Defaults to "has a `data-text` element". */
   editable?(id: BlockId): boolean;
+  /** Optional: the core's caret is on a block the browser can't put its own in (a picture, a file, just
+   *  pressed): the DOM's selection is where the press left it, stale, and isn't read back meanwhile. */
+  holdsCaret?(): boolean;
 }
 
 export interface InputOptions {

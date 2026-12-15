@@ -134,3 +134,6 @@
 .qb-excalidraw .excalidraw .App-toolbar__extra-tools-dropdown { margin-top: -6px; }
 /* phones: the undo / redo island over the bottom bar, raised like the others */
 .qb-excalidraw .excalidraw .mobile-shape-actions .ToolIcon_type_button { background: var(--island-bg-color); box-shadow: var(--shadow-island); border-radius: var(--radius-md, 10px); }
+
+/* 帮助: no header links (docs, blog, GitHub, YouTube), as the desktop's (src/board/chrome/help.rs) */
+.qb-excalidraw .HelpDialog__header, .excalidraw .HelpDialog__header { display: none; }

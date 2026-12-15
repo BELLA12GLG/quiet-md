@@ -453,3 +453,65 @@ fn highlight_in_utf16() {
     assert_eq!(h, json!([{ "from": 0, "to": 3, "cls": "keyword" }, { "from": 9, "to": 13, "cls": "string" }, { "from": 15, "to": 19, "cls": "comment" }]));
     assert_eq!(crate::render::highlight("x", "Plain Text"), json!([]));
 }
+
+#[test]
+fn a_siyuan_export_comes_in_with_its_report() {
+    // core's fixture notebook as a .sy.zip (siyuan/tests.rs lays one out the same way)
+    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/siyuan/data");
+    fn add(dir: &std::path::Path, rel: &str, out: &mut Vec<(String, Vec<u8>)>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let r = format!("{rel}/{}", e.file_name().to_string_lossy());
+            if e.path().is_dir() { add(&e.path(), &r, out) } else { out.push((r, std::fs::read(e.path()).unwrap())) }
+        }
+    }
+    let mut files = vec![];
+    add(&data.join("20240101000000-nbnotes"), "读书笔记", &mut files);
+    add(&data.join("assets"), "读书笔记/assets", &mut files);
+    add(&data.join("storage"), "读书笔记/storage", &mut files);
+    let refs: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+    let zip = fdl_core::siyuan::zip::pack(&refs);
+    let dir = fdl_core::vfs::TestDir::new("web-core-siyuan");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let labels = json!({ "attributes": "思源笔记属性", "block": "块", "name": "属性", "value": "值", "document": "文档", "query": "查询：", "note": "文档", "end": "（结束）", "links": "（链接）" });
+    let r = lib.import_siyuan(&zip, "读书笔记.sy.zip", None, &labels, "思源笔记").unwrap();
+    assert_eq!(r["docs"], 3, "{r}");
+    assert!(r["failed"].as_array().unwrap().is_empty(), "{r}");
+    // one notebook: its folder is what to show, and the pages are in it
+    let top = r["top"].as_str().unwrap().to_string();
+    let list = lib.list();
+    let entries = list.as_array().unwrap();
+    assert!(entries.iter().any(|e| e["id"] == top.as_str() && e["title"] == "读书笔记"), "{list}");
+    assert!(entries.iter().any(|e| e["title"] == "全部块类型"), "{list}");
+    assert!(!r["block_refs"].as_array().unwrap().is_empty() && r["attributes"].as_u64().unwrap() > 0, "{r}");
+    // the export was a file only while it was read
+    { use fdl_core::vfs::PathExt; assert!(!std::path::Path::new("/tmp/quiet-siyuan").fs_exists()); }
+}
+
+/// formatJson says what came of it (the desktop's toasts), and setCover is one undo step each.
+#[test]
+fn format_json_outcomes_and_cover_steps() {
+    let sel = |s: &mut Session, b: u64, from: u64, to: u64| { s.exec(&json!({ "op": "select", "selection": { "anchor": { "block": b, "offset": from }, "head": { "block": b, "offset": to } } })).unwrap(); };
+    let mut s = open(r#"<title>T</title><p>{"a":1,}</p><p>{"a":1}</p><h1>{"b":2}</h1>"#);
+    let u = s.units();
+    sel(&mut s, u[1], 0, 9);
+    assert_eq!(s.exec(&json!({ "op": "formatJson", "format": "pretty" })).unwrap()["json"], json!({ "ok": false, "error": "syntax", "line": 1, "column": 8, "whole": false }));
+    sel(&mut s, u[2], 0, 7);
+    assert_eq!(s.exec(&json!({ "op": "formatJson", "format": "compact" })).unwrap()["json"], json!({ "ok": true, "changed": false }));
+    assert_eq!(s.exec(&json!({ "op": "formatJson", "format": "pretty" })).unwrap()["json"], json!({ "ok": true, "changed": true }));
+    sel(&mut s, u[3], 0, 7);
+    assert_eq!(s.exec(&json!({ "op": "formatJson", "format": "pretty" })).unwrap()["json"], json!({ "ok": false, "error": "selection" }), "a heading isn't body text");
+    // the next change says nothing of it
+    assert!(s.exec(&json!({ "op": "insertText", "text": "x" })).unwrap().get("json").is_none());
+    let mut c = open("<title>T</title><p>x</p>");
+    let ch = c.exec(&json!({ "op": "setCover", "cover": { "src": ".assets/c.jpg", "y": 0.5 } })).unwrap();
+    assert_eq!(ch["title"], true, "the head is drawn again");
+    assert_eq!(c.cover(), json!({ "src": ".assets/c.jpg", "x": 0.0, "y": 0.5 }));
+    assert_eq!(c.exec(&json!({ "op": "setCover", "cover": { "src": ".assets/c.jpg", "y": 0.5 } })).unwrap()["title"], false, "the same cover: nothing");
+    c.exec(&json!({ "op": "setCover", "cover": null })).unwrap();
+    assert_eq!(c.cover(), Value::Null);
+    c.exec(&json!({ "op": "undo" })).unwrap();
+    assert_eq!(c.cover()["src"], ".assets/c.jpg");
+    c.exec(&json!({ "op": "undo" })).unwrap();
+    assert_eq!(c.cover(), Value::Null);
+    assert!(c.exec(&json!({ "op": "setCover", "cover": { "x": 1 } })).is_err());
+}

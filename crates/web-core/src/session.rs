@@ -96,6 +96,8 @@ pub struct Session {
     shadow: Shadow,
     /// 设置 › 编辑 › 中英文之间自动加空格.
     pub cjk_spacing: bool,
+    /// formatJson's outcome, for the next Change (`json`).
+    json: Option<Value>,
 }
 
 fn each(blocks: &[Block], f: &mut impl FnMut(&Block)) {
@@ -119,7 +121,7 @@ impl Session {
         let doc = parse(bytes, kind, name)?;
         let mut core = Core::new(doc.clone());
         core.markdown = kind == Kind::Md;
-        let mut s = Session { core, kind, name: name.into(), original: String::from_utf8_lossy(bytes).into(), base: doc, shadow: Shadow::default(), cjk_spacing: false };
+        let mut s = Session { core, kind, name: name.into(), original: String::from_utf8_lossy(bytes).into(), base: doc, shadow: Shadow::default(), cjk_spacing: false, json: None };
         s.diff();
         Ok(s)
     }
@@ -210,6 +212,7 @@ impl Session {
             "generation": self.core.generation,
         });
         if let Some(n) = self.core.notice.take() { out["notice"] = n.into(); }
+        if let Some(j) = self.json.take() { out["json"] = j; }
         out
     }
 
@@ -486,7 +489,34 @@ impl Session {
                     self.core.fix_selection();
                 }
             }
+            // the icon is outside the edit history, as the desktop's (core.rs `keep_outside_history`)
             "setIcon" => { self.core.doc.icon = s("icon").filter(|i| !i.is_empty()); self.core.generation += 1; self.core.dirty = true; }
+            // 封面: set, changed (another picture, or moved: x, y) or removed (null), one undo step (editor/cover.rs `set_cover`)
+            "setCover" => {
+                let c = &op["cover"];
+                let cover = if c.is_null() { None } else {
+                    let src = c["src"].as_str().filter(|x| !x.is_empty()).ok_or("setCover needs `cover.src` or null")?;
+                    Some(fdl_core::model::Cover { src: src.into(), x: c["x"].as_f64().unwrap_or(0.) as f32, y: c["y"].as_f64().unwrap_or(0.) as f32 })
+                };
+                if self.core.doc.cover != cover { self.core.checkpoint(EditKind::Other); self.core.doc.cover = cover; self.core.generation += 1; self.core.dirty = true; }
+            }
+            // 格式化 / 压缩 JSON: the selection (across paragraphs, in one code block, in a table's cells), or with
+            // only the caret in a code block the whole block (editor/view.rs `format_json`); the outcome in `json`
+            "formatJson" => {
+                use fdl_core::editor::json::{JsonFormat, JsonFormatError as E};
+                let whole = self.core.sel.is_collapsed();
+                let f = if s("format").as_deref() == Some("compact") { JsonFormat::Compact } else { JsonFormat::Pretty };
+                self.json = Some(match self.core.format_json_selection(f) {
+                    Ok(changed) => {
+                        // a whole block isn't left selected (that would raise the text toolbar): the caret at its start
+                        if changed && whole { self.core.sel = Selection::caret(self.core.ordered().0); }
+                        json!({ "ok": true, "changed": changed })
+                    }
+                    Err(E::Selection) => json!({ "ok": false, "error": "selection" }),
+                    Err(E::Syntax(e)) => json!({ "ok": false, "error": "syntax", "line": e.line(), "column": e.column().max(1), "whole": whole }),
+                    Err(E::OutputTooLarge) => json!({ "ok": false, "error": "tooLarge" }),
+                });
+            }
             "selectAll" => self.core.select_all(),
             "undo" => { self.core.undo(); }
             "redo" => { self.core.redo(); }

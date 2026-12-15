@@ -8,6 +8,8 @@
 //
 // The Worker answers `Backend.table` with `answerTable` (@quiet/table/worker).
 import * as React from "react";
+import type { DocSession, Engine } from "@quiet/core";
+import { Notes, type NotesBackend } from "./notes";
 import type { slots as Slots } from "@quiet/editor";
 import { DataTableBlock, callOf, useTableFile } from "./block";
 import { TableView } from "./view";
@@ -26,11 +28,27 @@ export function install(slots: Pick<typeof Slots, "registerBlock">) {
 }
 
 /** A 数据库 file full page (a standalone table opened from the sidebar). */
-export function TablePage({ backend, path, readOnly, onClose }: { backend: { table(call: string, args: unknown): Promise<unknown> }; path: string; readOnly?: boolean; onClose?: () => void }) {
+export function TablePage({ backend, path, readOnly, onClose, name, engine, noteEditor, onOpenDoc, onLibraryChange }: {
+  backend: { table(call: string, args: unknown): Promise<unknown> } & Partial<NotesBackend>; path: string; readOnly?: boolean; onClose?: () => void;
+  /** The table's title (the file's name without its extension when not given). */
+  name?: string;
+  /** For 笔记 columns: the engine that opens a note, and how a note is drawn (the app's page editor); 整页打开. */
+  engine?: Pick<Engine, "open"> | null;
+  noteEditor?: (session: DocSession, path: string, onChange: () => void) => React.ReactNode;
+  onOpenDoc?: (path: string) => void;
+  /** The table made, trashed or brought back a note (the sidebar looks again). */
+  onLibraryChange?: () => void;
+}) {
   const call = React.useMemo(() => callOf(backend), [backend]);
   const file = useTableFile(call, path, undefined, readOnly);
+  // a table of the library (a backend that lists folders) can have notes
+  const notes = React.useMemo(() => backend.list && backend.roots && backend.create && backend.open && backend.save && backend.trash ? new Notes(backend as NotesBackend, path) : null, [backend, path]);
+  const openSession = React.useMemo(() => engine ? async (bytes: Uint8Array, kind: "xml" | "md", p: string) => engine.open(bytes, kind, p.split("/").pop() ?? "") : undefined, [engine]);
+  const latest = React.useRef(onLibraryChange); latest.current = onLibraryChange;
+  if (notes) notes.onLibrary = () => latest.current?.();
   if (!file) return <div className="qt-root h-full" data-testid="table-loading" />;
-  return <TableView file={file} mode="page" name={path.split("/").pop()?.replace(/\.(sqlite|table)$/i, "")} readOnly={readOnly} onCollapse={onClose} />;
+  return <TableView file={file} mode="page" name={name ?? path.split("/").pop()?.replace(/\.(sqlite|table)$/i, "")} readOnly={readOnly} onCollapse={onClose}
+    notes={notes} noteEditor={noteEditor} openSession={openSession} onOpenDoc={onOpenDoc} />;
 }
 
 /** A CSV file as a new 数据库 file at `path` (导入 CSV): the base the desktop makes of one, written by the Worker. */
@@ -41,3 +59,5 @@ export async function createFromCsv(backend: { table(call: string, args: unknown
   const r = await callOf(backend)("create", { path, body: tableFromCsv(name, text) });
   if (r.status !== 200) throw new Error(r.error ?? `create ${r.status}`);
 }
+
+export { Notes, noteHref, noteRel, notesDir, type NotesBackend } from "./notes";

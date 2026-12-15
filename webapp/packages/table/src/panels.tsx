@@ -92,7 +92,7 @@ function FilterPanel(p: PanelProps) {
   const f = p.view.opts.filter;
   const setConds = (conds: Cond[]) => edit(o => ({ filter: { ...o.filter, conds } }));
   return (
-    <div className="flex w-[560px] max-w-[calc(100vw-48px)] flex-col gap-3 p-1" data-testid="panel-filter">
+    <div className="flex w-[560px] max-w-full flex-col gap-3 p-1" data-testid="panel-filter">
       <Title>{t("设置筛选条件", "Filter")}</Title>
       {f.conds.length > 1 && (
         <div className="flex items-center gap-2 text-sm">
@@ -148,7 +148,12 @@ function CondLine({ table, meta, cond: c, set, fieldW = 140 }: { table: TableInf
 function Typed({ value, set, placeholder, className = "flex-1 min-w-0" }: { value: string; set: (v: string) => void; placeholder?: string; className?: string }) {
   const [v, setV] = React.useState(value);
   React.useEffect(() => setV(value), [value]);
-  return <Input size="sm" className={className} value={v} placeholder={placeholder} onChange={e => setV(e.target.value)} onBlur={() => v !== value && set(v)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (v !== value) set(v) } }} />;
+  // and when the panel shuts with the box still in it (Esc, or gone without a blur): what was typed stays
+  const last = React.useRef({ v, value, set }); last.current = { v, value, set };
+  React.useEffect(() => () => { const l = last.current; if (l.v !== l.value) l.set(l.v) }, []);
+  const write = () => { if (v !== value) set(v) };
+  return <Input size="sm" className={className} value={v} placeholder={placeholder} onChange={e => setV(e.target.value)} onBlur={write}
+    onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); write() } else if (e.key === "Escape") write() }} />;
 }
 
 function OptionsPick({ field, value, set }: { field: Field; value: string; set: (v: string) => void }) {
@@ -193,7 +198,7 @@ function OrderPanel(p: PanelProps & { group?: boolean }) {
   const put = (l: SortBy[]) => edit(() => p.group ? { groups: l } : { sorts: l });
   const free = p.table.fields.filter(f => !list.some(s => s.field === f.id) && (!p.group || p.meta.types.find(x => x.ty === f.ty)?.keyable !== false));
   return (
-    <div className="flex w-[420px] max-w-[calc(100vw-48px)] flex-col gap-3 p-1" data-testid={p.group ? "panel-group" : "panel-sort"}>
+    <div className="flex w-[420px] max-w-full flex-col gap-3 p-1" data-testid={p.group ? "panel-group" : "panel-sort"}>
       <div className="flex items-center"><Title>{p.group ? t("设置分组条件", "Group") : t("设置排序条件", "Sort")}</Title>
         {p.group && list.length > 0 && <span className="ml-auto flex gap-1">
           <Button size="xs" variant="ghost" onClick={() => edit(() => ({ folded: [] }))}>{t("全部展开", "Expand all")}</Button>
@@ -237,7 +242,7 @@ function ColorPanel(p: PanelProps) {
   const [palette, setPalette] = React.useState<number | null>(null);
   const put = (l: ViewOpts["colors"]) => edit(() => ({ colors: l }));
   return (
-    <div className="flex w-[560px] max-w-[calc(100vw-48px)] flex-col gap-3 p-1" data-testid="panel-color">
+    <div className="flex w-[560px] max-w-full flex-col gap-3 p-1" data-testid="panel-color">
       <Title>{t("设置填色条件", "Row colours")}</Title>
       {rules.map((r, i) => (
         <React.Fragment key={i}>
