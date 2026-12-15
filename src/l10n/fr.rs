@@ -2673,4 +2673,8 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("全部文件夹", "Tous les dossiers"),
     ("同步到其他位置…", "Synchroniser à un autre emplacement…"),
     ("跟随上级排序", "Comme le dossier parent"),
+    ("在文件夹内置顶", "Épingler dans le dossier"),
+    ("取消在文件夹内置顶", "Désépingler dans le dossier"),
+    ("已在文件夹内置顶", "Épinglé dans son dossier"),
+    ("已取消在文件夹内置顶", "Désépinglé de son dossier"),
 ];

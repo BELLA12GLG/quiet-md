@@ -1687,6 +1687,20 @@ impl Workspace {
         cx.notify();
     }
 
+    /// 在文件夹内置顶 on or off (#735): the row goes first in its folder's page and the sidebar.
+    pub fn toggle_folder_pin(&mut self, id: &str, cx: &mut Context<Self>) {
+        let mut on = false;
+        if let Some(e) = self.entries.edit().iter_mut().find(|e| e.id == id) {
+            e.meta.folder_pinned = !e.meta.folder_pinned;
+            on = e.meta.folder_pinned;
+            let _ = self.store.set_folder_pinned(id, on);
+        }
+        self.sort();
+        self.row_menu = None;
+        self.show_toast(if on { crate::settings::tr("已在文件夹内置顶", "Pinned in its folder") } else { crate::settings::tr("已取消在文件夹内置顶", "Unpinned in its folder") }, cx);
+        cx.notify();
+    }
+
     /// 退出 on a standalone 画板: save it, close it, and show the folder it
     /// is in (the default page at the top).
     fn leave_board(&mut self, window: &mut Window, cx: &mut Context<Self>) {

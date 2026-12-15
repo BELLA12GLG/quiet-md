@@ -2672,4 +2672,8 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("全部文件夹", "Tüm klasörler"),
     ("同步到其他位置…", "Başka bir konuma eşitle…"),
     ("跟随上级排序", "Üst klasörle aynı"),
+    ("在文件夹内置顶", "Klasörde sabitle"),
+    ("取消在文件夹内置顶", "Klasörde sabitlemeyi kaldır"),
+    ("已在文件夹内置顶", "Klasöründe sabitlendi"),
+    ("已取消在文件夹内置顶", "Klasöründe sabitleme kaldırıldı"),
 ];

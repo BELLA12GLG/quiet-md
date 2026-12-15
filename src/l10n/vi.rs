@@ -2724,4 +2724,8 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("全部文件夹", "Tất cả thư mục"),
     ("同步到其他位置…", "Đồng bộ đến vị trí khác…"),
     ("跟随上级排序", "Giống thư mục cấp trên"),
+    ("在文件夹内置顶", "Ghim trong thư mục"),
+    ("取消在文件夹内置顶", "Bỏ ghim trong thư mục"),
+    ("已在文件夹内置顶", "Đã ghim trong thư mục"),
+    ("已取消在文件夹内置顶", "Đã bỏ ghim trong thư mục"),
 ];

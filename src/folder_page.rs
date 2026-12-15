@@ -759,6 +759,9 @@ pub(crate) struct Order {
 
 impl Order {
     pub(crate) fn cmp(&self, a: &Entry, b: &Entry) -> std::cmp::Ordering {
+        // 在文件夹内置顶 (#735): first in their folder whatever the order, in it among themselves.
+        let pin = b.meta.folder_pinned.cmp(&a.meta.folder_pinned);
+        if pin != std::cmp::Ordering::Equal { return pin }
         // 手动排序: every row keeps the hand order on disk, top-level folders' rows included
         // (`folders.json`'s order, which a drag rewrites).
         if self.field == PageSort::Manual {

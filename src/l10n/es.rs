@@ -2669,4 +2669,8 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("全部文件夹", "Todas las carpetas"),
     ("同步到其他位置…", "Sincronizar en otra ubicación…"),
     ("跟随上级排序", "Igual que la carpeta superior"),
+    ("在文件夹内置顶", "Fijar en la carpeta"),
+    ("取消在文件夹内置顶", "Dejar de fijar en la carpeta"),
+    ("已在文件夹内置顶", "Fijado en su carpeta"),
+    ("已取消在文件夹内置顶", "Ya no está fijado en su carpeta"),
 ];
