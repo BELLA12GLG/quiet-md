@@ -11,7 +11,7 @@
                            the web build; locally also FDL_FUZZ_SEEDS=2000 random_edits.
 """
 import argparse
-import os
+import os, shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -58,6 +58,26 @@ def installed(target):
     except OSError: return False
 def wasm_installed(): return installed("wasm32-unknown-unknown")
 
+def web_core():
+    # The web app's engine (crates/web-core, webapp/packages/core): its two wasm builds, the page's and the
+    # library Worker's (--features library, with SQLite). Both with -D warnings: unlike the app's web build they
+    # are made for wasm32, so nothing is left unused there. SQLite's C needs an ar that indexes wasm objects:
+    # the toolchain's llvm-ar (rustup component add llvm-tools) or AR_wasm32_unknown_unknown.
+    if not wasm_installed(): return
+    env = dict(os.environ)
+    if not env.get("AR_wasm32_unknown_unknown"):
+        try:
+            sysroot = subprocess.run(["rustc", "--print", "sysroot"], capture_output=True, text=True).stdout.strip()
+            host = next(l.split(": ")[1] for l in subprocess.run(["rustc", "-vV"], capture_output=True, text=True).stdout.splitlines() if l.startswith("host: "))
+        except (OSError, StopIteration): sysroot, host = "", ""
+        ar = Path(sysroot, "lib", "rustlib", host, "bin", "llvm-ar")
+        ar = str(ar) if sysroot and ar.is_file() else shutil.which("llvm-ar")
+        if not ar:
+            print("Skipping the web engine (wasm32) check: rustup component add llvm-tools", file=sys.stderr); return
+        env["AR_wasm32_unknown_unknown"] = ar
+    cargo("clippy", "--locked", "--target", "wasm32-unknown-unknown", "-p", "quiet_web_core", "--", "-D", "warnings", env=env)
+    cargo("clippy", "--locked", "--target", "wasm32-unknown-unknown", "-p", "quiet_web_core", "--features", "library", "--", "-D", "warnings", env=env)
+
 def ios():
     # The iOS app's code for the simulator (packaging/ios), on a Mac with the target: lint only, no app.
     if sys.platform == "darwin" and installed("aarch64-apple-ios-sim"):
@@ -86,6 +106,7 @@ if args.full:
     if wasm_installed():
         cargo("clippy", "--locked", "--target", "wasm32-unknown-unknown", "--bin", "quiet_md")
         cargo("clippy", "--locked", "--target", "wasm32-unknown-unknown", "-p", "quiet_web_sync")
+        web_core()
     else: print("Skipping the web (wasm32) check: rustup target add wasm32-unknown-unknown", file=sys.stderr)
     ios()
     web_scripts()
@@ -102,13 +123,14 @@ changed = set(git("diff", "--name-only", base).splitlines()) | set(git("ls-files
 changed.discard("")
 
 ALL = ["fdl_core", "quiet_md", "quiet_cli", "quiet_web_sync"]
-crates, guides, wasm, web, cloud, vendor_sync = set(), False, False, False, False, False
+crates, guides, wasm, web, cloud, vendor_sync, webcore = set(), False, False, False, False, False, False
 for f in changed:
     top = f.split("/")[0]
     if top == "shared-mock": crates |= {"quiet_md", "fdl_core"}; guides = True  # build.rs embeds the guides
     elif f.endswith(".md") or top in ("docs", "site", "services", ".github", "marketing"): pass
     elif top == "cloud": cloud = True
-    elif f.startswith("crates/core/"): crates |= set(ALL); guides = wasm = True
+    elif f.startswith("crates/core/"): crates |= set(ALL); guides = wasm = webcore = True
+    elif f.startswith("crates/web-core/"): crates.add("fdl_core"); webcore = True
     elif f.startswith("crates/cli/"): crates.add("quiet_cli")
     elif f.startswith("crates/web-sync/"): crates.add("quiet_web_sync"); wasm = True
     elif top in ("src", "tests", "assets") or f == "build.rs": crates.add("quiet_md"); wasm = True
@@ -117,7 +139,7 @@ for f in changed:
     elif top in ("tools", "scripts") and f not in ("scripts/check.py", "scripts/check.sh"): pass
     # The toolchain, the lockfile, the vendored crates, this script: everything.
     elif top in ("vendor", "Cargo.toml", "Cargo.lock", "clippy.toml", "rust-toolchain.toml", ".cargo", "scripts"):
-        crates |= set(ALL); guides = wasm = web = True
+        crates |= set(ALL); guides = wasm = web = webcore = True
     else: crates |= {"quiet_md", "fdl_core", "quiet_cli"}  # anything else may be compiled in (packaging/, skills/, web/fonts/…)
 print(f"check: {len(changed)} files changed since {base[:8]} → {', '.join(sorted(crates)) or 'no Rust'}"
       + (", guides" if guides else "") + (", web" if web else "") + (", cloud" if cloud else ""), file=sys.stderr)
@@ -142,6 +164,7 @@ guide_assets()
 if wasm and wasm_installed():
     if "quiet_md" in crates: cargo("clippy", "--locked", "--target", "wasm32-unknown-unknown", "--bin", "quiet_md")
     if "quiet_web_sync" in crates: cargo("clippy", "--locked", "--target", "wasm32-unknown-unknown", "-p", "quiet_web_sync")
+if webcore: web_core()
 if wasm and "quiet_md" in crates: ios()
 if web: web_scripts()
 if vendor_sync:

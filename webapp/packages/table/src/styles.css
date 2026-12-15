@@ -91,3 +91,16 @@
 .qt-hc .qt-hc-menu { visibility: hidden; flex: none; }
 .qt-hc:hover .qt-hc-menu { visibility: visible; }
 .qt-grid { background: var(--q-bg-body); }
+/* the grid's own thumbs (grid.tsx `Thumbs`), drawn as @quiet/ui's ScrollArea: 7 wide, 1 in, trackless,
+   in border, darker under the pointer and while held; the native bars hidden */
+.qt-gridbox { position: relative; min-width: 0; }
+.qt-grid { scrollbar-width: none; }
+.qt-grid::-webkit-scrollbar { display: none; }
+.qt-thumb { position: absolute; z-index: 6; display: flex; padding: 1px; touch-action: none; user-select: none; }
+.qt-thumb > i { flex: 1; border-radius: 9999px; background: var(--border); transition: background-color .15s; }
+.qt-thumb:hover > i { background: color-mix(in oklab, var(--border), var(--ring)); }
+.qt-thumb[data-held] > i { background: var(--ring); }
+.qt-thumb-x { bottom: 0; height: 10px; flex-direction: column; }
+.qt-thumb-y { right: 0; width: 10px; opacity: 0; transition: opacity .15s; }
+.qt-gridbox:hover > .qt-thumb-y, .qt-thumb-y[data-held] { opacity: 1; }
+@media (pointer: coarse) { .qt-thumb-y { display: none; } }
