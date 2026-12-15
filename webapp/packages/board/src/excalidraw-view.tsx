@@ -209,6 +209,8 @@ export default function ExcalidrawView(p: ExcalidrawViewProps) {
         aiEnabled={false}
         isCollaborating={false}
         handleKeyboardGlobally={false}
+        // the keys are the board's once it opens (a page, or a block opened to edit), as the desktop's BoardView takes focus
+        autoFocus
         detectScroll
         UIOptions={{ canvasActions: { toggleTheme: false, saveToActiveFile: false, saveAsImage: true, export: { saveFileToDisk: true }, loadScene: true, clearCanvas: true, changeViewBackgroundColor: true }, tools: { image: true } }}
       >

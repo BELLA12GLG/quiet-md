@@ -174,7 +174,8 @@ test.describe('画板 (BD)', () => {
 
   test('BD-019 画板快捷键帮助弹窗（?）', async ({ page }) => {
     await newBoard(page);
-    await page.keyboard.press('Shift+/');
+    // 「?」 (Playwright's Shift+/ sends 「/」, not what a keyboard types)
+    await page.keyboard.press('?');
     await page.waitForTimeout(300);
     const dlg = page.locator('.HelpDialog, [role="dialog"]').first();
     await expect(dlg).toBeVisible();
