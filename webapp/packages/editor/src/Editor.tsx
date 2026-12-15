@@ -228,6 +228,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     for (const k of Object.keys(h)) out[k] = typeof h[k] === "function" ? (...a: unknown[]) => ((hooksRef.current as Record<string, unknown> | undefined)?.[k] as ((...a: unknown[]) => unknown) | undefined)?.(...a) : h[k];
     return out as EditorHooks;
   }, [hookSig]);
+  // the typing helpers into this page's engine session: on opening it, and as 设置 › 编辑 changes them
+  const typing = liveHooks.typing;
+  useEffect(() => { if (typing) session.setTyping(typing) }, [session, typing]);
   const api: EditorApi = useMemo(() => ({
     ...liveHooks,
     store, session, backend, docPath, dark, look, path: docPath ?? "", t, lang,
