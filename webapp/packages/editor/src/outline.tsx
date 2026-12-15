@@ -192,7 +192,7 @@ export function useOutline({ api, wrap, root, changed, room, t }: OutlineProps) 
   const side = h.outline ?? "left";
   const [list, setList] = useState<Entry[]>(() => side === "off" ? [] : entries(api, t("未命名文档")));
   const [width, setWidth] = useState(0);
-  const [pinnedOwn, setPinnedOwn] = useState(true);
+  const [pinnedOwn, setPinnedOwn] = useState(false);
   const pinned = h.outlinePinned ?? pinnedOwn;
   const setPinned = (p: boolean) => { setPinnedOwn(p); h.onOutlinePinned?.(p) };
   const [openOwn, setOpenOwn] = useState(false);

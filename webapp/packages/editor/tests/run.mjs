@@ -89,9 +89,14 @@ await check("a parent re-rendering on every key (fresh hooks and onChange): care
 await check("the outline (文档目录): rows, jump, scroll-spy, fold, pin, float, drawer, a section dragged", async () => {
   const p = await page("welcome-zh");
   const rows = () => p.locator(".q-cat-row .q-cat-label").allTextContents();
+  // folded to its button by default (meta catalogue_closed defaults to true), the button where the desktop has it
+  expect(await p.locator(".q-cat-row").count() === 0, "open by default");
+  const pinAt = await p.evaluate(() => { const e = document.querySelector(".q-editor").getBoundingClientRect(), s = document.querySelector(".q-cat-pin svg").getBoundingClientRect(); return s.left - e.left });
+  expect(pinAt === 18, "icon at " + pinAt);
+  await p.click(".q-cat-pin"); await p.waitForTimeout(100);
   let r = await rows();
   expect(r[0] === "欢迎使用 Quiet" && r.includes("认识界面") && r.includes("斜杠命令"), JSON.stringify(r));
-  // pinned (the default): the column moves over, clear of the outline
+  // pinned: the column moves over, clear of the outline
   const catR = await p.evaluate(() => document.querySelector(".q-cat-list").getBoundingClientRect().right);
   const textL = await p.evaluate(() => document.querySelector(".q-title").getBoundingClientRect().left);
   expect(textL >= catR + 40, `column ${textL} beside outline ${catR}`);
