@@ -140,6 +140,32 @@ await check("the outline (文档目录): rows, jump, scroll-spy, fold, pin, floa
   if (shots) await p.screenshot({ path: `${shots}/outline.png` });
 });
 
+await check("full-width punctuation after a Latin letter: 1/8 em before it (CoreText), the caret and typing across it", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("Quiet。好", { delay: 20 });
+  for (const key of ["ArrowLeft", "ArrowRight", "Enter", "ArrowUp"]) { await p.keyboard.press(key); await p.waitForTimeout(50) }
+  const k = p.locator(".q-blocks .q-kern").first();
+  expect(await k.count() === 1 && (await k.textContent()).startsWith("。"), "no .q-kern");
+  const ml = await k.evaluate(e => getComputedStyle(e).marginLeft);
+  expect(ml === "2px", "margin " + ml);
+  // the caret across it: End, two left (between 。 and 好 then between t and 。), type
+  await p.keyboard.press("End"); await p.waitForTimeout(30);
+  for (let i = 0; i < 2; i++) { await p.keyboard.press("ArrowLeft"); await p.waitForTimeout(30) }
+  await p.keyboard.type("s", { delay: 20 });
+  let x = await xml(p);
+  expect(x.includes("<p>Quiets。好</p>"), x);
+  let s = await sel(p);
+  expect(s.head.offset === 6, JSON.stringify(s));
+  await p.keyboard.press("ArrowRight"); await p.waitForTimeout(30); await p.keyboard.type("x", { delay: 20 });
+  x = await xml(p);
+  expect(x.includes("<p>Quiets。x好</p>"), x);
+  // a selection over it
+  await p.keyboard.press("Shift+ArrowLeft"); await p.keyboard.press("Shift+ArrowLeft"); await p.waitForTimeout(30);
+  s = await sel(p);
+  expect(s.anchor.offset === 8 && s.head.offset === 6, JSON.stringify(s));
+});
+
 await check("Enter splits, Backspace merges", async () => {
   const p = await page("empty");
   await p.click(".q-blocks [data-text]");
