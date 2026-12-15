@@ -466,6 +466,29 @@ const api: Record<string, (...a: any[]) => unknown> = {
     return find(root, id!).modified;
   },
   saveVersion(path: string) { const { root, id } = split(path); return libOf(root).saveVersion(id!); },
+  // 设置 › 版本历史: one switch and one number for every top-level folder here, as the desktop's
+  // (shared_store.rs sets 保存本机历史版本 on each); read from the first.
+  localHistory() {
+    const roots = [...folders.keys()];
+    const first = roots[0] ? libOf(roots[0]) : null;
+    let count = 0, bytes = 0;
+    for (const r of roots) { const u = libOf(r).historyUsage(); count += u.count; bytes += u.bytes; }
+    return { keep: first?.keepsHistory() ?? true, limit: first?.historyLimit() ?? 20, count, bytes };
+  },
+  setKeepsHistory(on: boolean) { for (const r of folders.keys()) libOf(r).setKeepsHistory(on); pump(); },
+  setHistoryLimit(n: number) { let kept = Math.min(30, Math.max(1, Math.round(n))); for (const r of folders.keys()) kept = libOf(r).setHistoryLimit(n); pump(); return kept; },
+  clearLocalHistory() { for (const r of folders.keys()) libOf(r).clearHistory(); pump(); },
+  async importGuides(root?: string) {
+    const at = root ?? [...folders.keys()][0];
+    if (!at) throw new Error(lang.startsWith("zh") ? "没有可以导入到的文件夹" : "No folder to import into");
+    if (!guidesUrl) throw new Error("guides: no bundle");
+    const r = await fetch(guideUrl());
+    if (!r.ok) throw new Error(`guides: ${r.status}`);
+    const id = libOf(at).importGuides(new Uint8Array(await r.arrayBuffer()), guideName());
+    pump();
+    changed(new Set([at + "/"]));
+    return pathOf(at, id);
+  },
   deleteVersion(path: string, name: string) { const { root, id } = split(path); libOf(root).deleteVersion(id!, name); pump(); },
   convertLosses(path: string, markdown: boolean) { const { root, id } = split(path); return libOf(root).convertLosses(id!, markdown); },
   convert(path: string, markdown: boolean) { const { root, id } = split(path); const r = libOf(root).convert(id!, markdown); pump(); return r; },

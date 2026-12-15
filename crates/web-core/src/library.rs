@@ -202,6 +202,50 @@ impl Library {
         Ok(fdl_core::docxml::serialize(&doc))
     }
 
+    // ---- 设置 › 编辑 › 版本历史 (settings.rs `history_rows`): this top-level folder's settings, as the desktop's
+
+    /// 保存本机历史版本: on unless turned off.
+    pub fn keeps_history(&self) -> bool { self.store.settings().keeps_history() }
+    /// Off keeps what is there (「已经保存的版本会留着，可以在这里手动清除」): only new ones stop.
+    pub fn set_keeps_history(&mut self, on: bool) -> Result<(), String> {
+        let mut s = self.store.settings();
+        s.set_keeps_history(on);
+        self.store.save_settings(&s).map_err(err)
+    }
+    /// 保留份数, 1–30 (20 unless set).
+    pub fn history_limit(&self) -> u32 { self.store.settings().history_limit() }
+    /// Clamped to 1–30. Fewer: each page's versions past it go now (`Store::trim_history`; the desktop's
+    /// 空间回收 does it in the background, which a browser has not), the newest kept.
+    pub fn set_history_limit(&mut self, n: u32) -> Result<u32, String> {
+        let mut s = self.store.settings();
+        let fewer = fdl_core::versions::clamp_limit(n) < s.history_limit();
+        s.set_history_limit(n);
+        self.store.save_settings(&s).map_err(err)?;
+        if fewer { self.store.trim_history().map_err(err)?; }
+        Ok(s.history_limit())
+    }
+    /// What 清除本机历史版本 would delete (its dialog's 「{n} 个版本（{size}）将被删除」).
+    pub fn history_usage(&self) -> Value { let (n, bytes) = self.store.history_usage(); json!({ "count": n, "bytes": bytes }) }
+    /// 清除本机历史版本: every snapshot, named ones too; the pages and the cloud's history stay.
+    pub fn clear_history(&mut self) -> Result<(), String> { self.store.clear_history().map_err(err) }
+
+    /// 导入最新的开始指南 (transfer.rs `import_guides`, `Store::import_guides`): `bundle` (the web's
+    /// /guides/{lang}.bin: a u32 LE length, a JSON list of [path, size], the bytes) as a new folder
+    /// `title` (「Quiet 指南」/「Quiet Guide」, numbered when taken) first at this library's top; what is
+    /// here stays as it was. The folder's id.
+    pub fn import_guides(&mut self, bundle: &[u8], title: &str) -> Result<String, String> {
+        let bad = || "not a guides bundle".to_string();
+        let n = u32::from_le_bytes(bundle.get(..4).ok_or_else(bad)?.try_into().map_err(|_| bad())?) as usize;
+        let list: Vec<(String, usize)> = serde_json::from_slice(bundle.get(4..4 + n).ok_or_else(bad)?).map_err(|_| bad())?;
+        let mut at = 4 + n;
+        let mut files: Vec<(&str, std::borrow::Cow<'_, [u8]>)> = vec![];
+        for (p, size) in &list {
+            files.push((p.as_str(), std::borrow::Cow::Borrowed(bundle.get(at..at + size).ok_or_else(bad)?)));
+            at += size;
+        }
+        self.store.import_guides(&files, title).map_err(err)
+    }
+
     /// 删除 a version (history.rs `delete_selected_version`): gone from the list; the present is not touched.
     pub fn delete_version(&mut self, id: &str, name: &str) -> Result<(), String> { self.store.delete_version(id, name).map_err(err) }
 

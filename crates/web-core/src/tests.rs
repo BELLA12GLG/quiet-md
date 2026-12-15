@@ -588,3 +588,48 @@ fn convert_and_delete_version() {
     assert_eq!(after.as_array().unwrap().len(), n - 1, "{after}");
     assert!(!after.as_array().unwrap().iter().any(|v| v["name"] == name.as_str()));
 }
+
+/// 设置 › 版本历史 and 导入最新的开始指南, as the desktop's settings.rs and transfer.rs call the Store.
+#[test]
+fn history_settings_and_guides() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-history");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    assert!(lib.keeps_history());
+    assert_eq!(lib.history_limit(), 20);
+    assert_eq!(lib.set_history_limit(99).unwrap(), 30, "clamped");
+    assert_eq!(lib.set_history_limit(0).unwrap(), 1);
+    lib.set_history_limit(20).unwrap();
+    let id = lib.create("doc", "页", None).unwrap();
+    for i in 0..5 { lib.save_doc(&id, &format!("<title>页</title><p>第 {i} 稿</p>")).unwrap(); lib.save_version(&id).unwrap(); }
+    assert!(lib.versions(&id).as_array().unwrap().len() >= 4, "{}", lib.versions(&id));
+    // fewer: what is past it goes now, the newest kept
+    let newest = lib.versions(&id)[0]["name"].clone();
+    lib.set_history_limit(2).unwrap();
+    assert!(lib.versions(&id).as_array().unwrap().len() <= 2, "{}", lib.versions(&id));
+    assert_eq!(lib.versions(&id)[0]["name"], newest);
+    // off: what is there stays, nothing new is kept
+    let before = lib.versions(&id).as_array().unwrap().len();
+    lib.set_keeps_history(false).unwrap();
+    assert!(!lib.keeps_history());
+    lib.save_doc(&id, "<title>页</title><p>关掉以后</p>").unwrap();
+    let _ = lib.save_version(&id);
+    assert_eq!(lib.versions(&id).as_array().unwrap().len(), before);
+    lib.set_keeps_history(true).unwrap();
+    assert!(lib.history_usage()["count"].as_u64().unwrap() > 0);
+    lib.clear_history().unwrap();
+    assert_eq!(lib.history_usage()["count"], 0);
+    assert_eq!(lib.versions(&id), json!([]));
+    // the web's guides bundle, twice: two folders, 「Quiet 指南」 then numbered, what was there untouched
+    let bundle = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../webapp/apps/web/public/guides/zh.bin")).unwrap();
+    let a = lib.import_guides(&bundle, "Quiet 指南").unwrap();
+    let b = lib.import_guides(&bundle, "Quiet 指南").unwrap();
+    let list = lib.list();
+    let entries = list.as_array().unwrap();
+    let title = |id: &str| entries.iter().find(|e| e["id"] == id).map(|e| e["title"].as_str().unwrap().to_string()).unwrap();
+    assert_eq!(title(&a), "Quiet 指南");
+    assert_ne!(title(&b), "Quiet 指南", "numbered");
+    assert!(entries.iter().any(|e| e["parent"] == a.as_str() && e["title"] == "文档"), "{list}");
+    assert!(entries.iter().filter(|e| e["kind"] == "table").count() >= 4, "its 数据库 too");
+    assert_eq!(title(&id), "页");
+    assert!(lib.import_guides(b"junk", "x").is_err());
+}

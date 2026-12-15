@@ -134,3 +134,28 @@ console.log("library: reorder / move across top-level folders / saveVersion / un
   assert.equal(cv.versions(id).length, vs.length - 1);
   console.log("library: convert / deleteVersion pass");
 }
+
+// 设置 › 版本历史 and 导入最新的开始指南 (web-core tests.rs has the rest)
+{
+  const { readFileSync } = await import("node:fs");
+  const h = Library.open("/history");
+  assert.equal(h.keepsHistory(), true);
+  assert.equal(h.historyLimit(), 20);
+  assert.equal(h.setHistoryLimit(99), 30);
+  const id = h.create("doc", "页");
+  for (let i = 0; i < 5; i++) { h.saveDoc(id, `<title>页</title><p>第 ${i} 稿</p>`); h.saveVersion(id); }
+  assert.ok(h.versions(id).length >= 4, JSON.stringify(h.versions(id)));
+  assert.equal(h.setHistoryLimit(2), 2);
+  assert.ok(h.versions(id).length <= 2, "trimmed at once");
+  h.setKeepsHistory(false);
+  assert.equal(h.keepsHistory(), false);
+  h.setKeepsHistory(true);
+  assert.ok(h.historyUsage().count > 0);
+  h.clearHistory();
+  assert.equal(h.historyUsage().count, 0);
+  const bundle = readFileSync(new URL("../../../apps/web/public/guides/zh.bin", import.meta.url));
+  const g = h.importGuides(new Uint8Array(bundle), "Quiet 指南");
+  assert.equal(h.list().find((e) => e.id === g).title, "Quiet 指南");
+  assert.ok(h.list().some((e) => e.parent === g && e.title === "文档"));
+  console.log("library: history settings / importGuides pass");
+}

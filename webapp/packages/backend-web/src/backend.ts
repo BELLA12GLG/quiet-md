@@ -3,7 +3,7 @@
 // worker, and keeps what the sync worker says of the account, the folders' sync and end-to-end
 // encryption, for the shell and Settings › Sync (`WebState`, `onState`). Signing in is the site's
 // (cloud/web `/auth/*`, the session cookie); signing out clears this browser's copies first.
-import type { Backend, Backlink, Conflict, Entry, Opened, Path, Root, RootSync, SiyuanImport, SyncState, Trashed, Version } from "@quiet/backend";
+import type { Backend, Backlink, Conflict, Entry, LocalHistory, Opened, Path, Root, RootSync, SiyuanImport, SyncState, Trashed, Version } from "@quiet/backend";
 import { Rpc } from "./rpc";
 import { stateText } from "./words";
 import { t } from "@quiet/ui/i18n";
@@ -222,6 +222,11 @@ export class WebBackend implements Backend {
   rename(path: Path, title: string) { return this.rpc.call<Path>("rename", path, title); }
   move(paths: Path[], to: Path, before?: Path) { return this.rpc.call<void>("move", paths, to, before); }
   saveVersion(path: Path) { return this.rpc.call<boolean>("saveVersion", path); }
+  localHistory() { return this.rpc.call<LocalHistory>("localHistory"); }
+  setKeepsHistory(on: boolean) { return this.rpc.call<void>("setKeepsHistory", on); }
+  setHistoryLimit(n: number) { return this.rpc.call<number>("setHistoryLimit", n); }
+  clearLocalHistory() { return this.rpc.call<void>("clearLocalHistory"); }
+  importGuides(root?: Path) { return this.rpc.call<Path>("importGuides", root); }
   deleteVersion(path: Path, id: string) { return this.rpc.call<void>("deleteVersion", path, id); }
   convertLosses(path: Path, markdown: boolean) { return this.rpc.call<string[]>("convertLosses", path, markdown); }
   convert(path: Path, markdown: boolean) { return this.rpc.call<{ warnings: string[] }>("convert", path, markdown); }

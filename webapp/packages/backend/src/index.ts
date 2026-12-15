@@ -50,6 +50,9 @@ export interface SyncState {
 
 /** What 导入思源笔记 did (fdl_core `siyuan::Report`), `top` the folder to show. */
 /** A page linking to another (`Backend.backlinks`). */
+/** 设置 › 版本历史, as `Backend.localHistory` reads it. */
+export interface LocalHistory { keep: boolean; limit: number; count: number; bytes: number }
+
 export interface Backlink {
   path: Path; title: string; icon: string | null; kind: string; snippet: string;
   lines: { block: number; text: string; parts: { text: string; link: Path | null }[] }[];
@@ -115,6 +118,21 @@ export interface Backend {
   restoreVersion?(path: Path, id: string): Promise<Opened>;
   /** 保存当前版本: false when the newest version already has this text. */
   saveVersion?(path: Path): Promise<boolean>;
+  /** 设置 › 编辑 › 版本历史 (the desktop's settings.rs `history_rows`), every top-level folder's history
+   *  here at once: 保存本机历史版本, 保留份数 (1–30, 20 unless set), what 清除本机历史版本 would delete. */
+  localHistory?(): Promise<LocalHistory>;
+  /** Off (asked first: 「不再保存本机历史版本？」) keeps the versions there; only new ones stop. On at once. */
+  setKeepsHistory?(on: boolean): Promise<void>;
+  /** Clamped to 1–30, the number kept back; fewer trims each page's versions to it now, the newest kept. */
+  setHistoryLimit?(n: number): Promise<number>;
+  /** 清除本机历史版本 (asked first, with `localHistory`'s count and bytes): every version kept in this
+   *  browser, named ones too. The pages and the cloud's history stay (not `clearHistory`, the cloud's). */
+  clearLocalHistory?(): Promise<void>;
+  /** 关于 › 导入最新的开始指南 (the desktop's transfer.rs `import_guides`): this build's guides, in the
+   *  interface's language, as a new folder 「Quiet 指南」/「Quiet Guide」 (numbered when taken) first at
+   *  the top of `root` (else the first top-level folder); what is there stays as it was. The folder,
+   *  to show in the sidebar with its first page opened (toast 「已导入「{folder}」到「{root}」」). */
+  importGuides?(root?: Path): Promise<Path>;
   /** 删除 a version (版本历史's row menu; history.rs `delete_selected_version`). */
   deleteVersion?(path: Path, id: string): Promise<void>;
   /** What 转换为 Markdown would drop (keys of @quiet/core's `CONVERT_LOSSES`): none, convert straight away;

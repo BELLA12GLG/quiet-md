@@ -134,6 +134,21 @@ export class Library {
   saveVersion(id: DocId): boolean { return this.lib.saveVersion(id) }
   /** 恢复 a version (the present kept as one first); the page as it now is, as DocxXML. */
   restoreVersion(id: DocId, name: string): string { return this.lib.restoreVersion(id, name) }
+  /** 设置 › 版本历史 (the desktop's settings.rs `history_rows`): 保存本机历史版本, on unless turned off. */
+  keepsHistory(): boolean { return this.lib.keepsHistory() }
+  /** Off keeps the versions there (they can be cleared); only new ones stop. */
+  setKeepsHistory(on: boolean): void { this.lib.setKeepsHistory(on) }
+  /** 保留份数, 1–30 (20 unless set). */
+  historyLimit(): number { return this.lib.historyLimit() }
+  /** Clamped to 1–30, the number kept back; fewer trims each page's versions to it now, the newest kept. */
+  setHistoryLimit(n: number): number { return this.lib.setHistoryLimit(n) }
+  /** What 清除本机历史版本 would delete (its dialog's 「{count} 个版本（{size}）将被删除，无法恢复。」). */
+  historyUsage(): { count: number; bytes: number } { return JSON.parse(this.lib.historyUsage()) }
+  /** 清除本机历史版本: every version kept here, named ones too; the pages and the cloud's history stay. */
+  clearHistory(): void { this.lib.clearHistory() }
+  /** 导入最新的开始指南: `bundle` (/guides/{lang}.bin) as a new folder `title` (「Quiet 指南」/「Quiet
+   *  Guide」, numbered when taken) first at this library's top, what is here untouched. Its id. */
+  importGuides(bundle: Uint8Array, title: string): DocId { return this.lib.importGuides(bundle, title) }
   /** 删除 a version (the desktop's history.rs `delete_selected_version`). */
   deleteVersion(id: DocId, name: string): void { this.lib.deleteVersion(id, name) }
   /** What 转换为 Markdown would drop (`CONVERT_LOSSES` has the words); none for 转换为 Quiet 文档. */
