@@ -74,7 +74,13 @@ export class ShellStore {
     await this.refresh();
     this.loaded = true;
     const url = this.browser ? location.pathname + location.search : "/";
-    const asked = fromUrl(url, this.roots);
+    let asked = fromUrl(url, this.roots);
+    // a page the address names that the library no longer has (gone from this browser, or from another
+    // device): its top-level folder's page instead of 「无法打开这篇文档」, as the restored tabs drop theirs
+    if (asked && (asked.t === "doc" || asked.t === "folder") && asked.path !== rootOf(asked.path) && !this.byPath.has(asked.path)) {
+      const top = rootOf(asked.path);
+      asked = this.roots.some((r) => r.path === top) ? { t: "folder", path: top } : null;
+    }
     const home = this.roots[0] ? { t: "folder" as const, path: this.roots[0].path } : { t: "settings" as const, page: "general" as const };
     // 启动时打开 › 上次文档 (app.rs `open_start`): the tabs and panes as they were left; a page the
     // address names comes forward in them, or opens beside them in a new tab
