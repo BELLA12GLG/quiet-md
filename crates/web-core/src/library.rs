@@ -4,7 +4,7 @@
 //! webapp/packages/core/src/library.ts. A page opened for editing goes to the main thread as
 //! DocxXML whatever its file is (`open_doc`), and comes back the same way (`save_doc`), so
 //! Markdown files keep what only the library knows of them (column widths, folds, comments).
-use fdl_core::store::{DocKind, Entry, Store};
+use fdl_core::store::{DocKind, Entry, Place, Store};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -30,8 +30,9 @@ impl Library {
     fn entry(&self, e: &Entry) -> Value {
         json!({
             "id": e.id, "title": e.title, "icon": e.icon, "kind": kind_name(self.store.kind(&e.id)), "markdown": self.store.is_markdown(&e.id),
-            "folder": e.meta.folder.is_some(), "parent": e.meta.parent, "pinned": e.meta.pinned, "created": e.meta.created, "modified": e.meta.modified,
-            "order": e.meta.order, "note": e.note, "tags": e.tags, "path": e.meta.rel,
+            "folder": e.meta.folder.is_some(), "parent": e.meta.parent, "pinned": e.meta.pinned, "created": e.meta.created * 1000, "modified": e.meta.modified * 1000,
+            // Its place among its siblings as the sidebar sorts them (`Meta::place`): 0 never placed by hand.
+            "order": e.meta.place().1, "note": e.note, "tags": e.tags, "path": e.meta.rel,
         })
     }
 
@@ -96,6 +97,28 @@ impl Library {
         }
     }
 
+    /// A new page's name when it has no title (`model::untitled`), in the interface's language:
+    /// the desktop sets it from its settings, the web from its strings.
+    pub fn set_untitled(name: &str) {
+        let name = name.trim();
+        if !name.is_empty() && name != fdl_core::model::untitled() { fdl_core::model::set_untitled(Box::leak(name.to_string().into_boxed_str())) }
+    }
+
+    /// A drop in the sidebar or a folder page: `id` into folder `parent` (None: the top), before
+    /// `before` (one of its children; None: last), its siblings numbered by hand (`move_in_tree`).
+    pub fn move_to(&mut self, id: &str, parent: Option<&str>, before: Option<&str>) -> Result<(), String> {
+        self.store.move_in_tree(id, parent, before).map_err(err)
+    }
+
+    /// The same into another top-level folder (`Store::move_across`): the page or the folder with
+    /// all it holds, its pictures and attachments too.
+    pub fn move_across(&mut self, to: &mut Library, id: &str, parent: Option<&str>, before: Option<&str>) -> Result<(), String> {
+        self.store.move_across(&mut to.store, id, parent, Place::Before(before.map(str::to_string))).map_err(err)
+    }
+
+    /// 保存当前版本: false when the newest version already has this text.
+    pub fn save_version(&mut self, id: &str) -> Result<bool, String> { self.store.save_version_now(id).map_err(err) }
+
     pub fn rename(&mut self, id: &str, title: &str) -> Result<(), String> { self.store.rename(id, title).map(|_| ()).map_err(err) }
     pub fn set_parent(&mut self, id: &str, parent: Option<&str>) -> Result<(), String> { self.store.set_parent(id, parent).map(|_| ()).map_err(err) }
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.set_pinned(id, on).map_err(err) }
@@ -104,7 +127,7 @@ impl Library {
     pub fn purge(&mut self, id: &str) -> Result<(), String> { self.store.purge(id).map_err(err) }
 
     pub fn list_trash(&mut self) -> Value {
-        Value::Array(self.store.list_trash().iter().map(|t| json!({ "id": t.id, "title": t.title, "icon": t.icon, "deleted": t.deleted, "parent": t.parent })).collect())
+        Value::Array(self.store.list_trash().iter().map(|t| json!({ "id": t.id, "title": t.title, "icon": t.icon, "deleted": t.deleted * 1000, "parent": t.parent })).collect())
     }
 
     pub fn versions(&self, id: &str) -> Value {
