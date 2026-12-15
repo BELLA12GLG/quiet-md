@@ -1,0 +1,10 @@
+@import "tailwindcss";
+@import "@quiet/ui/styles.css";
+@source "../src";
+@source "../../web/src";
+
+/* A phone's edges: the notch and the home indicator are the system's; the app's chrome keeps clear of them. */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px); }
+html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+body { padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); }
+.q-safe-bottom { padding-bottom: var(--safe-bottom); }
