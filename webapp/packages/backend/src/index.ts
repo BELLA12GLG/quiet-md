@@ -1,7 +1,8 @@
 // Where files live and how they sync, one implementation per host: the browser (L6: the sync
 // Worker over OPFS, fdl_core's Store and sync in wasm), the phone (L9: Tauri, fdl_core natively on
 // real files) and the agent panel (L10: MCP tools/call to the local `quiet` CLI). The views only
-// know this interface. Changing it goes through the lead session (L0).
+// know this interface. Kept by the platform line (L6/L9/L10/L11); additions are fine, a change to
+// what is here is told to every line first.
 
 export type Path = string;
 
@@ -33,25 +34,42 @@ export interface SyncState {
 
 export interface Version { id: string; at: number; device: string; size: number }
 
+export interface Trashed { path: Path; title: string; icon: string | null; deleted: number; parent: Path | null }
+
+/** What `save` rejects with. `saved`: the host has already merged the edit in (three-way, against the
+ *  gen it was opened at) and written the merge: take `conflict` in as the document's new state, no
+ *  further save needed. Without it the save didn't happen: merge `conflict` and save again. */
+export interface Conflict { conflict: Opened; saved?: boolean }
+
 export interface Backend {
   readonly host: "web" | "mobile" | "panel";
   ready(): Promise<void>;
   roots(): Promise<Root[]>;
   list(root: Path): Promise<Entry[]>;
   open(path: Path): Promise<Opened>;
-  /** Write a document; resolves with the new gen, or rejects with `{ conflict: Opened }` to merge. */
+  /** Write a document; resolves with the new gen, or rejects with a `Conflict`. */
   save(path: Path, bytes: Uint8Array, baseGen: number): Promise<number>;
+  /** The view is done with the document (the host may drop what it kept for merging). */
+  close(path: Path): Promise<void>;
   create(folder: Path, title: string, kind: Entry["kind"]): Promise<Entry>;
   rename(path: Path, title: string): Promise<Path>;
+  /** Within one root. `before`: a place in the folder's order, where the host keeps one (else ignored). */
   move(paths: Path[], to: Path, before?: Path): Promise<void>;
   trash(paths: Path[]): Promise<void>;
+  /** 废纸篓 of a root, newest first; `restore` gives it back (false: its place is gone, it went to the root); `purge` for good. */
+  listTrash(root: Path): Promise<Trashed[]>;
+  restore(path: Path): Promise<boolean>;
+  purge(path: Path): Promise<void>;
   pin(path: Path, on: boolean): Promise<void>;
   /** A picture or attachment as a URL the page can show (blob: on the web). */
   assetUrl(doc: Path, src: string): Promise<string>;
   putAsset(doc: Path, name: string, bytes: Uint8Array): Promise<string>;
+  /** Titles and text; `block`: the block that matched, where the host knows it. */
   search(query: string, limit?: number): Promise<{ path: Path; title: string; snippet: string; block?: string }[]>;
   versions(path: Path): Promise<Version[]>;
   version(path: Path, id: string): Promise<Opened>;
+  /** Make an old version the current one (itself a new version); the document as it is now. */
+  restoreVersion(path: Path, id: string): Promise<Opened>;
   /** Changes made elsewhere (sync, another tab, the desktop app, an agent). */
   onChange(cb: (paths: Path[]) => void): () => void;
   sync(): SyncState;

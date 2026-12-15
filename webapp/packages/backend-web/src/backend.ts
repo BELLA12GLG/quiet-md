@@ -3,7 +3,7 @@
 // worker, and keeps what the sync worker says of the account, the folders' sync and end-to-end
 // encryption, for the shell and Settings › Sync (`WebState`, `onState`). Signing in is the site's
 // (cloud/web `/auth/*`, the session cookie); signing out clears this browser's copies first.
-import type { Backend, Entry, Opened, Path, Root, SyncState, Version } from "@quiet/backend";
+import type { Backend, Conflict, Entry, Opened, Path, Root, SyncState, Trashed, Version } from "@quiet/backend";
 import { Rpc } from "./rpc";
 import type { EngineState, LibEvent, OpenedLib, PageToSync, SyncToPage, Unlock } from "./protocol";
 import { OPFS_ROOT } from "./protocol";
@@ -173,7 +173,7 @@ export class WebBackend implements Backend {
   async save(path: Path, bytes: Uint8Array, baseGen: number): Promise<number> {
     const r = await this.rpc.call<{ gen: number; merged: string | null }>("save", path, bytes, baseGen);
     // Changed outside since it was opened: saved merged; the editor takes the merge in (`receive`).
-    if (r.merged) throw { conflict: { bytes: new TextEncoder().encode(r.merged), gen: r.gen, kind: "xml" } satisfies Opened, saved: true };
+    if (r.merged) throw { conflict: { bytes: new TextEncoder().encode(r.merged), gen: r.gen, kind: "xml" }, saved: true } satisfies Conflict;
     return r.gen;
   }
   close(path: Path) { return this.rpc.call<void>("close", path); }
@@ -198,7 +198,7 @@ export class WebBackend implements Backend {
   versions(path: Path) { return this.rpc.call<Version[]>("versions", path); }
   version(path: Path, id: string) { return this.rpc.call<Opened>("version", path, id); }
   restoreVersion(path: Path, id: string) { return this.rpc.call<Opened>("restoreVersion", path, id); }
-  listTrash(root: Path) { return this.rpc.call<{ path: Path; title: string; icon: string | null; deleted: number; parent: Path | null }[]>("listTrash", root); }
+  listTrash(root: Path) { return this.rpc.call<Trashed[]>("listTrash", root); }
   restore(path: Path) { return this.rpc.call<boolean>("restore", path); }
   purge(path: Path) { return this.rpc.call<void>("purge", path); }
   onChange(cb: (paths: Path[]) => void) { this.changes.add(cb); return () => void this.changes.delete(cb); }
