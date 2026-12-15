@@ -1,0 +1,133 @@
+/* 表格 (src/editor/table.rs). Colours and the text are the document theme's variables (--doc-table-*,
+   --doc-th-bg, --q-table-*…); the table's inner geometry isn't exported yet and is written here with its
+   source (the 飞书 values, the default theme's; craft's in brackets). */
+.qb-table { display: flex; position: relative; }
+/* The scroller's padding leaves room for the bars and pins (its clip would cut them off); negative
+   margins keep the block's bounds on the table itself. */
+.qb-table-outer { position: relative; flex: 1; min-width: 0; margin: -26px -12px -12px -26px; }
+.qb-table-scroll { overflow-x: auto; overflow-y: hidden; padding: 16px 12px 12px 16px; -webkit-overflow-scrolling: touch; }
+.qb-table-inner { display: flex; flex-direction: column; }
+/* 表注: one centred line above the table, as wide as the grid. */
+.qb-table-caption { cursor: text; text-align: center; color: var(--q-text-caption); overflow-wrap: anywhere; }
+.qb-table-grid { position: relative; display: grid; }
+.qb-table-grid[data-cellsel] .qb-table-cell { user-select: none; -webkit-user-select: none; }
+
+/* A cell: the theme's padding (--doc-cell-*: 8/8/9 Feishu, 10/9/9 craft). */
+.qb-table-cell { position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--doc-cell-pt, 8px) var(--doc-cell-px, 8px) var(--doc-cell-pb, 9px); border: 0 solid var(--doc-table-line); border-right-width: 1px; border-bottom-width: 1px; font-size: var(--doc-table-size, 14px); line-height: var(--doc-table-line-height, 20px); }
+.qb-table-body { min-width: 0; }
+.qb-table-body > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+/* 自动换行 off: one line a row, cut with an ellipsis. */
+.qb-table-body[data-nowrap] :is(p, h1, h2, h3, h4, h5, h6, li, div) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qb-table-selbg { position: absolute; inset: 0; background: var(--q-selection); pointer-events: none; }
+.qb-table-filling { position: absolute; inset: 0; border: 0 dashed var(--q-primary); pointer-events: none; }
+.qb-table-whole { position: absolute; left: var(--table-bar, 10px); top: var(--table-bar, 10px); right: 0; bottom: 0; background: var(--q-block-hover); pointer-events: none; }
+
+/* Row and column bars: grey while the table is active, blue where selected. */
+.qb-table-seg { position: relative; }
+/* The pinned header row (`Sticky`): it and the column bar come down by --qb-pin (set as the page
+   scrolls), over the rows going under it, with a band of the page's colour above it from 26.5 over its
+   top (no higher than 10.5 over the table's). */
+.qb-table-grid .qb-pin { transform: translateY(var(--qb-pin, 0px)); }
+.qb-table-grid[data-stuck] .qb-pin { z-index: 5; }
+.qb-table-grid[data-stuck] .qb-table-cseg.qb-pin { z-index: 6; }
+/* (the resizers and the insert line stay over it) */
+.qb-table-grid[data-stuck] .qb-table-resizer, .qb-table-grid[data-stuck] > .qb-table-insline { z-index: 7; }
+.qb-table-band { display: none; position: absolute; left: -16px; right: 0; z-index: 5; pointer-events: none; background: var(--q-bg-body);
+  --qb-band: max(calc(var(--qb-pin, 0px) + var(--table-bar, 10px) - var(--table-sticky-top, 26px) - 0.5px), calc(-0.5px - var(--table-bar, 10px)));
+  top: var(--qb-band); height: calc(var(--table-bar, 10px) + var(--qb-pin, 0px) - var(--qb-band)); }
+.qb-table-grid[data-stuck] .qb-table-band { display: block; }
+.qb-table-cseg { height: var(--table-bar, 10px); }
+.qb-table-seg[data-active] { cursor: default; }
+.qb-table-seg[data-active]:not([data-on]):hover { background: var(--q-table-bar-hover) !important; }
+.qb-table-cseg[data-first] { border-top-left-radius: 4px; } .qb-table-cseg[data-last] { border-top-right-radius: 4px; }
+.qb-table-rseg[data-first] { border-top-left-radius: 4px; } .qb-table-rseg[data-last] { border-bottom-left-radius: 4px; }
+.qb-table-corner { grid-row: 1; grid-column: 1; width: var(--table-bar, 10px); height: var(--table-bar, 10px); padding: 0; border: 0; border-radius: 2px; background: transparent; cursor: default; }
+.qb-table-corner:hover, .qb-table-corner[data-state=open] { background: var(--q-table-bar-hover); }
+
+/* A line's grip: six dots on a small card, shown while its segment is hovered or its line selected. */
+.qb-table-grip-row { position: absolute; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.qb-table-grip-row.qb-c { left: 0; right: 0; top: -1px; height: 12px; }
+.qb-table-grip-row.qb-r { top: 0; bottom: 0; left: -1px; width: 12px; }
+.qb-table-grip { display: flex; align-items: center; justify-content: center; gap: 2px; box-sizing: border-box; border-radius: 3px; background: var(--q-bg-body); border: 1px solid var(--doc-table-line); cursor: grab; pointer-events: auto; visibility: hidden; }
+.qb-c .qb-table-grip { width: 20px; height: 12px; flex-direction: column; }
+.qb-r .qb-table-grip { width: 12px; height: 20px; }
+.qb-table-grip > span { display: flex; gap: 2px; }
+.qb-c .qb-table-grip > span { flex-direction: row; } .qb-r .qb-table-grip > span { flex-direction: column; }
+.qb-table-grip > span::before, .qb-table-grip > span::after, .qb-table-grip > span { --d: radial-gradient(circle, var(--q-text-placeholder) 1px, transparent 1.2px); }
+.qb-c .qb-table-grip > span { width: 10px; height: 2px; background: var(--d) 0 0 / 4px 2px repeat-x; }
+.qb-r .qb-table-grip > span { width: 2px; height: 10px; background: var(--d) 0 0 / 2px 4px repeat-y; }
+.qb-table-seg:hover .qb-table-grip, .qb-table-grip-row[data-on] .qb-table-grip { visibility: visible; }
+
+/* Insert pins: an unmarked zone over each boundary; hovered, a round "+" growing from its centre. */
+.qb-table-zone { position: absolute; z-index: 3; cursor: pointer; }
+.qb-table-plus { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--q-primary-500); color: var(--primary-foreground, white); display: flex; align-items: center; justify-content: center; animation: qb-table-grow .15s ease-out; }
+@keyframes qb-table-grow { from { transform: scale(0); } to { transform: scale(1); } }
+.qb-table-insline { position: absolute; z-index: 3; background: var(--q-primary-500); pointer-events: none; }
+
+/* Column resizers: 10px zones whose right edge is 3px past each border. */
+.qb-table-resizer { position: absolute; top: var(--table-bar, 10px); bottom: 0; width: var(--table-bar, 10px); z-index: 2; cursor: col-resize; touch-action: none; }
+.qb-table-resizer > span { display: block; margin-left: 5px; width: 2px; height: 100%; }
+.qb-table-resizer[data-idle]:hover > span, .qb-table-resizer[data-live] > span { background: var(--q-primary-500); }
+.qb-table-dragcover { position: fixed; inset: 0; z-index: 40; cursor: col-resize; }
+.qb-table-dragcover[data-kind=move] { cursor: grabbing; } .qb-table-dragcover[data-kind=fill] { cursor: crosshair; }
+
+/* Moving lines: the place they left shaded, their shadow where they ride. */
+.qb-table-left { position: absolute; background: var(--q-fill-hover); pointer-events: none; }
+.qb-table-lifted { position: absolute; background: var(--q-bg-body); box-shadow: var(--shadow-toast); pointer-events: none; z-index: 1; }
+
+/* 填充柄 and its options. */
+.qb-table-knob { position: absolute; right: -4.5px; bottom: -4.5px; width: 8px; height: 8px; box-sizing: border-box; border-radius: 1px; background: var(--q-primary); border: 1px solid var(--q-bg-body); cursor: crosshair; z-index: 4; touch-action: none; }
+.qb-table-fillanchor { display: none; }
+.qb-table-fillopts { position: fixed; z-index: 44; }
+.qb-table-fillbtn { width: 22px; height: 22px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: var(--q-bg-body); color: var(--q-icon); box-shadow: var(--shadow-popover); }
+.qb-table-fillbtn:hover { background: var(--q-fill-hover); }
+
+/* A side the scroll cuts: a closing line and a shade inward (measured in Feishu: the border colour,
+   then black 5% → 0 over 10px; deeper in the dark, as table.rs paints it, 35%). */
+.qb-table-edge { position: absolute; width: 11px; pointer-events: none; z-index: 3; }
+.qb-table-edge.qb-l { left: 0; border-left: 1px solid var(--doc-table-line); background: linear-gradient(90deg, rgb(0 0 0 / 5%), transparent); }
+.qb-table-edge.qb-r { right: 0; border-right: 1px solid var(--doc-table-line); background: linear-gradient(270deg, rgb(0 0 0 / 5%), transparent); }
+[data-theme=dark] .qb-table-edge.qb-l { background: linear-gradient(90deg, rgb(0 0 0 / 35%), transparent); }
+[data-theme=dark] .qb-table-edge.qb-r { background: linear-gradient(270deg, rgb(0 0 0 / 35%), transparent); }
+
+.qb-table-capfield { width: 100%; box-sizing: border-box; border: 0; outline: none; background: transparent; padding: 0; font: inherit; color: var(--q-text); text-align: center; }
+.qb-table-capfield::placeholder { color: var(--q-text-placeholder); }
+.qb-table-capmath .katex { font-size: 1em; }
+
+/* The toolbar over selected cells: the popover's face, p-1, items 4 apart. */
+.qb-table-toolbar { max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; position: fixed; z-index: 45; display: flex; align-items: center; gap: 4px; padding: 4px; height: 40px; box-sizing: border-box; border-radius: var(--g-menu-r, 10px); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-popover); }
+.qb-table-toolbar .qb-btn-icon { width: 32px; height: 32px; }
+.qb-table-toolbar .qb-table-toggle { width: 36px; }
+.qb-table-drop { height: 32px; padding: 0 6px; gap: 4px; }
+.qb-table-tsep { width: 1px; height: 16px; background: var(--border); flex: none; }
+.qb-table-del[data-danger] { color: var(--destructive, var(--q-danger)); }
+.qb-table-keys { opacity: .7; margin-left: 4px; }
+.qb-table-md { opacity: .7; }
+.qb-table-split { display: inline-flex; }
+.qb-table-toolbar .qb-table-chev { width: 20px; }
+.qb-table-glyph { display: inline-flex; align-items: center; justify-content: center; border-radius: 2px; line-height: 1; }
+.qb-table-swatch > .qb-font { border: 1px solid var(--q-swatch-border); }
+@media (max-width: 480px) { .qb-table-toolbar .qb-table-toggle { width: 32px; } .qb-table-toolbar { gap: 2px; } }
+
+/* 单元格背景颜色 (230 wide): 2 × 8 swatches and 恢复默认. */
+.qb-table-bgpanel.qb-popover { width: 230px; box-sizing: border-box; padding: 4px 10px 12px; }
+.qb-table-bgtitle { margin: 7px 0 4px; font-size: 12px; line-height: 20px; color: var(--q-text); }
+.qb-table-swatches { display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 4px; }
+.qb-table-swatch { width: 26px; height: 26px; padding: 0; box-sizing: border-box; border: 2px solid transparent; border-radius: 4px; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.qb-table-swatch[data-on] { border-color: var(--q-primary-500); }
+.qb-table-swatch > span { width: 22px; height: 22px; border-radius: 2px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+.qb-table-swatch > .qb-none { border: 1px solid var(--q-swatch-border); background: var(--q-bg-body); color: var(--q-block-placeholder); }
+.qb-table-swatch[data-on] > .qb-none { border: 0; }
+.qb-table-reset { width: 100%; margin-top: 12px; }
+
+/* A switch in a menu row (自动换行, 标题行). */
+.qb-table-switch { float: right; margin-top: 2px; width: 28px; height: 16px; border-radius: 8px; background: var(--switch-off, var(--input)); position: relative; }
+.qb-table-switch > span { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--background, white); transition: left .15s; }
+.qb-table-switch[data-on] { background: var(--primary); }
+.qb-table-switch[data-on] > span { left: 14px; }
+.qb-row-label:has(.qb-table-switch) { overflow: visible; }
+
+/* A phone: the pins are a finger's width; no resizers (a column is sized on a computer). */
+@media (pointer: coarse) {
+  .qb-table-seg[data-active]:not([data-on]):hover { background: inherit; }
+}

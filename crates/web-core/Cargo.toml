@@ -11,6 +11,12 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# The library (`Store`) and its in-memory file system, for the Worker's own build
+# (webapp/packages/core/scripts/build-wasm.sh builds quiet_library with it, quiet_core without):
+# the page's engine stays small.
+library = []
+
 [dependencies]
 fdl_core = { path = "../core", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }

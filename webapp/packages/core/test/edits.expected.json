@@ -1,0 +1,122 @@
+[
+  {
+    "anchor": {
+      "offset": 8,
+      "unit": 2
+    },
+    "docxml": "<title>标题</title>\n<p>你好世界😀</p>\n<p>第二行<br/>软回车后</p>\n",
+    "head": {
+      "offset": 8,
+      "unit": 2
+    },
+    "name": "chinese, emoji and enter"
+  },
+  {
+    "anchor": {
+      "offset": 12,
+      "unit": 6
+    },
+    "docxml": "<title>T</title>\n<h1>标题一</h1>\n<ul>\n  <li>项目\n    <ul>\n      <li>第二项</li>\n    </ul>\n  </li>\n</ul>\n<checkbox done=\"false\">待办</checkbox>\n<p>这是 <b>粗体</b> 和 <code>代码</code></p>\n<pre lang=\"plaintext\"><code>let a = 1;\nb</code></pre>\n",
+    "head": {
+      "offset": 12,
+      "unit": 6
+    },
+    "name": "markdown shortcuts"
+  },
+  {
+    "anchor": {
+      "offset": 10,
+      "unit": 1
+    },
+    "docxml": "<title>T</title>\n<p><a href=\"https://quiet.md\"><del>hello</del></a> <span text-color=\"red\" background-color=\"light-yellow\"><b><em>世界 并c</em></b></span>ond</p>\n",
+    "head": {
+      "offset": 10,
+      "unit": 1
+    },
+    "name": "marks, colours, links over a range"
+  },
+  {
+    "anchor": {
+      "offset": 1,
+      "unit": 2
+    },
+    "docxml": "<title>T</title>\n<checkbox done=\"true\">a</checkbox>\n<pre lang=\"\"><code>b</code></pre>\n<blockquote>\n  <h3 align=\"center\">c</h3>\n</blockquote>\n",
+    "head": {
+      "offset": 1,
+      "unit": 2
+    },
+    "name": "turn into, align, todo, fold"
+  },
+  {
+    "anchor": {
+      "offset": 0,
+      "unit": 1
+    },
+    "docxml": "<title>T</title>\n<p>two four</p>\n",
+    "head": {
+      "offset": 0,
+      "unit": 1
+    },
+    "name": "delete forward, word back, to start"
+  },
+  {
+    "anchor": {
+      "offset": 0,
+      "unit": 1
+    },
+    "docxml": "<title>T</title>\n<ul>\n  <li>b</li>\n  <li>c</li>\n</ul>\n<p>a</p>\n",
+    "head": {
+      "offset": 0,
+      "unit": 1
+    },
+    "name": "moves and block selection"
+  },
+  {
+    "anchor": {
+      "offset": 3,
+      "unit": 8
+    },
+    "docxml": "<title>T</title>\n<p>前</p>\n<h2>小标题</h2>\n<ol>\n  <li>一</li>\n  <li>二</li>\n</ol>\n<blockquote>\n  <p>引用<b>粗</b>和<em>斜</em></p>\n  <ul>\n    <li>x纯文本 **不转**</li>\n  </ul>\n  <hr/>\n  <p>插入的</p>\n</blockquote>\n<p>后</p>\n",
+    "head": {
+      "offset": 3,
+      "unit": 8
+    },
+    "name": "paste markdown, html and text"
+  },
+  {
+    "anchor": {
+      "offset": 0,
+      "unit": 1
+    },
+    "docxml": "<title>T</title>\n<p><u>a<latex>E=mc^2</latex></u>😀<button action=\"OpenLink\" src=\"https://quiet.md\" background-color=\"light-blue\">打开</button>b</p>\n",
+    "head": {
+      "offset": 2,
+      "unit": 1
+    },
+    "name": "inline objects"
+  },
+  {
+    "anchor": {
+      "offset": 2,
+      "unit": 2
+    },
+    "docxml": "<title>T</title>\n<p>x一</p>\n<p>二五</p>\n",
+    "head": {
+      "offset": 2,
+      "unit": 2
+    },
+    "name": "undo and redo"
+  },
+  {
+    "anchor": {
+      "offset": 0,
+      "unit": 4
+    },
+    "docxml": "<title>T</title>\n<ul>\n  <li>a\n    <ul>\n      <li>b</li>\n      <li>c</li>\n    </ul>\n  </li>\n</ul>\n<table>\n  <colgroup><col width=\"100\"/><col width=\"100\"/></colgroup>\n  <tbody>\n    <tr><td><p></p></td><td><p>2下一格</p></td></tr>\n    <tr><td><p></p></td><td><p>4</p></td></tr>\n  </tbody>\n</table>\n",
+    "head": {
+      "offset": 0,
+      "unit": 4
+    },
+    "name": "indent, outdent, tables of the fixture"
+  }
+]
