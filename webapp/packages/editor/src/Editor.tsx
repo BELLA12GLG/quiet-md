@@ -25,6 +25,7 @@ import { EmojiPicker } from "./overlays/EmojiPicker";
 import { MentionPanel, docMatches, mentionQuery, type MentionState } from "./overlays/Mention";
 import { CoverPanel, DocCover, useCover } from "./cover";
 import { RefsList } from "./refs";
+import { docVars, themeType } from "./prefs";
 import { FindBar } from "./overlays/Find";
 import { textElOf } from "./input/dom";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
@@ -814,6 +815,12 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const roots = session.roots();
   const cover = useCover(api);
   const titleSpans = session.title();
+  // 外观 › 文档 over the look's own type (prefs.ts); 标题 隐藏 leaves out a title with text while the caret
+  // is elsewhere (render.rs title_hidden)
+  const doc = hooks?.doc;
+  const docStyle = useMemo(() => docVars(doc, themeType(look)), [doc, look]);
+  const inTitle = useSyncExternalStore(l => store.subscribeSelection(l), () => session.selection().head.block === TITLE);
+  const titleHidden = doc?.title === "hidden" && titleSpans.length > 0 && !inTitle;
   const titleContent = useStableText(api, TITLE, () => <>{renderSpans(titleSpans, TITLE, undefined, api)}{!titleSpans.length && <br data-skip="" />}</>);
   const onlyEmpty = roots.length === 1 && session.block(roots[0]!).kind.t === "text" && session.block(roots[0]!).spans.length === 0;
   const hb = hover ? (() => { try { return session.block(hover.id) } catch { return null } })() : null;
@@ -821,7 +828,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
   return (
     <Ctx.Provider value={api}>
-      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onPointerDown={onPointerDownWrap} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
+      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} data-scaled={docStyle["--q-k"] ? "" : undefined} style={{ ...docStyle, ...(room ? { paddingRight: room } : null) } as React.CSSProperties} onPointerDown={onPointerDownWrap} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
         {find && <FindBar api={api} replace={find.replace} nonce={find.nonce} changed={changed.current} exec={exec} onClose={() => setFind(null)} />}
         <DocCover api={api} />
         {marqueeBox && <div className="q-marquee" style={marqueeBox} />}
@@ -837,7 +844,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
               {!session.icon() && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={addIcon}><Icon name="smile-plus" size={16} />{t("添加图标")}</Button>}
               {!cover && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={e => { const el = e.currentTarget; setCoverPick(p => p ? null : el) }}><Icon name="image" size={16} />{t("添加封面")}</Button>}
             </div>}
-            <div className="q-title-row" data-block={TITLE}>
+            <div className="q-title-row" data-block={TITLE} data-hidden={titleHidden || undefined}>
               {session.icon() && (api.readOnly
                 ? <span className="q-icon" contentEditable={false}>{session.icon()}</span>
                 : <Tip label={t("更换图标")} side="top"><span className="q-icon" contentEditable={false} data-open={emoji?.target === null || undefined}

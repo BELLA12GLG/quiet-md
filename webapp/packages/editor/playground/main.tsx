@@ -2,7 +2,7 @@
 // ?keybar=1 (the phone key bar without a keyboard), ?engine=mock (the mock DocSession in ./mock instead of fdl_core in wasm, L1),
 // ?blocks=0 (without L3's rich blocks, @quiet/blocks: the editor's own fallbacks), ?trace=1 (the input layer's events
 // and ops on the page, for a real phone or tablet with no inspector).
-import type { Backlink } from "../src/api";
+import type { Backlink, DocPrefs } from "../src/api";
 import * as React from "react";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -122,8 +122,18 @@ function Playground({ engine }: { engine: Engine }) {
   );
 }
 
+// ?p.size=large&p.line=loose&p.title=small…: 设置 › 外观 › 文档 as the shell passes it (EditorHooks.doc)
+const DOC_PREFS = (() => {
+  const keys = [...q.keys()].filter(k => k.startsWith("p."));
+  if (!keys.length) return undefined;
+  const d: Record<string, string | boolean> = { size: "", line: "", gap: "", width: "standard", font: "", codeFont: "", title: "", imageWidth: "", imageAlign: "", commentPane: "" };
+  for (const k of keys) { const v = q.get(k)!; d[k.slice(2)] = v === "1" ? true : v === "0" ? false : v }
+  return d as unknown as DocPrefs;
+})();
+
 const HOOKS = {
   user: "韩梅梅",
+  doc: DOC_PREFS,
   openDoc: (id: string) => console.info("openDoc", id),
   docTitle: (id: string) => ({ "d-guide": "入门指南（实时标题）", p1: "会议纪要", p2: "读书笔记", f1: "工作" } as Record<string, string>)[id] ?? null,
   docIcon: (id: string) => (id === "d-guide" ? "📘" : null),

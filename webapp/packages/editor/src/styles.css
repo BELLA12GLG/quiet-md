@@ -55,6 +55,8 @@
   --q-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono", monospace;
   --q-font: -apple-system, BlinkMacSystemFont, "Quiet Han", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --q-width: 820px; --q-side: 66px;
+  /* the title's size and line (标题 小 takes a first heading's where smaller: prefs.ts) */
+  --q-title-size: 34px; --q-title-line: 55.25px;
 
   /* palette (assets/themes/craft.css, src/theme.rs) */
   --q-c-gray: #868b90; --q-c-red: #cb0424; --q-c-orange: #d97c00; --q-c-yellow: #d4a100; --q-c-green: #008658; --q-c-blue: #003fa1; --q-c-purple: #4a00d9;
@@ -138,7 +140,13 @@
 @container q (max-width: 599px) { .q-header { padding-top: 20px; } }
 /* Han widened as the desktop's cascade widens it at this size (@quiet/ui styles.css, "Quiet Han"). */
 .q-title { font-family: -apple-system, BlinkMacSystemFont, "Quiet Han Title", var(--q-font); }
-.q-title { font-size: 34px; line-height: 55.25px; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
+.q-title { font-size: var(--q-ts, var(--q-title-size)); line-height: var(--q-tl, var(--q-title-line)); font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 正文字号 off the theme's (prefs.ts docVars): its type scaled to whole pixels, margins as they are (themes::doc_len) */
+.q-editor[data-scaled] .q-title { font-size: round(calc(var(--q-ts, var(--q-title-size)) * var(--q-k)), 1px); line-height: round(calc(var(--q-tl, var(--q-title-line)) * var(--q-k)), 1px); }
+.q-editor[data-scaled] .q-heading { font-size: round(calc(var(--q-hs) * var(--q-k)), 1px); line-height: round(calc(var(--q-hl) * var(--q-k)), 1px); }
+.q-editor[data-scaled] .q-heading .q-text { min-height: round(calc(var(--q-hl) * var(--q-k)), 1px); }
+/* 标题 隐藏 (render.rs title_hidden): out of sight, still where ↑ from the first line goes */
+.q-title-row[data-hidden] { height: 0; overflow: hidden; opacity: 0; }
 .q-title-row { display: flex; align-items: flex-start; }
 .q-icon { width: 40px; height: 40px; border-radius: 6px; margin: 7.6px 6px 0 0; font-size: 34px; line-height: 40px; text-align: center; flex: none; user-select: none; }
 .q-icon:hover { background: var(--q-fill-hover); }
