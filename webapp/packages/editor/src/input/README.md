@@ -58,6 +58,10 @@ input.exec(op); input.flush(); input.destroy();
 
 - **iOS 26 Safari, Korean 2-set:** no composition events at all. Each jamo is `deleteContentBackward`
   of the syllable plus `insertText` of the new one (or `insertReplacementText`). Rule 1 handles it.
+- **An IME that unmarks and re-sends (#748's analysis of the desktop app):** compositionend commits the
+  syllable, then a plain non-composing `insertText` with the same text arrives at the same caret. The
+  pipeline cancels that one insert (same block, same offset, same text, within 100 ms and before the
+  next key or composition); a syllable composed again on purpose goes through a composition and is kept.
 - **iOS 26 Safari, pinyin / kana:** `deleteCompositionText` and `insertFromComposition` arrive
   *before* compositionend with `isComposing` true; Return confirms kana without a paragraph.
 - **iOS autocorrect** = `insertReplacementText`; a tapped spelling suggestion = `insertText` over a

@@ -60,6 +60,10 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
   let structural = false;
   /** A beforeinput we could not cancel, replayed if the browser broke the structure doing it. */
   let intent: Intent | null = null;
+  // The text a composition just committed, for one keystroke: some IMEs (Korean, the way #748 shows
+  // it in the desktop app) unmark the syllable and then send the same text again as a plain
+  // insertText. That second insert is dropped. Cleared by the next key, composition or 100 ms.
+  let committed: { block: BlockId; offset: number; text: string; at: number } | null = null;
   /** A mark was toggled at a collapsed caret: the next typed text must go through the core. */
   let pendingMarks = false;
   let applying = false;
@@ -243,6 +247,10 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
     if (composing || e.isComposing || COMPOSITION.has(type)) return;
     const sel = domSelection();
     if (!sel) return;
+    if (type === "insertText" && repeatsCommit(e.data, sel)) {
+      committed = null;
+      if (e.cancelable) { e.preventDefault(); trace(`dropped repeat of the committed composition ${JSON.stringify(e.data)}`); return }
+    }
     const ranges = e.getTargetRanges?.() ?? [];
     const target = ranges[0] ? rangeSel(ranges[0]) : null;
     if (nativeOk(type, e, sel, target)) return;
@@ -281,6 +289,12 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
     if (type.startsWith("format") && sel.anchor.block === sel.head.block && sel.anchor.offset === sel.head.offset) pendingMarks = true;
   }
 
+  function repeatsCommit(data: string | null, sel: Selection) {
+    const c = committed;
+    if (!c || !data || data !== c.text || performance.now() - c.at > 100) return false;
+    return sel.anchor.block === c.block && sel.head.block === c.block && sel.anchor.offset === c.offset && sel.head.offset === c.offset;
+  }
+
   function pasteOp(dt: DataTransfer | null): Op {
     const html = dt?.getData("text/html") || undefined;
     const text = dt?.getData("text/plain") || undefined;
@@ -296,6 +310,7 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
 
   function onCompositionStart(e: CompositionEvent) {
     trace(`compositionstart data=${JSON.stringify(e.data)}`);
+    committed = null;
     flush();
     // A composition over a selection across blocks or over an inline object: delete it through the
     // core first, so the browser composes in plain text of one block (ProseMirror does the same).
@@ -319,11 +334,16 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
     // Commit now: Korean ends one syllable and starts the next in the same keystroke, so waiting
     // for `input` would read the next syllable's first jamo too. Events Safari sends after this
     // (deleteCompositionText / insertFromComposition) re-write the same text: read back, no change.
+    const block = compBlock;
     flush();
     compBlock = null;
+    const s = domSelection();
+    committed = e.data && block !== null && s && s.head.block === block && s.anchor.offset === s.head.offset
+      ? { block, offset: s.head.offset, text: e.data, at: performance.now() } : null;
   }
 
   function onKeyDown(e: KeyboardEvent) {
+    if (e.keyCode !== 229 && !e.isComposing) committed = null;
     if (e.isComposing || e.keyCode === 229 || composing) return;
     const mod = isMac ? e.metaKey : e.ctrlKey;
     const k = e.key.toLowerCase();
