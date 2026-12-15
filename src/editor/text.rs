@@ -1067,6 +1067,10 @@ impl Element for RichTextElement {
             }
             (SharedString::from(text), runs)
         };
+        // #731: inline code takes room of its own beside the words, its chip's padding plus a
+        // gap (飞书's `margin: 0 2px`), rather than the chip spilling onto its neighbours.
+        let code_room = code_edge(&self.spec);
+        let code_spans: Vec<Range<usize>> = if self.text.is_empty() || self.spec.mono || self.spec.breaks.is_some() { vec![] } else { code_ranges(&self.text) };
         let wrap = self.spec.wrap;
         let spacing = px(self.spec.letter_spacing);
         let justify = self.align == Align::Justify;
@@ -1093,7 +1097,7 @@ impl Element for RichTextElement {
             {
                 return size(known.width.unwrap_or(if fit { p.width } else { px(0.) }), p.height);
             }
-            let custom = spacing != px(0.) || !eq_src.is_empty() || breaks.is_some() || justify;
+            let custom = spacing != px(0.) || !eq_src.is_empty() || breaks.is_some() || justify || !code_spans.is_empty();
             let mut lines = window
                 .text_system()
                 .shape_text(text.clone(), font_size, &runs, if custom { None } else { wrap_width }, None)
@@ -1127,7 +1131,8 @@ impl Element for RichTextElement {
                     let rows = b(&l.text);
                     break_line(&mut l, &rows);
                 } else if custom {
-                    adjust_line(&mut l, spacing, &line_eqs, start, wrap_width, justify);
+                    let edges: Vec<(usize, Pixels)> = code_spans.iter().flat_map(|r| [r.start, r.end]).filter(|&i| i >= start && i <= start + len).map(|i| (i - start, px(code_room))).collect();
+                    adjust_line(&mut l, spacing, &line_eqs, start, wrap_width, justify, &edges);
                 }
                 let (ascent, descent) = metrics;
                 // A line in the text's font alone keeps its own (the same, to rounding).
@@ -1298,11 +1303,13 @@ impl Element for RichTextElement {
         // Inline code chips behind the text: a grey chip with a 1pt rim,
         // radius 3, 4.5pt beyond the glyphs.
         if !self.text.is_empty() && !self.spec.mono {
-            for (range, m) in self.text.spans() {
-                if !m.code {
-                    continue;
-                }
-                for r in layout.rects_for(range) {
+            let room = if bidi::has_rtl(&self.text.text) { px(0.) } else { px(code_edge(&self.spec)) };
+            for range in code_ranges(&self.text) {
+                let rects = layout.rects_for(range);
+                let last = rects.len().saturating_sub(1);
+                for (k, r) in rects.into_iter().enumerate() {
+                    // The end's room lies past the last glyph (#731): the chip stops a gap short of it.
+                    let r = if k == last { Bounds::from_corners(r.origin, point(r.right() - room, r.bottom())) } else { r };
                     let inset = if crate::settings::feishu() { px(3.) } else { ((r.size.height - px(self.spec.size * 1.32)) / 2.).max(px(0.)) };
                     let (pad, radius) = (theme::style().num("code.pad"), theme::style().num("code.radius"));
                     let r = Bounds::from_corners(point(r.left() - px(pad), r.top() + inset), point(r.right() + px(pad), r.bottom() - inset));
@@ -1756,7 +1763,23 @@ fn widen_rtl_runs(src: &LineLayout, ls: Pixels, eqs: &[(usize, f32)]) -> (Vec<Sh
 /// stand-in glyph to the equation's advance, and redo the wrapping on the
 /// adjusted positions. Justified lines then widen the gaps of every row but
 /// the last one.
-fn adjust_line(line: &mut WrappedLine, ls: Pixels, eqs: &[&EqGeom], start: usize, wrap_width: Option<Pixels>, justify: bool) {
+/// The inline code spans of `text`, neighbours merged (a span half bold is one chip).
+fn code_ranges(text: &RichText) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = vec![];
+    for (r, m) in text.spans() {
+        if !m.code || r.is_empty() { continue }
+        match out.last_mut() { Some(l) if l.end == r.start => l.end = r.end, _ => out.push(r) }
+    }
+    out
+}
+
+/// Room inline code takes on each side of its glyphs: the chip's padding and the gap past it.
+const CODE_GAP: f32 = 2.;
+fn code_edge(spec: &TextSpec) -> f32 {
+    if spec.mono { 0. } else { theme::style().num("code.pad") + CODE_GAP }
+}
+
+fn adjust_line(line: &mut WrappedLine, ls: Pixels, eqs: &[&EqGeom], start: usize, wrap_width: Option<Pixels>, justify: bool, edges: &[(usize, Pixels)]) {
     let text = line.text.clone();
     let src = line.unwrapped_layout.clone();
     if bidi::has_rtl(&text) {
@@ -1776,6 +1799,7 @@ fn adjust_line(line: &mut WrappedLine, ls: Pixels, eqs: &[&EqGeom], start: usize
     let mut n = 0;
     let mut acc = px(0.);
     for (i, ch) in text.char_indices() {
+        acc += edges.iter().filter(|e| e.0 == i).map(|e| e.1).sum::<Pixels>();
         shift[i] = acc;
         n += 1;
         acc += ls;
@@ -1783,6 +1807,7 @@ fn adjust_line(line: &mut WrappedLine, ls: Pixels, eqs: &[&EqGeom], start: usize
             acc += px(e.adv) - (x_at(i + ch.len_utf8()) - x_at(i));
         }
     }
+    acc += edges.iter().filter(|e| e.0 == text.len()).map(|e| e.1).sum::<Pixels>();
     shift[text.len()] = acc;
     let _ = n;
     let runs = src
