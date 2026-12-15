@@ -145,6 +145,10 @@
 .q-editor[data-scaled] .q-title { font-size: round(calc(var(--q-ts, var(--q-title-size)) * var(--q-k)), 1px); line-height: round(calc(var(--q-tl, var(--q-title-line)) * var(--q-k)), 1px); }
 .q-editor[data-scaled] .q-heading { font-size: round(calc(var(--q-hs) * var(--q-k)), 1px); line-height: round(calc(var(--q-hl) * var(--q-k)), 1px); }
 .q-editor[data-scaled] .q-heading .q-text { min-height: round(calc(var(--q-hl) * var(--q-k)), 1px); }
+/* 文档信息 (reading.rs info_row_el): 12 under the title, 8 over the blocks; 14 / 22 caption text, 20 apart */
+.q-info { display: flex; padding: 12px 0 8px; }
+.q-info-row { display: flex; align-items: center; gap: 20px; padding: 2px 0; font-size: 14px; line-height: 22px; color: var(--q-caption); user-select: none; }
+.q-info-row[data-menu] { cursor: pointer; }
 /* 标题 隐藏 (render.rs title_hidden): out of sight, still where ↑ from the first line goes */
 .q-title-row[data-hidden] { height: 0; overflow: hidden; opacity: 0; }
 .q-title-row { display: flex; align-items: flex-start; }

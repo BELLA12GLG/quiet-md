@@ -2,7 +2,7 @@
 // ?keybar=1 (the phone key bar without a keyboard), ?engine=mock (the mock DocSession in ./mock instead of fdl_core in wasm, L1),
 // ?blocks=0 (without L3's rich blocks, @quiet/blocks: the editor's own fallbacks), ?trace=1 (the input layer's events
 // and ops on the page, for a real phone or tablet with no inspector).
-import type { Backlink, DocPrefs } from "../src/api";
+import type { Backlink, DocPrefs, InfoRow } from "../src/api";
 import * as React from "react";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -132,9 +132,14 @@ const DOC_PREFS = (() => {
   return d as unknown as DocPrefs;
 })();
 
+let INFO_ROW: InfoRow = { hidden: false, created: false, modified: true };
+
 const HOOKS = {
   user: "韩梅梅",
   doc: DOC_PREFS,
+  // 文档信息: made three days ago, changed yesterday; what the row shows kept here as the shell keeps it in meta
+  docInfo: () => ({ created: Math.floor(Date.now() / 1000) - 3 * 86400, modified: Math.floor(Date.now() / 1000) - 86400, row: INFO_ROW }),
+  setInfoRow: (r: InfoRow) => { INFO_ROW = r; console.info("setInfoRow", JSON.stringify(r)) },
   openDoc: (id: string) => console.info("openDoc", id),
   docTitle: (id: string) => ({ "d-guide": "入门指南（实时标题）", p1: "会议纪要", p2: "读书笔记", f1: "工作" } as Record<string, string>)[id] ?? null,
   docIcon: (id: string) => (id === "d-guide" ? "📘" : null),

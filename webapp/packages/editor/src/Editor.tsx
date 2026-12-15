@@ -26,6 +26,7 @@ import { MentionPanel, docMatches, mentionQuery, type MentionState } from "./ove
 import { CoverPanel, DocCover, useCover } from "./cover";
 import { RefsList } from "./refs";
 import { docVars, themeType } from "./prefs";
+import { InfoLine, shownAgain, useDocInfo } from "./info";
 import { FindBar } from "./overlays/Find";
 import { textElOf } from "./input/dom";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
@@ -821,6 +822,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const docStyle = useMemo(() => docVars(doc, themeType(look)), [doc, look]);
   const inTitle = useSyncExternalStore(l => store.subscribeSelection(l), () => session.selection().head.block === TITLE);
   const titleHidden = doc?.title === "hidden" && titleSpans.length > 0 && !inTitle;
+  const [info, setInfoRow] = useDocInfo(api, changed.current);
+  const infoHidden = !!info?.row.hidden && !!hooks?.setInfoRow;
   const titleContent = useStableText(api, TITLE, () => <>{renderSpans(titleSpans, TITLE, undefined, api)}{!titleSpans.length && <br data-skip="" />}</>);
   const onlyEmpty = roots.length === 1 && session.block(roots[0]!).kind.t === "text" && session.block(roots[0]!).spans.length === 0;
   const hb = hover ? (() => { try { return session.block(hover.id) } catch { return null } })() : null;
@@ -840,9 +843,10 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
           onDragOver={onDragOver} onDragLeave={() => setFileOver(false)} onDrop={onDrop}>
           <div className="q-header">
             {/* 添加图标 on hover (cover.rs header_entries); a Markdown file has none */}
-            {!api.readOnly && !api.markdown && (!session.icon() || !cover) && <div className="q-header-entries" contentEditable={false} data-on={coverPick ? "" : undefined}>
+            {!api.readOnly && !api.markdown && (!session.icon() || !cover || infoHidden) && <div className="q-header-entries" contentEditable={false} data-on={coverPick ? "" : undefined}>
               {!session.icon() && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={addIcon}><Icon name="smile-plus" size={16} />{t("添加图标")}</Button>}
               {!cover && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={e => { const el = e.currentTarget; setCoverPick(p => p ? null : el) }}><Icon name="image" size={16} />{t("添加封面")}</Button>}
+              {infoHidden && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={() => setInfoRow(shownAgain(info!.row))}><Icon name="doc-info" size={16} />{t("展示文档信息")}</Button>}
             </div>}
             <div className="q-title-row" data-block={TITLE} data-hidden={titleHidden || undefined}>
               {session.icon() && (api.readOnly
@@ -853,6 +857,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
                 {titleContent}
               </div>
             </div>
+            <InfoLine api={api} info={info} set={setInfoRow} />
           </div>
           <BlockList key={rootKey} ids={roots} depth={0} />
           {PageEnd && <PageEnd editor={api} />}
