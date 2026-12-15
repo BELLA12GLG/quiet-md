@@ -10,7 +10,7 @@ import { useCtx } from "./ctx";
 import { useShell } from "./store";
 import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
 import { createRows, type MenuRow } from "./menus";
-import { askDelete, copyLink, download, duplicate, link, make, pin, saveTemplate } from "./actions";
+import { askDelete, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate } from "./actions";
 import type { OpenDoc } from "./docs";
 import { ThumbBlockView } from "./readonly";
 import { isDarkNow } from "./theme";
@@ -89,12 +89,14 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
     { label: e?.pinned ? t("从“置顶”移除", "Remove from Pinned") : t("添加到“置顶”", "Add to Pinned"), icon: e?.pinned ? "pin-off" : "pin", run: () => void pin(c, path, !e?.pinned) },
     { label: t("新建子文档", "New child page"), icon: "plus", run: () => void make(c, "doc", path) },
     "sep",
-    { label: t("在新窗口中打开", "Open in New Window"), icon: "copy", run: () => window.open(link(c, { t: "doc", path }), "_blank") },
+    // no 在新窗口中打开: docmenu.rs leaves it out on the web and a phone (one window)
     { label: t("创建副本", "Duplicate"), icon: "copy", run: () => void duplicate(c, path) },
     { label: t("存为模板", "Save as Template"), icon: "template", run: () => void saveTemplate(c, path) },
     "sep",
+    // 复制 › as docmenu.rs's (复制为 Markdown; no file paths on the web), and the web's own link
     { label: t("复制", "Copy"), icon: "copy", sub: [
-      { label: t("复制链接", "Copy Link"), run: () => void copyLink(c, { t: "doc", path }) },
+      { label: t("复制为 Markdown", "Copy as Markdown"), icon: "doc-md", shortcut: "⌘ ⇧ C", run: () => void copyMarkdown(c, path) },
+      { label: t("复制链接", "Copy Link"), icon: "link", run: () => void copyLink(c, { t: "doc", path }) },
     ] },
     { label: t("导出", "Export"), icon: "export", sub: [
       { label: t("下载", "Download"), run: () => void download(c, path) },
