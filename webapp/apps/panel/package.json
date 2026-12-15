@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node test/panel.mjs",
+    "e2e": "node test/panel.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": { "@quiet/backend": "*", "@quiet/blocks": "*", "@quiet/core": "*", "@quiet/editor": "*", "@quiet/ui": "*", "react": "^19.2.0", "react-dom": "^19.2.0" },
