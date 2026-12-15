@@ -88,10 +88,9 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
   return (
     <div className={cn("flex flex-col gap-px", !first && "mt-3")}>
       <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <div data-row-path={path} data-row-heading="1" data-row-folder="1" data-row-open={open ? "1" : "0"} data-depth={0} data-testid="root-heading"
+        <ContextMenuTrigger render={<div data-row-path={path} data-row-heading="1" data-row-folder="1" data-row-open={open ? "1" : "0"} data-depth={0} data-testid="root-heading"
             className={cn("group relative flex cursor-default items-center pl-1.5", ROW, selected || lit ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
-            onClick={(e) => s.open({ t: "folder", path }, { newTab: e.metaKey || e.ctrlKey })} onAuxClick={(e) => e.button === 1 && s.open({ t: "folder", path }, { newTab: true, background: true })}>
+            onClick={(e) => s.open({ t: "folder", path }, { newTab: e.metaKey || e.ctrlKey })} onAuxClick={(e) => e.button === 1 && s.open({ t: "folder", path }, { newTab: true, background: true })} />}>
             {c.ui.renaming === path ? <RenameField path={path} title={root.name} heading /> : <>
               <span className="min-w-0 shrink truncate pl-0.5 text-[length:var(--ui-font)] leading-[30px] font-semibold text-[var(--q-sidebar-section)]">{root.name}</span>
               {root.locked && <Glyph name="lock" size={12} className="ml-1 text-[var(--q-icon)]" />}
@@ -103,8 +102,7 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
               <div className="flex-1" />
               <RowButtons path={path} folder menuOpen={menu} setMenu={setMenu} root />
             </>}
-          </div>
-        </ContextMenuTrigger>
+          </ContextMenuTrigger>
         <MenuRows kind="context" rows={rootRows(c, path)} />
       </ContextMenu>
       {open && s.sorted(path).map((e) => <Branch key={e.path} e={e} depth={0} />)}
@@ -225,13 +223,12 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
     : <Glyph name={folder ? (drop === "into" ? "folder-input" : "folder") : KIND_GLYPH[e.kind]} size={18} className="text-[var(--q-icon)]" />;
   return (
     <ContextMenu onOpenChange={setMenu}>
-      <ContextMenuTrigger asChild>
-        <div data-row-path={pinnedRow ? undefined : e.path} data-row-folder={hasKids ? "1" : "0"} data-row-open={open ? "1" : "0"} data-depth={depth + 1} data-testid="tree-row" data-title={e.title} data-selected={selected || undefined}
+      <ContextMenuTrigger render={<div data-row-path={pinnedRow ? undefined : e.path} data-row-folder={hasKids ? "1" : "0"} data-row-open={open ? "1" : "0"} data-depth={depth + 1} data-testid="tree-row" data-title={e.title} data-selected={selected || undefined}
           className={cn("group relative flex w-full cursor-default items-center pr-1", ROW,
             selected || drop === "into" || menu ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
           style={{ paddingLeft: 6 + 14 * depth }}
           onClick={go} onAuxClick={(ev) => { if (ev.button === 1) s.open(target, { newTab: true, background: true }); }}
-          onPointerDown={(ev) => !renaming && !pinnedRow && pressToCarry(ev, () => ({ paths: [e.path], label: e.title || t("未命名", "Untitled"), icon: folder ? "folder" : KIND_GLYPH[e.kind] }), (x, y) => aimAt(x, y, [e.path]), (cr) => void land(c, cr))}>
+          onPointerDown={(ev) => !renaming && !pinnedRow && pressToCarry(ev, () => ({ paths: [e.path], label: e.title || t("未命名", "Untitled"), icon: folder ? "folder" : KIND_GLYPH[e.kind] }), (x, y) => aimAt(x, y, [e.path]), (cr) => void land(c, cr))} />}>
           {drop === "before" && <span className="pointer-events-none absolute -top-px right-1 left-1 h-0.5 rounded bg-[var(--q-primary)]" />}
           {drop === "after" && <span className="pointer-events-none absolute right-1 -bottom-px left-1 h-0.5 rounded bg-[var(--q-primary)]" />}
           <span className={cn("relative flex size-5 flex-none items-center justify-center", hasKids && !pinnedRow && "rounded-[5px] hover:bg-[var(--q-sidebar-hover)]")}
@@ -244,8 +241,7 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
             <span className={cn("min-w-0 flex-1 truncate pl-[9px] text-[length:var(--ui-font)] leading-[30px] transition-[margin]", selected ? "text-[var(--q-sidebar-text-on)]" : "text-[var(--q-sidebar-text)]",
               menu ? (folder ? "mr-[52px]" : "mr-7") : folder ? "group-hover:mr-[52px]" : "group-hover:mr-7", selected && !folder && "mr-7")}>{e.title || t("未命名", "Untitled")}</span>}
           {!renaming && <RowButtons path={e.path} folder={folder} menuOpen={menu} setMenu={setMenu} />}
-        </div>
-      </ContextMenuTrigger>
+        </ContextMenuTrigger>
       <MenuRows kind="context" rows={rowRows(c, e.path)} />
     </ContextMenu>
   );
@@ -256,15 +252,15 @@ function RowButtons({ path, folder, menuOpen, setMenu, visible = false, root = f
   const c = useCtx();
   const [add, setAdd] = useState(false);
   const show = menuOpen || add || visible;
-  const btn = "flex size-6 items-center justify-center rounded-[7px] text-[var(--q-icon)] hover:bg-[var(--q-sidebar-hover)] data-[state=open]:bg-[var(--q-sidebar-hover)]";
+  const btn = "flex size-6 items-center justify-center rounded-[7px] text-[var(--q-icon)] hover:bg-[var(--q-sidebar-hover)] data-popup-open:bg-[var(--q-sidebar-hover)]";
   return (
     <div className={cn("absolute inset-y-0 right-1 flex items-center gap-0.5", show ? "opacity-100" : "opacity-0 group-hover:opacity-100")} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
       <DropdownMenu onOpenChange={setMenu}>
-        <DropdownMenuTrigger asChild><button className={btn} aria-label={t("更多", "More")} data-testid="row-more"><Glyph name="ellipsis" size={16} /></button></DropdownMenuTrigger>
+        <DropdownMenuTrigger render={<button className={btn} aria-label={t("更多", "More")} data-testid="row-more" />}><Glyph name="ellipsis" size={16} /></DropdownMenuTrigger>
         <MenuRows kind="dropdown" rows={root ? rootRows(c, path) : rowRows(c, path, { dots: true })} />
       </DropdownMenu>
       {folder && <DropdownMenu onOpenChange={setAdd}>
-        <DropdownMenuTrigger asChild><button className={btn} aria-label={t("新建", "New")} data-testid="row-add"><Glyph name="plus" size={16} /></button></DropdownMenuTrigger>
+        <DropdownMenuTrigger render={<button className={btn} aria-label={t("新建", "New")} data-testid="row-add" />}><Glyph name="plus" size={16} /></DropdownMenuTrigger>
         <MenuRows kind="dropdown" rows={createRows(c, path)} />
       </DropdownMenu>}
     </div>

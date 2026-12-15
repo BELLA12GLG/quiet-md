@@ -157,11 +157,9 @@ function OptionsPick({ field, value, set }: { field: Field; value: string; set: 
   const toggle = (n: string) => set((names.includes(n) ? names.filter(x => x !== n) : [...names, n]).join(", "));
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <button className="flex h-7 min-w-0 flex-1 items-center gap-1 overflow-hidden rounded-md border border-input px-2 text-sm">
+      <PopoverTrigger render={<button className="flex h-7 min-w-0 flex-1 items-center gap-1 overflow-hidden rounded-md border border-input px-2 text-sm" />}>
           {names.length === 0 ? <span className="text-placeholder">{t("请选择选项", "Pick options")}</span> : names.map(n => <Badge key={n} chip={opts.find(o => o.name === n)?.color ?? 9}>{n}</Badge>)}
-        </button>
-      </PopoverTrigger>
+        </PopoverTrigger>
       <PopoverContent padded={false} className="w-60">
         <Command><CommandInput placeholder={t("搜索", "Search")} /><CommandList><CommandEmpty>{t("无结果", "No results")}</CommandEmpty><CommandGroup>
           {opts.map(o => <CommandItem key={o.id} value={o.name} onSelect={() => toggle(o.name)}><Badge chip={o.color}>{o.name}</Badge>{names.includes(o.name) && <CheckIcon className="ml-auto size-4" />}</CommandItem>)}
@@ -180,7 +178,7 @@ function DateCond({ meta, cond: c, set }: { meta: Meta; cond: Cond; set: (c: Con
   const key = `${c.date ?? "exact"}${days ? ":n" : ""}`;
   const exact = (c.date ?? "exact") === "exact" || days;
   return <>
-    <Select value={key} onValueChange={v => { const [r, n] = v.split(":"); set({ ...c, date: r as DateRef, value: n ? (days ? c.value : "14") : (days ? "" : c.value) }) }}>
+    <Select value={key} onValueChange={v => { if (v === null) return; const [r, n] = v.split(":"); set({ ...c, date: r as DateRef, value: n ? (days ? c.value : "14") : (days ? "" : c.value) }) }}>
       <SelectTrigger size="sm" className={exact ? "w-[132px] shrink-0" : "flex-1"}><SelectValue /></SelectTrigger>
       <SelectContent>{refs.map(([r, d]) => <SelectItem key={`${r}${d ? ":n" : ""}`} value={`${r}${d ? ":n" : ""}`}>{label(r, d)}</SelectItem>)}</SelectContent>
     </Select>

@@ -38,10 +38,10 @@ export function RecordPanel({ session, table, view, meta, records, rec, version,
         <span className="text-xs text-muted-foreground tabular-nums">{i >= 0 ? `${i + 1} / ${records.length}` : ""}</span>
         <span className="flex-1" />
         {!readOnly && <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button size="icon-sm" variant="ghost" aria-label={t("更多", "More")}><EllipsisIcon /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={t("更多", "More")} />}><EllipsisIcon /></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem icon={<CopyIcon />} label={t("创建副本", "Duplicate")} onSelect={() => { const d = exec({ op: "duplicateRecords", t: table.id, ids: [rec] }); if (d.ids?.[0] !== undefined) onGo(d.ids[0]) }} />
-            <DropdownMenuItem variant="destructive" icon={<BinIcon />} label={t("删除记录", "Delete record")} onSelect={() => { const next = records[i + 1] ?? records[i - 1]; exec({ op: "removeRecords", t: table.id, ids: [rec] }); if (next !== undefined) onGo(next); else onClose() }} />
+            <DropdownMenuItem icon={<CopyIcon />} label={t("创建副本", "Duplicate")} onClick={() => { const d = exec({ op: "duplicateRecords", t: table.id, ids: [rec] }); if (d.ids?.[0] !== undefined) onGo(d.ids[0]) }} />
+            <DropdownMenuItem variant="destructive" icon={<BinIcon />} label={t("删除记录", "Delete record")} onClick={() => { const next = records[i + 1] ?? records[i - 1]; exec({ op: "removeRecords", t: table.id, ids: [rec] }); if (next !== undefined) onGo(next); else onClose() }} />
           </DropdownMenuContent>
         </DropdownMenu>}
         <Button size="icon-sm" variant="ghost" aria-label={t("关闭", "Close")} onClick={onClose}><XIcon /></Button>

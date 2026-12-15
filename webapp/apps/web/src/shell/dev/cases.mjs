@@ -273,7 +273,7 @@ test("FL-009", "按最近访问排序", async (p) => {
   const t = await cardTitles(p);
   expect(t[0] === opened, `${opened} / ${t.join("|")}`);
   await p.getByTestId("folder-view").click(); await wait(p, 300);
-  expect(await p.getByTestId("sort-visited").getAttribute("data-state") === "checked");
+  expect(await p.getByTestId("sort-visited").getAttribute("data-checked") !== null);
 });
 test("FL-010", "仅此文件夹单独排序", async (p) => {
   await rootPage(p);

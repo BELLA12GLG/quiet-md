@@ -35,7 +35,7 @@ function InlineSub({ r, D, icon }: { r: Row; D: boolean; icon?: React.ReactNode 
   const [open, setOpen] = useState(false);
   const I = D ? DropdownMenuItem : ContextMenuItem;
   return <>
-    <I icon={icon} disabled={r.disabled} aria-expanded={open} data-testid="menu-inline-sub" onSelect={(e) => { e.preventDefault(); setOpen((o) => !o); }}>
+    <I icon={icon} disabled={r.disabled} aria-expanded={open} data-testid="menu-inline-sub" closeOnClick={false} onClick={() => setOpen((o) => !o)}>
       <span className="min-w-0 flex-1 truncate">{r.label}</span>
       <Glyph name={open ? "chevron-down" : "chevron-right"} size={12} className="ml-auto flex-none text-[var(--q-icon)]" />
     </I>
@@ -56,10 +56,10 @@ function Row({ r, D }: { r: MenuRow; D: boolean }) {
   }
   if (r.checked !== undefined) {
     const C = D ? DropdownMenuCheckboxItem : ContextMenuCheckboxItem;
-    return <C icon={icon} label={r.label} checked={r.checked} disabled={r.disabled} data-testid={r.testid} onSelect={(e: Event) => { if (r.keep) e.preventDefault(); r.run?.(); }} />;
+    return <C icon={icon} label={r.label} checked={r.checked} disabled={r.disabled} data-testid={r.testid} closeOnClick={!r.keep} onClick={() => r.run?.()} />;
   }
   const I = D ? DropdownMenuItem : ContextMenuItem;
-  return <I icon={icon} label={r.label} shortcut={r.shortcut} disabled={r.disabled} data-testid={r.testid} variant={r.destructive ? "destructive" : "default"} onSelect={(e: Event) => { if (r.keep) e.preventDefault(); r.run?.(); }} />;
+  return <I icon={icon} label={r.label} shortcut={r.shortcut} disabled={r.disabled} data-testid={r.testid} variant={r.destructive ? "destructive" : "default"} closeOnClick={!r.keep} onClick={() => r.run?.()} />;
 }
 
 /** The kinds the 新建 menu makes, in order (数据库 above 画板, the maintainer 2026-11-25). */
