@@ -12,7 +12,7 @@ import type { Backend } from "@quiet/backend";
 import type { EditorApi, EditorHooks } from "./api";
 import { EditorStore } from "./store";
 import { BlockList, Ctx, kindIcon, renderSpans } from "./blocks";
-import { BLOCK_SEL, collapsed, domToPos, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
+import { BLOCK_SEL, collapsed, domToPos, inTableCell, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
 import { handleKey, blockText } from "./keymap";
 import { onCopy, onPaste, insertFiles } from "./clipboard";
 import { dropAt, indicatorFor, type Drop, type Indicator } from "./drag";
@@ -372,7 +372,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     const w = wrap.getBoundingClientRect();
     let best: HTMLElement | null = null;
     for (const el of Array.from(root.querySelectorAll<HTMLElement>(BLOCK_SEL))) {
-      if (el.dataset.kind === "column" || el.closest("td,th") || !el.offsetParent) continue;
+      if (el.dataset.kind === "column" || inTableCell(el) || !el.offsetParent) continue;
       const r = el.getBoundingClientRect();
       if (e.clientY < r.top - 6 || e.clientY > r.bottom + 6 || e.clientX < r.left - 90 || e.clientX > r.right + 20) continue;
       // the row a pointer is on: its own line, not its children's

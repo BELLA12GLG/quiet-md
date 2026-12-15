@@ -5,7 +5,7 @@
 import type { BlockId, BlockKind, Op, Pos } from "@quiet/core";
 import { TITLE } from "@quiet/core";
 import type { EditorApi } from "./api";
-import { BLOCK_SEL, textEl } from "./positions";
+import { BLOCK_SEL, inTableCell, textEl } from "./positions";
 
 const collapsed = (s: { anchor: Pos; head: Pos }) => s.anchor.block === s.head.block && s.anchor.offset === s.head.offset;
 
@@ -53,7 +53,7 @@ function visibleBlocks(api: EditorApi): BlockId[] {
   const root = api.root();
   if (!root) return [];
   return Array.from(root.querySelectorAll<HTMLElement>(BLOCK_SEL))
-    .filter(el => el.dataset.kind !== "column" && el.offsetParent !== null && !el.closest("td,th"))
+    .filter(el => el.dataset.kind !== "column" && el.offsetParent !== null && !inTableCell(el))
     .map(el => +el.dataset.block!);
 }
 

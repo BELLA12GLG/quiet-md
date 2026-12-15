@@ -39,6 +39,7 @@ let highlighter: Highlighter | null = null;
 const tools: ComponentType<FormatToolProps>[] = [];
 const keyHandlers: ((editor: EditorApi, e: KeyboardEvent) => boolean)[] = [];
 let aside: ComponentType<AsideProps> | null = null;
+let commenter: ((editor: EditorApi, at: { blocks?: BlockId[] }) => boolean) | null = null;
 let markClass: ((editor: EditorApi, comments: string[]) => string | null) | null = null;
 const listeners = new Set<() => void>();
 
@@ -58,6 +59,9 @@ export function registerMarkClass(f: (editor: EditorApi, comments: string[]) => 
 export function registerKeyHandler(f: (editor: EditorApi, e: KeyboardEvent) => boolean) { if (!keyHandlers.includes(f)) keyHandlers.push(f) }
 /** The column beside the page (L3's CommentsAside). */
 export function registerAside(C: ComponentType<AsideProps>) { aside = C; for (const l of listeners) l() }
+/** Start a comment (the block menu's 评论: on `blocks`; else on the selection): L3's startComment.
+ *  False: nothing to comment on. Without one the editor sends a "q-comment" event from its root. */
+export function registerCommenter(f: (editor: EditorApi, at: { blocks?: BlockId[] }) => boolean) { commenter = f; for (const l of listeners) l() }
 export function registerFormatTool(C: ComponentType<FormatToolProps>) { if (!tools.includes(C)) tools.push(C); for (const l of listeners) l() }
 
 export const registry = {
@@ -66,10 +70,11 @@ export const registry = {
   highlighter: () => highlighter,
   markClass: () => markClass,
   aside: () => aside,
+  commenter: () => commenter,
   keyHandlers: () => keyHandlers as readonly ((editor: EditorApi, e: KeyboardEvent) => boolean)[],
   formatTools: () => tools as readonly ComponentType<FormatToolProps>[],
   subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l) } },
 };
 
 /** What L3's `install` takes. */
-export const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler, registerAside };
+export const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler, registerAside, registerCommenter };

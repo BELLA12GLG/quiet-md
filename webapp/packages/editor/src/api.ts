@@ -3,7 +3,7 @@ import type { BlockId, Change, DocSession, Op, Pos, Selection } from "@quiet/cor
 import type { Backend } from "@quiet/backend";
 import type { EditorStore } from "./store";
 
-export interface EditorApi {
+export interface EditorApi extends EditorHooks {
   readonly store: EditorStore;
   readonly session: DocSession;
   readonly backend: Backend | null;

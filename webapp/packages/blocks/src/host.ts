@@ -78,6 +78,8 @@ export interface Registry {
   registerMarkClass?(f: (editor: any, comments: string[]) => string | null): void;
   /** A key handler run before the editor's own shortcuts (L2 `registerKeyHandler`); true = handled. */
   registerKeyHandler?(f: (editor: any, e: KeyboardEvent) => boolean): void;
+  /** 评论 from the block menu (on blocks) or the editor's own button (L2 `registerCommenter`). */
+  registerCommenter?(f: (editor: any, at: { blocks?: BlockId[] }) => boolean): void;
   /** The column beside the page (L2 `registerAside`): 评论's pane. */
   registerAside?(C: ComponentType<{ editor: any; tops: Map<string, number>; setRoom(px: number): void }>): void;
 }

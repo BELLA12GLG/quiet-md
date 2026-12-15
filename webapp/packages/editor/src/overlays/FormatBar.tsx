@@ -8,7 +8,7 @@ import type { EditorApi } from "../api";
 import { Icon, MenuItem, Popover, ToolButton, ToolSep, type Anchor } from "../ui";
 import { t } from "../strings";
 import { ALIGNS, TURN_INTO } from "./actions";
-import { ColorPanel } from "./menus";
+import { ColorPanel, comment } from "./menus";
 import { kindIcon } from "../blocks";
 import { isMac } from "../keymap";
 import { registry } from "../registry";
@@ -94,7 +94,7 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
           <ToolButton icon="layout-grid" label={t("更多")} width={32} onClick={e => open("turn", e)} />
           {registry.formatTools().length
             ? registry.formatTools().map((C, i) => <C key={i} editor={api} />)
-            : <ToolButton icon="comment" label={t("评论")} onClick={() => api.root()?.dispatchEvent(new CustomEvent("q-comment", { detail: { selection: api.session.selection() }, bubbles: true }))} />}
+            : <ToolButton icon="comment" label={t("评论")} onClick={() => comment(api, {})} />}
         </div>
       </div>
       {menu && menuAnchor && (

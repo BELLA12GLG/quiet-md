@@ -359,6 +359,39 @@ await check("L3's blocks on the engine: code coloured by fdl_core's lexer, ⌘�
   if (shots) await p.screenshot({ path: `${shots}/l3-comment-pane.png` });
 });
 
+await check("block menu: a table's own (标题行 switch, no turning into), 评论 on a block opens L3's draft", async () => {
+  const p = await page("tables-zh");
+  const tb = p.locator('.q-root [data-kind="table"]').first();
+  await tb.scrollIntoViewIfNeeded();
+  const id = +(await tb.getAttribute("data-block"));
+  const before = await p.evaluate(id => window.__q.session.block(id).kind, id);
+  expect(before.t === "table", "a table: " + before.t);
+  const bb = await tb.boundingBox();
+  await p.mouse.move(bb.x - 20, bb.y + 10);
+  await p.waitForSelector(".q-handle");
+  await p.locator(".q-handle").click();
+  const menu = p.locator(".q-mi", { hasText: "标题行" });
+  await menu.waitFor({ timeout: 3000 });
+  expect(await p.locator(".q-mi", { hasText: "转换为" }).count() === 0 && await p.locator(".q-mi", { hasText: "颜色" }).count() === 0, "no turning into or colours");
+  const on = await menu.locator(".q-mi-switch").getAttribute("aria-checked");
+  await menu.click();
+  const after = await p.evaluate(id => window.__q.session.block(id).kind.headerRows, id);
+  expect((on === "true") === (after === 0), `标题行 toggled: was ${on}, headerRows ${before.headerRows} → ${after}`);
+  expect(await menu.locator(".q-mi-switch").getAttribute("aria-checked") === String(after > 0), "switch follows, menu stays open");
+  if (shots) await p.screenshot({ path: `${shots}/table-block-menu.png` });
+  await p.keyboard.press("Escape");
+  // 评论 from a paragraph's menu
+  const q = await page("empty");
+  await q.click(".q-blocks [data-text]");
+  await q.keyboard.type("block comment");
+  const pb = await q.locator("[data-text]", { hasText: "block comment" }).boundingBox();
+  await q.mouse.move(pb.x + 10, pb.y + 10);
+  await q.waitForSelector(".q-handle");
+  await q.locator(".q-handle").click();
+  await q.locator(".q-mi", { hasText: "评论" }).click();
+  await q.locator(".q-aside textarea").first().waitFor({ timeout: 3000 });
+});
+
 await check("long document: typing stays fast", async () => {
   const p = await page("long");
   await clickEnd(p, "The quick brown fox jumps over the lazy dog 200.");
