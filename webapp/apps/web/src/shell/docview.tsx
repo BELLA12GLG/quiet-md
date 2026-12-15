@@ -72,6 +72,10 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c.docs, path, paneId]);
   const edited = useCallback((ch: Change) => c.docs.edited(path, ch, paneId), [c.docs, path, paneId]);
+  // a phone's 目录: a drawer from the top bar's button, which shows while the page has headings
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [hasOutline, setHasOutline] = useState(false);
+  useEffect(() => { setOutlineOpen(false); }, [path]);
   const width = s.prefs.pageWidth;
   const rows: MenuRow[] = [
     { label: t("页面设置", "Page Setup"), icon: "page-width", sub: [
@@ -101,6 +105,7 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
     { label: t("删除", "Delete"), icon: "bin", destructive: true, run: () => askDelete(c, [path]) },
   ];
   const actions = <>
+    {c.ui.narrow && hasOutline && <Act icon="catalogue-list" label={t("目录", "Outline")} onClick={() => setOutlineOpen((o) => !o)} selected={outlineOpen} testid="open-outline" />}
     <ActMenu icon="plus" label={t("新建", "New")} rows={createRows(c, e?.parent ?? s.root(path)?.path ?? path, { newTab: !c.ui.narrow })} testid="doc-new" />
     <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} testid="open-search" />
     <ActMenu icon="ellipsis" label={t("更多", "More")} rows={rows} testid="doc-more" width="lg" />
@@ -113,7 +118,8 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
       <div className={cn("q-scroll relative min-h-0 flex-1 overflow-y-auto", `q-width-${width}`)} data-testid="doc-scroll">
         {err ? <div className="p-10 text-[14px] text-[var(--q-text-caption)]">{t("无法打开这篇文档", "Couldn't open this document")}: {err}</div>
           : !doc ? <div className="flex h-40 items-center justify-center"><Spinner /></div>
-          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited} />
+          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited}
+              outlineOpen={outlineOpen} onOutlineOpen={setOutlineOpen} onOutlineAvailable={setHasOutline} />
           : <ThumbBlockView session={doc.session} path={path} />}
       </div>
     </div>
