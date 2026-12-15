@@ -87,15 +87,21 @@ jobs:
           cd webapp && npm run build
           npm run build -w @quiet/panel
 
+      - name: The quiet CLI (the table and panel checks read back with it)
+        run: cargo build --locked --profile quick -p quiet_cli --bin quiet
+
       - name: 数据库 end to end
-        run: cd webapp && npm run e2e -w @quiet/table
+        # Against its playground (packages/table/tests/run.mjs); the file it wrote is read back by `quiet table`.
+        run: |
+          cd webapp
+          (npm run playground -w @quiet/table > "$RUNNER_TEMP/table-playground.log" 2>&1 &)
+          for i in $(seq 60); do curl -sf http://localhost:5192/ > /dev/null && break; sleep 1; done
+          QUIET="$GITHUB_WORKSPACE/target/quick/quiet" npm run e2e -w @quiet/table
 
       - name: Agent panel end to end (MCP Apps host stand-in, three CSPs)
         env:
           SHOTS: ${{ runner.temp }}/shots/panel
-        run: |
-          cargo build --locked --profile quick -p quiet_cli --bin quiet
-          cd webapp/apps/panel && QUIET_BIN="$GITHUB_WORKSPACE/target/quick/quiet" node test/panel.mjs
+        run: cd webapp/apps/panel && QUIET_BIN="$GITHUB_WORKSPACE/target/quick/quiet" node test/panel.mjs
 
       - name: Browser backend end to end (local cloud)
         env:
