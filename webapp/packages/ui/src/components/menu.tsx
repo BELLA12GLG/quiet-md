@@ -1,12 +1,25 @@
-// Menus (src/design/menu.rs): shadcn's DropdownMenu and ContextMenu on Radix. A dropdown hangs on its
-// trigger's measured edge (side bottom, align start, sideOffset 4, flipping when it doesn't fit) and
-// is the same wherever the trigger was clicked; a context menu opens at the pointer. Submenus go
-// beside their row (side right, align start), one level only: a menu and its submenu, no deeper
-// (docs: 菜单最多两层). Widths are set by hand, never by the content: `width="sm" | "md" | "lg"`
-// (224 / 256 / 288, `design::menu_w`), so a menu is as wide in every language.
+// Menus (src/design/menu.rs): shadcn's DropdownMenu and ContextMenu on Base UI (upstream/base-vega/
+// dropdown-menu.tsx, context-menu.tsx; the behaviour theirs: keys, typeahead, focus, hover intent,
+// flipping, the open and close animation). A dropdown hangs on its trigger's measured edge (side
+// bottom, align start, sideOffset 4, flipping when it doesn't fit) and is the same wherever the
+// trigger was clicked; a context menu opens at the pointer. Submenus go beside their menu (side
+// right, flipping left), one level only: a menu and its submenu, no deeper (docs: 菜单最多两层).
+// Widths are set by hand, never by the content or the trigger: `width="sm" | "md" | "lg"` (224 /
+// 256 / 288, `design::menu_w`), so a menu is as wide in every language.
+//
+// Differences from shadcn's, and why:
+// - rows take `icon`, `label`, `description`, `shortcut` (the desktop's MenuItem builder) as well as children;
+// - `width` instead of `w-(--anchor-width)` (above); `collisionPadding` is hang.ts's room (8 from the
+//   window, above a phone's keyboard) rather than Base UI's 5;
+// - a submenu sits 4 off its menu's edge with its first row level with the trigger (`design::beside`):
+//   sideOffset 8 (the 4 gap plus the menu's p-1), alignOffset −4; shadcn's touches it (0, −3);
+// - a label works outside a group (a heading over rows), where Base UI's GroupLabel needs one.
 import * as React from "react";
-import { DropdownMenu as DM, ContextMenu as CM } from "radix-ui";
+import { Menu as M } from "@base-ui/react/menu";
+import { ContextMenu as CM } from "@base-ui/react/context-menu";
 import { cn } from "../lib/utils";
+import { useRoom } from "./hang";
+import { usePortalBox } from "./theme";
 import { menuSurface, row, label, separator, MenuShortcut, MenuText, Check, ChevronRight, Dot } from "./menu-parts";
 
 export { MenuShortcut };
@@ -34,124 +47,117 @@ function bits({ icon, label: l, description, shortcut, inset, children }: RowBit
     </>
   );
 }
-
+/** Base UI's `label` is the text typeahead matches; ours is what the row shows. */
+const typeahead = (l: React.ReactNode) => (typeof l === "string" ? l : undefined);
+type Omitted = "label" | "children";
 
 /** A submenu's distance from its trigger row: `design::beside`'s 4pt gap off the menu's edge, plus the
- *  menu's padding the row sits in (`menu_pad`, p-1); Radix places it, flipping to the left side, the
- *  same 4pt off, when the right has no room. Its first row level with the trigger: alignOffset −pad. */
+ *  menu's padding the row sits in (`menu_pad`, p-1); flipping to the left side, the same 4pt off, when
+ *  the right has no room. Its first row level with the trigger: alignOffset −pad. */
 const SUB_OFFSET = 8;
 const SUB_ALIGN = -4;
 
-// ---- DropdownMenu
+type PositionerProps = Pick<M.Positioner.Props, "side" | "align" | "sideOffset" | "alignOffset" | "collisionPadding" | "collisionAvoidance" | "anchor" | "positionMethod" | "sticky">;
+interface ContentProps extends M.Popup.Props, PositionerProps { width?: MenuWidth }
 
-export const DropdownMenu = (props: React.ComponentProps<typeof DM.Root>) => <DM.Root data-slot="dropdown-menu" {...props} />;
-export const DropdownMenuPortal = DM.Portal;
-export const DropdownMenuGroup = DM.Group;
-export const DropdownMenuRadioGroup = DM.RadioGroup;
-export const DropdownMenuSub = DM.Sub;
-/** The trigger: a menu's trigger never sinks when pressed (`aria-haspopup`), so the menu opens where it rests. */
-export const DropdownMenuTrigger = (props: React.ComponentProps<typeof DM.Trigger>) => <DM.Trigger data-slot="dropdown-menu-trigger" {...props} />;
-
-export function DropdownMenuContent({ className, sideOffset = 4, align = "start", width = "sm", collisionPadding = 8, ...props }: React.ComponentProps<typeof DM.Content> & { width?: MenuWidth }) {
+function Floating({ P, slot, width = "sm", className, side, align, sideOffset, alignOffset, collisionPadding, collisionAvoidance, anchor, positionMethod, sticky, ...props }: ContentProps & { P: typeof M.Positioner | typeof CM.Positioner; slot: string }) {
+  const room = useRoom();
   return (
-    <DM.Portal>
-      <DM.Content data-slot="dropdown-menu-content" data-raised="" sideOffset={sideOffset} align={align} collisionPadding={collisionPadding} className={cn(menuSurface, widths[width], className)} {...props} />
-    </DM.Portal>
+    <M.Portal container={usePortalBox()}>
+      <P className="isolate z-50 outline-none" side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset}
+        collisionPadding={collisionPadding ?? room} collisionAvoidance={collisionAvoidance} anchor={anchor} positionMethod={positionMethod} sticky={sticky}>
+        <M.Popup data-slot={slot} data-raised="" className={cn(menuSurface, widths[width], className as string)} {...props} />
+      </P>
+    </M.Portal>
   );
 }
-export function DropdownMenuItem({ className, variant = "default", inset, icon, label: l, description, shortcut, children, ...props }: React.ComponentProps<typeof DM.Item> & RowBits) {
-  return <DM.Item data-slot="dropdown-menu-item" data-variant={variant} data-inset={inset || undefined} className={cn(row, className)} {...props}>{bits({ icon, label: l, description, shortcut, inset, children })}</DM.Item>;
+
+// ---- the rows both menus share
+
+const InGroup = React.createContext(false);
+export function MenuGroup(props: M.Group.Props) {
+  return <InGroup.Provider value><M.Group data-slot="menu-group" {...props} /></InGroup.Provider>;
 }
-/** A row with a tick at its end when on (the desktop's `checked`). */
-export function DropdownMenuCheckboxItem({ className, icon, label: l, description, shortcut, inset, children, ...props }: React.ComponentProps<typeof DM.CheckboxItem> & RowBits) {
+export function MenuRadioGroup(props: M.RadioGroup.Props) {
+  return <InGroup.Provider value><M.RadioGroup data-slot="menu-radio-group" {...props} /></InGroup.Provider>;
+}
+export function MenuItem({ className, variant = "default", inset, icon, label: l, description, shortcut, children, ...props }: Omit<M.Item.Props, Omitted> & RowBits & { children?: React.ReactNode }) {
+  return <M.Item data-slot="menu-item" data-variant={variant} data-inset={inset || undefined} label={typeahead(l)} className={cn(row, className as string)} {...props}>{bits({ icon, label: l, description, shortcut, inset, children })}</M.Item>;
+}
+/** A row with a tick at its end when on (the desktop's `checked`; shadcn's tick sits absolute in pr-8). */
+export function MenuCheckboxItem({ className, icon, label: l, description, shortcut, inset, children, ...props }: Omit<M.CheckboxItem.Props, Omitted> & RowBits & { children?: React.ReactNode }) {
   return (
-    <DM.CheckboxItem data-slot="dropdown-menu-checkbox-item" data-inset={inset || undefined} className={cn(row, "pr-2", className)} {...props}>
+    <M.CheckboxItem data-slot="menu-checkbox-item" data-inset={inset || undefined} label={typeahead(l)} className={cn(row, "pr-2", className as string)} {...props}>
       {bits({ icon, label: l, description, shortcut, inset, children })}
-      <span className="ml-auto flex size-4 shrink-0 items-center justify-center"><DM.ItemIndicator><Check /></DM.ItemIndicator></span>
-    </DM.CheckboxItem>
+      <span className="ml-auto flex size-4 shrink-0 items-center justify-center"><M.CheckboxItemIndicator><Check /></M.CheckboxItemIndicator></span>
+    </M.CheckboxItem>
   );
 }
-export function DropdownMenuRadioItem({ className, icon, label: l, description, inset, children, ...props }: React.ComponentProps<typeof DM.RadioItem> & RowBits) {
+/** shadcn's radio row has a tick; a context menu's (the desktop's) a dot: `mark`. */
+export function MenuRadioItem({ className, icon, label: l, description, inset, children, mark = "check", ...props }: Omit<M.RadioItem.Props, Omitted> & RowBits & { children?: React.ReactNode; mark?: "check" | "dot" }) {
   return (
-    <DM.RadioItem data-slot="dropdown-menu-radio-item" data-inset={inset || undefined} className={cn(row, className)} {...props}>
+    <M.RadioItem data-slot="menu-radio-item" data-inset={inset || undefined} label={typeahead(l)} className={cn(row, className as string)} {...props}>
       {bits({ icon, label: l, description, inset, children })}
-      <span className="ml-auto flex size-4 shrink-0 items-center justify-center"><DM.ItemIndicator><Check /></DM.ItemIndicator></span>
-    </DM.RadioItem>
+      <span className="ml-auto flex size-4 shrink-0 items-center justify-center"><M.RadioItemIndicator>{mark === "dot" ? <Dot /> : <Check />}</M.RadioItemIndicator></span>
+    </M.RadioItem>
   );
 }
-export function DropdownMenuLabel({ className, inset, ...props }: React.ComponentProps<typeof DM.Label> & { inset?: boolean }) {
-  return <DM.Label data-slot="dropdown-menu-label" data-inset={inset || undefined} className={cn(label, className)} {...props} />;
+export function MenuLabel({ className, inset, ...props }: React.ComponentProps<"div"> & { inset?: boolean }) {
+  const grouped = React.useContext(InGroup);
+  const cls = cn(label, className);
+  return grouped ? <M.GroupLabel data-slot="menu-label" data-inset={inset || undefined} className={cls} {...props} /> : <div role="presentation" data-slot="menu-label" data-inset={inset || undefined} className={cls} {...props} />;
 }
-export function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<typeof DM.Separator>) {
-  return <DM.Separator data-slot="dropdown-menu-separator" className={cn(separator, className)} {...props} />;
+export function MenuSeparator({ className, ...props }: React.ComponentProps<typeof M.Separator>) {
+  return <M.Separator data-slot="menu-separator" className={cn(separator, className as string)} {...props} />;
 }
-export function DropdownMenuSubTrigger({ className, inset, icon, label: l, description, children, ...props }: React.ComponentProps<typeof DM.SubTrigger> & RowBits) {
+export const MenuSub = (props: M.SubmenuRoot.Props) => <M.SubmenuRoot data-slot="menu-sub" {...props} />;
+export function MenuSubTrigger({ className, inset, icon, label: l, description, children, ...props }: Omit<M.SubmenuTrigger.Props, Omitted> & RowBits & { children?: React.ReactNode }) {
   return (
-    <DM.SubTrigger data-slot="dropdown-menu-sub-trigger" data-inset={inset || undefined} className={cn(row, className)} {...props}>
+    <M.SubmenuTrigger data-slot="menu-sub-trigger" data-inset={inset || undefined} label={typeahead(l)} className={cn(row, className as string)} {...props}>
       {bits({ icon, label: l, description, inset, children })}
       <ChevronRight />
-    </DM.SubTrigger>
+    </M.SubmenuTrigger>
   );
 }
-export function DropdownMenuSubContent({ className, width = "sm", sideOffset = SUB_OFFSET, alignOffset = SUB_ALIGN, collisionPadding = 8, ...props }: React.ComponentProps<typeof DM.SubContent> & { width?: MenuWidth }) {
-  return (
-    <DM.Portal>
-      <DM.SubContent data-slot="dropdown-menu-sub-content" data-raised="" sideOffset={sideOffset} alignOffset={alignOffset} collisionPadding={collisionPadding} className={cn(menuSurface, widths[width], className)} {...props} />
-    </DM.Portal>
-  );
+export function MenuSubContent({ side = "inline-end", align = "start", sideOffset = SUB_OFFSET, alignOffset = SUB_ALIGN, ...props }: ContentProps) {
+  return <Floating P={M.Positioner} slot="menu-sub-content" side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} {...props} />;
 }
+
+// ---- DropdownMenu
+
+export const DropdownMenu = (props: M.Root.Props) => <M.Root data-slot="dropdown-menu" {...props} />;
+export const DropdownMenuPortal = M.Portal;
+/** The trigger: a menu's trigger never sinks when pressed (`aria-haspopup`), so the menu opens where it rests. */
+export const DropdownMenuTrigger = (props: M.Trigger.Props) => <M.Trigger data-slot="dropdown-menu-trigger" {...props} />;
+export function DropdownMenuContent({ side = "bottom", align = "start", sideOffset = 4, alignOffset = 0, ...props }: ContentProps) {
+  return <Floating P={M.Positioner} slot="dropdown-menu-content" side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} {...props} />;
+}
+export const DropdownMenuGroup = MenuGroup;
+export const DropdownMenuRadioGroup = MenuRadioGroup;
+export const DropdownMenuItem = MenuItem;
+export const DropdownMenuCheckboxItem = MenuCheckboxItem;
+export const DropdownMenuRadioItem = MenuRadioItem;
+export const DropdownMenuLabel = MenuLabel;
+export const DropdownMenuSeparator = MenuSeparator;
+export const DropdownMenuSub = MenuSub;
+export const DropdownMenuSubTrigger = MenuSubTrigger;
+export const DropdownMenuSubContent = MenuSubContent;
 
 // ---- ContextMenu: at the pointer
 
-export const ContextMenu = (props: React.ComponentProps<typeof CM.Root>) => <CM.Root data-slot="context-menu" {...props} />;
-export const ContextMenuTrigger = (props: React.ComponentProps<typeof CM.Trigger>) => <CM.Trigger data-slot="context-menu-trigger" {...props} />;
-export const ContextMenuGroup = CM.Group;
-export const ContextMenuRadioGroup = CM.RadioGroup;
-export const ContextMenuSub = CM.Sub;
-export function ContextMenuContent({ className, width = "sm", collisionPadding = 8, ...props }: React.ComponentProps<typeof CM.Content> & { width?: MenuWidth }) {
-  return (
-    <CM.Portal>
-      <CM.Content data-slot="context-menu-content" data-raised="" collisionPadding={collisionPadding} className={cn(menuSurface, "max-h-(--radix-context-menu-content-available-height) origin-(--radix-context-menu-content-transform-origin)", widths[width], className)} {...props} />
-    </CM.Portal>
-  );
+export const ContextMenu = (props: CM.Root.Props) => <CM.Root data-slot="context-menu" {...props} />;
+/** The area that opens it (a div unless `render` gives the element: `render={<button …/>}`). */
+export const ContextMenuTrigger = (props: CM.Trigger.Props) => <CM.Trigger data-slot="context-menu-trigger" {...props} />;
+export function ContextMenuContent({ side = "right", align = "start", sideOffset = 0, alignOffset = 0, ...props }: ContentProps) {
+  return <Floating P={CM.Positioner} slot="context-menu-content" side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} {...props} />;
 }
-export function ContextMenuItem({ className, variant = "default", inset, icon, label: l, description, shortcut, children, ...props }: React.ComponentProps<typeof CM.Item> & RowBits) {
-  return <CM.Item data-slot="context-menu-item" data-variant={variant} data-inset={inset || undefined} className={cn(row, className)} {...props}>{bits({ icon, label: l, description, shortcut, inset, children })}</CM.Item>;
-}
-export function ContextMenuCheckboxItem({ className, icon, label: l, description, shortcut, inset, children, ...props }: React.ComponentProps<typeof CM.CheckboxItem> & RowBits) {
-  return (
-    <CM.CheckboxItem data-slot="context-menu-checkbox-item" data-inset={inset || undefined} className={cn(row, className)} {...props}>
-      {bits({ icon, label: l, description, shortcut, inset, children })}
-      <span className="ml-auto flex size-4 shrink-0 items-center justify-center"><CM.ItemIndicator><Check /></CM.ItemIndicator></span>
-    </CM.CheckboxItem>
-  );
-}
-export function ContextMenuRadioItem({ className, icon, label: l, inset, children, ...props }: React.ComponentProps<typeof CM.RadioItem> & RowBits) {
-  return (
-    <CM.RadioItem data-slot="context-menu-radio-item" data-inset={inset || undefined} className={cn(row, className)} {...props}>
-      {bits({ icon, label: l, inset, children })}
-      <span className="ml-auto flex size-4 shrink-0 items-center justify-center"><CM.ItemIndicator><Dot /></CM.ItemIndicator></span>
-    </CM.RadioItem>
-  );
-}
-export function ContextMenuLabel({ className, inset, ...props }: React.ComponentProps<typeof CM.Label> & { inset?: boolean }) {
-  return <CM.Label data-slot="context-menu-label" data-inset={inset || undefined} className={cn(label, className)} {...props} />;
-}
-export function ContextMenuSeparator({ className, ...props }: React.ComponentProps<typeof CM.Separator>) {
-  return <CM.Separator data-slot="context-menu-separator" className={cn(separator, className)} {...props} />;
-}
-export function ContextMenuSubTrigger({ className, inset, icon, label: l, children, ...props }: React.ComponentProps<typeof CM.SubTrigger> & RowBits) {
-  return (
-    <CM.SubTrigger data-slot="context-menu-sub-trigger" data-inset={inset || undefined} className={cn(row, className)} {...props}>
-      {bits({ icon, label: l, inset, children })}
-      <ChevronRight />
-    </CM.SubTrigger>
-  );
-}
-export function ContextMenuSubContent({ className, width = "sm", sideOffset = SUB_OFFSET, alignOffset = SUB_ALIGN, collisionPadding = 8, ...props }: React.ComponentProps<typeof CM.SubContent> & { width?: MenuWidth }) {
-  return (
-    <CM.Portal>
-      <CM.SubContent data-slot="context-menu-sub-content" data-raised="" sideOffset={sideOffset} alignOffset={alignOffset} collisionPadding={collisionPadding} className={cn(menuSurface, "origin-(--radix-context-menu-content-transform-origin)", widths[width], className)} {...props} />
-    </CM.Portal>
-  );
-}
+export const ContextMenuGroup = MenuGroup;
+export const ContextMenuRadioGroup = MenuRadioGroup;
+export const ContextMenuItem = MenuItem;
+export const ContextMenuCheckboxItem = MenuCheckboxItem;
+export const ContextMenuRadioItem = (props: React.ComponentProps<typeof MenuRadioItem>) => <MenuRadioItem mark="dot" {...props} />;
+export const ContextMenuLabel = MenuLabel;
+export const ContextMenuSeparator = MenuSeparator;
+export const ContextMenuSub = MenuSub;
+export const ContextMenuSubTrigger = MenuSubTrigger;
+export const ContextMenuSubContent = MenuSubContent;
