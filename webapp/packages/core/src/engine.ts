@@ -52,6 +52,8 @@ class Session implements DocSessionExt {
   extra(): Extra { return JSON.parse(this.s.extra()) }
   exec(op: Op): Change { return JSON.parse(this.s.exec(JSON.stringify(op))) }
   copy(): Copied | null { return JSON.parse(this.s.copy()) }
+  /** 评论: the threads (L3 proposal for the contract). */
+  threads(): unknown[] { return JSON.parse(this.s.threads()) }
   units(): BlockId[] { return Array.from(this.s.units()) }
   generation(): number { return this.s.generation() }
   serialize(): Uint8Array { return this.s.serialize() }
