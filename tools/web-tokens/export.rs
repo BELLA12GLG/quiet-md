@@ -121,7 +121,22 @@ fn document(st: &'static crate::themes::Style) -> (Vec<(String, String)>, Vec<Pa
             ("pad-left", g.pl), ("pad-left-short", g.pl_no_lines), ("gutter-w", g.gutter_w), ("number-pad", g.number_pr), ("number-gap", g.number_mr), ("number-size", g.number_size), ("fold-x", g.fold_x), ("tool-icon", g.tool_icon)] {
             lens.push((format!("doc-code-{n}"), len(v)));
         }
+        let cell = &crate::editor::table::CELL[st.feishu as usize];
+        for (n, v) in [("px", cell.px), ("pt", cell.pt), ("pb", cell.pb)] { lens.push((format!("doc-cell-{n}"), len(v))); }
         lens.push(("doc-code-gutter-fill".into(), (if g.gutter_fill { "1" } else { "0" }).into()));
+        // the named colours (DocxXML's palette) as this theme draws them: its own, else its base's
+        use crate::palette::{BG_COLORS, CALLOUT_BG_COLORS, HUES};
+        let named = |cols: &mut Vec<Pair>, prefix: &str, kind: &'static str, names: Vec<&'static str>| for n in names {
+            if with_dark(false, || st.named(kind, n)).is_some() { cols.push(both(format!("doc-{prefix}-{n}"), move || css(st.named(kind, n).unwrap()))) }
+        };
+        named(&mut cols, "text", "color", HUES.to_vec());
+        named(&mut cols, "highlight", "highlight", BG_COLORS.iter().flatten().copied().collect());
+        named(&mut cols, "bg", "background", CALLOUT_BG_COLORS.iter().flatten().copied().collect());
+        named(&mut cols, "callout-bg", "callout", CALLOUT_BG_COLORS.iter().flatten().copied().collect());
+        named(&mut cols, "callout-border", "border", HUES.to_vec());
+        for h in HUES { if crate::editor_theme::callout_border_swatch(h).is_some() { cols.push(both(format!("doc-callout-border-swatch-{h}"), move || css(crate::editor_theme::callout_border_swatch(h).unwrap()))) } }
+        // a raised surface on the page (a file card): the page's colour, lifted a step in the dark
+        cols.push(both("doc-raised", || css(theme::raised(crate::themes::active().token("bg_body")))));
         let hover = g.hover;
         cols.push(both("doc-pre-hover", move || css(hover())));
         cols.extend(theme_colours().into_iter().map(|(n, l, d)| (format!("q-{n}"), l, d)));
@@ -155,6 +170,12 @@ fn scalars() -> Vec<(String, String)> {
     for (n, s) in [("text-sm", design::text::SM), ("text-sm-line", design::text::SM_LINE), ("text-xs", design::text::XS), ("text-xs-line", design::text::XS_LINE)] { v.push((n.into(), len(s))); }
     v.push(("ui-font".into(), len(13.)));
     v.push(("ui-font-small".into(), len(12.)));
+    use crate::editor::table::{BAR, CELL_EDGE, STICKY_TOP};
+    for (n, x) in [("table-bar", BAR), ("table-cell-edge", CELL_EDGE), ("table-sticky-top", STICKY_TOP)] { v.push((n.into(), len(x))); }
+    use crate::editor::{file_kind_color as kc, FileKind as K};
+    for (n, k) in [("pdf", K::Pdf), ("word", K::Word), ("excel", K::Excel), ("ppt", K::Ppt), ("video", K::Video), ("audio", K::Audio), ("image", K::Image), ("zip", K::Zip), ("text", K::Text), ("code", K::Code), ("other", K::Other)] {
+        v.push((format!("file-{n}"), css(theme::c(kc(k)))));
+    }
     v.push(("sidebar-width".into(), len(theme::SIDEBAR_WIDTH)));
     v.push(("sidebar-min".into(), len(theme::SIDEBAR_MIN)));
     v.push(("sidebar-max".into(), len(theme::SIDEBAR_MAX)));
