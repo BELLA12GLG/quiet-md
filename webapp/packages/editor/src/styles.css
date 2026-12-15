@@ -682,3 +682,36 @@
 .q-mention-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; line-height: 20px; color: var(--muted-foreground); }
 /* 框选's box (render.rs marquee): the blocks' selected fill at half, edged with it */
 .q-marquee { position: fixed; z-index: 30; pointer-events: none; border-radius: 2px; border: 1px solid var(--q-block-selected); background: color-mix(in srgb, var(--q-block-selected) 50%, transparent); }
+
+/* 子文档 / 反向引用 / 本文引用 (links.rs refs_list): a quiet box after the last block, 40 above and below,
+   crisp corners (5; its rows' hovers 4) */
+.q-refs { margin: 40px 0; padding: 8px 0 0 20px; border-radius: 5px; background: var(--q-fill-hover); user-select: none; cursor: default; }
+.q-refs-tabs { display: flex; align-items: center; justify-content: space-between; margin-right: 20px; border-bottom: 1px solid var(--q-line-divider); }
+.q-refs-tablist { display: flex; align-items: center; }
+.q-refs-tab { position: relative; display: flex; align-items: center; margin-right: 32px; padding: 10px 2px; font-size: 13px; line-height: 20px; color: var(--q-caption); cursor: pointer; }
+.q-refs-tab:hover { color: var(--q-text); }
+.q-refs-tab[aria-selected=true] { color: var(--foreground); font-weight: 600; }
+.q-refs-tab[aria-selected=true]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 1px; background: var(--foreground); }
+.q-refs-help { display: flex; margin-left: 4px; color: var(--q-icon); }
+.q-refs-list { display: flex; flex-direction: column; padding: 12px 20px 12px 0; }
+.q-refs-empty { min-height: 172px; display: flex; align-items: center; justify-content: center; font-size: 13px; line-height: 20px; color: var(--q-caption); }
+.q-refs-row { height: 32px; display: flex; align-items: center; }
+.q-refs-title { width: 100%; min-width: 0; display: flex; align-items: center; padding: 3px 0; }
+.q-refs-fold { width: 20px; height: 20px; color: var(--muted-foreground); }
+.q-refs-doc { min-width: 0; flex-shrink: 1; height: 26px; padding: 0 4px; border: 0; border-radius: 4px; background: none; display: flex; align-items: center; font: inherit; font-size: 15px; color: var(--q-link); cursor: pointer; }
+.q-refs-doc:hover { background: color-mix(in srgb, var(--q-text) 8%, transparent); }
+.q-refs-doc:active { background: color-mix(in srgb, var(--q-text) 12%, transparent); }
+.q-refs-doc[data-deleted] { color: var(--q-caption); cursor: default; }
+.q-refs-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q-refs-glyph { position: relative; flex: none; width: 16px; height: 16px; margin-right: 4px; display: flex; align-items: center; justify-content: center; color: var(--q-icon); }
+.q-refs-page { color: var(--q-primary); }
+.q-refs-page svg { position: absolute; inset: 0; }
+.q-refs-page .q-refs-lines { color: var(--q-page); }
+.q-refs-folder { border-radius: 3px; background: var(--q-primary); color: var(--q-page); }
+.q-refs-emoji { font-size: 14px; line-height: 1; }
+.q-refs-paras { margin: 2px 0 2px 18px; display: flex; flex-direction: column; }
+.q-refs-line { position: relative; padding: 3px 6px 3px 24px; border-radius: 4px; font-size: 13px; line-height: 22px; color: var(--q-text); cursor: pointer; }
+.q-refs-line::before { content: "•"; position: absolute; left: 8px; top: 3px; color: var(--q-placeholder); }
+.q-refs-line:hover { background: color-mix(in srgb, var(--q-text) 8%, transparent); }
+.q-refs-link { color: var(--q-link); }
+.q-refs-more { margin-top: 4px; font-size: 13px; line-height: 20px; color: var(--foreground); cursor: pointer; }

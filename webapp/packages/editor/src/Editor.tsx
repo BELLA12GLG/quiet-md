@@ -24,6 +24,7 @@ import { TextMenu } from "./overlays/TextMenu";
 import { EmojiPicker } from "./overlays/EmojiPicker";
 import { MentionPanel, docMatches, mentionQuery, type MentionState } from "./overlays/Mention";
 import { CoverPanel, DocCover, useCover } from "./cover";
+import { RefsList } from "./refs";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
 import { Button, Tip } from "@quiet/ui";
 import { follow, Icon, type Anchor, type HangOn } from "./ui";
@@ -786,6 +787,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
             </div>
           </div>
           <BlockList key={rootKey} ids={roots} depth={0} />
+          <RefsList api={api} changed={changed.current} />
         </div>
         </TextMenu>
         {hover && !drag && (hover.empty

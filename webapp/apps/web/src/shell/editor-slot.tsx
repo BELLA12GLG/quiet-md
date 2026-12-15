@@ -47,6 +47,8 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
       if (inside) s.open(inside); else window.open(href, "_blank", "noopener");
     },
     subPages: () => s.children(path).map((e) => ({ id: e.path, title: e.title, icon: e.icon })),
+    // 反向引用: the engine's link index isn't there yet (L1); the list shows 子文档 and 本文引用 meanwhile
+    backlinks: () => [],
     // 「@」's documents (links.rs DocRef): this top-level folder's pages and folders, this page left out;
     // a link keeps the id after 「#」 (the library's own, as the desktop's) and opens through openDoc
     mentionDocs: () => {
