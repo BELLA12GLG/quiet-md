@@ -43,14 +43,14 @@ fi
 command -v brotli >/dev/null || { echo "brotli is not installed (brew install brotli)" >&2; exit 1; }
 
 # A clean copy of HEAD, its web stack built there with this checkout's target folder (warm): the engine's
-# and Mermaid's wasm (not in git), the packages from npm ci, then webapp/apps/panel's one page, panel.html
+# and Mermaid's wasm for the blocks and the board (not in git), the packages from npm ci, then webapp/apps/panel's one page, panel.html
 # (API 2: everything inlined, crates/cli/src/panel/web.rs `PAGE`).
 git worktree add -q --detach "$work/src" HEAD
 trap 'git worktree remove --force "$work/src" 2>/dev/null; rm -rf "$work"' EXIT
 built="$work/web" packed="$work/web-br" list="$work/$channel.json"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
 { zsh "$work/src/webapp/packages/core/scripts/build-wasm.sh" && zsh "$work/src/webapp/packages/blocks/scripts/build-parts.sh" \
-  && (cd "$work/src/webapp" && npm ci --no-audit --no-fund && npm run build -w @quiet/panel); } >"$work/build.log" 2>&1 \
+  && zsh "$work/src/webapp/packages/board/scripts/build-parts.sh" && (cd "$work/src/webapp" && npm ci --no-audit --no-fund && npm run build -w @quiet/panel); } >"$work/build.log" 2>&1 \
   || { tail -n 40 "$work/build.log" >&2; echo "the panel's build failed" >&2; exit 1; }
 mkdir -p "$built"; cp "$work/src/webapp/apps/panel/dist/panel.html" "$built/"
 # Beside each file a brotli copy where that is much smaller: `quiet` fetches it instead and unpacks it (R2
