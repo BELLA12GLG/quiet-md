@@ -203,7 +203,7 @@ test.describe('数据库 (DB)', () => {
 
   test('DB-023 文档内嵌入数据库支持悬停点击「全屏」进入整页模式', async ({ page }) => {
     await openApp(page);
-    await openDoc(page, '数据库');
+    await openDoc(page, '数据库：记录、字段与筛选');
     const embed = page.locator('.q-db, [data-kind="table-embed"], .qt-embed').first();
     await embed.scrollIntoViewIfNeeded();
     await embed.hover();

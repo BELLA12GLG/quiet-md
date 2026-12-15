@@ -18,7 +18,7 @@ test.describe('离线 (OF)', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await page.locator('.q-blocks .q-block').first().click();
     await page.keyboard.type('离线写下的内容');
-    await expect(page.locator('.q-blocks')).toContainText('离线写下的内容');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('离线写下的内容');
     await context.setOffline(false);
   });
 
@@ -33,7 +33,7 @@ test.describe('离线 (OF)', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('.q-root').first().waitFor({ state: 'visible', timeout: 25_000 });
-    await expect(page.locator('.q-blocks')).toContainText('离线持久化校验');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('离线持久化校验');
   });
 
   test('OF-003 断网状态下新建文档、新建文件夹、重命名与删除均可用', async ({ page, context }) => {

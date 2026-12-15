@@ -36,8 +36,8 @@ test.describe('Markdown 快捷输入 (MD)', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('* 项目二');
     await expect(page.locator('.q-bullet, .q-ul').first()).toBeVisible();
-    await expect(page.locator('.q-blocks')).toContainText('项目一');
-    await expect(page.locator('.q-blocks')).toContainText('项目二');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('项目一');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('项目二');
   });
 
   test('MD-004 输入「1. 」与自定义起始号「5. 」转为有序列表', async ({ page }) => {
@@ -93,7 +93,7 @@ test.describe('Markdown 快捷输入 (MD)', () => {
     await newBlankDoc(page, 'MD粗体');
     await page.keyboard.type('这是 **粗体** 测试');
     await expect(page.locator('.q-root .q-b, .q-root strong').first()).toContainText('粗体');
-    await expect(page.locator('.q-blocks')).not.toContainText('**');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('**');
   });
 
   test('MD-011 行内斜体「*文字*」闭合自动格式化', async ({ page }) => {
@@ -177,7 +177,7 @@ test.describe('Markdown 快捷输入 (MD)', () => {
     await page.keyboard.type('**粗体**');
     await page.keyboard.press(`${MOD}+z`);
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).toContainText('**粗体**');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('**粗体**');
   });
 
   test('MD-021 中文标点后接粗体「，**重点**」正确触发', async ({ page }) => {
@@ -191,7 +191,7 @@ test.describe('Markdown 快捷输入 (MD)', () => {
     await openApp(page);
     await newBlankDoc(page, '自动配对');
     await page.keyboard.type('(内容');
-    await expect(page.locator('.q-blocks')).toContainText('(内容)');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('(内容)');
   });
 
   test('MD-023 中英文之间自动加空格（盘古之白，设置开启时）', async ({ page }) => {
@@ -206,7 +206,7 @@ test.describe('Markdown 快捷输入 (MD)', () => {
     await page.getByTestId('settings-back').click();
     await newBlankDoc(page, '盘古之白');
     await page.keyboard.type('使用Quiet写笔记');
-    await expect(page.locator('.q-blocks')).toContainText('使用 Quiet 写笔记');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('使用 Quiet 写笔记');
   });
 
   test('MD-024 Markdown 页面隐藏不支持的富文本格式项（颜色/分栏/高亮块）', async ({ page }) => {

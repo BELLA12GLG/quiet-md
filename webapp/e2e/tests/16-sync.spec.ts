@@ -23,7 +23,7 @@ test.describe('同步和 E2EE (SY)', () => {
     await waitForSave(page, 1500);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('.q-root').first().waitFor({ state: 'visible', timeout: 25_000 });
-    await expect(page.locator('.q-blocks')).toContainText('仅存于本浏览器');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('仅存于本浏览器');
   });
 
   test('SY-003 自建服务器连接入口：粘贴配对链接校验格式', async ({ page }) => {

@@ -167,7 +167,7 @@ test.describe('搜索 (SR)', () => {
     await replaceInput.fill('橘子');
     await page.getByRole('button', { name: /^替换$/ }).first().click();
     await page.waitForTimeout(250);
-    await expect(page.locator('.q-blocks')).toContainText('橘子 香蕉 苹果');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('橘子 香蕉 苹果');
   });
 
   test('SR-015 文档内查找替换：全部替换与 ⌘Z 一次撤销', async ({ page }) => {
@@ -180,7 +180,7 @@ test.describe('搜索 (SR)', () => {
     await page.locator('input[placeholder*="替换"], [data-testid="replace-input"]').first().fill('梨子');
     await page.getByRole('button', { name: /全部替换/ }).first().click();
     await page.waitForTimeout(250);
-    await expect(page.locator('.q-blocks')).toContainText('梨子 香蕉 梨子');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('梨子 香蕉 梨子');
   });
 
   test('SR-016 已删除至回收站的文档不再出现在全局搜索结果中', async ({ page }) => {

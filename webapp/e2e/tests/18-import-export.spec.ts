@@ -58,7 +58,7 @@ test.describe('导入导出 (IE)', () => {
       buffer: Buffer.from('# 导入标题\n\n导入正文内容\n', 'utf8'),
     });
     await page.waitForTimeout(1000);
-    await expect(page.locator('.q-blocks')).toContainText('导入正文内容');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('导入正文内容');
   });
 
   test('IE-005 导入纯文本（.txt）文件为文档', async ({ page }) => {
@@ -78,7 +78,7 @@ test.describe('导入导出 (IE)', () => {
       buffer: Buffer.from('纯文本导入测试内容', 'utf8'),
     });
     await page.waitForTimeout(1000);
-    await expect(page.locator('.q-blocks')).toContainText('纯文本导入测试内容');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('纯文本导入测试内容');
   });
 
   test('IE-006 导入飞书 DocxXML（.xml）文件并保留富文本结构', async ({ page }) => {
@@ -124,7 +124,7 @@ test.describe('导入导出 (IE)', () => {
 
   test('IE-009 画板导出为 SVG 与 .excalidraw 文件', async ({ page }) => {
     await openApp(page);
-    await openDoc(page, '旅行路线', false);
+    await openDoc(page, '规划一次旅行', false);
     await page.locator('canvas').first().waitFor({ state: 'visible', timeout: 15_000 });
     await openDocMore(page);
     await page.getByRole('menuitem', { name: /导出/ }).first().hover();

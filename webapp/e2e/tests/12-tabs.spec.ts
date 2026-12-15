@@ -14,7 +14,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    const row = await treeRow(page, '写作、格式与内容块');
+    const row = await treeRow(page, '书写：文字、列表与高亮块');
     await row.click({ modifiers: [MOD] });
     await page.waitForTimeout(600);
     expect(await page.getByTestId('tab').count()).toBeGreaterThanOrEqual(2);
@@ -24,7 +24,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    const row = await treeRow(page, '写作、格式与内容块');
+    const row = await treeRow(page, '书写：文字、列表与高亮块');
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: /在新标签页中打开/ }).click();
     await page.waitForTimeout(600);
@@ -35,21 +35,21 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await (await treeRow(page, '写作、格式与内容块')).click({ modifiers: [MOD] });
+    await (await treeRow(page, '书写：文字、列表与高亮块')).click({ modifiers: [MOD] });
     await page.waitForTimeout(600);
     await page.getByTestId('tab').nth(0).click();
     await page.waitForTimeout(400);
     await expect(page.locator('.q-title').first()).toContainText('欢迎使用 Quiet');
     await page.getByTestId('tab').nth(1).click();
     await page.waitForTimeout(400);
-    await expect(page.locator('.q-title').first()).toContainText('写作、格式与内容块');
+    await expect(page.locator('.q-title').first()).toContainText('书写：文字、列表与高亮块');
   });
 
   test('TS-004 关闭当前标签页（关闭按钮或 ⌥W / ⌘W）', async ({ page }) => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await (await treeRow(page, '写作、格式与内容块')).click({ modifiers: [MOD] });
+    await (await treeRow(page, '书写：文字、列表与高亮块')).click({ modifiers: [MOD] });
     await page.waitForTimeout(600);
     const before = await page.getByTestId('tab').count();
     await page.keyboard.press('Alt+w');
@@ -62,7 +62,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await (await treeRow(page, '写作、格式与内容块')).click({ modifiers: [MOD] });
+    await (await treeRow(page, '书写：文字、列表与高亮块')).click({ modifiers: [MOD] });
     await page.waitForTimeout(600);
     await page.keyboard.press('Alt+w');
     await page.waitForTimeout(400);
@@ -75,7 +75,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await (await treeRow(page, '写作、格式与内容块')).click({ modifiers: [MOD] });
+    await (await treeRow(page, '书写：文字、列表与高亮块')).click({ modifiers: [MOD] });
     await (await treeRow(page, '图片、附件与封面')).click({ modifiers: [MOD] });
     await page.waitForTimeout(600);
     await page.getByTestId('tab').nth(0).click({ button: 'right' });
@@ -88,7 +88,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await (await treeRow(page, '写作、格式与内容块')).click({ modifiers: [MOD] });
+    await (await treeRow(page, '书写：文字、列表与高亮块')).click({ modifiers: [MOD] });
     await page.waitForTimeout(600);
     await page.getByTestId('tab').nth(0).click({ button: 'right' });
     await page.getByRole('menuitem', { name: /固定/ }).click();
@@ -103,7 +103,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await (await treeRow(page, '写作、格式与内容块')).click({ modifiers: [MOD] });
+    await (await treeRow(page, '书写：文字、列表与高亮块')).click({ modifiers: [MOD] });
     await page.waitForTimeout(500);
     const before = await page.getByTestId('tab').count();
     await (await treeRow(page, '欢迎使用 Quiet')).click({ modifiers: [MOD] });
@@ -115,7 +115,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await (await treeRow(page, '写作、格式与内容块')).click({ modifiers: [MOD] });
+    await (await treeRow(page, '书写：文字、列表与高亮块')).click({ modifiers: [MOD] });
     await page.waitForTimeout(600);
     const before = await page.getByTestId('tab').count();
     await page.getByTestId('tab').nth(1).click({ button: 'middle' });
@@ -187,7 +187,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度不支持上下分屏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await (await treeRow(page, '写作、格式与内容块')).click({ modifiers: [MOD] });
+    await (await treeRow(page, '书写：文字、列表与高亮块')).click({ modifiers: [MOD] });
     await page.waitForTimeout(600);
     await page.getByTestId('tab').nth(0).click({ button: 'right' });
     await page.getByRole('menuitem', { name: /向下分屏/ }).click();
@@ -199,7 +199,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await (await treeRow(page, '写作、格式与内容块')).click({ modifiers: [MOD] });
+    await (await treeRow(page, '书写：文字、列表与高亮块')).click({ modifiers: [MOD] });
     await page.waitForTimeout(600);
     const t0 = await page.getByTestId('tab').nth(0).innerText();
     await page.getByTestId('tab').nth(1).dragTo(page.getByTestId('tab').nth(0));
@@ -211,20 +211,20 @@ test.describe('标签页和分屏 (TS)', () => {
   test('TS-016 导航历史后退/前进（⌘[ / ⌘]）与上级目录（⌘↑）', async ({ page }) => {
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await openDoc(page, '写作、格式与内容块');
+    await openDoc(page, '书写：文字、列表与高亮块');
     await page.goBack();
     await page.waitForTimeout(600);
     await expect(page.locator('.q-title').first()).toContainText('欢迎使用 Quiet');
     await page.goForward();
     await page.waitForTimeout(600);
-    await expect(page.locator('.q-title').first()).toContainText('写作、格式与内容块');
+    await expect(page.locator('.q-title').first()).toContainText('书写：文字、列表与高亮块');
   });
 
   test('TS-017 重启/刷新后恢复上次打开的标签页与分屏布局', async ({ page }) => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await (await treeRow(page, '写作、格式与内容块')).click({ modifiers: [MOD] });
+    await (await treeRow(page, '书写：文字、列表与高亮块')).click({ modifiers: [MOD] });
     await page.waitForTimeout(800);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByText('欢迎使用 Quiet').first().waitFor({ timeout: 30_000 });

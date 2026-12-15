@@ -30,12 +30,23 @@ export async function ensureSidebar(page: Page): Promise<void> {
   }
 }
 
+/** Find a sidebar tree row, expanding collapsed folders if needed. */
 export async function treeRow(page: Page, text: string | RegExp): Promise<Locator> {
   await ensureSidebar(page);
-  return page.getByTestId('tree-row').filter({ hasText: text }).first();
+  const loc = page.getByTestId('tree-row').filter({ hasText: text }).first();
+  if ((await loc.count()) === 0) {
+    const folds = page.getByTestId('row-fold');
+    const n = await folds.count();
+    for (let i = 0; i < n; i++) {
+      await folds.nth(i).click().catch(() => {});
+      await page.waitForTimeout(100);
+      if ((await loc.count()) > 0) break;
+    }
+  }
+  return loc;
 }
 
-/** Open a document by its title in the sidebar (or card on phone) and wait for editor mount. */
+/** Open a document by its title in the sidebar and wait for editor mount. */
 export async function openDoc(page: Page, title: string, waitForEditor = true): Promise<void> {
   const row = await treeRow(page, title);
   await row.click();
@@ -53,9 +64,20 @@ export async function newBlankDoc(page: Page, title?: string): Promise<void> {
     const phoneNew = page.getByTestId('phone-new');
     if (await phoneNew.isVisible().catch(() => false)) {
       await phoneNew.click();
+      await page.waitForTimeout(250);
+      const docBtn = page
+        .getByRole('menuitem', { name: /^(新建)?文档$/ })
+        .or(page.getByRole('button', { name: /^文档$/ }))
+        .first();
+      if (await docBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await docBtn.click();
+      }
     } else {
       await page.getByTestId('doc-new').or(page.getByTestId('folder-new')).first().click();
-      const docItem = page.getByRole('menuitem', { name: /^(新建)?文档$/ }).first();
+      const docItem = page
+        .getByRole('menuitem', { name: /^(新建)?文档$/ })
+        .or(page.getByRole('button', { name: /^文档$/ }))
+        .first();
       if (await docItem.isVisible({ timeout: 2000 }).catch(() => false)) {
         await docItem.click();
       }
@@ -66,8 +88,10 @@ export async function newBlankDoc(page: Page, title?: string): Promise<void> {
   await page.locator('.q-root').first().waitFor({ state: 'visible', timeout: 15_000 });
   await page.waitForTimeout(300);
   if (title) {
-    const titleEl = page.locator('.q-title').first();
-    await titleEl.click();
+    // Empty .q-title has width 0; click .q-title-row to focus the title reliably.
+    const titleRow = page.locator('.q-title-row').first();
+    await titleRow.click();
+    await page.waitForTimeout(100);
     await page.keyboard.type(title);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(200);
@@ -76,11 +100,16 @@ export async function newBlankDoc(page: Page, title?: string): Promise<void> {
 
 /** Click into the first body block inside .q-root. */
 export async function focusBody(page: Page): Promise<Locator> {
-  const block = page.locator('.q-root .q-blocks .q-block').first();
+  const block = page.locator('.q-root > .q-blocks .q-block').first();
   await block.waitFor({ state: 'visible', timeout: 10_000 });
   await block.click();
   await page.waitForTimeout(150);
   return block;
+}
+
+/** Top-level body blocks container (avoids strict-mode collisions with nested .q-blocks). */
+export function bodyBlocks(page: Page): Locator {
+  return page.locator('.q-root > .q-blocks').first();
 }
 
 /** Open Settings page via sidebar settings button. */

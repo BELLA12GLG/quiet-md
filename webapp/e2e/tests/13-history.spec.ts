@@ -80,7 +80,7 @@ test.describe('版本历史 (VH)', () => {
     await page.locator('[data-testid="history-row"], .q-history-row').first().click();
     await page.getByRole('button', { name: /恢复此版本|恢复/ }).first().click();
     await page.waitForTimeout(400);
-    await expect(page.locator('.q-blocks')).toContainText('初始正文');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('初始正文');
   });
 
   test('VH-007 为历史版本命名（保存具名版本）', async ({ page }) => {

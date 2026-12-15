@@ -22,7 +22,7 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await page.keyboard.press('Shift+ArrowUp');
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).toContainText('甲乙己');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('甲乙己');
   });
 
   test('SC-002 ⌘A 逐级全选（块内 -> 整篇文档）', async ({ page }) => {
@@ -35,8 +35,8 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await page.keyboard.press(`${MOD}+a`);
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).not.toContainText('第一段文字');
-    await expect(page.locator('.q-blocks')).not.toContainText('第二段文字');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('第一段文字');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('第二段文字');
   });
 
   test('SC-003 按词移动光标与按词选择（⌥←/→、⌥⇧←/→）', async ({ page }) => {
@@ -46,8 +46,8 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await page.keyboard.press('Alt+Shift+ArrowLeft');
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).toContainText('hello');
-    await expect(page.locator('.q-blocks')).not.toContainText('world');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('hello');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('world');
   });
 
   test('SC-004 行首/行尾与文档首/尾跳转（⌘←/→、⌘↑/↓）', async ({ page }) => {
@@ -56,7 +56,7 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await page.keyboard.type('尾');
     await page.keyboard.press(`${MOD}+ArrowLeft`);
     await page.keyboard.type('首');
-    await expect(page.locator('.q-blocks')).toContainText('首尾');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('首尾');
   });
 
   test('SC-005 按词向后/向前删除与删至行首（⌥Backspace / ⌘Backspace）', async ({ page }) => {
@@ -65,11 +65,11 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await page.keyboard.type('alpha beta gamma');
     await page.keyboard.press('Alt+Backspace');
     await page.waitForTimeout(150);
-    await expect(page.locator('.q-blocks')).not.toContainText('gamma');
-    await expect(page.locator('.q-blocks')).toContainText('beta');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('gamma');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('beta');
     await page.keyboard.press(`${MOD}+Backspace`);
     await page.waitForTimeout(150);
-    await expect(page.locator('.q-blocks')).not.toContainText('alpha');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('alpha');
   });
 
   test('SC-006 双击选词、三击选整段', async ({ page }) => {
@@ -80,7 +80,7 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await block.click({ clickCount: 3 });
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).not.toContainText('apple');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('apple');
   });
 
   test('SC-007 右侧空白区框选多个块（Marquee 选区）并删除', async ({ page }) => {
@@ -98,8 +98,8 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await page.mouse.up();
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).not.toContainText('框选一');
-    await expect(page.locator('.q-blocks')).not.toContainText('框选二');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('框选一');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('框选二');
   });
 
   test('SC-008 右键已有选区不取消选区并弹出选区右键菜单', async ({ page }) => {
@@ -133,10 +133,10 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await page.keyboard.press(`${MOD}+a`);
     await page.keyboard.press(`${MOD}+x`);
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).not.toContainText('待剪切文字');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('待剪切文字');
     await page.keyboard.press(`${MOD}+v`);
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).toContainText('待剪切文字');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('待剪切文字');
   });
 
   test('SC-011 无格式纯文本粘贴（⌘⇧V）剥离富文本样式', async ({ page }) => {
@@ -147,7 +147,7 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.press(`${MOD}+Shift+v`);
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).toContainText('纯文本内容');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('纯文本内容');
   });
 
   test('SC-012 复制为 Markdown（⌘⇧C）', async ({ page }) => {
@@ -166,7 +166,7 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await focusBody(page);
     await dispatchPaste(page, { text: '# 粘贴标题\n\n- 列表项一\n- **粗体项二**' });
     await expect(page.locator('.q-h1')).toContainText('粘贴标题');
-    await expect(page.locator('.q-blocks')).toContainText('列表项一');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('列表项一');
     await expect(page.locator('.q-root .q-b, .q-root strong')).toContainText('粗体项二');
   });
 
@@ -210,7 +210,7 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
       text: '飞书待办',
       html: '<div data-block-type="todo"><input type="checkbox" /><span>飞书待办</span></div>',
     });
-    await expect(page.locator('.q-blocks')).toContainText('飞书待办');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('飞书待办');
   });
 
   test('SC-018 拖动块手柄重排段落顺序', async ({ page }) => {
@@ -277,8 +277,8 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await page.keyboard.type('旧内容块');
     await page.keyboard.press(`${MOD}+a`);
     await dispatchPaste(page, { text: '新替换块' });
-    await expect(page.locator('.q-blocks')).toContainText('新替换块');
-    await expect(page.locator('.q-blocks')).not.toContainText('旧内容块');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('新替换块');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('旧内容块');
   });
 
   test('SC-022 拖入外部图片文件到编辑器插入图片块', async ({ page }) => {

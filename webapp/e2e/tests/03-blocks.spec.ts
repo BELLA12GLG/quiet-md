@@ -18,7 +18,7 @@ test.describe('编辑器各类 block (BK)', () => {
     await newBlankDoc(page, '新标题测试');
     await page.keyboard.type('首段正文');
     await expect(page.locator('.q-title').first()).toContainText('新标题测试');
-    await expect(page.locator('.q-blocks').first()).toContainText('首段正文');
+    await expect(page.locator('.q-root > .q-blocks').first().first()).toContainText('首段正文');
   });
 
   test('BK-002 段落输入、Enter 分段、Shift+Enter 软换行、Backspace 合并 @smoke', async ({ page }) => {
@@ -34,7 +34,7 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.keyboard.press(`${MOD}+ArrowLeft`);
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks').first()).toContainText('软换行第二段');
+    await expect(page.locator('.q-root > .q-blocks').first().first()).toContainText('软换行第二段');
   });
 
   test('BK-003 撤销与重做（⌘Z / ⌘⇧Z / ⌘Y） @smoke', async ({ page }) => {
@@ -45,13 +45,13 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('第二段');
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).toContainText('第二段');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('第二段');
     await page.keyboard.press(`${MOD}+z`);
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).not.toContainText('第二段');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('第二段');
     await page.keyboard.press(`${MOD}+Shift+z`);
     await page.waitForTimeout(200);
-    await expect(page.locator('.q-blocks')).toContainText('第二段');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('第二段');
   });
 
   test('BK-004 段落对齐：左对齐 / 居中 / 右对齐（⌘⇧L / ⌘⇧E / ⌘⇧R）', async ({ page }) => {
@@ -168,15 +168,15 @@ test.describe('编辑器各类 block (BK)', () => {
     const fold = h1.locator('.q-fold').first();
     await fold.click();
     await page.waitForTimeout(250);
-    await expect(page.locator('.q-blocks')).not.toContainText('隐藏正文段落');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('隐藏正文段落');
     await fold.click();
     await page.waitForTimeout(250);
-    await expect(page.locator('.q-blocks')).toContainText('隐藏正文段落');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('隐藏正文段落');
   });
 
   test('BK-013 文档目录（TOC）：点击跳转、滚动高亮、折叠收起', async ({ page }) => {
     await openApp(page);
-    await openDoc(page, '写作、格式与内容块');
+    await openDoc(page, '书写：文字、列表与高亮块');
     const toc = page.locator('.q-cat').first();
     await expect(toc).toBeVisible();
     const tocItems = toc.locator('button, a, [role="button"]');
@@ -530,7 +530,7 @@ test.describe('编辑器各类 block (BK)', () => {
     await newBlankDoc(page, '算式计算测试');
     await page.keyboard.type('12+34= ');
     await page.waitForTimeout(300);
-    await expect(page.locator('.q-blocks')).toContainText('46');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('46');
   });
 
   test('BK-047 阅读模式与编辑模式切换（⌃⌥V / ⌃⌥E）', async ({ page }) => {
@@ -540,7 +540,7 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.keyboard.press('Control+Alt+v');
     await page.waitForTimeout(300);
     await page.keyboard.type('不应输入');
-    await expect(page.locator('.q-blocks')).not.toContainText('不应输入');
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('不应输入');
     await page.keyboard.press('Control+Alt+e');
     await page.waitForTimeout(300);
   });

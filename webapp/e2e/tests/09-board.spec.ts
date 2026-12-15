@@ -31,7 +31,7 @@ async function drawShape(page: import('@playwright/test').Page, key: string, dx 
 test.describe('画板 (BD)', () => {
   test('BD-001 打开指南示例画板（06a-trip.excalidraw）正常渲染画布与图形 @smoke', async ({ page }) => {
     await openApp(page);
-    await openDoc(page, '旅行路线', false);
+    await openDoc(page, '规划一次旅行', false);
     await expect(page.locator('canvas').first()).toBeVisible({ timeout: 15_000 });
   });
 
@@ -189,7 +189,7 @@ test.describe('画板 (BD)', () => {
 
   test('BD-021 文档内嵌入式画板双击/点「编辑」进入与退出', async ({ page }) => {
     await openApp(page);
-    await openDoc(page, '画板');
+    await openDoc(page, '画板：图表与草图');
     const board = page.locator('.q-board, [data-kind="board"]').first();
     await board.scrollIntoViewIfNeeded();
     await board.dblclick();

@@ -16,7 +16,7 @@ test.describe('斜杠菜单 (SL)', () => {
     await expect(menu).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
-    await expect(page.locator('.q-blocks')).toContainText('/');
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('/');
   });
 
   test('SL-002 空行输入中文顿号「、」同样弹出斜杠菜单', async ({ page }) => {
