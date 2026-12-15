@@ -8,7 +8,7 @@ import { tr, type InlineProps } from "../host";
 import { Button, Menu, MenuContent, MenuItem, MenuTrigger, Popover, PopoverAnchor, PopoverContent, Tooltip } from "../ui";
 import { Icon } from "../ui/icon";
 import { adapt, css, hexRgb, liftOn, useDark } from "./color";
-import { extras, isLinkInput, normalizeLink, openable, replaceObject, toast } from "./shared";
+import { isLinkInput, normalizeLink, openable, replaceObject, toast } from "./shared";
 
 type Btn = Extract<InlineObject, { t: "button" }>;
 type Action = Btn["action"];
@@ -107,7 +107,7 @@ export function ButtonObject({ object, block, offset, editor, selected }: Inline
   const hover = (part: "btn" | "card", on: boolean) => { if (touch.current || panel) return; over.current[part] = on; sync() };
 
   const run = () => {
-    const x = extras(editor);
+    const x = editor;
     switch (b.action) {
       case "OpenLink": {
         const src = b.src.trim();

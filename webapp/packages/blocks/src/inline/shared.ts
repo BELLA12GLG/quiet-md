@@ -1,21 +1,6 @@
-// What the inline objects share: the host methods they use beyond host.ts (optional, proposed to the
-// lead), replacing an object in place, and the link rule of the button's 超链接地址.
+// What the inline objects share: replacing an object in place, a toast with a console fallback, and the link rule of the button's 超链接地址.
 import type { InlineObject } from "@quiet/core";
 import type { BlockHost } from "../host";
-
-/** Host methods the inline objects and misc blocks would use; all optional (proposed for BlockHost). */
-export interface HostExtras {
-  /** 复制页面 (a 按钮's DuplicatePage): the desktop emits `EditorEvent::Duplicate`. */
-  duplicatePage?(): void;
-  /** A toast as the desktop shows one (`toast_kind`). */
-  toast?(text: string, kind?: "info" | "success" | "error"): void;
-  /** Open a link the way the app does (new tab on the web). */
-  openLink?(href: string): void;
-  /** Scroll to and flash a block (a footnote reference jumps to its `[^id]:` line). */
-  revealBlock?(id: number): void;
-  readonly readOnly?: boolean;
-}
-export const extras = (e: BlockHost) => e as BlockHost & HostExtras;
 
 /** The object at `offset` replaced by `object` in place (the engine's `setInline`: its marks kept,
  *  one undo step, the caret where it was). */
@@ -24,8 +9,7 @@ export function replaceObject(editor: BlockHost, block: number, offset: number, 
 }
 
 export function toast(editor: BlockHost, text: string, kind: "info" | "success" | "error" = "info") {
-  const x = extras(editor);
-  if (x.toast) x.toast(text, kind);
+  if (editor.toast) editor.toast(text, kind);
   else console.info(`[${kind}] ${text}`);
 }
 

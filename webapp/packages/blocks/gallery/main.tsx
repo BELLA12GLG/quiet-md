@@ -114,6 +114,7 @@ function App() {
         subscribe: (id, l) => store.subscribe(id, l),
         openDoc: id => alert(`打开文档 ${id}`),
         docTitle: id => (id === "d-guide" ? "入门指南（实时标题）" : null),
+        docIcon: id => (id === "d-guide" ? "📘" : null),
         subPages: () => [{ id: "p1", title: "会议纪要", icon: "📝" }, { id: "p2", title: "读书笔记", icon: null }],
       };
       (window as any).__host = host;

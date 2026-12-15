@@ -8,7 +8,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger, Popover, PopoverAnchor, Popov
 import { Icon } from "../ui/icon";
 import { Calendar } from "./calendar";
 import { adapt, css, hexRgb, lift, useDark } from "./color";
-import { extras, replaceObject, toast } from "./shared";
+import { replaceObject, toast } from "./shared";
 import { atTime, dayOf, dayStart, fromDays, jetLabel, jetLags, label, nextChange, onDay, parseTime, slotLabel, status, timeSlots, timeString, toggle, withJet, type Reminder, type Status } from "./time";
 
 const SHOW_DELAY = 600, HIDE_DELAY = 300;
@@ -54,7 +54,7 @@ export function ReminderObject({ object, block, offset, editor, selected }: Inli
   };
   const edit = () => {
     clearTimeout(timer.current);
-    if (extras(editor).readOnly) return toast(editor, t("当前文档只读"));
+    if (editor.readOnly) return toast(editor, t("当前文档只读"));
     setOpen("edit");
   };
   const apply = (f: (r: Reminder) => Reminder) => {

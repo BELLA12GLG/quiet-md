@@ -19,7 +19,7 @@ export function SubPageList({ editor, selected }: BlockProps) {
           ? <div className="qb-misc-sp-empty">{tr(editor, "此文件夹中没有其他文档")}</div>
           : pages.map(p => (
             <div key={p.id} role="link" tabIndex={0} className="qb-misc-sp-row" onClick={() => editor.openDoc?.(p.id)} onKeyDown={e => { if (e.key === "Enter") editor.openDoc?.(p.id) }}>
-              <span className="qb-misc-sp-icon"><PageIcon emoji={p.icon} /></span>
+              <span className="qb-misc-sp-icon"><PageIcon emoji={p.icon ?? editor.docIcon?.(p.id) ?? null} /></span>
               <span className="qb-misc-sp-title">{p.title.trim() || tr(editor, "未命名文档")}</span>
             </div>
           ))}

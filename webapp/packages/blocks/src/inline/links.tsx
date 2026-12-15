@@ -5,11 +5,10 @@ import type { BlockId, InlineObject, RenderBlock } from "@quiet/core";
 import { tr, type BlockHost, type InlineProps } from "../host";
 import { Button, Popover, PopoverAnchor, PopoverContent } from "../ui";
 import { Icon } from "../ui/icon";
-import { extras } from "./shared";
 
 type DocLink = Extract<InlineObject, { t: "docLink" }>;
 
-/** `.mention-doc`: the 1em page glyph (the accent, its lines in the page colour) and the live title,
+/** `.mention-doc`: the document's emoji icon (`docIcon`) or the 1em page glyph (the accent, its lines in the page colour) and the live title,
  *  weight 500 in the link colour. A click opens the document; one the library no longer has
  *  (`docTitle` gives null) reads 此文档已被删除, greyed. */
 export function DocLinkObject({ object, editor, selected }: InlineProps) {
@@ -18,11 +17,13 @@ export function DocLinkObject({ object, editor, selected }: InlineProps) {
   // doesn't have the document (the desktop's DOC_TITLES lookup failing).
   const live = editor.docTitle ? editor.docTitle(l.id) : l.title;
   const deleted = live === null;
+  const emoji = deleted ? null : editor.docIcon?.(l.id) ?? null;
   const title = deleted ? tr(editor, "此文档已被删除") : live || l.title || tr(editor, "未命名文档");
   return (
     <span className="qb-inline-mention" role="link" tabIndex={-1} data-deleted={deleted || undefined} data-selected={selected || undefined} title={deleted ? undefined : title}
       onClick={e => { e.preventDefault(); e.stopPropagation(); if (!deleted) editor.openDoc?.(l.id) }}>
-      <span className="qb-inline-mention-icon"><Icon name="editor/doc-blue" size={16} /><Icon name="editor/doc-blue-lines" size={16} className="qb-inline-mention-lines" /></span>
+      {emoji ? <span className="qb-inline-mention-icon qb-inline-mention-emoji">{emoji}</span>
+        : <span className="qb-inline-mention-icon"><Icon name="editor/doc-blue" size={16} /><Icon name="editor/doc-blue-lines" size={16} className="qb-inline-mention-lines" /></span>}
       <span className="qb-inline-mention-title">{[...title].slice(0, 200).join("")}</span>
     </span>
   );
@@ -57,7 +58,7 @@ export function FootnoteObject({ object, editor, selected }: InlineProps) {
   const jump = () => {
     const b = def ?? footnoteDef(editor, id);
     if (!b) return;
-    const x = extras(editor);
+    const x = editor;
     if (x.revealBlock) x.revealBlock(b.id);
     else document.querySelector(`[data-block="${b.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
   };

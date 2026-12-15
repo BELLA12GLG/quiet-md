@@ -7,7 +7,7 @@
 <source path=".assets/季度报告.pdf" name="季度报告.pdf"/>
 <figure view-type="preview"><source path=".assets/clip.mp4" name="clip.mp4"/></figure>
 <figure view-type="preview"><source path=".assets/voice.m4a" name="voice.m4a"/></figure>
-<countdown duration="3600" start-time="1797000000000" notify="true" color="#4E83FD" timing="duration" days="0" hours="1" minutes="0" seconds="0"/>
+<countdown duration="3600" start-time="1797000000000" notify="true" color="#4E83FD" timing="date" date="2027-01-01" time="00:00" days="0" hours="1" minutes="0" seconds="0"/>
 <sub-page-list/>
 <pre lang="typescript" caption="TypeScript"><code>// 注释
 export async function load(id: number): Promise&lt;Doc&gt; {
