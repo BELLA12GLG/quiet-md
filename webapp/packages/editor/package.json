@@ -3,10 +3,7 @@
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts", "./styles.css": "./src/styles.css" },
-  "scripts": {
-    "playground": "vite playground --port 5190",
-    "test:e2e": "node tests/run.mjs"
-  },
+  "scripts": { "playground": "vite playground --port 5190", "test:e2e": "node tests/run.mjs" },
   "dependencies": { "@quiet/core": "*", "@quiet/backend": "*", "react": "^19.2.0", "react-dom": "^19.2.0" },
-  "devDependencies": { "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "@vitejs/plugin-react": "^6.0.0", "vite": "^8.0.0", "playwright": "^1.57.0" }
+  "devDependencies": { "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "@vitejs/plugin-react": "^6.0.0", "vite": "^8.0.0", "playwright": "^1.57.0", "@tailwindcss/vite": "^4.3.0", "tailwindcss": "^4.3.0" }
 }

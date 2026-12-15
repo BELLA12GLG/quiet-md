@@ -20,7 +20,7 @@ import { BlockMenu, LinkField, SlashMenu, slashItems } from "./overlays/menus";
 import { FormatBar } from "./overlays/FormatBar";
 import { Icon, type Anchor } from "./ui";
 import { t } from "./strings";
-import { attachInput, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
+import { attachInput, KeyBar, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
 import { registry } from "./registry";
 import type { Action } from "./overlays/actions";
 
@@ -33,6 +33,9 @@ export interface EditorProps {
   look?: "feishu" | "craft";
   /** The input layer: L12's `attachInput` (src/input), given this view as its host. */
   input?: (host: InputHost, opts: InputOptions) => InputController;
+  /** The phone key bar above the keyboard (L12's): on by default where the pointer is coarse;
+   *  "force" shows it without a keyboard (tests, the playground). */
+  keyBar?: boolean | "force";
   onChange?: (c: Change) => void;
   className?: string;
 }
@@ -42,11 +45,13 @@ const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.t
 /** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
 const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
 
-export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", input = attachInput, onChange, className }: EditorProps) {
+export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", input = attachInput, keyBar, onChange, className }: EditorProps) {
   const store = useMemo(() => new EditorStore(session), [session]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const ctl = useRef<InputController | null>(null);
+  const [ctlState, setCtlState] = useState<InputController | null>(null);
+  const showKeyBar = keyBar ?? (typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches);
   /** An IME composition is on: the browser owns the composing block's DOM and the caret. */
   const composing = () => ctl.current?.composing ?? false;
   /** Blocks whose text the browser wrote and React did not draw: their next redraw mounts afresh. */
@@ -272,9 +277,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     };
     // window.__qtrace = console.log before the page loads prints what the input layer sees
     const c = input(host, { paste: false, trace: (window as unknown as { __qtrace?: (l: string) => void }).__qtrace });
-    ctl.current = c;
+    ctl.current = c; setCtlState(c);
     const off = c.onChange(() => { if (c.composing) setBarRects(null) });
-    return () => { off(); c.destroy(); ctl.current = null };
+    return () => { off(); c.destroy(); ctl.current = null; setCtlState(null) };
   }, [session, store, input, applyChange]);
 
   // first paint: the caret where the core has it
@@ -535,6 +540,20 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         {menu && <BlockMenu api={api} ids={menu.ids} anchor={menu.anchor} onClose={() => { setMenu(null); setHover(null) }} />}
         {slash && <SlashMenu api={api} anchor={slash.anchor} query={slashQuery} index={slash.index} setIndex={i => setSlash(s => s && { ...s, index: i })} onPick={pickSlash} onClose={() => setSlash(null)} />}
         {link && <LinkField api={api} anchor={link.anchor} initial={link.initial} onClose={() => setLink(null)} />}
+        {showKeyBar && ctlState && rootRef.current && <KeyBar controller={ctlState} session={session} root={rootRef.current} t={t} force={showKeyBar === "force"}
+          onInsert={() => {
+            const at = session.selection().head;
+            if (at.block === TITLE) return;
+            exec({ op: "insertText", text: "/" });
+            const r = caretRect();
+            if (r) setSlash({ block: at.block, offset: at.offset, anchor: rectOf(r), index: 0 });
+          }}
+          onBlockMenu={() => {
+            const b = session.selection().head.block, el = b === TITLE ? null : rootRef.current?.querySelector(`[data-block="${b}"]`);
+            if (!el) return;
+            api.selectBlocks([b]);
+            setMenu({ ids: [b], anchor: rectOf((caretRect() ?? el.getBoundingClientRect())) });
+          }} />}
         {barRects && !mouseDown.current && !link && !slash && !menu && <FormatBar api={api} rects={barRects} onLink={openLink} />}
       </div>
     </Ctx.Provider>

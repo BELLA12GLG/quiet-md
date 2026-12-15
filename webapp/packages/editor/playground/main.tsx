@@ -1,9 +1,10 @@
-// The editor playground: ?doc=all-blocks|writing|writing-zh|tables-zh|long|empty, ?dark=1, ?look=craft (default feishu), ?unfold=1, ?engine=mock.
+// The editor playground: ?doc=all-blocks|writing|writing-zh|tables-zh|long|empty, ?dark=1, ?look=craft (default feishu), ?unfold=1, ?keybar=1 (the phone key bar without a keyboard), ?engine=mock.
 // Until crates/web-core (L1) lands it runs on the mock DocSession in ./mock.
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { DocSession } from "@quiet/core";
 import { Editor } from "../src";
+import "./app.css";
 import "../src/styles.css";
 import { mockEngine } from "./mock/session";
 import allBlocks from "../../../../crates/core/tests/fixtures/all-blocks.xml?raw";
@@ -44,7 +45,7 @@ function App() {
   document.body.classList.toggle("dark", dark);
   return (
     <>
-      <Editor key={docName} session={session} dark={dark} look={look} />
+      <Editor key={docName} session={session} dark={dark} look={look} keyBar={new URLSearchParams(location.search).has("keybar") ? "force" : undefined} />
       <div id="bar">
         <select value={docName} onChange={e => { setDoc(e.target.value); history.replaceState(null, "", `?doc=${e.target.value}${dark ? "&dark=1" : ""}`) }}>{Object.keys(DOCS).map(d => <option key={d}>{d}</option>)}</select>
         <button onClick={() => setDark(!dark)}>{dark ? "light" : "dark"}</button>

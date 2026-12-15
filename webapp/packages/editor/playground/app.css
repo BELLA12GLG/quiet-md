@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@source "../src/input";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Playground only, until @quiet/ui's tokens (L4) are the shell's: shadcn Nova's neutral for the
+   names L12's key bar uses (crate::design::color). */
+:root {
+  --background: #ffffff; --foreground: #0a0a0a; --popover: #ffffff; --popover-foreground: #0a0a0a;
+  --accent: #f5f5f5; --muted-foreground: #737373; --border: #e5e5e5; --ring: #a1a1a1;
+}
+.dark {
+  --background: #171717; --foreground: #fafafa; --popover: #262626; --popover-foreground: #fafafa;
+  --accent: #404040; --muted-foreground: #a1a1a1; --border: rgb(255 255 255 / 0.10); --ring: #737373;
+}
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-accent: var(--accent); --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border); --color-ring: var(--ring);
+}
+#bar button, #bar select { border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; background: var(--background); color: var(--foreground); }
