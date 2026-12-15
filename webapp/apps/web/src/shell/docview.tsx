@@ -101,6 +101,8 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
     ...(c.backend.setRefsHidden ? [{ label: t("视图", "View"), icon: "eye", sub: [
       { label: t("显示引用列表", "Show References"), icon: "list", checked: !e?.refsHidden, run: () => askRefs(c, path, !!e?.refsHidden), testid: "dm-refs" },
     ] }] : []),
+    // 查找和替换 (docmenu.rs Find, after 页面设置 / 视图): the page's own box, as ⌘⇧H
+    ...(cmds ? [{ label: t("查找和替换", "Find and Replace"), icon: "text-search", shortcut: "⌘ ⇧ H", run: () => cmds.find(true) }] : []),
     "sep",
     { label: t("移动到", "Move To"), icon: "folder-input", run: () => c.ui.moveTo([path]) },
     { label: e?.pinned ? t("从“置顶”移除", "Remove from Pinned") : t("添加到“置顶”", "Add to Pinned"), icon: e?.pinned ? "pin-off" : "pin", run: () => void pin(c, path, !e?.pinned) },

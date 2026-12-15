@@ -2,7 +2,7 @@
 // hooks — page links open in the shell, titles and glyphs come from its entries, toasts are its own.
 // The app passes `Editor={EditorSlot}` to `<Shell>`.
 import { useMemo, useRef } from "react";
-import { Editor, type DocPrefs, registerAside, registerBlock, registerCommenter, registerFormatTool, registerHighlighter, registerInline, registerKeyHandler, registerMarkClass, type EditorHooks } from "@quiet/editor";
+import { Editor, type DocPrefs, registerAside, registerBlock, registerCommand, registerCommenter, registerPageEnd, registerFormatTool, registerHighlighter, registerInline, registerKeyHandler, registerMarkClass, type EditorHooks } from "@quiet/editor";
 import { install } from "@quiet/blocks";
 import { installLater } from "./lazy";
 import type { Engine } from "@quiet/core";
@@ -18,7 +18,7 @@ function once(engine: Engine | null) {
   if (installed) return;
   installed = true;
   // every slot L2 offers (`slots` in @quiet/editor): 评论 rides on the aside and the commenter
-  const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler, registerAside, registerCommenter };
+  const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler, registerAside, registerCommenter, registerCommand, registerPageEnd };
   // L3's blocks (code highlighting from the engine when it has it), L8's 画板, L7's 数据库
   install(slots, { engine: engine && "highlight" in engine ? engine as never : undefined });
   installLater(slots);

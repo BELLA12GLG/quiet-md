@@ -26,6 +26,7 @@ import { MentionPanel, docMatches, mentionQuery, type MentionState } from "./ove
 import { CoverPanel, DocCover, useCover } from "./cover";
 import { RefsList } from "./refs";
 import { FindBar } from "./overlays/Find";
+import { textElOf } from "./input/dom";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
 import { Button, Tip } from "@quiet/ui";
 import { follow, Icon, type Anchor, type HangOn } from "./ui";
@@ -65,6 +66,23 @@ const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.t
 /** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
 const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
 
+/** The `n`th block in the page as the core's for_each_block walks it (a block, its children, a table's
+ *  cells' blocks): where 反向引用's lines and search hits point. */
+export function blockAtPlace(api: EditorApi, n: number): BlockId | null {
+  let k = 0, found: BlockId | null = null;
+  const walk = (ids: BlockId[]): boolean => {
+    for (const id of ids) {
+      if (k++ === n) { found = id; return true }
+      const b = api.session.block(id);
+      if (walk(b.children)) return true;
+      if (b.kind.t === "table") for (const r of b.kind.rows) for (const c of r) if (walk(c.blocks)) return true;
+    }
+    return false;
+  };
+  walk(api.session.roots());
+  return found;
+}
+
 export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", lang = "zh-CN", input = attachInput, keyBar, hooks, onChange, remote, className }: EditorProps) {
   const store = useMemo(() => new EditorStore(session), [session]);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -100,6 +118,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const [mention, setMention] = useState<MentionState | null>(null);
   // 查找和替换: open, on which tab; `nonce` re-focuses it when the shortcut comes again
   const [find, setFind] = useState<{ replace: boolean; nonce: number } | null>(null);
+  // after the last block: L3's 全文评论
+  const PageEnd = useSyncExternalStore(registry.subscribe, registry.pageEnd);
   const [slash, setSlash] = useState<{ block: BlockId; offset: number; anchor: HangOn; index: number; q?: string } | null>(null);
   const [link, setLink] = useState<{ anchor: HangOn; initial: string } | null>(null);
   /** A block's element, what a menu on it moves with (follow). */
@@ -262,6 +282,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     selectBlocks(ids) { exec({ op: "select", selection: session.selection(), extra: { blocks: ids } }) },
     caretTo(p) { exec({ op: "select", selection: { anchor: p, head: p }, extra: null }) },
     focus() { rootRef.current?.focus({ preventScroll: true }); decorate(session.selection(), true) },
+    command(name) { const f = registry.command(name); f?.(this as EditorApi); return !!f },
     openFind(replace) { setSlash(null); setMention(null); setFind(f => ({ replace, nonce: (f?.nonce ?? 0) + 1 })) },
     openEmoji(target, el) { setEmoji(e => e && e.el === el ? null : { target, el }) },
     redraw(ids) {
@@ -492,7 +513,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     }
     if (slash) {
       const sel = session.selection();
-      const flat = slashItems(sel.head.block === slash.block ? blockText(api, slash.block).slice(slash.offset + 1, sel.head.offset) : "", api.markdown).flat;
+      const flat = slashItems(sel.head.block === slash.block ? blockText(api, slash.block).slice(slash.offset + 1, sel.head.offset) : "", api.markdown, !!api.newDataTable).flat;
       const n = flat.length;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { done(); setSlash({ ...slash, index: (slash.index + (e.key === "ArrowDown" ? 1 : n - 1)) % Math.max(1, n) }); return }
       if (e.key === "Enter") { done(); const a = flat[slash.index]; if (a) pickSlash(a); return }
@@ -501,6 +522,25 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     for (const h of registry.keyHandlers()) if (h(api, e)) { e.preventDefault(); e.stopPropagation(); updateBar(); return }
     if (handleKey(e, { api, openLink, openSlash: () => {}, plainPaste: () => { plainNext.current = true } })) { done(); updateBar(); return }
   };
+  // the page's commands for the shell's 文档 menu and routes (EditorHooks.onCommands)
+  useEffect(() => {
+    const on = hooksRef.current?.onCommands;
+    if (!on) return;
+    on({
+      pageComment: () => { api.command("pageComment") },
+      commentHistory: () => { api.command("commentHistory") },
+      find: replace => api.openFind(!!replace && !api.readOnly),
+      // the block in view, centred, the caret at its start (an object: the block selected)
+      reveal: block => {
+        const id = typeof block === "number" ? blockAtPlace(api, block) : Number(block);
+        if (id == null || Number.isNaN(id)) return;
+        const el = rootRef.current?.querySelector<HTMLElement>(`[data-block="${id}"]`);
+        if (el && textElOf(el)) api.caretTo({ block: id, offset: 0 }); else api.selectBlocks([id]);
+        requestAnimationFrame(() => rootRef.current?.querySelector(`[data-block="${id}"]`)?.scrollIntoView({ block: "center" }));
+      },
+    });
+    return () => on(null);
+  }, [api]);
   // ⌘F 查找, ⌘⇧H (Windows Ctrl+H too) and ⌘⌥F 查找和替换: the window's keys while this page shows (app.rs
   // FindInDoc / ReplaceInDoc), not only with the caret in it
   useEffect(() => {
@@ -808,6 +848,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
             </div>
           </div>
           <BlockList key={rootKey} ids={roots} depth={0} />
+          {PageEnd && <PageEnd editor={api} />}
           <RefsList api={api} changed={changed.current} />
         </div>
         </TextMenu>

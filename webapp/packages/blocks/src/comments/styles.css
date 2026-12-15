@@ -144,3 +144,5 @@
 }
 /* folded: 展开评论 at the column's top right (comments.rs unfold tab) */
 .qb-comments-aside-tab { position: absolute; top: 12px; right: 0; }
+/* 历史评论 with no pane (HistoryFloat): hung from the page's top right as it scrolls */
+.qb-comments-history-anchor { position: sticky; top: 4px; float: right; margin-right: 12px; width: 0; height: 0; }

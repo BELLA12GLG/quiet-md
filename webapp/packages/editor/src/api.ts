@@ -32,6 +32,8 @@ export interface EditorApi extends EditorHooks {
   openEmoji(target: BlockId | null, el: Element): void;
   /** 查找 (⌘F) or 查找和替换 (⌘⇧H): the box at the page's top right (find.rs `open_find`); the 文档 menu's items too. */
   openFind(replace: boolean): void;
+  /** Run a command the blocks registered (`registerCommand`): false when there is none. */
+  command(name: string): boolean;
   /** Interface strings, keyed by the Chinese source. */
   t(zh: string): string;
   /** The interface language (BCP 47, "zh-CN" by default): for third-party UI such as Excalidraw's. */
@@ -80,6 +82,10 @@ export interface EditorHooks extends OutlineHooks {
   mentionDocs?(): MentionDoc[];
   /** 反向引用: the documents linking to this page (the engine's link index). Not given: none. */
   backlinks?(): Backlink[] | Promise<Backlink[]>;
+  /** 数据库 from the slash menu (view.rs new_table_file): a blank table file made for this page, its `src`
+   *  as the desktop writes it in `<datatable src>` (`portable_in` the library); null when it couldn't.
+   *  Not given: the slash menu has no 数据库. */
+  newDataTable?(): Promise<string | null>;
   /** Open a document at one of its blocks (反向引用's paragraphs); without it, `openDoc`. */
   openDocAt?(id: string, block: number): void;
   /** 设置 › 编辑 › 显示引用列表 off: the list at the page's end isn't drawn. */

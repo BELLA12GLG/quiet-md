@@ -100,8 +100,11 @@ export function CommentsPanel(p: CommentsPanelProps) {
 
 /** 评论（N）, 历史评论 and >>; the cards scroll under it. */
 function Head({ editor, count, onFold, onClose }: { editor: BlockHost; count: number; onFold?(): void; onClose?(): void }) {
-  const [history, setHistory] = useState(false);
-  return <Popover open={history} onOpenChange={setHistory}>
+  const { history } = useCommentState(editor);
+  // a phone's sheet: 历史评论 floats at the page's top right instead (HistoryFloat)
+  const narrow = useNarrow();
+  const setHistory = (f: boolean | ((h: boolean) => boolean)) => setCommentState(editor, { history: typeof f === "function" ? f(getCommentState(editor).history) : f });
+  return <Popover open={history && !narrow} onOpenChange={setHistory}>
     <PopoverAnchor render={<div className="qb-comments-panel-head">
         <span className="qb-comments-title">{tr(editor, "评论")}（{count}）</span>
         <HeadTool label={tr(editor, "历史评论")} icon="editor/history" on={history} onClick={() => setHistory(h => !h)} />
@@ -210,6 +213,18 @@ function Sheet({ editor, sheet, onSheet, count, pane, card, sections, pick }: Co
   </div>;
 }
 
+/** 历史评论 with no pane to hang from (no open comments, the pane folded, a phone): at the page's top right
+ *  as it scrolls (comments.rs history_popover: top 4, right 12), from the 文档 menu. */
+export function HistoryFloat({ editor }: { editor: BlockHost }) {
+  const { history } = useCommentState(editor);
+  return <Popover open={history} onOpenChange={o => setCommentState(editor, { history: o })}>
+    <PopoverAnchor render={<div className="qb-comments-history-anchor" />} />
+    <PopoverContent align="end" className="qb-comments-history-pop" initialFocus={false}>
+      <CommentHistory editor={editor} />
+    </PopoverContent>
+  </Popover>;
+}
+
 /** 历史评论: the solved threads, the last solved first, each with 重新打开 and 🗑 (`history_popover`). */
 export function CommentHistory({ editor }: { editor: BlockHost }) {
   const { threads, anchors } = useThreads(editor);
@@ -245,13 +260,18 @@ export function PageComments({ editor, open }: { editor: BlockHost; open?: boole
   const { threads } = useThreads(editor);
   const [text, setText] = useState("");
   const whole = threads.filter(t => t.whole && !t.solved);
+  // opened (start_page_comment): brought into view, the box takes the keys
+  const box = useRef<HTMLTextAreaElement | null>(null), sec = useRef<HTMLElement>(null);
+  useEffect(() => { if (open) { sec.current?.scrollIntoView({ block: "nearest" }); box.current?.focus({ preventScroll: true }) } }, [open]);
   if (!whole.length && !open) return null;
-  const send = () => { if (!text.trim()) return; execComment(editor, { op: "addPageComment", author: me(editor), spans: spansOf(text) }); setText("") };
-  return <section className="qb-comments-page" onMouseDown={e => e.stopPropagation()}>
+  // done with: the page draft goes (the section stays while the page has comments)
+  const done = () => { setText(""); if (getCommentState(editor).draft?.page) setCommentState(editor, { draft: null }) };
+  const send = () => { if (!text.trim()) return; execComment(editor, { op: "addPageComment", author: me(editor), spans: spansOf(text) }); done() };
+  return <section ref={sec} className="qb-comments-page" contentEditable={false} onMouseDown={e => e.stopPropagation()}>
     <div className="qb-comments-page-title">{tr(editor, "全文评论")}</div>
     {whole.flatMap(t => t.replies.map(r => <ReplyRow key={r.id} editor={editor} thread={t} reply={r} open flat />))}
-    <Box value={text} onChange={setText} placeholder={tr(editor, "输入评论")} onSubmit={send} />
-    {text.trim() && <SendRow editor={editor} onCancel={() => setText("")} onSend={send} label={tr(editor, "发送")} />}
+    <Box value={text} onChange={setText} placeholder={tr(editor, "输入评论")} onSubmit={send} onEscape={done} inputRef={el => { box.current = el }} />
+    {(text.trim() || open) && <SendRow editor={editor} onCancel={done} onSend={send} label={tr(editor, "发送")} />}
   </section>;
 }
 

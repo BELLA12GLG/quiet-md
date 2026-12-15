@@ -64,7 +64,7 @@ export const SLASH_GROUPS: { title: string; items: Action[] }[] = [
       sized: { rows: 1, cols: 5, def: [1, 1], title: "选择栏数", run: (api, _r, c) => insert(gridXml(c))(api) } },
     { id: "callout2", label: "高亮块", icon: "callout", color: ORANGE, keywords: "callout gaoliang", run: turn("callout") },
     { id: "equation", label: "公式", icon: "sigma", color: BLUE, keywords: "equation latex math gongshi", run: api => { api.exec({ op: "insertInline", object: { t: "equation", latex: "" } }); openObjectBeforeCaret(api) } },
-    { id: "datatable", label: "数据库", icon: "doc-table", color: "#2dbeab", keywords: "database datatable shujuku", run: insert(`<datatable/>`) },
+    { id: "datatable", label: "数据库", icon: "doc-table", color: "#2dbeab", keywords: "database datatable shujuku", run: api => void api.newDataTable?.().then(src => { if (src) insert(`<datatable src="${src.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"/>`)(api) }) },
     { id: "board", label: "画板", icon: "board", color: GREEN, keywords: "board whiteboard huaban", run: insert(`<whiteboard type="excalidraw" height="360">{"elements":[]}</whiteboard>`) },
     { id: "button", label: "按钮", icon: "button", color: BLUE, keywords: "button anniu", run: api => api.exec({ op: "insertInline", object: { t: "button", text: "按钮", action: "OpenLink", src: "", color: "blue" } }) },
   ] },
