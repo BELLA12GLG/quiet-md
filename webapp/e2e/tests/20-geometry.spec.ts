@@ -482,6 +482,9 @@ test.describe('弹层几何 (GM)', () => {
     await shot(page, info, 'GM-013-search-dialog');
   });
 
+  // a tooltip hangs 10 off its trigger, not a popover's 4: the desktop's bubble (src/ui.rs TIP_GAP;
+  // @quiet/ui tooltip.tsx sideOffset 10)
+  const TIP_GAP = 10;
   test('GM-014 Tooltip 贴近触发元素、不遮挡触发元素且在视口内', async ({ page }, info) => {
     test.skip(isPhone(page), '手机触屏无 hover Tooltip');
     await openApp(page);
@@ -496,7 +499,7 @@ test.describe('弹层几何 (GM)', () => {
     const leftTipBox = await getBox(leftTip, 'left tooltip');
     assertInViewport(leftTipBox, vp, 'left tooltip');
     assertDoesNotCoverTrigger(leftTipBox, leftTrigBox, 'left tooltip');
-    assertAdjacentToTrigger(leftTipBox, leftTrigBox, 'left tooltip');
+    assertAdjacentToTrigger(leftTipBox, leftTrigBox, 'left tooltip', TIP_GAP);
     await shot(page, info, 'GM-014-tooltip-left');
 
     // Right edge tooltip (top-bar right button)
@@ -508,7 +511,7 @@ test.describe('弹层几何 (GM)', () => {
     const rightTipBox = await getBox(rightTip, 'right tooltip');
     assertInViewport(rightTipBox, vp, 'right tooltip');
     assertDoesNotCoverTrigger(rightTipBox, rightTrigBox, 'right tooltip');
-    assertAdjacentToTrigger(rightTipBox, rightTrigBox, 'right tooltip');
+    assertAdjacentToTrigger(rightTipBox, rightTrigBox, 'right tooltip', TIP_GAP);
     await shot(page, info, 'GM-014-tooltip-right');
   });
 });
