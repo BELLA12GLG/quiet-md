@@ -23,6 +23,10 @@ fn kind(k: &str) -> Result<Kind, JsError> { Kind::of(k).map_err(js) }
 fn opt(s: &str) -> Option<&str> { Some(s).filter(|s| !s.is_empty()) }
 fn ids(v: Vec<u64>) -> Vec<f64> { v.into_iter().map(|x| x as f64).collect() }
 
+/// `Engine.highlight`: a code block's tokens (UTF-16 ranges and classes) as JSON.
+#[wasm_bindgen]
+pub fn highlight(code: &str, lang: &str) -> String { crate::render::highlight(code, lang).to_string() }
+
 #[wasm_bindgen]
 pub struct DocSession(Session);
 

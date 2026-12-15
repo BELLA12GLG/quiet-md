@@ -1,64 +1,16 @@
 // What the blocks need from the editor (L2) and the engine (L1). The editor's slot props
 // (`BlockSlotProps` / `InlineSlotProps` in @quiet/editor's registry) are structurally these, so the
 // package builds and its gallery runs without the editor package; `install` takes the editor's
-// register functions. What the contract doesn't have yet (table ops, comment threads) is optional
-// here: proposed to the lead (L0) for @quiet/core, and the gallery's session implements them.
+// register functions.
 import type { ComponentType, ReactNode } from "react";
 import type { BlockId, Change, DocSession, InlineObject, Op, RenderBlock, Span } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
 
-/** Ops the blocks send beyond `Op` (proposed for the contract; crates/web-core maps each onto
- *  fdl_core::editor::table_ops / Core's comment methods). */
-export type BlocksOp =
-  | Op
-  | { op: "setBlockBg"; bg: string | null }
-  | { op: "deleteBlock"; block: BlockId }
-  | { op: "tableInsert"; table: BlockId; cols: boolean; at: number }
-  | { op: "tableDelete" } | { op: "tableMerge" } | { op: "tableUnmerge" } | { op: "tableClear" } | { op: "tableToEquations" }
-  | { op: "tableCellBg"; bg: string | null }
-  | { op: "tableValign"; valign: "top" | "middle" | "bottom" }
-  | { op: "tableAlignColumns"; align: "left" | "center" | "right" }
-  | { op: "tableWidth"; table: BlockId; col: number; width: number; avail: number }
-  | { op: "tableNowrap"; table: BlockId; cols: [number, number]; nowrap: boolean }
-  | { op: "tableDistribute"; table: BlockId }
-  | { op: "tableHeaderRow"; table: BlockId } | { op: "tableHeaderCol"; table: BlockId }
-  | { op: "tableMove"; to: number }
-  | { op: "tableFill"; to: [number, number]; copy?: boolean }
-  | { op: "addComment"; author: string; spans: Span[] }
-  | { op: "addPageComment"; author: string; spans: Span[] }
-  | { op: "replyComment"; id: string; author: string; spans: Span[] }
-  | { op: "reactComment"; id: string; reply: string; who: string; emoji: string }
-  | { op: "solveComment"; id: string; by: string | null }
-  | { op: "deleteComment"; id: string }
-  | { op: "editReply"; id: string; reply: string; spans: Span[] }
-  | { op: "deleteReply"; id: string; reply: string }
-  | { op: "fileToInline"; block: BlockId }
-  | { op: "inlineToFile"; at: { block: BlockId; offset: number }; view: "card" | "preview" }
-  /** An equation, button or reminder replaced in place, its marks kept (one undo step). */
-  | { op: "setInline"; block: BlockId; offset: number; object: InlineObject };
-
-/** A cell selection as the engine keeps it (`CellSel`): `kind` says a row or column bar chose it. */
-export interface CellSelection { table: BlockId; rows: [number, number]; cols: [number, number]; kind?: "range" | "rows" | "cols" }
-
-export interface Reply { id: string; author: string; at: number; edited: number | null; spans: Span[]; reactions: [string, string][] }
-export interface Thread {
-  id: string;
-  /** The words it is about, as last seen. */
-  quote: string;
-  /** 全文评论. */
-  whole: boolean;
-  solved: { by: string; at: number } | null;
-  /** False: its anchor is gone (原文已删除). */
-  anchored: boolean;
-  replies: Reply[];
-}
-
+/** The ops the blocks send: all in the contract now (table, comment and inline-object ops, L1 c1f11966). */
+export type BlocksOp = Op;
+export type { CellSelection, Reply, Thread } from "@quiet/core";
 /** The session as the blocks use it. */
-export interface BlocksSession extends DocSession {
-  threads?(): Thread[];
-  /** The Change of an op beyond the contract; also carries `comment` (a new thread's id). */
-  exec(op: Op): Change;
-}
+export type BlocksSession = DocSession;
 
 /** The editor as a block sees it: L2's `EditorApi` covers this. */
 export interface BlockHost {
@@ -67,7 +19,7 @@ export interface BlockHost {
   /** The open document's path (for `assetUrl`, `putAsset`). */
   readonly path: string;
   /** Run an op through the editor's store (redraws what it changed). */
-  exec(op: BlocksOp): Change & { comment?: string };
+  exec(op: BlocksOp): Change;
   /** Subscribe to a block's redraws (`store.subscribeBlock`). */
   subscribe?(id: BlockId, l: () => void): () => void;
   /** Open another document: a mention, a sub-page. */
@@ -126,6 +78,8 @@ export interface Registry {
   registerMarkClass?(f: (editor: any, comments: string[]) => string | null): void;
   /** A key handler run before the editor's own shortcuts (L2 `registerKeyHandler`); true = handled. */
   registerKeyHandler?(f: (editor: any, e: KeyboardEvent) => boolean): void;
+  /** The column beside the page (L2 `registerAside`): 评论's pane. */
+  registerAside?(C: ComponentType<{ editor: any; tops: Map<string, number>; setRoom(px: number): void }>): void;
 }
 
 /** A UI string in the interface language (Chinese is the key). */

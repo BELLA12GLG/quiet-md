@@ -401,3 +401,10 @@ fn marks_and_colours_on_selected_cells() {
     run(&mut s, json!({ "op": "toggleMark", "mark": "bold" }));
     assert!(cell(&s, 1).get("bold").is_none());
 }
+
+#[test]
+fn highlight_in_utf16() {
+    let h = crate::render::highlight("let 名字 = \"😀\"; // é", "Rust");
+    assert_eq!(h, json!([{ "from": 0, "to": 3, "cls": "keyword" }, { "from": 9, "to": 13, "cls": "string" }, { "from": 15, "to": 19, "cls": "comment" }]));
+    assert_eq!(crate::render::highlight("x", "Plain Text"), json!([]));
+}

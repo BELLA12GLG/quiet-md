@@ -39,7 +39,7 @@ export interface CommentsPanelProps {
 }
 
 const narrowQuery = `(max-width: ${COLUMN_MIN_PANE - 1}px)`;
-function useNarrow() {
+export function useNarrow() {
   return useSyncExternalStore(l => { const m = matchMedia(narrowQuery); m.addEventListener("change", l); return () => m.removeEventListener("change", l) }, () => matchMedia(narrowQuery).matches);
 }
 

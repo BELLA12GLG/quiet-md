@@ -131,6 +131,8 @@
 .q-root.q-blocksel { caret-color: transparent; }
 @container q (max-width: 599px) { .q-root { --q-side: 20px; } }
 .q-editor { container: q / inline-size; }
+/* the column beside the page (评论): as tall as the page, at the editor's right (comments.rs `cm-pane`) */
+.q-aside { position: absolute; top: 0; right: 0; bottom: 0; }
 
 /* header */
 .q-header { padding: 52px 0 24px; }

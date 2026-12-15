@@ -78,6 +78,7 @@ export async function loadEngine(opts: LoadOptions = {}): Promise<EngineExt> {
       strings.set(lang, s);
       return s;
     },
+    highlight(code, lang) { return JSON.parse(w.highlight(code, lang)) },
     wasm: w,
   };
   if (opts.lang) await engine.loadStrings(opts.lang);

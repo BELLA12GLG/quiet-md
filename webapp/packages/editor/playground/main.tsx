@@ -31,9 +31,9 @@ import writingZh from "../../../../shared-mock/guides/src/zh/02-writing.xml?raw"
 import tablesZh from "../../../../shared-mock/guides/src/zh/03-tables.xml?raw";
 
 const q = new URLSearchParams(location.search);
-if (q.get("blocks") !== "0") install(slots);
-type Engine = { open(bytes: Uint8Array, kind: "xml" | "md", name: string): DocSession };
-const enginePromise: Promise<Engine> = q.get("engine") === "mock" ? Promise.resolve(mockEngine) : loadEngine().catch(e => { console.warn("wasm engine unavailable, on the mock", e); return mockEngine });
+type Engine = { open(bytes: Uint8Array, kind: "xml" | "md", name: string): DocSession; highlight(code: string, lang: string): { from: number; to: number; cls: string }[] };
+const enginePromise: Promise<Engine> = (q.get("engine") === "mock" ? Promise.resolve(mockEngine) : loadEngine().catch(e => { console.warn("wasm engine unavailable, on the mock", e); return mockEngine }))
+  .then(e => { if (q.get("blocks") !== "0") install(slots, { engine: e }); return e });
 const DOCS: Record<string, () => string> = {
   "all-blocks": () => allBlocks,
   extra: () => extra,

@@ -261,7 +261,7 @@ await check("to-do click toggles", async () => {
 });
 
 await check("code block name: typed, Enter, caret into the code", async () => {
-  const p = await page("all-blocks&unfold=1");
+  const p = await page("all-blocks&unfold=1&blocks=0");
   const name = p.locator(".q-code .q-code-name").first();
   await name.click();
   await p.keyboard.press(`${mod}+a`);
@@ -297,7 +297,7 @@ await check("IME: pinyin in an empty list item and inside bold, then typing on",
 });
 
 await check("L3 slots: code frame around the editable code, highlighter, format bar tool", async () => {
-  const p = await page("empty");
+  const p = await page("empty&blocks=0");
   await p.evaluate(() => {
     const React = window.__React;
     const { slots } = window.__q;
@@ -325,6 +325,38 @@ await check("L3 slots: code frame around the editable code, highlighter, format 
   await p.keyboard.press(`${mod}+Alt+m`);
   x = await xml(p);
   expect(/<b><em>hello<\/em><\/b>|<em><b>hello<\/b><\/em>/.test(x), "key handler ran: " + x);
+});
+
+await check("L3's blocks on the engine: code coloured by fdl_core's lexer, ⌘⌥M comments, the pane beside the page", async () => {
+  const a = await page("all-blocks&unfold=1");
+  const kw = a.locator(".q-code-slot .qb-hl-keyword").first();
+  await kw.scrollIntoViewIfNeeded();
+  expect(await kw.textContent() === "fn", "Rust coloured in L3's frame");
+  await a.close();
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("hello world");
+  await p.keyboard.press("Enter");
+  await p.keyboard.press(`${mod}+Alt+c`);
+  await p.keyboard.type("let a = 1");
+  let x = await xml(p);
+  expect(/<pre[^>]*><code>let a = 1<\/code><\/pre>/.test(x), "typed into the code: " + x);
+  const before = await p.locator(".q-root").boundingBox();
+  await clickEnd(p, "hello world");
+  await p.keyboard.press(`${mod}+Shift+ArrowLeft`);
+  await p.keyboard.press(`${mod}+Alt+m`);
+  const box = p.locator(".q-aside textarea").first();
+  await box.waitFor({ timeout: 3000 });
+  await box.fill("看一下");
+  await box.press("Enter");
+  await p.waitForTimeout(200);
+  const threads = await p.evaluate(() => window.__q.session.threads());
+  expect(threads.length === 1 && threads[0].replies[0].spans.map(s => s.text).join("") === "看一下", "thread sent: " + JSON.stringify(threads));
+  expect(await p.locator(".q-root [data-comments]").count() >= 1, "commented words marked");
+  const after = await p.locator(".q-root").boundingBox();
+  const aside = await p.locator(".q-aside").boundingBox();
+  expect(aside && aside.width > 200 && after.x + after.width <= aside.x + 1 && after.x < before.x, `page makes room: ${JSON.stringify({ before, after, aside })}`);
+  if (shots) await p.screenshot({ path: `${shots}/l3-comment-pane.png` });
 });
 
 await check("long document: typing stays fast", async () => {

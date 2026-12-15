@@ -221,5 +221,5 @@ export interface Engine {
   loadStrings(lang: string): Promise<Record<string, string>>;
   /** 代码块: highlight.rs's tokens, UTF-16 ranges; `cls` is comment, keyword, literal, string, number,
    *  builtin, type, title, tag or attr (colours from --doc-syntax-*). */
-  highlight?(code: string, lang: string): { from: number; to: number; cls: string }[];
+  highlight(code: string, lang: string): { from: number; to: number; cls: string }[];
 }
