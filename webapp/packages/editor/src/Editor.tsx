@@ -315,6 +315,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       if (e.key === "Enter") { done(); const a = flat[slash.index]; if (a) pickSlash(a); return }
       if (e.key === "Escape") { done(); setSlash(null); return }
     }
+    for (const h of registry.keyHandlers()) if (h(api, e)) { e.preventDefault(); e.stopPropagation(); updateBar(); return }
     if (handleKey(e, { api, openLink, openSlash: () => {}, plainPaste: () => { plainNext.current = true } })) { done(); updateBar(); return }
     if (e.key === "/" && !e.metaKey && !e.ctrlKey && !composing()) {
       // the menu opens after the "/" lands

@@ -305,6 +305,7 @@ await check("L3 slots: code frame around the editable code, highlighter, format 
       React.createElement("div", { className: "t-head" }, "frame:" + block.kind.lang),
       React.createElement("div", { className: "t-body", contentEditable: true, suppressContentEditableWarning: true }, content)));
     slots.registerHighlighter((code) => { const i = code.indexOf("let"); return i < 0 ? [] : [{ from: i, to: i + 3, cls: "keyword" }] });
+    slots.registerKeyHandler((editor, e) => { if (e.code !== "KeyM" || !e.altKey) return false; editor.exec({ op: "toggleMark", mark: "bold" }); return true });
     slots.registerFormatTool(({ editor }) => React.createElement("button", { className: "t-tool", onMouseDown: e => e.preventDefault(), onClick: () => editor.exec({ op: "toggleMark", mark: "italic" }) }, "T"));
   });
   await p.click(".q-blocks [data-text]");
@@ -321,6 +322,9 @@ await check("L3 slots: code frame around the editable code, highlighter, format 
   await p.locator(".t-tool").click();
   x = await xml(p);
   expect(/<em>hello<\/em>/.test(x), "format tool ran: " + x);
+  await p.keyboard.press(`${mod}+Alt+m`);
+  x = await xml(p);
+  expect(/<b><em>hello<\/em><\/b>|<em><b>hello<\/b><\/em>/.test(x), "key handler ran: " + x);
 });
 
 await check("long document: typing stays fast", async () => {

@@ -32,6 +32,7 @@ const blocks = new Map<string, ComponentType<BlockSlotProps>>();
 const inlines = new Map<string, ComponentType<InlineSlotProps>>();
 let highlighter: Highlighter | null = null;
 const tools: ComponentType<FormatToolProps>[] = [];
+const keyHandlers: ((editor: EditorApi, e: KeyboardEvent) => boolean)[] = [];
 let markClass: ((editor: EditorApi, comments: string[]) => string | null) | null = null;
 const listeners = new Set<() => void>();
 
@@ -46,6 +47,9 @@ export function registerHighlighter(h: Highlighter) { highlighter = h; for (cons
 /** The class of commented words (L3's commentMarkClass: open, hovered, active); null leaves them plain.
  *  When what it returns changes, call `editor.redraw()`. */
 export function registerMarkClass(f: (editor: EditorApi, comments: string[]) => string | null) { markClass = f; for (const l of listeners) l() }
+/** A key the blocks handle (L3's ⌘⌥M 评论): run before the editor's own; true = handled (it calls
+ *  preventDefault itself; the editor stops the event there). */
+export function registerKeyHandler(f: (editor: EditorApi, e: KeyboardEvent) => boolean) { if (!keyHandlers.includes(f)) keyHandlers.push(f) }
 export function registerFormatTool(C: ComponentType<FormatToolProps>) { if (!tools.includes(C)) tools.push(C); for (const l of listeners) l() }
 
 export const registry = {
@@ -53,9 +57,10 @@ export const registry = {
   inline: (t: string) => inlines.get(t),
   highlighter: () => highlighter,
   markClass: () => markClass,
+  keyHandlers: () => keyHandlers as readonly ((editor: EditorApi, e: KeyboardEvent) => boolean)[],
   formatTools: () => tools as readonly ComponentType<FormatToolProps>[],
   subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l) } },
 };
 
 /** What L3's `install` takes. */
-export const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass };
+export const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler };
