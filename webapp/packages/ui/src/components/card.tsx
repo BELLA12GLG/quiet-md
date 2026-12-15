@@ -1,7 +1,7 @@
 // Surfaces in a page (src/design/card.rs): shadcn's Card on affectUI's frame edge (a 0.5px ring and
 // a 1–2px drop, `shadow-frame`, no border), its Item lines, and the Separator.
 import * as React from "react";
-import { Separator as SeparatorPrimitive } from "radix-ui";
+import { Separator as SeparatorPrimitive } from "@base-ui/react/separator";
 import { cn } from "../lib/utils";
 
 export function Card({ className, ...props }: React.ComponentProps<"div">) {
@@ -24,10 +24,10 @@ export function CardFooter({ className, ...props }: React.ComponentProps<"div">)
 }
 
 /** A rule in a page or a card (1px `border`); `orientation="vertical"` stands it up (in a toolbar). */
-export function Separator({ className, orientation = "horizontal", decorative = true, ...props }: React.ComponentProps<typeof SeparatorPrimitive.Root>) {
+export function Separator({ className, orientation = "horizontal", ...props }: SeparatorPrimitive.Props) {
   return (
-    <SeparatorPrimitive.Root data-slot="separator" decorative={decorative} orientation={orientation}
-      className={cn("shrink-0 bg-border data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-px", className)} {...props} />
+    <SeparatorPrimitive data-slot="separator" orientation={orientation}
+      className={cn("shrink-0 bg-border data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-px", className as string)} {...props} />
   );
 }
 
