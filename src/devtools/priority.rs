@@ -17,7 +17,7 @@ pub(super) fn step(phase: &str, ws: &mut Workspace, window: &mut Window, cx: &mu
         }
         "menu" => {
             ws.row_menu = None;
-            ws.open_paths(&[dir.join("Source.md")], window, cx);
+            ws.open_paths(&[dir.join("Source.md")], crate::local_files::Landing::Tab, window, cx);
         }
         "wiki" | "relative" => {
             let link = ws.editor.as_ref().unwrap().read(cx).core.doc.blocks.iter()
@@ -29,7 +29,7 @@ pub(super) fn step(phase: &str, ws: &mut Workspace, window: &mut Window, cx: &mu
         "target" => {
             let path = ws.current.as_ref().and_then(|id| ws.store.file_path(id)).unwrap();
             assert_eq!(path.canonicalize().unwrap(), dir.join("中文/Other Note.md").canonicalize().unwrap());
-            ws.open_paths(&[dir.join("Source.md")], window, cx);
+            ws.open_paths(&[dir.join("Source.md")], crate::local_files::Landing::Tab, window, cx);
         }
         "refresh" => {
             let path = dir.join("Source.md");
