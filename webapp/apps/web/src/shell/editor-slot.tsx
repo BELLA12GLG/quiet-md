@@ -47,6 +47,20 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
       if (inside) s.open(inside); else window.open(href, "_blank", "noopener");
     },
     subPages: () => s.children(path).map((e) => ({ id: e.path, title: e.title, icon: e.icon })),
+    // 「@」's documents (links.rs DocRef): this top-level folder's pages and folders, this page left out;
+    // a link keeps the id after 「#」 (the library's own, as the desktop's) and opens through openDoc
+    mentionDocs: () => {
+      const line = (e: { parent: string | null }) => {
+        const names: string[] = [];
+        for (let p = s.entry(e.parent); p && names.length < 8; p = s.entry(p.parent)) names.unshift(p.title);
+        return names.join(" › ");
+      };
+      return (s.entries.get(root) ?? []).filter((e) => e.path !== path && e.kind !== "file" && !s.isNote(e)).map((e) => ({
+        id: e.path.includes("#") ? e.path.slice(e.path.indexOf("#") + 1) : e.path,
+        title: e.title, icon: e.icon, folder: e.kind === "folder", modified: e.modified,
+        opened: s.prefs.visited[e.path], path: line(e),
+      }));
+    },
     user: s.prefs.name || undefined,
     toast: (m, kind = "info", action, description) => toast(m, { ...(action ? { action: { label: action.label, onClick: action.run } } : {}), ...(description ? { description } : {}) }, kind),
     // 目录: on the left, as the desktop's (it has no setting for the side); folded to its button unless pinned
