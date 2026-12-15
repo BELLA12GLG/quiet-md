@@ -7,7 +7,7 @@ import type { Action, ExecResult, Field, TableInfo, View } from "./types";
 import { MenuAt } from "./grid";
 
 export function FieldMenu({ field, table, view, at, primary, index, onClose, exec, setView, onEditField, onPanel }: {
-  field: Field; table: TableInfo; view: View; at: { x: number; y: number }; primary: boolean; index: number;
+  field: Field; table: TableInfo; view: View; at: { x: number; y: number; end?: boolean }; primary: boolean; index: number;
   onClose: () => void; exec: (a: Action) => ExecResult; setView: (v: View) => void; onEditField: (f: number | null, at?: number) => void;
   onPanel?: (p: "filter") => void;
 }) {
@@ -16,7 +16,7 @@ export function FieldMenu({ field, table, view, at, primary, index, onClose, exe
   const wraps = !(o.nowrap ?? []).includes(field.id);
   const edit = (f: (o: View["opts"]) => Partial<View["opts"]>) => setView({ ...view, opts: { ...o, ...f(o) } });
   return (
-    <MenuAt at={at} onClose={onClose}>
+    <MenuAt at={at} onClose={onClose} align={at.end ? "end" : "center"}>
       <DropdownMenuItem icon={<PenLineIcon />} label={t("修改字段/列", "Edit field")} onSelect={() => onEditField(field.id)} />
       <DropdownMenuItem icon={<CopyIcon />} label={t("复制字段/列", "Duplicate field")} onSelect={() => exec({ op: "duplicateField", t: table.id, f: field.id })} />
       <DropdownMenuSeparator />

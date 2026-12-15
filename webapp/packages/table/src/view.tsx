@@ -182,7 +182,7 @@ export function TableView(p: TableViewProps) {
         return (
           <Popover key={k} open={panel === k} onOpenChange={on => setPanel(on ? k : null)}>
             {named ? <PopoverTrigger asChild>{btn}</PopoverTrigger> : <Tip label={label}><PopoverTrigger asChild>{btn}</PopoverTrigger></Tip>}
-            <PopoverContent align="end" className="w-auto max-h-[calc(100vh-80px)] overflow-auto" onCloseAutoFocus={e => e.preventDefault()}>
+            <PopoverContent align="end" className="w-auto max-w-[calc(100vw-16px)] max-h-[calc(100vh-80px)] overflow-auto" onCloseAutoFocus={e => e.preventDefault()}>
               <Panel kind={k} table={tb} view={v} meta={meta} setView={setView} onAddField={() => openForm(null)}
                 groupKeys={shown.rows.flatMap(r => "g" in r ? [r.g.key] : [])} />
             </PopoverContent>

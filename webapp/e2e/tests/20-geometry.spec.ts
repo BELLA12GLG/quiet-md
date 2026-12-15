@@ -395,8 +395,15 @@ test.describe('弹层几何 (GM)', () => {
     const n = await headers.count();
     expect(n, 'database column headers found').toBeGreaterThan(0);
 
+    // As the desktop's head (table/grid.rs): the ▾ shows on hover, or on a selected column; on a phone,
+    // with no hover, a tap selects the column and shows it (right-clicking the head opens the same menu)
+    const reveal = async (h: Locator) => {
+      if (isPhone(page)) await h.click({ position: { x: (await h.boundingBox())!.width / 2, y: 8 } });
+      else await h.hover();
+    };
     // Leftmost column header menu button
     const leftH = headers.first();
+    await reveal(leftH);
     const leftTrigBtn = leftH.locator('.qt-hc-menu').first();
     const leftTrig = await getBox(leftTrigBtn, 'db left col menu trigger');
     await leftTrigBtn.click();
@@ -412,6 +419,7 @@ test.describe('弹层几何 (GM)', () => {
     // Rightmost visible column header menu button
     const rightH = headers.nth(Math.min(n - 1, isPhone(page) ? 1 : 4));
     await rightH.scrollIntoViewIfNeeded();
+    await reveal(rightH);
     const rightTrigBtn = rightH.locator('.qt-hc-menu').first();
     await rightTrigBtn.click();
     await page.waitForTimeout(300);
