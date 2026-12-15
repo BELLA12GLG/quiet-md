@@ -296,7 +296,10 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     try { return cellBlockIds(editor, t).has(editor.session.selection().head.block) } catch { return false }
   }, [editor, t, sel, focus]); // eslint-disable-line react-hooks/exhaustive-deps
   const busy = !!drag;
-  const active = whole || focus || caretIn || !!sel || busy || !!insert || hover;
+  // 阅读 (a ReadView): the grid and its cells only: no bars, grips, insert pins, resizers, cell
+  // selection, fill handle or menus.
+  const ro = !!editor.readOnly;
+  const active = !ro && (whole || focus || caretIn || !!sel || busy || !!insert || hover);
   const moving = drag?.t === "move" && drag.started ? drag : null;
   const filling = drag?.t === "fill" && drag.to && range ? fillRegion(range, drag.to) : null;
   const corner = range && sel?.kind === "range" && !isDanger && !moving && (!drag || drag.t === "fill") ? [range.bottom, range.right] : null;
@@ -538,6 +541,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
   }));
 
   function cellDown(e: RPE, r: number, c: number) {
+    if (ro) return;
     setFocus(true);
     if (e.button !== 0 || e.pointerType === "touch") return;
     const [or, oc] = origin(t, r, c);
@@ -574,22 +578,22 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
       <div className="qb-table-outer" onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
         <div ref={scroller} className="qb-table-scroll" onScroll={measureEdges} style={{ paddingLeft: REACH - BAR }}>
           <div className="qb-table-inner" style={{ width: BAR + total }}>
-            {(caption || captionOpen) && <Caption text={caption} open={captionOpen} placeholder={tr(editor, "输入表格标题")} onOpen={() => { if (sel) select(null); setCaptionOpen(true) }} onDone={setCaption} onCancel={() => setCaptionOpen(false)} />}
-            <CellMenu ctl={ctl}>
+            {(caption || captionOpen) && <Caption text={caption} open={captionOpen} placeholder={tr(editor, "输入表格标题")} onOpen={() => { if (ro) return; if (sel) select(null); setCaptionOpen(true) }} onDone={setCaption} onCancel={() => setCaptionOpen(false)} />}
+            <CellMenu ctl={ctl} off={ro}>
               <div ref={gridRef} className="qb-table-grid" data-long={long || undefined} data-cellsel={drag?.t === "range" || !!sel || undefined}
                 style={{ gridTemplateColumns: `${BAR}px ${widths.map(w => `${w}px`).join(" ")}`, gridTemplateRows: drawn ? `${BAR}px ${t.rows.map((_, r) => (drawn[r] ? "auto" : `${heights.current.get(rowKey(t, r)) ?? guess}px`)).join(" ")}` : `${BAR}px repeat(${nrows}, auto)`, width: BAR + total }}>
                 {sticky && <div className="qb-table-band" />}
                 {active && <TableCorner ctl={ctl} />}
                 {cells}
-                {rowBar}
-                {colBar}
+                {!ro && rowBar}
+                {!ro && colBar}
                 {lift && <>
                   <div className="qb-table-left" style={lift.cols ? { top: BAR, bottom: 0, left: lift.lo, width: lift.hi - lift.lo } : { left: BAR, width: total, top: lift.lo, height: lift.hi - lift.lo }} />
                   <div className="qb-table-lifted" style={lift.cols ? { top: BAR, bottom: 0, left: lift.lo + lift.off, width: lift.hi - lift.lo } : { left: BAR, width: total, top: lift.lo + lift.off, height: lift.hi - lift.lo }} />
                 </>}
                 {insert?.cols && <div className="qb-table-insline" style={{ left: BAR + xOf(Math.min(insert.k, n)) - 1, top: BAR + 1, bottom: 0, width: 2 }} />}
                 {whole && <div className="qb-table-whole" />}
-                {!touch && resizers}
+                {!touch && !ro && resizers}
                 {moving?.drop && <div className="qb-table-insline" style={moving.cols ? { left: moving.drop.off, top: 0, bottom: 0, width: 2 } : { top: moving.drop.off, left: 0, right: 0, height: 2 }} />}
               </div>
             </CellMenu>

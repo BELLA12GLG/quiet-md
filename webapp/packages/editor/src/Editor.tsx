@@ -11,7 +11,7 @@ import { TITLE } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
 import type { EditorApi, EditorHooks } from "./api";
 import { EditorStore } from "./store";
-import { BlockList, Ctx, kindIcon, renderSpans } from "./blocks";
+import { BlockList, Cover, Ctx, kindIcon, renderSpans } from "./blocks";
 import { BLOCK_SEL, collapsed, domToPos, inTableCell, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
 import { handleKey, blockText } from "./keymap";
 import { onCopy, onPaste, insertFiles } from "./clipboard";
@@ -584,13 +584,6 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
 function same(a: Selection, b: Selection) {
   return a.anchor.block === b.anchor.block && a.anchor.offset === b.anchor.offset && a.head.block === b.head.block && a.head.offset === b.head.offset;
-}
-
-function Cover({ api, src }: { api: EditorApi; src: string }) {
-  const [url, setUrl] = useState<string | null>(/^(https?:|blob:|data:)/.test(src) ? src : null);
-  useEffect(() => { if (!url && api.backend && api.docPath) void api.backend.assetUrl(api.docPath, src).then(setUrl, () => {}) }, [src]);
-  // a cover that can't be shown keeps its place, grey, as on the desktop
-  return <div className="q-cover" contentEditable={false} style={url ? { backgroundImage: `url(${JSON.stringify(url)})` } : undefined} />;
 }
 
 /** The registered column beside the page (L3's 评论 pane): absolute at the editor's right, as tall as

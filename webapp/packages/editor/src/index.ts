@@ -4,5 +4,6 @@ export { registerBlock, registerInline, registerHighlighter, registerFormatTool,
 export type { EditorApi, EditorHooks } from "./api";
 export * as input from "./input";
 export { setStrings } from "./strings";
+export { ReadView, readSession, snapshot, fromSnapshot, type ReadDoc, type DocSnapshot, type ReadViewProps } from "./read";
 export { domToPos, posToDom, readText } from "./positions";
 export { DOCXML_MIME } from "./clipboard";

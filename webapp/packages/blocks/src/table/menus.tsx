@@ -12,7 +12,11 @@ import type { TableCtl } from "./table";
 const Switch = ({ on }: { on: boolean }) => <span className="qb-table-switch" data-on={on || undefined}><span /></span>;
 
 /** Right-click on a cell: insert rows and columns round it, 自动换行, merge / split, 清空内容, delete. */
-export function CellMenu({ ctl, children }: { ctl: TableCtl; children: ReactNode }) {
+export function CellMenu({ ctl, children, off }: { ctl: TableCtl; children: ReactNode; /** Read-only: no menu, the browser's own. */ off?: boolean }) {
+  if (off) return <>{children}</>;
+  return <CellMenuOn ctl={ctl}>{children}</CellMenuOn>;
+}
+function CellMenuOn({ ctl, children }: { ctl: TableCtl; children: ReactNode }) {
   const [at, setAt] = useState<[number, number] | null>(null);
   const atRef = useRef(at);
   const { t, editor: e, id, range } = ctl;

@@ -104,7 +104,8 @@ export function ButtonObject({ object, block, offset, editor, selected }: Inline
     if (want === card) return;
     timer.current = window.setTimeout(() => setCard(want), want ? SHOW_DELAY : HIDE_DELAY);
   };
-  const hover = (part: "btn" | "card", on: boolean) => { if (touch.current || panel) return; over.current[part] = on; sync() };
+  // 阅读 (a ReadView): no card and no 编辑; a click (or tap) does what the button says
+  const hover = (part: "btn" | "card", on: boolean) => { if (touch.current || panel || editor.readOnly) return; over.current[part] = on; sync() };
 
   const run = () => {
     const x = editor;
@@ -126,6 +127,7 @@ export function ButtonObject({ object, block, offset, editor, selected }: Inline
   const click = (e: React.MouseEvent) => {
     e.preventDefault(); e.stopPropagation();
     if (panel) return;
+    if (editor.readOnly) { run(); return }
     if (touch.current) { clearTimeout(timer.current); setCard(c => !c); return }
     run();
   };

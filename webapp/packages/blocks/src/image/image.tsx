@@ -273,7 +273,7 @@ export function ImageBlock({ block, editor, selected }: BlockProps) {
           commit={v => { if (v !== (k.caption ?? "")) setKind({ caption: v || null }) }} />}
       </div>
       {/* commented as a whole: comments.rs `block_bars`, a 3pt bar in the margin 10pt right of the page */}
-      {block.comments.length > 0 && <div className="qb-image-cbar" title={tr(editor, "评论")} onClick={() => editor.focusComment?.(block.comments[0] ?? null)} />}
+      {block.comments.length > 0 && !editor.readOnly && <div className="qb-image-cbar" title={tr(editor, "评论")} onClick={() => editor.focusComment?.(block.comments[0] ?? null)} />}
       {viewer && <ImageViewer editor={editor} start={id} onClose={() => setViewer(false)} />}
     </div>
   );
@@ -285,6 +285,7 @@ function Caption({ k, editor, width, focus, onDone, onFocus, commit }: { k: Imag
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { if (document.activeElement !== ref.current) setV(k.caption ?? "") }, [k.caption]);
   useEffect(() => { if (focus && document.activeElement !== ref.current) ref.current?.focus() }, [focus]);
+  if (editor.readOnly) return k.caption ? <div className="qb-image-caption" style={{ width }}>{k.caption}</div> : null;
   return <input ref={ref} className="qb-image-caption" style={{ width }} value={v} placeholder={tr(editor, "输入图片描述")} data-qb-image-keep=""
     onChange={e => setV(e.target.value)} onFocus={onFocus}
     onBlur={() => { commit(v.trim()); onDone() }}
