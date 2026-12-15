@@ -28,6 +28,8 @@ export interface EditorApi extends EditorHooks {
   parentOf(id: BlockId): BlockId | null;
   /** Draw blocks again from the core (all when no ids): what a registered mark class says changed. */
   redraw(ids?: BlockId[]): void;
+  /** The emoji picker on `el`: the page's icon (null) or a callout's emoji (its id). */
+  openEmoji(target: BlockId | null, el: Element): void;
   /** Interface strings, keyed by the Chinese source. */
   t(zh: string): string;
   /** The interface language (BCP 47, "zh-CN" by default): for third-party UI such as Excalidraw's. */

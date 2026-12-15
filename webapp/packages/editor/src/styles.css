@@ -603,3 +603,40 @@
 .q-dark .q-size-cell { background: #2a2a2a; border-color: #3a3a3a; }
 .q-dark .q-size-cell.q-size-on { background: #3a6fc4; border-color: #3a6fc4; }
 .q-dark .q-size-cell.q-size-def { background: #23324a; border-color: #23324a; }
+
+/* 表情选择器 (src/editor/emoji_picker.rs): 456 × 390, the grid 262 tall, 36 cells 1 apart from 23 in, 12pt
+   semibold section titles in the caption colour, the category bar along the bottom with a 2px shade */
+.q-emoji-picker { overflow: hidden; }
+.q-emoji-body { display: flex; flex-direction: column; height: 100%; }
+.q-emoji-head { position: relative; flex: none; height: 54px; padding: 20px 0 12px 24px; box-sizing: border-box; font-size: 13px; line-height: 22px; font-weight: 600; color: var(--foreground); }
+.q-emoji-remove { position: absolute; top: 15px; right: 21px; color: var(--muted-foreground); }
+.q-emoji-search { flex: none; display: flex; gap: 7px; padding-left: 23px; }
+.q-emoji-field { position: relative; width: 363px; height: 36px; box-sizing: border-box; display: flex; align-items: center; padding: 0 43px 0 39px; border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--field, var(--background)); }
+.q-emoji-field[data-sheet] { width: auto; flex: 1; min-width: 0; }
+.q-emoji-field[data-active]:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px var(--focus-ring); }
+.q-emoji-field > .q-ic { position: absolute; left: 11px; top: 9px; color: var(--muted-foreground); }
+.q-emoji-field:not([data-active]) input { caret-color: transparent; }
+.q-emoji-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--foreground); font: inherit; font-size: 13px; line-height: 20px; }
+.q-emoji-field input::placeholder { color: var(--muted-foreground); }
+.q-emoji-clear { position: absolute; right: 5px; top: 5px; }
+.q-emoji-area { position: relative; flex: none; margin-top: 6px; overflow: hidden; }
+.q-emoji-scroll { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+.q-emoji-title { position: absolute; left: 0; right: 0; padding-left: 23px; display: flex; align-items: center; font-size: 12px; line-height: 20px; font-weight: 600; color: var(--q-caption); box-sizing: border-box; }
+.q-emoji-stuck { background: color-mix(in srgb, var(--popover) 80%, transparent); }
+.q-emoji-row { position: absolute; display: flex; gap: 1px; }
+.q-emoji-cell { height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; display: grid; place-items: center; font-size: 24px; line-height: 36px; cursor: pointer; }
+.q-emoji-cell:hover, .q-emoji-cell[data-on] { background: var(--q-fill-hover-strong, var(--accent)); }
+.q-emoji-nav { position: relative; flex: 1; display: flex; align-items: center; justify-content: space-between; }
+.q-emoji-nav::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(rgb(0 0 0 / 5%), transparent); }
+.q-dark .q-emoji-nav::before { background: linear-gradient(rgb(0 0 0 / 35%), transparent); }
+.q-emoji-tab { width: 30px; height: 30px; color: var(--muted-foreground); }
+.q-emoji-tab[data-selected] { color: var(--foreground); }
+.q-emoji-sheet .q-emoji-search { padding-top: 12px; }
+
+/* the header's hover row (cover.rs header_entries): 添加图标 above the title, its first glyph flush with it */
+.q-header { position: relative; }
+.q-header-entries { position: absolute; top: 20px; left: -8px; height: 28px; display: flex; opacity: 0; transition: opacity .15s; }
+.q-header:hover .q-header-entries, .q-header-entries:focus-within { opacity: 1; }
+@media (hover: none) { .q-header-entries { position: static; margin-bottom: 8px; opacity: 1; } }
+.q-header-entry { color: var(--q-caption); }
+.q-icon { cursor: pointer; }
