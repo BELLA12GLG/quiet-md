@@ -73,7 +73,7 @@ if (want("open")) for (const size of Object.keys(sizes)) {
     await ctx.close();
 
     ({ ctx, page } = await open(size, look, "page=输入", size === "phone"));
-    await page.getByRole("combobox").first().click();
+    await page.locator("[data-slot=select-trigger]").first().click(); // not the phone gallery's own page picker (a native select)
     await page.waitForTimeout(300);
     await shot("select", page);
     await ctx.close();
