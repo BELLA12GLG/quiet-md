@@ -118,12 +118,15 @@ jobs:
         run: |
           (cd cloud && npm ci --no-audit --no-fund)
           (cd cloud && npm run dev > "$RUNNER_TEMP/api.log" 2>&1 &)
+          # the web Worker reaches the API's by its name (service binding): started together, the two
+          # wrangler devs race for the dev registry's socket and the API's may not come up (500s on /auth/test)
+          for i in $(seq 90); do curl -fsS http://localhost:8787/v1/status > /dev/null && break; sleep 2; done
           (cd cloud && npm run dev:web > "$RUNNER_TEMP/web.log" 2>&1 &)
           # the guides a first visit opens on (not kept in git): the demo's public/guides
           node webapp/packages/backend-web/scripts/build-guides.mjs
           (cd webapp && npm run demo -w @quiet/backend-web -- --port 5186 --strictPort > "$RUNNER_TEMP/demo.log" 2>&1 &)
-          for u in http://localhost:8787/v1/status http://localhost:5186/; do
-            for i in $(seq 90); do curl -fsS "$u" > /dev/null && break; sleep 2; done
+          for u in http://localhost:8788/ http://localhost:5186/; do
+            for i in $(seq 90); do curl -sS -o /dev/null "$u" 2> /dev/null && break; sleep 2; done
           done
           cd webapp/packages/backend-web
           node test/e2e.mjs
