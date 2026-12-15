@@ -111,7 +111,15 @@ impl Panel {
             "quiet_panel" => {
                 let op = args.get("op").and_then(Value::as_str).unwrap_or("");
                 let a = args.get("args").cloned().unwrap_or(json!({}));
-                let r = if op == "boot" { Ok(self.boot()) } else { self.app.call(op, &a) };
+                let r = match op {
+                    "boot" => Ok(self.boot()),
+                    // What the host's CSP let the page do (webapp/apps/panel/src/csp.ts), kept where QUIET_PANEL_REPORT says.
+                    "report" => {
+                        if let Some(f) = std::env::var_os("QUIET_PANEL_REPORT") { let _ = std::fs::write(f, serde_json::to_string_pretty(&a).unwrap_or_default()); }
+                        Ok(Value::Null)
+                    }
+                    _ => self.app.call(op, &a),
+                };
                 // A `structuredContent` must be an object: the value goes under `value`.
                 match r { Ok(v) => json!({ "content": [{ "type": "text", "text": "ok" }], "structuredContent": { "value": v }, "isError": false }), Err(e) => text(e.clone(), json!({ "error": e }), true) }
             }

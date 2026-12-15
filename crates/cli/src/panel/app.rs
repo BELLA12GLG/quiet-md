@@ -20,8 +20,8 @@ pub struct App {
     /// (key, folder) of every top-level folder.
     tops: Vec<(String, PathBuf)>,
     libs: Mutex<HashMap<String, Library>>,
-    /// What the last `changes` (or a write here) saw of each page: its `modified`.
-    seen: Mutex<HashMap<String, HashMap<String, i64>>>,
+    /// What the last `changes` (or a write here) saw of each page: `stamp`.
+    seen: Mutex<HashMap<String, HashMap<String, String>>>,
 }
 
 type R = Result<Value, String>;
@@ -73,8 +73,18 @@ impl App {
     fn find(&self, key: &str, id: &str) -> Result<Value, String> {
         self.list_raw(key)?.into_iter().find(|e| e["id"] == id).ok_or_else(|| format!("no page {id} in /{key}"))
     }
-    fn note(&self, key: &str, id: &str, modified: &Value) {
-        if let Some(m) = modified.as_i64() { self.seen.lock().unwrap_or_else(|e| e.into_inner()).entry(key.into()).or_default().insert(id.into(), m); }
+    /// A page as `changes` compares it: its file's time (to the nanosecond: `modified` has seconds) and size,
+    /// and what the list shows of it.
+    fn stamp(&self, key: &str, e: &Value) -> String {
+        let file = self.dir(key).ok().zip(e["path"].as_str()).and_then(|(d, rel)| std::fs::metadata(d.join(rel)).ok());
+        let t = file.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+        format!("{t}|{}|{}|{}|{}|{}|{}", file.map_or(0, |m| m.len()), e["modified"], e["title"], e["pinned"], e["parent"], e["icon"])
+    }
+    /// A write made here: not a change for `changes` to report.
+    fn note(&self, key: &str, id: &str) {
+        let Ok(e) = self.find(key, id) else { return };
+        let s = self.stamp(key, &e);
+        self.seen.lock().unwrap_or_else(|e| e.into_inner()).entry(key.into()).or_default().insert(id.into(), s);
     }
     /// The folder a page's links are relative to.
     fn base(&self, key: &str, id: Option<&str>) -> Result<PathBuf, String> {
@@ -89,9 +99,8 @@ impl App {
             "list" => {
                 let (key, _) = self.split(arg(a, "root")?)?;
                 let es = self.list_raw(key)?;
-                let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
-                let s = seen.entry(key.into()).or_default();
-                for e in &es { if let (Some(id), Some(m)) = (e["id"].as_str(), e["modified"].as_i64()) { s.insert(id.into(), m); } }
+                let stamps: Vec<(String, String)> = es.iter().filter_map(|e| Some((e["id"].as_str()?.to_string(), self.stamp(key, e)))).collect();
+                self.seen.lock().unwrap_or_else(|e| e.into_inner()).entry(key.into()).or_default().extend(stamps);
                 Ok(Value::Array(es.iter().map(|e| Self::entry(key, e)).collect()))
             }
             "open" => {
@@ -105,7 +114,7 @@ impl App {
                 let (key, id) = self.split(arg(a, "path")?)?;
                 let id = id.ok_or("save: a page")?;
                 let s = self.with(key, |l| l.save_doc(id, arg(a, "text")?))?;
-                self.note(key, id, &s["modified"]);
+                self.note(key, id);
                 Ok(json!({ "gen": s["modified"], "merged": s["merged"] }))
             }
             "close" => { let (key, id) = self.split(arg(a, "path")?)?; if let Some(id) = id { self.with(key, |l| { l.close_doc(id); Ok(()) })?; } Ok(Value::Null) }
@@ -114,7 +123,7 @@ impl App {
                 let kind = match arg(a, "kind")? { "file" => "doc", k => k };
                 let made = self.with(key, |l| l.create(kind, arg(a, "title")?, parent))?;
                 let e = self.find(key, &made)?;
-                self.note(key, &made, &e["modified"]);
+                self.note(key, &made);
                 Ok(Self::entry(key, &e))
             }
             "rename" => {
@@ -198,7 +207,7 @@ impl App {
                 let id = id.ok_or("restoreVersion: a page")?;
                 let x = self.with(key, |l| l.restore_version(id, arg(a, "id")?))?;
                 let e = self.find(key, id)?;
-                self.note(key, id, &e["modified"]);
+                self.note(key, id);
                 Ok(json!({ "text": x, "gen": e["modified"], "kind": "xml" }))
             }
             "changes" => {
@@ -206,16 +215,33 @@ impl App {
                 let mut paths = vec![];
                 for (key, _) in &self.tops {
                     let Ok(es) = self.list_raw(key) else { continue };
+                    let now: HashMap<String, String> = es.iter().filter_map(|e| Some((e["id"].as_str()?.to_string(), self.stamp(key, e)))).collect();
                     let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
                     let s = seen.entry(key.clone()).or_default();
                     let mut any = false;
-                    let now: HashMap<String, i64> = es.iter().filter_map(|e| Some((e["id"].as_str()?.to_string(), e["modified"].as_i64().unwrap_or(0)))).collect();
                     for (id, m) in &now { if s.get(id) != Some(m) { paths.push(json!(format!("/{key}#{id}"))); any = true; } }
                     if s.keys().any(|id| !now.contains_key(id)) { any = true; }
                     if any { paths.push(json!(format!("/{key}"))); }
                     *s = now;
                 }
                 Ok(json!({ "paths": paths }))
+            }
+            // A document as `quiet` names it (a path from the folder's top, with or without its extension, or a
+            // title) or already as the panel does: where it is, `{ root, path }`; null when nothing is.
+            "resolve" => {
+                let want = arg(a, "path")?.trim();
+                if let Ok((key, Some(id))) = self.split(want) && self.find(key, id).is_ok() { return Ok(json!({ "root": format!("/{key}"), "path": want })) }
+                let bare = |s: &str| s.trim_start_matches("./").trim_end_matches(".xml").trim_end_matches(".md").to_lowercase();
+                let w = bare(want);
+                for (key, dir) in &self.tops {
+                    let name = dir.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                    let w = w.strip_prefix(&format!("{name}/")).unwrap_or(&w);
+                    let Ok(es) = self.list_raw(key) else { continue };
+                    let hit = es.iter().find(|e| e["folder"] != true && e["path"].as_str().is_some_and(|p| bare(p) == w))
+                        .or_else(|| es.iter().find(|e| e["folder"] != true && e["title"].as_str().is_some_and(|t| t.to_lowercase() == *w)));
+                    if let Some(e) = hit { return Ok(json!({ "root": format!("/{key}"), "path": format!("/{key}#{}", e["id"].as_str().unwrap_or("")) })) }
+                }
+                Ok(Value::Null)
             }
             "warnings" => {
                 let mut w = vec![];
@@ -256,6 +282,14 @@ mod tests {
         // Nothing changed since: no changes; a page made outside (another program): its folder and itself.
         ok("changes", json!({}));
         assert_eq!(ok("changes", json!({}))["paths"], json!([]));
+        // The open page changed by another program (as `quiet insert` does: the same second, the same `modified`).
+        let file = dir.join(ok("list", json!({ "root": "/k" })).as_array().unwrap().iter().find(|x| x["path"] == path.as_str()).map(|_| ()).and(app.find("k", path.trim_start_matches("/k#")).ok()).unwrap()["path"].as_str().unwrap());
+        let mut t = std::fs::read_to_string(&file).unwrap();
+        t.push_str("<p>added outside</p>\n");
+        std::fs::write(&file, t).unwrap();
+        assert!(ok("changes", json!({}))["paths"].as_array().unwrap().iter().any(|p| p == path.as_str()), "the open page changed outside");
+        // The panel takes it in (opens it again), as the page does.
+        assert!(ok("open", json!({ "path": path }))["text"].as_str().unwrap().contains("added outside"));
         std::fs::write(dir.join("Outside.md"), "# Outside\n\nwritten by an agent\n").unwrap();
         let c = ok("changes", json!({}));
         assert!(c["paths"].as_array().unwrap().iter().any(|p| p == "/k"), "{c}");
@@ -264,6 +298,9 @@ mod tests {
         assert_eq!(src, ".assets/a%20b.png");
         assert_eq!(ok("asset", json!({ "doc": path, "src": src }))["type"], "image/png");
         assert!(app.call("asset", &json!({ "doc": path, "src": "../../../etc/hosts" })).is_err());
+        assert_eq!(ok("resolve", json!({ "path": "Notes" }))["path"], path.as_str());
+        assert_eq!(ok("resolve", json!({ "path": "Outside.md" }))["root"], "/k");
+        assert!(ok("resolve", json!({ "path": "nothing like it" })).is_null());
         let renamed = ok("rename", json!({ "path": path, "title": "Renamed" }));
         let renamed = renamed.as_str().unwrap();
         ok("trash", json!({ "paths": [renamed] }));
