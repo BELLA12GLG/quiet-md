@@ -43,7 +43,12 @@ export interface SyncState {
   status: "idle" | "syncing" | "offline" | "error" | "locked";
   message?: string;
   unsynced: number;
+  /** Each synced top-level folder that wants a look (cloud/ui/sidebar.rs `mark`), by its path: up to date
+   *  it is absent. `line` is what the mark's tooltip says. */
+  roots?: Record<Path, RootSync>;
 }
+
+export interface RootSync { state: "syncing" | "downloading" | "paused" | "offline" | "attention"; line: string }
 
 export interface Version { id: string; at: number; device: string; size: number }
 

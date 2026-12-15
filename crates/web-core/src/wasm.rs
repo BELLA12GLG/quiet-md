@@ -74,6 +74,12 @@ impl WasmLibrary {
 
 // ---- the in-memory file system the library runs on
 
+#[wasm_bindgen(js_name = conflicts)]
+pub fn conflicts(key: &str, root: &str) -> String { crate::extras::conflicts(key, root).to_string() }
+#[wasm_bindgen(js_name = conflictsOf)]
+pub fn conflicts_of(key: &str, path: &str) -> String { crate::extras::conflicts_of(key, path).to_string() }
+#[wasm_bindgen(js_name = settleConflict)]
+pub fn settle_conflict(root: &str, record: &str, pick: &str) -> Result<(), JsError> { crate::extras::settle(root, record, pick).map_err(js) }
 #[wasm_bindgen(js_name = vfsWrite)]
 pub fn vfs_write(path: &str, bytes: &[u8]) -> Result<(), JsError> {
     let p = Path::new(path);

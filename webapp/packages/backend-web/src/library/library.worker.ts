@@ -485,6 +485,23 @@ const api: Record<string, (...a: any[]) => unknown> = {
   async rescan() { for (const r of devices.keys()) await rescan(r); },
   warnings() { return [...folders.values()].flatMap((f) => f.lib?.warnings() ?? []); },
   /** The library's raw files, for tests: what the vfs holds at `path`. */
+  /** 待确认的改动: each cloud folder's conflict records, on their files as they are now. */
+  conflicts() {
+    return [...folders.values()].filter((f) => f.kind === "cloud").map((f) => ({ root: f.path, name: f.name, key: f.key, pending: Library.conflicts(f.key, f.path).map((c) => ({ ...c, path: `${f.path}/${c.path}` })) })).filter((x) => x.pending.length);
+  },
+  /** A document's records (the bars over it). */
+  conflictsOf(path: string) {
+    const f = [...folders.values()].find((x) => x.kind === "cloud" && path.startsWith(x.path + "/"));
+    return f ? Library.conflictsOf(f.key, path.slice(f.path.length + 1)) : [];
+  },
+  /** A pick on a record: the file changed, the record gone, both sent to the sync worker. */
+  settle(record: string, pick: "mine" | "theirs" | "both") {
+    const f = [...folders.values()].find((x) => x.kind === "cloud" && record.includes(`/roots/${x.key}/`));
+    if (!f) throw new Error("that folder isn't open here");
+    Library.settle(f.path, record, pick);
+    pump();
+    changed(new Set([f.path + "/"]));
+  },
   read(path: string) { return Library.read(path); },
   files(dir: string) { return filesUnder(dir); },
 };

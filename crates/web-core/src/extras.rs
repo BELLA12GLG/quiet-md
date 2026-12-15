@@ -81,3 +81,28 @@ pub fn table_query(wire: &[u8], table: Option<&str>, view: Option<&str>) -> Resu
     let r = fdl_core::table::query::run(&base, t, v);
     Ok(json!({ "table": t.name, "view": v.name, "records": r.records.iter().map(|&i| t.records[i].id).collect::<Vec<_>>() }))
 }
+
+/// 待确认的改动 of a top-level folder at `root` (its key the cloud library's id): the conflict records
+/// sync left in this worker's file system (`store::local_data_dir()`, as the sync worker wrote them),
+/// each on its file as it is now (`conflict::pending`).
+pub fn conflicts(key: &str, root: &str) -> Value {
+    use fdl_core::remote::cloud::conflict;
+    serde_json::to_value(conflict::pending(&fdl_core::store::local_data_dir(), key, std::path::Path::new(root))).unwrap_or(Value::Array(vec![]))
+}
+
+/// A document's records (`path` in the folder), with what each kept and the other side's blocks: the bars over it.
+pub fn conflicts_of(key: &str, path: &str) -> Value {
+    use fdl_core::remote::cloud::conflict;
+    Value::Array(conflict::load(&fdl_core::store::local_data_dir(), key, path).into_iter().map(|(record, c)| {
+        let mut v = serde_json::to_value(&c).unwrap_or(Value::Null);
+        if let Value::Object(m) = &mut v { m.insert("record".into(), Value::String(record.to_string_lossy().into_owned())); }
+        v
+    }).collect())
+}
+
+/// A pick on record `record` of the folder at `root` (mine, theirs, both): applied to the file, the record gone.
+pub fn settle(root: &str, record: &str, pick: &str) -> Result<(), String> {
+    use fdl_core::remote::cloud::conflict::{self, Pick};
+    let pick = match pick { "mine" => Pick::Mine, "theirs" => Pick::Theirs, "both" => Pick::Both, p => return Err(format!("no such pick: {p}")) };
+    conflict::settle(std::path::Path::new(root), std::path::Path::new(record), pick).map_err(|e| e.to_string())
+}
