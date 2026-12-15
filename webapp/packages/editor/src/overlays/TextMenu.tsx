@@ -48,7 +48,7 @@ export function TextMenu({ api, openLink, sync, children }: { api: EditorApi; op
     registry.commenter()?.(api, b ? { blocks: b } : {});
   };
   const item = (icon: string, label: string, run: () => void, destructive = false) =>
-    <ContextMenuItem key={label} icon={ic(icon)} label={t(label)} variant={destructive ? "destructive" : "default"} onSelect={() => run()} />;
+    <ContextMenuItem key={label} icon={ic(icon)} label={t(label)} variant={destructive ? "destructive" : "default"} onClick={() => run()} />;
   const sub = (icon: string, label: string, rows: ReactElement[]) => (
     <ContextMenuSub key={label}>
       <ContextMenuSubTrigger icon={ic(icon)} label={t(label)} />
@@ -102,18 +102,17 @@ export function TextMenu({ api, openLink, sync, children }: { api: EditorApi; op
   }
 
   return (
-    <ContextMenu modal={false} onOpenChange={o => { if (!o) setKind(null) }}>
-      <ContextMenuTrigger asChild disabled={off}
+    // Base UI (@quiet/ui): `disabled` on the root, `render` for asChild, the keys back on close (back), rows onClick
+    <ContextMenu disabled={off} onOpenChange={o => { if (!o) { setKind(null); back() } }}>
+      <ContextMenuTrigger render={children}
         onPointerDownCapture={e => {
           if (e.button !== 2) return;
           const field = !!(e.target as Element).closest?.("input, textarea");
           if (field !== off) flushSync(() => setOff(field));
         }}
         // the selection as the right-click left it (a click inside it keeps it), then the menu for it
-        onContextMenu={() => { sync(); setKind(kindOf(api)) }}>
-        {children}
-      </ContextMenuTrigger>
-      {kind && <ContextMenuContent className="q-text-menu" onCloseAutoFocus={e => { e.preventDefault(); back() }}>{rows}</ContextMenuContent>}
+        onContextMenu={() => { sync(); setKind(kindOf(api)) }} />
+      {kind && <ContextMenuContent className="q-text-menu" finalFocus={false}>{rows}</ContextMenuContent>}
     </ContextMenu>
   );
 }

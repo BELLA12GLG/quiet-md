@@ -78,7 +78,7 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
       const e = s.entry(h.path);
       if (!e) continue;
       const inTitle = find(e.title).length > 0;
-      if (o.title && !inTitle && find(h.snippet).length === 0 && h.snippet) continue;
+      if (o.title && !inTitle) continue;
       if ((o.case || o.word) && !inTitle && find(h.snippet).length === 0) continue;
       seen.add(h.path);
       out.push({ e, hit: h });
@@ -115,7 +115,7 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
       {phone ? <Button variant="ghost" size="sm" onClick={() => c.ui.search(false)}>{t("取消", "Cancel")}</Button> : (
         <div className="ml-2 flex flex-none items-center gap-0.5">
           {([["case", "Aa", t("区分大小写", "Match case")], ["word", "ab", t("全词匹配", "Match whole word")], ["title", "T", t("只搜标题", "Titles only")]] as const).map(([k, g, tip]) => (
-            <Tip key={k} label={tip} side="bottom"><Button variant="ghost" size="icon-xs" selected={o[k]} aria-pressed={o[k]} className={cn("w-6 text-[12px] font-semibold", k === "word" && "underline")} onClick={() => setO((x) => ({ ...x, [k]: !x[k] }))}>{g}</Button></Tip>
+            <Tip key={k} label={tip} side="bottom"><Button variant="ghost" size="icon-xs" aria-label={tip} selected={o[k]} aria-pressed={o[k]} className={cn("w-6 text-[12px] font-semibold", k === "word" && "underline")} onClick={() => setO((x) => ({ ...x, [k]: !x[k] }))}>{g}</Button></Tip>
           ))}
         </div>
       )}

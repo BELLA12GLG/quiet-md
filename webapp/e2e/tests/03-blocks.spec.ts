@@ -496,8 +496,20 @@ test.describe('编辑器各类 block (BK)', () => {
     const addIcon = page.getByRole('button', { name: /添加图标/ }).first();
     await expect(addIcon).toBeVisible();
     await addIcon.click();
-    await page.waitForTimeout(300);
-    await expect(page.locator('.q-title-row .q-emoji, .q-header .q-emoji').first()).toBeVisible();
+    // a random emoji at once, its picker open on it (src/editor/cover.rs add_doc_icon; the icon: doc_icon_el)
+    const icon = page.locator('.q-title-row .q-icon').first();
+    await expect(icon).toBeVisible();
+    const picker = page.locator('.q-emoji-picker');
+    await expect(picker).toBeVisible();
+    // 更换: a search and Enter picks the first result
+    await page.keyboard.type('猫');
+    await page.keyboard.press('Enter');
+    await expect(picker).toHaveCount(0);
+    await expect(icon).toHaveText('🐱');
+    // 移除 (the doc icon's picker only)
+    await icon.click();
+    await page.getByRole('button', { name: '移除' }).click();
+    await expect(page.locator('.q-title-row .q-icon')).toHaveCount(0);
   });
 
   test('BK-042 文档封面：从内置图库添加、随机切换与移除', async ({ page }) => {

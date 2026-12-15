@@ -74,7 +74,7 @@ export function FieldForm({ table, view, meta, session, field, at, anchor, exec,
   const notes = useNotes(React.useContext(NotesContext));
   return (
     <Popover open onOpenChange={o => { if (!o) onClose() }}>
-      <PopoverAnchor asChild><span style={{ position: "fixed", left: anchor.x, top: anchor.y, width: 1, height: 1 }} /></PopoverAnchor>
+      <PopoverAnchor render={<span style={{ position: "fixed", left: anchor.x, top: anchor.y, width: 1, height: 1 }} />} />
       <PopoverContent padded={false} className="flex max-h-[min(640px,calc(100vh-32px))] w-[340px] flex-col" data-testid="field-form"
         onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter" && (e.metaKey || e.ctrlKey || (e.target as HTMLElement).tagName === "INPUT")) { e.preventDefault(); confirm() } }}>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
@@ -132,7 +132,7 @@ function Settings({ ty, opts, setOpts, table, meta, problem, field }: {
       const sym = opts.currency || "¥";
       return <>
         <Block label={t("货币", "Currency")}>
-          <Select value={sym} onValueChange={v => set({ currency: v })}>
+          <Select value={sym} onValueChange={v => v && set({ currency: v })}>
             <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent className="max-h-72">{CURRENCIES.map(c => <SelectItem key={c[0]} value={c[1]}>{`${c[0]} - ${c[1]} ${t(c[2], c[3])}`}</SelectItem>)}</SelectContent>
           </Select>

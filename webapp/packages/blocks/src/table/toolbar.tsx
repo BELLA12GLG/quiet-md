@@ -4,14 +4,12 @@
 // for whole lines (its hover turns what would go red). Marks, colours and 转换为 act on every text
 // block of the cells (the engine's `whole_blocks`). It sits 15 above the selection (22 above the table when the selection
 // starts at the first row), below it when there is no room, centred, kept 12 inside the window.
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState, type RefObject } from "react";
 import type { RenderBlock } from "@quiet/core";
 import { tr, type BlocksOp } from "../host";
 import { toast } from "../inline/shared";
-import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Popover, PopoverContent, PopoverTrigger, Tooltip } from "../ui";
+import { AnchoredPopover, Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Popover, PopoverContent, PopoverTrigger, Tooltip, useRect } from "../ui";
 import { Icon } from "../ui/icon";
-import { useHang } from "../ui/hang";
 import { cellsIn, docBg, mergedAt, TOOLBAR_GAP, TOOLBAR_GAP_TOP, TOOLBAR_MARGIN } from "./geom";
 import type { TableCtl } from "./table";
 
@@ -61,21 +59,18 @@ const Glyph = ({ t, b, size = 20, text = 16 }: { t: string | null; b: string | n
 
 export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs: RefObject<(HTMLDivElement | null)[]>; rowSegs: RefObject<(HTMLDivElement | null)[]> }) {
   const { t, editor: e, range, sel } = ctl;
-  const bar = useRef<HTMLDivElement>(null);
   // Gone with its pointer still on 删除: what would go isn't red any more.
   useEffect(() => () => ctl.setDanger(false), []); // eslint-disable-line react-hooks/exhaustive-deps
   // centred over the selected columns, TOOLBAR_GAP above the top row (from the first row, above the
   // column handles), below the bottom row when the top has no room; the cells are the anchor, so it
-  // never covers them, and it follows the page's scrolling (floating-ui)
-  const hang = useHang(() => {
+  // never covers them, and it follows the page's scrolling
+  const rect = useRect(() => {
     if (!range) return null;
     const cs = colSegs.current, rs = rowSegs.current;
     const [l, r, top, bot, head] = [cs[range.left], cs[range.right], rs[range.top], rs[range.bottom], cs[0]].map(x => x?.getBoundingClientRect());
     if (!l || !r || !top || !bot || !head) return null;
     return { left: l.left, right: r.right, top: range.top === 0 ? head.bottom - TOOLBAR_GAP_TOP + TOOLBAR_GAP : top.top, bottom: bot.bottom };
-  }, { placement: "top", offset: TOOLBAR_GAP, fallback: ["bottom"], pad: TOOLBAR_MARGIN, context: colSegs.current?.[0] ?? null });
-  // the selection or the table moved: again
-  useLayoutEffect(() => { hang.update() });
+  });
   if (!range || !sel) return null;
 
   const n = cellsIn(t, range).length;
@@ -104,8 +99,9 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
   };
   const sep = <span className="qb-table-tsep" />;
 
-  return createPortal(
-    <div ref={el => { bar.current = el; hang.ref(el) }} className="qb-table-toolbar" style={hang.style} onPointerDown={ev => ev.stopPropagation()}>
+  return (
+    <AnchoredPopover open={!!rect} rect={rect} within={colSegs.current?.[0] ?? null} side="top" align="center" sideOffset={TOOLBAR_GAP}
+      collisionPadding={TOOLBAR_MARGIN} sticky collisionAvoidance={{ side: "flip", align: "shift" }} padded={false} data-bar="" className="qb-table-toolbar" onPointerDown={ev => ev.stopPropagation()}>
       {merged ? (
         <Tooltip label={tr(e, "拆分单元格")}><Button size="icon" data-tb="split" aria-label={tr(e, "拆分单元格")} onClick={() => ctl.run({ op: "tableUnmerge" })}><Icon name="editor/split-cells" /></Button></Tooltip>
       ) : (
@@ -114,7 +110,7 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
       {sep}
       <Popover>
         <Tooltip label={tr(e, "单元格背景颜色")}>
-          <PopoverTrigger asChild><Button size="icon" data-tb="bg" aria-label={tr(e, "单元格背景颜色")}><Icon name="editor/palette" /></Button></PopoverTrigger>
+          <PopoverTrigger render={<Button size="icon" data-tb="bg" aria-label={tr(e, "单元格背景颜色")}><Icon name="editor/palette" /></Button>} />
         </Tooltip>
         <PopoverContent className="qb-table-bgpanel">
           <div className="qb-table-bgtitle">{tr(e, "单元格背景颜色")}</div>
@@ -131,30 +127,26 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
       </Popover>
       {sep}
       <Menu modal={false}>
-        <MenuTrigger asChild>
-          <Button data-tb="turn" className="qb-table-drop" aria-label={tr(e, "转换为")}><Icon name={`editor/${turnIcon}`} /><Icon name="chevron-down" size={14} /></Button>
-        </MenuTrigger>
+        <MenuTrigger render={<Button data-tb="turn" className="qb-table-drop" aria-label={tr(e, "转换为")}><Icon name={`editor/${turnIcon}`} /><Icon name="chevron-down" size={14} /></Button>} />
         <MenuContent>
           {TURN.map(x => (
             <MenuItem key={x.label} icon={<Icon name={`editor/${x.icon}`} />} shortcut={x.keys} selected={x.icon === turnIcon}
-              onSelect={() => ctl.run({ op: "turnInto", kind: x.kind, ...(x.level ? { level: x.level } : {}) } as BlocksOp)}>{tr(e, x.label)}</MenuItem>
+              onClick={() => ctl.run({ op: "turnInto", kind: x.kind, ...(x.level ? { level: x.level } : {}) } as BlocksOp)}>{tr(e, x.label)}</MenuItem>
           ))}
         </MenuContent>
       </Menu>
       {sep}
       <Menu modal={false}>
-        <MenuTrigger asChild>
-          <Button data-tb="align" className="qb-table-drop" aria-label={tr(e, "对齐方式")}><Icon name={`editor/align-${align === "justify" ? "left" : align}`} /><Icon name="chevron-down" size={14} /></Button>
-        </MenuTrigger>
+        <MenuTrigger render={<Button data-tb="align" className="qb-table-drop" aria-label={tr(e, "对齐方式")}><Icon name={`editor/align-${align === "justify" ? "left" : align}`} /><Icon name="chevron-down" size={14} /></Button>} />
         <MenuContent>
           {(["left", "center", "right"] as const).map(a => (
-            <MenuItem key={a} icon={<Icon name={`editor/align-${a}`} />} selected={align === a} onSelect={() => ctl.run({ op: "setAlign", align: a })}>
+            <MenuItem key={a} icon={<Icon name={`editor/align-${a}`} />} selected={align === a} onClick={() => ctl.run({ op: "setAlign", align: a })}>
               {tr(e, a === "left" ? "左对齐" : a === "center" ? "居中对齐" : "右对齐")}
             </MenuItem>
           ))}
           <MenuSeparator />
           {([["top", "顶部对齐"], ["middle", "垂直居中"], ["bottom", "底部对齐"]] as const).map(([v, label]) => (
-            <MenuItem key={v} icon={<Icon name={`editor/valign-${v}`} />} selected={(valign ?? "top") === v} onSelect={() => ctl.run({ op: "tableValign", valign: v })}>{tr(e, label)}</MenuItem>
+            <MenuItem key={v} icon={<Icon name={`editor/valign-${v}`} />} selected={(valign ?? "top") === v} onClick={() => ctl.run({ op: "tableValign", valign: v })}>{tr(e, label)}</MenuItem>
           ))}
         </MenuContent>
       </Menu>
@@ -174,7 +166,7 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
       <span className="qb-table-split">
         <Button size="icon" data-tb="color" aria-label={tr(e, "文字颜色")} onClick={() => color(lt, lb)}><Glyph t={lt} b={lb} /></Button>
         <Popover>
-          <PopoverTrigger asChild><Button size="icon" className="qb-table-chev" data-tb="color-more"><Icon name="chevron-down" size={14} /></Button></PopoverTrigger>
+          <PopoverTrigger render={<Button size="icon" className="qb-table-chev" data-tb="color-more"><Icon name="chevron-down" size={14} /></Button>} />
           <PopoverContent className="qb-table-bgpanel" data-colorpanel>
             <div className="qb-table-bgtitle">{tr(e, "字体颜色")}</div>
             <div className="qb-table-swatches">
@@ -212,7 +204,6 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
             onClick={() => { ctl.setDanger(false); ctl.run({ op: "tableDelete" }) }}><Icon name="bin" /></Button>
         </Tooltip>
       </>}
-    </div>,
-    document.body,
+    </AnchoredPopover>
   );
 }

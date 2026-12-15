@@ -91,6 +91,8 @@
 .qt-c[data-head=true]::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--qt-ring); border-radius: 2px; pointer-events: none; z-index: 1; }
 .qt-row:hover .qt-open { display: inline-flex; }
 .qt-hc .qt-hc-menu { visibility: hidden; flex: none; }
+/* an inline table's tools: on hover, or with the keys among them (focus back on 全屏 after the full view) */
+.qt-inline-tools:not([data-shown]):not(:focus-within) { opacity: 0; pointer-events: none; }
 /* as the desktop's head (table/grid.rs): the ▾ shows on hover and on a selected column (a tap selects one on a phone) */
 .qt-hc:hover .qt-hc-menu, .qt-hc[data-sel] .qt-hc-menu { visibility: visible; }
 .qt-grid { background: var(--q-bg-body); }

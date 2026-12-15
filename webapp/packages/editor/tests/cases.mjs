@@ -247,7 +247,12 @@ await check("BK-023", "高亮块：插入、换图标、换配色", async P => {
   await slash(p, "高亮块"); await type(p, "提示");
   await has(p, "<callout"); expect(await p.locator(".q-callout").count() === 1, "no .q-callout");
   await p.locator(".q-callout .q-emoji").first().click(); await p.waitForTimeout(200);
-  expect(await p.locator("[role=dialog], .q-emoji-picker, .qb-emoji, em-emoji-picker").count() > 0 || await p.locator(".q-pop").count() > 0, "no icon picker");
+  expect(await p.locator(".q-emoji-picker").count() === 1, "no emoji picker");
+  // a search and Enter: the first result is the callout's (emoji_picker.rs on_emoji_field Submit)
+  await p.keyboard.type("猫"); await p.waitForTimeout(150); await key(p, "Enter"); await p.waitForTimeout(200);
+  expect(await p.locator(".q-emoji-picker").count() === 0, "the picker stays after a pick");
+  expect(await p.locator(".q-callout .q-emoji").first().textContent() === "🐱", `emoji ${await p.locator(".q-callout .q-emoji").first().textContent()}`);
+  await has(p, "🐱");
 });
 await check("BK-024", "分隔线 ⌘⌥S", async P => {
   const p = P(await page());

@@ -224,7 +224,7 @@ export function NotePicker({ notes, at, isNew, onNew, onPick, onClose }: {
   const first = typed ? rows[0]?.[1].path : isNew ? "\u0000new" : undefined;
   return (
     <Popover open onOpenChange={o => { if (!o) onClose() }}>
-      <PopoverAnchor asChild><span style={{ position: "fixed", left: at.left, top: at.top, width: 1, height: 1 }} /></PopoverAnchor>
+      <PopoverAnchor render={<span style={{ position: "fixed", left: at.left, top: at.top, width: 1, height: 1 }} />} />
       <PopoverContent align="start" padded={false} className="w-80" data-testid="note-picker" onKeyDown={e => e.stopPropagation()}>
         <Command shouldFilter={false} value={first ?? ""} onKeyDown={e => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (first === "\u0000new") onNew(); else if (first) onPick(first) }
@@ -325,8 +325,8 @@ export function DeleteAsk({ fields, records, total, notes, onCancel, onDelete }:
     : t("同时把这 {n} 篇笔记移进回收站？撤销可以恢复。", "Also move these {n} notes to the Trash? Undo brings them back.", { n: notes.length });
   const zh = /^zh|^ja/.test(document.documentElement.lang || navigator.language);
   return (
-    <Dialog open onOpenChange={o => { if (!o) onCancel() }}>
-      <DialogContent closable={false} className="w-[420px]" data-testid="delete-ask" onPointerDownOutside={e => e.preventDefault()}>
+    <Dialog open onOpenChange={o => { if (!o) onCancel() }} disablePointerDismissal>
+      <DialogContent closable={false} className="w-[420px]" data-testid="delete-ask">
         <DialogHeader>
           <DialogTitle>{fields > 0 ? t("删除字段/列", "Delete field") : t("删除记录", "Delete record")}</DialogTitle>
           <DialogDescription>{data ? data + (zh ? "" : " ") : ""}{then}</DialogDescription>

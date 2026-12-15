@@ -10,7 +10,7 @@ import SearchIcon from "../icons/shell/search";
 export function Command({ className, ...props }: React.ComponentProps<typeof C>) {
   return <C data-slot="command" className={cn("flex h-full w-full flex-col overflow-hidden rounded-md bg-popover text-popover-foreground", className)} {...props} />;
 }
-export function CommandDialog({ title = "Command palette", description = "Search for a command to run…", children, className, ...props }: React.ComponentProps<typeof Dialog> & { title?: string; description?: string; className?: string }) {
+export function CommandDialog({ title = "Command palette", description = "Search for a command to run…", children, className, ...props }: Omit<React.ComponentProps<typeof Dialog>, "children"> & { title?: string; description?: string; className?: string; children?: React.ReactNode }) {
   return (
     <Dialog {...props}>
       <DialogContent closable={false} className={cn("overflow-hidden p-0 sm:max-w-lg", className)}>

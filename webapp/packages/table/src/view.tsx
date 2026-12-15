@@ -181,8 +181,8 @@ export function TableView(p: TableViewProps) {
           : <Button variant="ghost" size="icon-sm" selected={n > 0} aria-label={label} data-testid={`tool-${k}`}><I /></Button>;
         return (
           <Popover key={k} open={panel === k} onOpenChange={on => setPanel(on ? k : null)}>
-            {named ? <PopoverTrigger asChild>{btn}</PopoverTrigger> : <Tip label={label}><PopoverTrigger asChild>{btn}</PopoverTrigger></Tip>}
-            <PopoverContent align="end" className="w-auto max-w-[calc(100vw-16px)] max-h-[calc(100vh-80px)] overflow-auto" onCloseAutoFocus={e => e.preventDefault()}>
+            {named ? <PopoverTrigger render={btn} /> : <Tip label={label}><PopoverTrigger render={btn} /></Tip>}
+            <PopoverContent align="end" className="w-auto max-h-[calc(100vh-80px)] overflow-auto" finalFocus={false}>
               <Panel kind={k} table={tb} view={v} meta={meta} setView={setView} onAddField={() => openForm(null)}
                 groupKeys={shown.rows.flatMap(r => "g" in r ? [r.g.key] : [])} />
             </PopoverContent>
@@ -205,15 +205,15 @@ export function TableView(p: TableViewProps) {
   };
   const more = (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={t("更多", "More")} data-testid="table-more"><EllipsisIcon /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t("更多", "More")} data-testid="table-more" />}><EllipsisIcon /></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {phone && !readOnly && <>
-          <DropdownMenuItem icon={<ArrowUndoIcon />} label={t("撤销", "Undo")} disabled={!info?.canUndo} onSelect={() => exec({ op: "undo" })} />
-          <DropdownMenuItem icon={<ArrowRedoIcon />} label={t("重做", "Redo")} disabled={!info?.canRedo} onSelect={() => exec({ op: "redo" })} />
+          <DropdownMenuItem icon={<ArrowUndoIcon />} label={t("撤销", "Undo")} disabled={!info?.canUndo} onClick={() => exec({ op: "undo" })} />
+          <DropdownMenuItem icon={<ArrowRedoIcon />} label={t("重做", "Redo")} disabled={!info?.canRedo} onClick={() => exec({ op: "redo" })} />
           <DropdownMenuSeparator />
         </>}
-        <DropdownMenuItem icon={<ExportIcon />} label={t("导出为 CSV", "Export as CSV")} onSelect={exportCsv} />
-        <DropdownMenuItem icon={<CopyIcon />} label={t("复制为 Markdown 表格", "Copy as Markdown table")} onSelect={copyMarkdown} />
+        <DropdownMenuItem icon={<ExportIcon />} label={t("导出为 CSV", "Export as CSV")} onClick={exportCsv} />
+        <DropdownMenuItem icon={<CopyIcon />} label={t("复制为 Markdown 表格", "Copy as Markdown table")} onClick={copyMarkdown} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -259,7 +259,7 @@ export function TableView(p: TableViewProps) {
         <span className="max-w-[260px] truncate font-medium">{p.name ?? tb.name}</span>
       </div>
       <div className="relative flex shrink-0 items-center gap-1">
-        <div className="flex items-center gap-1" style={{ visibility: hover || panel || find || phone ? "visible" : "hidden" }}>
+        <div className="qt-inline-tools flex items-center gap-1" data-shown={hover || panel || find || phone || undefined}>
           {/* on a phone the block keeps its name: the tools are full screen's */}
           {findBox || (!phone && <>{toolButtons}{divider}</>)}
           {!find && <Tip label={t("搜索", "Search")}><Button variant="ghost" size="icon-sm" aria-label={t("搜索", "Search")} onClick={() => setFind({ q: "", at: 0 })}><SearchIcon /></Button></Tip>}

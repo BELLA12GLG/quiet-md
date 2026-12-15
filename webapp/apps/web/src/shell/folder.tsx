@@ -146,9 +146,7 @@ function EmptyFolder({ path }: { path: Path }) {
 /** A phone's 新建: a round button at the bottom right, its menu rising from it (Feishu's). */
 function PhoneNew({ path }: { path: Path }) {
   const c = useCtx();
-  return <DropdownMenu><DropdownMenuTrigger asChild>
-    <button aria-label={t("新建", "New")} data-testid="phone-new" className="fixed right-5 bottom-[calc(20px+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[var(--shadow-toast)]"><Glyph name="plus" size={24} /></button>
-  </DropdownMenuTrigger><MenuRows kind="dropdown" rows={createRows(c, path)} side="top" align="end" /></DropdownMenu>;
+  return <DropdownMenu><DropdownMenuTrigger render={<button aria-label={t("新建", "New")} data-testid="phone-new" className="fixed right-5 bottom-[calc(20px+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[var(--shadow-toast)]" />}><Glyph name="plus" size={24} /></DropdownMenuTrigger><MenuRows kind="dropdown" rows={createRows(c, path)} side="top" align="end" /></DropdownMenu>;
 }
 
 function useWidth<T extends HTMLElement>() {
@@ -199,19 +197,15 @@ function DocCard({ e, h }: { e: ShellEntry; h: number }) {
   const [menu, setMenu] = useState(false);
   return (
     <ContextMenu onOpenChange={setMenu}>
-      <ContextMenuTrigger asChild>
-        <div className="q-card group cursor-pointer" style={{ height: h }} data-menu={menu || undefined} data-testid="doc-card" data-title={e.title} {...useCardPress(e)}>
+      <ContextMenuTrigger render={<div className="q-card group cursor-pointer" style={{ height: h }} data-menu={menu || undefined} data-testid="doc-card" data-title={e.title} {...useCardPress(e)} />}>
           <div className="q-card-shadow" />
           <div className="q-card-face"><ThumbPage e={e} /></div>
           <div className="q-card-ring" />
           <Pick e={e} />
           {!c.ui.narrow && !c.ui.batch && <div className={cn("absolute top-2 right-2 transition-opacity", menu ? "opacity-100" : "opacity-0 group-hover:opacity-100")} onClick={(x) => x.stopPropagation()} onPointerDown={(x) => x.stopPropagation()}>
-            <DropdownMenu onOpenChange={setMenu}><DropdownMenuTrigger asChild>
-              <button aria-label={t("更多", "More")} className="flex size-7 items-center justify-center rounded-full bg-[var(--q-bg-overlay)] text-[var(--q-icon)] hover:bg-[var(--q-fill-hover-strong)]"><Glyph name="ellipsis" size={16} /></button>
-            </DropdownMenuTrigger><MenuRows kind="dropdown" rows={rowRows(c, e.path)} /></DropdownMenu>
+            <DropdownMenu onOpenChange={setMenu}><DropdownMenuTrigger render={<button aria-label={t("更多", "More")} className="flex size-7 items-center justify-center rounded-full bg-[var(--q-bg-overlay)] text-[var(--q-icon)] hover:bg-[var(--q-fill-hover-strong)]" />}><Glyph name="ellipsis" size={16} /></DropdownMenuTrigger><MenuRows kind="dropdown" rows={rowRows(c, e.path)} /></DropdownMenu>
           </div>}
-        </div>
-      </ContextMenuTrigger>
+        </ContextMenuTrigger>
       <MenuRows kind="context" rows={rowRows(c, e.path)} />
     </ContextMenu>
   );
@@ -267,9 +261,8 @@ function FolderCard({ e, w, h }: { e: ShellEntry; w: number; h: number }) {
   const front = kids[0];
   return (
     <ContextMenu onOpenChange={setMenu}>
-      <ContextMenuTrigger asChild>
-        <div className="q-folder cursor-pointer" style={{ height: h }} data-row-path={e.path} data-row-folder="1" data-menu={menu || undefined} data-testid="folder-card" data-title={e.title}
-          onPointerEnter={() => setHot(true)} onPointerLeave={() => setHot(false)} {...useCardPress(e)}>
+      <ContextMenuTrigger render={<div className="q-folder cursor-pointer" style={{ height: h }} data-row-path={e.path} data-row-folder="1" data-menu={menu || undefined} data-testid="folder-card" data-title={e.title}
+          onPointerEnter={() => setHot(true)} onPointerLeave={() => setHot(false)} {...useCardPress(e)} />}>
           <svg className="q-plate pointer-events-none absolute inset-0 overflow-visible" width={w} height={h} style={{ transform: `translateY(${lift}px)` }} aria-hidden>
             <defs><linearGradient id={`${id}-b`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="rgb(var(--l5-ink))" stopOpacity="0.11" /><stop offset="1" stopColor="rgb(var(--l5-ink))" stopOpacity="0.07" /></linearGradient></defs>
             <path d={platePath(w, h)} fill={`url(#${id}-b)`} />
@@ -305,12 +298,11 @@ function FolderCard({ e, w, h }: { e: ShellEntry; w: number; h: number }) {
               <span className="text-[12px] leading-[18px] text-[var(--q-text-caption)]">{t("{n|one:# 项|other:# 项}", "{n|one:# item|other:# items}", { n: all.length })}</span>
             </div>
             {!c.ui.narrow && !c.ui.batch && <div className="q-folder-btns flex items-end gap-2" onClick={(x) => x.stopPropagation()} onPointerDown={(x) => x.stopPropagation()}>
-              <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon-tool" className="rounded-full" aria-label={t("新建文档", "New document")}><Glyph name="plus" /></Button></DropdownMenuTrigger><MenuRows kind="dropdown" rows={createRows(c, e.path)} /></DropdownMenu>
-              <DropdownMenu onOpenChange={setMenu}><DropdownMenuTrigger asChild><Button variant="outline" size="icon-tool" className="rounded-full" aria-label={t("更多", "More")}><Glyph name="ellipsis" /></Button></DropdownMenuTrigger><MenuRows kind="dropdown" rows={rowRows(c, e.path)} /></DropdownMenu>
+              <DropdownMenu><DropdownMenuTrigger render={<Button variant="outline" size="icon-tool" className="rounded-full" aria-label={t("新建文档", "New document")} />}><Glyph name="plus" /></DropdownMenuTrigger><MenuRows kind="dropdown" rows={createRows(c, e.path)} /></DropdownMenu>
+              <DropdownMenu onOpenChange={setMenu}><DropdownMenuTrigger render={<Button variant="outline" size="icon-tool" className="rounded-full" aria-label={t("更多", "More")} />}><Glyph name="ellipsis" /></DropdownMenuTrigger><MenuRows kind="dropdown" rows={rowRows(c, e.path)} /></DropdownMenu>
             </div>}
           </div>
-        </div>
-      </ContextMenuTrigger>
+        </ContextMenuTrigger>
       <MenuRows kind="context" rows={rowRows(c, e.path)} />
     </ContextMenu>
   );
@@ -349,15 +341,13 @@ function ListRow({ e, children }: { e: ShellEntry; children: React.ReactNode }) 
   const folder = e.kind === "folder" && !e.note;
   const press = useCardPress(e);
   const pick = useBatchPick(e);
-  return <ContextMenu><ContextMenuTrigger asChild>
-    <div data-row-path={folder ? e.path : undefined} data-row-folder={folder ? "1" : "0"} data-testid="list-row" data-title={e.title} {...press}
-      className="group flex h-11 cursor-pointer items-center rounded-md border-b border-[var(--q-line-divider)] px-3 text-[14px] hover:bg-[var(--q-sidebar-hover)] data-[key-ring]:ring-2 data-[key-ring]:ring-[var(--q-primary)]">
+  return <ContextMenu><ContextMenuTrigger render={<div data-row-path={folder ? e.path : undefined} data-row-folder={folder ? "1" : "0"} data-testid="list-row" data-title={e.title} {...press}
+      className="group flex h-11 cursor-pointer items-center rounded-md border-b border-[var(--q-line-divider)] px-3 text-[14px] hover:bg-[var(--q-sidebar-hover)] data-[key-ring]:ring-2 data-[key-ring]:ring-[var(--q-primary)]" />}>
       {pick && <Checkbox checked={pick.on} tabIndex={-1} aria-label={e.title} className="pointer-events-none mr-3" data-testid="pick" />}
       <span className="mr-2.5 flex size-5 items-center justify-center">{e.icon && !folder ? e.icon : <Glyph name={folder ? "folder" : KIND_GLYPH[e.kind]} size={18} className="text-[var(--q-icon)]" />}</span>
       <span className="min-w-0 flex-1 truncate text-[var(--q-text)]">{e.title || t("未命名", "Untitled")}{folder && <span className="ml-2 text-[12px] text-[var(--q-text-caption)]">{c.store.children(e.path).length}</span>}</span>
       {children}
-    </div>
-  </ContextMenuTrigger><MenuRows kind="context" rows={rowRows(c, e.path)} /></ContextMenu>;
+    </ContextMenuTrigger><MenuRows kind="context" rows={rowRows(c, e.path)} /></ContextMenu>;
 }
 
 /** 表格 (folder_header.rs `tb-table`): the pages as a table's records — 标题, 类型, 标签, 创建时间, 最近修改时间;
@@ -390,9 +380,8 @@ function TableRow({ e, kind }: { e: ShellEntry; kind: string }) {
   const press = useCardPress(e);
   const pick = useBatchPick(e);
   const cell = "flex h-10 items-center border-r border-[var(--q-line-divider)] px-2.5 last:border-r-0";
-  return <ContextMenu><ContextMenuTrigger asChild>
-    <div data-row-path={folder ? e.path : undefined} data-row-folder={folder ? "1" : "0"} data-testid="table-row" data-title={e.title} {...press}
-      className="flex cursor-pointer border-b border-[var(--q-line-divider)] hover:bg-[var(--q-sidebar-hover)] data-[key-ring]:ring-2 data-[key-ring]:ring-[var(--q-primary)] data-[key-ring]:ring-inset">
+  return <ContextMenu><ContextMenuTrigger render={<div data-row-path={folder ? e.path : undefined} data-row-folder={folder ? "1" : "0"} data-testid="table-row" data-title={e.title} {...press}
+      className="flex cursor-pointer border-b border-[var(--q-line-divider)] hover:bg-[var(--q-sidebar-hover)] data-[key-ring]:ring-2 data-[key-ring]:ring-[var(--q-primary)] data-[key-ring]:ring-inset" />}>
       <span className={cn(cell, "min-w-0 flex-1 gap-2")}>
         {pick && <Checkbox checked={pick.on} tabIndex={-1} aria-label={e.title} className="pointer-events-none" data-testid="pick" />}
         <span className="flex size-5 flex-none items-center justify-center">{e.icon && !folder ? e.icon : <Glyph name={folder ? "folder" : KIND_GLYPH[e.kind]} size={16} className="text-[var(--q-icon)]" />}</span>
@@ -402,8 +391,7 @@ function TableRow({ e, kind }: { e: ShellEntry; kind: string }) {
       <span className={cn(cell, "w-44 gap-1 overflow-hidden")}>{e.tags?.slice(0, 3).map((g) => <span key={g} className="max-w-[80px] flex-none truncate rounded bg-[var(--q-sidebar-hover)] px-1 text-[12px]">#{g}</span>)}</span>
       <span className={cn(cell, "w-40 text-[var(--q-text-caption)]")}>{e.created ? fmt(e.created) : "—"}</span>
       <span className={cn(cell, "w-40 text-[var(--q-text-caption)]")}>{e.modified ? fmt(e.modified) : "—"}</span>
-    </div>
-  </ContextMenuTrigger><MenuRows kind="context" rows={rowRows(c, e.path)} /></ContextMenu>;
+    </ContextMenuTrigger><MenuRows kind="context" rows={rowRows(c, e.path)} /></ContextMenu>;
 }
 
 export { rootOf };

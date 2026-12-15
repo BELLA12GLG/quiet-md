@@ -21,6 +21,9 @@ import { BlockMenu, LinkField, SlashMenu, slashItems } from "./overlays/menus";
 import { FormatBar } from "./overlays/FormatBar";
 import { LinkCard } from "./overlays/LinkCard";
 import { TextMenu } from "./overlays/TextMenu";
+import { EmojiPicker } from "./overlays/EmojiPicker";
+import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
+import { Button, Tip } from "@quiet/ui";
 import { follow, Icon, type Anchor, type HangOn } from "./ui";
 import { t } from "./strings";
 import { attachInput, KeyBar, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
@@ -84,6 +87,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   // overlays
   const [hover, setHover] = useState<{ id: BlockId; left: number; top: number; empty: boolean; kind: string } | null>(null);
   const [menu, setMenu] = useState<{ ids: BlockId[]; anchor: HangOn } | null>(null);
+  // the emoji picker: on the page's icon (target null) or a callout's emoji
+  const [emoji, setEmoji] = useState<{ target: BlockId | null; el: Element } | null>(null);
   const [slash, setSlash] = useState<{ block: BlockId; offset: number; anchor: HangOn; index: number; q?: string } | null>(null);
   const [link, setLink] = useState<{ anchor: HangOn; initial: string } | null>(null);
   /** A block's element, what a menu on it moves with (follow). */
@@ -228,6 +233,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     for (const k of Object.keys(h)) out[k] = typeof h[k] === "function" ? (...a: unknown[]) => ((hooksRef.current as Record<string, unknown> | undefined)?.[k] as ((...a: unknown[]) => unknown) | undefined)?.(...a) : h[k];
     return out as EditorHooks;
   }, [hookSig]);
+  // the typing helpers into this page's engine session: on opening it, and as 设置 › 编辑 changes them
+  const typing = liveHooks.typing;
+  useEffect(() => { if (typing) session.setTyping(typing) }, [session, typing]);
   const api: EditorApi = useMemo(() => ({
     ...liveHooks,
     store, session, backend, docPath, dark, look, path: docPath ?? "", t, lang,
@@ -239,6 +247,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     selectBlocks(ids) { exec({ op: "select", selection: session.selection(), extra: { blocks: ids } }) },
     caretTo(p) { exec({ op: "select", selection: { anchor: p, head: p }, extra: null }) },
     focus() { rootRef.current?.focus({ preventScroll: true }); decorate(session.selection(), true) },
+    openEmoji(target, el) { setEmoji(e => e && e.el === el ? null : { target, el }) },
     redraw(ids) {
       ctl.current?.flush();
       const cb = ctl.current?.composing ? ctl.current.composingBlock : null;
@@ -389,7 +398,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   // runs after this one, added at mount, and closes it before the editor's keys see the event).
   const panelEscapes = useMemo(() => new WeakSet<Event>(), []);
   useEffect(() => {
-    const f = (e: KeyboardEvent) => { if (e.key === "Escape" && document.querySelector("[data-radix-popper-content-wrapper], [data-base-ui-popup], [role=dialog]")) panelEscapes.add(e) };
+    const f = (e: KeyboardEvent) => { if (e.key === "Escape" && document.querySelector("[data-raised]:not([data-bar])")) panelEscapes.add(e) };
     document.addEventListener("keydown", f, true);
     return () => document.removeEventListener("keydown", f, true);
   }, [panelEscapes]);
@@ -426,6 +435,21 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     return () => wrap.removeEventListener("keydown", f, true);
   });
   const caretRect = () => { const s = getSelection(); if (!s?.rangeCount) return null; const r = s.getRangeAt(0); const rs = r.getClientRects(); return rs[0] ?? (r.startContainer as Element).getBoundingClientRect?.() ?? null };
+  // 添加图标: a random emoji at once, then its picker opens on it (cover.rs add_doc_icon)
+  const addIcon = () => void loadEmoji().then(d => {
+    exec({ op: "setIcon", icon: d.randomPick().char });
+    setTimeout(() => { const el = rootRef.current?.querySelector(".q-icon"); if (el) setEmoji({ target: null, el }) }, 200);
+  });
+  const pickEmoji = (e: Emoji | null, record: boolean) => {
+    const target = emoji?.target ?? null;
+    if (e && record) void loadEmoji().then(d => d.addFrequent(emojiState(), e.id));
+    if (target === null) { exec({ op: "setIcon", icon: e?.char ?? null }); return }
+    const b = session.block(target);
+    if (!e || b.kind.t !== "callout") return;
+    exec({ op: "setBlock", block: target, kind: { ...b.kind, emoji: e.char } });
+    // new callouts start from the last one's look (emoji.rs save_callout)
+    saveCallout(emojiState(), b.kind.bg, b.kind.border, e.char);
+  };
   const openLink = () => {
     const s = getSelection();
     if (!s?.rangeCount) return;
@@ -618,8 +642,15 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
           onCopy={onCopyE} onCut={onCutE} onPaste={onPasteE} onPointerDown={onPointerDownRoot}
           onDragOver={onDragOver} onDragLeave={() => setFileOver(false)} onDrop={onDrop}>
           <div className="q-header">
+            {/* 添加图标 on hover (cover.rs header_entries); a Markdown file has none */}
+            {!api.readOnly && !api.markdown && !session.icon() && <div className="q-header-entries" contentEditable={false}>
+              <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={addIcon}><Icon name="smile-plus" size={16} />{t("添加图标")}</Button>
+            </div>}
             <div className="q-title-row" data-block={TITLE}>
-              {session.icon() && <span className="q-icon" contentEditable={false}>{session.icon()}</span>}
+              {session.icon() && (api.readOnly
+                ? <span className="q-icon" contentEditable={false}>{session.icon()}</span>
+                : <Tip label={t("更换图标")} side="top"><span className="q-icon" contentEditable={false} data-open={emoji?.target === null || undefined}
+                    onMouseDown={e => { e.preventDefault(); e.stopPropagation() }} onClick={e => api.openEmoji(null, e.currentTarget)}>{session.icon()}</span></Tip>)}
               <div className="q-title q-text" data-text={TITLE} data-empty={titleSpans.length ? undefined : ""} data-ph={t("请输入标题")} key={store.nonce(TITLE)}>
                 {titleContent}
               </div>
@@ -647,6 +678,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         {menu && <BlockMenu api={api} ids={menu.ids} anchor={menu.anchor} onClose={() => { setMenu(null); setHover(null) }} />}
         {slash && <SlashMenu api={api} anchor={slash.anchor} query={slashQuery} index={slash.index} setIndex={i => setSlash(s => s && { ...s, index: i })} onPick={pickSlash} onClose={() => setSlash(null)} />}
         {link && <LinkField api={api} anchor={link.anchor} initial={link.initial} onClose={() => setLink(null)} />}
+        {emoji && emoji.el.isConnected && <EmojiPicker anchor={emoji.el} doc={emoji.target === null} dark={dark} look={look}
+          onPick={pickEmoji} onClose={() => { setEmoji(null); api.focus() }} />}
         <LinkCard api={api} busy={!!link || !!drag || !!menu} openLink={openLink} />
         {showKeyBar && ctlState && rootRef.current && <KeyBar controller={ctlState} session={session} root={rootRef.current} t={t} force={showKeyBar === "force"}
           onInsert={() => {

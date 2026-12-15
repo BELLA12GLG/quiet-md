@@ -177,11 +177,9 @@ export function FileBlock({ block, editor, selected }: BlockProps) {
 
   return <div ref={wrap} className="qb-file" data-align={block.align}>
     <Popover open={on && !ro}>
-      <PopoverAnchor asChild>
-        <div className="qb-file-anchor" onClick={click} onPointerEnter={e => e.pointerType === "mouse" && setHover(true)} onPointerLeave={() => setHover(false)}>{body}</div>
-      </PopoverAnchor>
-      <PopoverContent side="top" align="center" sideOffset={8} className="qb-file-bar" data-qb-file-keep=""
-        onOpenAutoFocus={e => e.preventDefault()} onCloseAutoFocus={e => e.preventDefault()} onInteractOutside={e => e.preventDefault()}>
+      <PopoverAnchor render={<div className="qb-file-anchor" onClick={click} onPointerEnter={e => e.pointerType === "mouse" && setHover(true)} onPointerLeave={() => setHover(false)}>{body}</div>} />
+      <PopoverContent side="top" align="center" sideOffset={8} className="qb-file-bar" data-bar="" data-qb-file-keep=""
+        initialFocus={false} finalFocus={false}>
         <div className="qb-file-bar-row">
           {pk && pk !== "audio" && <Tool tip={t("全屏")} icon="editor/maximize" onPress={() => (preview === "video" && video.current ? void video.current.requestFullscreen?.() : open(asset.url))} />}
           <Tool tip={t("下载")} icon="editor/download" onPress={() => asset.url && download(asset.url, f.name)} />
@@ -248,15 +246,13 @@ export function FileChip({ object, block, offset, editor }: InlineProps) {
     try { editor.exec({ op: "inlineToFile", at: { block, offset }, view }) } catch (err) { console.warn("inlineToFile", err) }
   };
   return <Popover open={card} onOpenChange={setCard}>
-    <PopoverAnchor asChild>
-      <span ref={ref} className="qb-file-chip" role="link" tabIndex={-1}
+    <PopoverAnchor render={<span ref={ref} className="qb-file-chip" role="link" tabIndex={-1}
         onPointerEnter={e => e.pointerType === "mouse" && show(true, 300)} onPointerLeave={e => e.pointerType === "mouse" && show(false, 200)}
         onClick={e => { e.preventDefault(); if (touch) setCard(c => !c); else open(asset.url) }}>
         <TypeIcon kind={kindOf(f.name)} size={0} />
         <span className="qb-file-chip-name">{f.name}</span>
-      </span>
-    </PopoverAnchor>
-    <PopoverContent side="top" align="center" sideOffset={4} className="qb-file-bar" onOpenAutoFocus={e => e.preventDefault()}
+      </span>} />
+    <PopoverContent side="top" align="center" sideOffset={4} className="qb-file-bar" initialFocus={false}
       onPointerEnter={() => clearTimeout(timer.current)} onPointerLeave={() => !touch && show(false, 200)}>
       <div className="qb-file-bar-row">
         {touch && <Tool tip={t("预览")} icon="editor/eye-open" onPress={() => { setCard(false); open(asset.url) }} />}

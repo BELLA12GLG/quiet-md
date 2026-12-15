@@ -73,7 +73,7 @@
 .qb-inline-rm-opt { margin-top: 16px; } .qb-inline-rm-opt:first-child { margin-top: 20px; }
 .qb-inline-rm-select { width: 174px; }
 .qb-inline-rm-list { min-width: 174px; width: auto; padding: 0; }
-.qb-inline-rm-list.qb-menu { padding: var(--g-menu-pad, 4px); max-height: 240px; }
+.qb-inline-rm-list { padding: var(--g-menu-pad, 4px); max-height: 240px; }
 .qb-inline-rm-scroll { max-height: 240px; overflow-y: auto; padding: var(--g-menu-pad, 4px); box-sizing: border-box; }
 .qb-inline-rm-slot:hover { background: var(--accent); color: var(--accent-foreground); }
 

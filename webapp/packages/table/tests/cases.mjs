@@ -153,17 +153,17 @@ const CASES = {
     const j = await col(page, "已买");
     const box = cell(page, 1, j).locator("[role=checkbox]");
     await box.click();
-    assert.equal(await box.getAttribute("data-state"), "checked");
+    assert.equal(await box.getAttribute("aria-checked"), "true");
     await box.click();
-    assert.equal(await box.getAttribute("data-state"), "unchecked");
+    assert.equal(await box.getAttribute("aria-checked"), "false");
     // Space on the selected cell
     await cell(page, 2, j).click({ position: { x: 4, y: 4 } });
     await page.keyboard.press(" ");
     await page.waitForTimeout(100);
-    assert.equal(await cell(page, 2, j).locator("[role=checkbox]").getAttribute("data-state"), "checked");
+    assert.equal(await cell(page, 2, j).locator("[role=checkbox]").getAttribute("aria-checked"), "true");
     await page.keyboard.press(" ");
     await page.waitForTimeout(100);
-    assert.equal(await cell(page, 2, j).locator("[role=checkbox]").getAttribute("data-state"), "unchecked");
+    assert.equal(await cell(page, 2, j).locator("[role=checkbox]").getAttribute("aria-checked"), "false");
   },
   "DB-009": async () => {
     const page = await open();
@@ -400,6 +400,27 @@ const CASES = {
     await page.getByTestId("table-full").getByRole("button", { name: "退出全屏" }).click();
     await page.waitForTimeout(300);
     assert.equal(await page.getByTestId("table-full").count(), 0);
+    // Esc: the table's first (a cell's selection, then 搜索), then out; the focus back on 全屏
+    await block.hover();
+    await page.getByTestId("table-expand").first().click();
+    await page.waitForTimeout(300);
+    const full = page.getByTestId("table-full");
+    await full.getByTestId("table-grid").locator(".qt-c[data-ri=\"0\"][data-fj=\"0\"]").click();
+    await page.keyboard.press("ControlOrMeta+f");
+    await page.waitForTimeout(150);
+    assert.equal(await full.getByTestId("find-bar").count(), 1, "搜索 open");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    assert.equal(await full.getByTestId("find-bar").count(), 0, "Esc shut 搜索 first");
+    assert.equal(await full.count(), 1, "the full view stays");
+    await full.getByTestId("table-grid").locator(".qt-c[data-ri=\"0\"][data-fj=\"0\"]").click();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    assert.equal(await full.count(), 1, "Esc cleared the selection, the full view stays");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    assert.equal(await full.count(), 0, "with nothing left, Esc leaves");
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "table-expand", "the focus is back on 全屏");
   },
 };
 

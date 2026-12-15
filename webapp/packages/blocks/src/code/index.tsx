@@ -202,10 +202,8 @@ export function CodeBlock({ block, editor, selected, content, editing = false }:
     <div className="qb-code-tools" data-on={editing || langOpen || undefined}>
       {folded || ro ? <span className="qb-code-tool qb-code-langlabel">{k.lang}</span> : (
         <Popover open={langOpen} onOpenChange={setLangOpen}>
-          <PopoverTrigger asChild>
-            <button type="button" className="qb-code-tool qb-code-lang"><span>{k.lang}</span><Icon name="editor/caret-down" size={14} /></button>
-          </PopoverTrigger>
-          {langOpen && <PopoverContent className="qb-code-langmenu" onCloseAutoFocus={e => e.preventDefault()}>
+          <PopoverTrigger render={<button type="button" className="qb-code-tool qb-code-lang"><span>{k.lang}</span><Icon name="editor/caret-down" size={14} /></button>} />
+          {langOpen && <PopoverContent className="qb-code-langmenu" finalFocus={false}>
             {/* A Markdown file's HTML block given another language is code in a fence from now on. */}
             <LangMenu current={k.lang} editor={editor} pick={l => { setLangOpen(false); set({ lang: l, raw: l === k.lang ? k.raw : false }) }} />
           </PopoverContent>}

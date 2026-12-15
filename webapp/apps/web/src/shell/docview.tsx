@@ -64,7 +64,10 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
   const c = useCtx();
   const s = useShell(c.store);
   const e = s.entry(path);
-  const [doc, setDoc] = useState<OpenDoc | null>(c.docs.get(path));
+  const [held, setDoc] = useState<OpenDoc | null>(c.docs.get(path));
+  // only this page's session: the last page's, still held while this one loads (⌥N, a link), would
+  // take the keys under this page's path and be saved into its file (SB-008)
+  const doc = held?.path === path ? held : c.docs.get(path);
   const [err, setErr] = useState<string | null>(null);
   const [rev, setRev] = useState(0);
   useEffect(() => {

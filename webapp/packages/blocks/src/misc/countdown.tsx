@@ -111,10 +111,8 @@ export function CountdownBlock({ block, editor, selected }: BlockProps) {
         <div className="qb-misc-cd-tools" onClick={e => e.stopPropagation()}>
           <Tooltip label={tr(editor, "设置")}><Button size="icon-xs" aria-label={tr(editor, "设置")} onClick={() => { setPalette(false); setDialog(true) }}><Icon name="pen-line" /></Button></Tooltip>
           <Popover open={palette} onOpenChange={setPalette}>
-            <PopoverTrigger asChild>
-              <Button size="icon-xs" aria-label={tr(editor, "颜色")} selected={palette}><Icon name="palette" /></Button>
-            </PopoverTrigger>
-            <PopoverContent side="bottom" align="end" className="qb-misc-cd-palette" onOpenAutoFocus={e => e.preventDefault()}>
+            <PopoverTrigger render={<Button size="icon-xs" aria-label={tr(editor, "颜色")} selected={palette}><Icon name="palette" /></Button>} />
+            <PopoverContent side="bottom" align="end" className="qb-misc-cd-palette" initialFocus={false}>
               <div className="qb-misc-cd-palette-label">{tr(editor, "颜色")}</div>
               <div className="qb-misc-cd-swatches">
                 {COLORS.map((h, i) => {
@@ -168,9 +166,9 @@ function Settings({ editor, c, onClose, onConfirm }: { editor: BlockHost; c: Cou
   };
 
   return (
-    <DialogContent title={t("倒计时设置")} onEscapeKeyDown={e => { if (drop) { e.preventDefault(); setDrop(null) } }}>
+    <DialogContent title={t("倒计时设置")} onKeyDown={e => { if (e.key === "Escape" && drop) { e.stopPropagation(); setDrop(null) } }}>
       <div className="qb-misc-cdd" onKeyDown={e => { if (e.key === "Enter" && !drop && (e.target as HTMLElement).tagName !== "BUTTON") { e.preventDefault(); normalize() } }}>
-        <div className="qb-misc-cdd-head"><span className="qb-misc-cdd-title">{t("倒计时设置")}</span><DialogClose asChild><Button size="icon" aria-label={t("关闭")}><Icon name="x" /></Button></DialogClose></div>
+        <div className="qb-misc-cdd-head"><span className="qb-misc-cdd-title">{t("倒计时设置")}</span><DialogClose render={<Button size="icon" aria-label={t("关闭")}><Icon name="x" /></Button>} /></div>
         <div className="qb-misc-cdd-opt" data-on={!byDate || undefined} onClick={() => setByDate(false)}>
           <div className="qb-misc-cdd-opt-title"><span className="qb-misc-radio" data-on={!byDate || undefined} /> {t("输入倒计时时长")}</div>
           <div className="qb-misc-cdd-dur">
@@ -191,14 +189,14 @@ function Settings({ editor, c, onClose, onConfirm }: { editor: BlockHost; c: Cou
           <div className="qb-misc-cdd-opt-title"><span className="qb-misc-radio" data-on={byDate || undefined} /> {t("选择具体日期")}</div>
           <div className="qb-misc-cdd-stamp" data-disabled={!byDate || undefined} data-open={(byDate && !!drop) || undefined}>
             <Popover open={byDate && drop === "date"} onOpenChange={o => setDrop(o ? "date" : null)}>
-              <PopoverTrigger asChild><button type="button" className="qb-misc-cdd-seg" data-on={drop === "date" || undefined} disabled={!byDate}>{`${String(date[0]).padStart(4, "0")}-${p2(date[1])}-${p2(date[2])}`}</button></PopoverTrigger>
-              <PopoverContent className="qb-misc-cdd-cal" onOpenAutoFocus={e => e.preventDefault()}>
+              <PopoverTrigger render={<button type="button" className="qb-misc-cdd-seg" data-on={drop === "date" || undefined} disabled={!byDate}>{`${String(date[0]).padStart(4, "0")}-${p2(date[1])}-${p2(date[2])}`}</button>} />
+              <PopoverContent className="qb-misc-cdd-cal" initialFocus={false}>
                 <Calendar editor={editor} mondayFirst month={month} selected={date} onMonth={(y, m) => setMonth([y, m])} onPick={d => { setDate(d); setMonth([d[0], d[1]]); setDrop(null) }} />
               </PopoverContent>
             </Popover>
             <Popover open={byDate && drop === "time"} onOpenChange={o => setDrop(o ? "time" : null)}>
-              <PopoverTrigger asChild><button type="button" className="qb-misc-cdd-seg" data-on={drop === "time" || undefined} disabled={!byDate}>{`${p2(time[0])}:${p2(time[1])}`}</button></PopoverTrigger>
-              <PopoverContent className="qb-misc-cdd-time" onOpenAutoFocus={e => e.preventDefault()}>
+              <PopoverTrigger render={<button type="button" className="qb-misc-cdd-seg" data-on={drop === "time" || undefined} disabled={!byDate}>{`${p2(time[0])}:${p2(time[1])}`}</button>} />
+              <PopoverContent className="qb-misc-cdd-time" initialFocus={false}>
                 <Column n={24} cur={time[0]} onPick={h => setTime([h, time[1]])} />
                 <div className="qb-misc-cdd-vsep" />
                 <Column n={60} cur={time[1]} onPick={m => setTime([time[0], m])} />
@@ -240,10 +238,9 @@ function Column({ n, cur, pad = true, onPick }: { n: number; cur: number | null;
 function ListPicker({ open, onOpen, n, cur, pad, width, onPick, children }: { open: boolean; onOpen: (o: boolean) => void; n: number; cur: number; pad: boolean; width: number; onPick: (v: number) => void; children: React.ReactNode }) {
   const anchor = useRef<HTMLLabelElement>(null);
   return (
-    <Popover open={open} onOpenChange={onOpen}>
-      <PopoverAnchor asChild><label ref={anchor} className="qb-misc-field" data-open={open || undefined}>{children}</label></PopoverAnchor>
-      <PopoverContent className="qb-misc-cdd-list" style={{ width }} onOpenAutoFocus={e => e.preventDefault()} onCloseAutoFocus={e => e.preventDefault()}
-        onInteractOutside={e => { if (anchor.current?.contains(e.target as Node)) e.preventDefault() }}>
+    <Popover open={open} onOpenChange={(o, d) => { if (!o && d.reason === "outside-press" && anchor.current?.contains(d.event.target as Node)) return; onOpen(o) }}>
+      <PopoverAnchor render={<label ref={anchor} className="qb-misc-field" data-open={open || undefined}>{children}</label>} />
+      <PopoverContent className="qb-misc-cdd-list" style={{ width }} initialFocus={false} finalFocus={false}>
         <Column n={n} cur={Number.isNaN(cur) ? null : cur} pad={pad} onPick={onPick} />
       </PopoverContent>
     </Popover>

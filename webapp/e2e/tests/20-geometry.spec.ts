@@ -150,7 +150,8 @@ test.describe('弹层几何 (GM)', () => {
 
     // Narrow viewport so trigger moves closer to left/small width and re-check
     if (!isPhone(page)) {
-      await page.keyboard.press('Escape');
+      // Esc shuts the topmost menu (Base UI, shadcn's): the 复制 submenu, then its menu
+      for (let i = 0; i < 3 && await page.locator('[role="menu"]').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
       await page.setViewportSize({ width: 760, height: 640 });
       await page.waitForTimeout(250);
       const narrowVp = page.viewportSize()!;
@@ -478,9 +479,14 @@ test.describe('弹层几何 (GM)', () => {
     await page.getByTestId('open-search').first().click();
     await page.waitForTimeout(300);
 
-    const dlg = page.getByTestId('search-dialog').or(page.getByRole('dialog')).first();
+    // a phone searches on a page of its own (search.tsx `search-page`, as the iOS app), a desktop in a dialog
+    const dlg = page.getByTestId('search-dialog').or(page.getByTestId('search-page')).or(page.getByRole('dialog')).first();
     const box = await getBox(dlg, 'search dialog');
-    assertInViewport(box, vp, 'search dialog');
+    if (isPhone(page)) {
+      // the phone's search is the whole screen (no margins to keep)
+      expect(Math.round(box.x), 'search page left').toBe(0);
+      expect(Math.round(box.width), 'search page width').toBe(vp.width);
+    } else assertInViewport(box, vp, 'search dialog');
     await shot(page, info, 'GM-013-search-dialog');
   });
 

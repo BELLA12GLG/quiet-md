@@ -1,5 +1,5 @@
 // What the editor hands to block / inline slots (L3), overlays and the input layer (L12).
-import type { BlockId, Change, DocSession, Op, Pos, Selection } from "@quiet/core";
+import type { BlockId, Change, DocSession, Op, Pos, Selection, Typing } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
 import type { EditorStore } from "./store";
 import type { OutlineHooks } from "./outline";
@@ -28,6 +28,8 @@ export interface EditorApi extends EditorHooks {
   parentOf(id: BlockId): BlockId | null;
   /** Draw blocks again from the core (all when no ids): what a registered mark class says changed. */
   redraw(ids?: BlockId[]): void;
+  /** The emoji picker on `el`: the page's icon (null) or a callout's emoji (its id). */
+  openEmoji(target: BlockId | null, el: Element): void;
   /** Interface strings, keyed by the Chinese source. */
   t(zh: string): string;
   /** The interface language (BCP 47, "zh-CN" by default): for third-party UI such as Excalidraw's. */
@@ -52,6 +54,10 @@ export interface EditorHooks extends OutlineHooks {
   readonly markdown?: boolean;
   /** DocxXML (a copied selection, or the page) as Markdown, through the engine's export (复制为 Markdown). */
   toMarkdown?(docxml: string, title: string): string | null;
+  /** 设置 › 编辑's typing helpers (Markdown 快捷输入, 自动配对, 智能标点, 中英文间空格, 计算, 代码缩进,
+   *  退格回到标题): the engine does them (`editor::core::Typing`), given them for this page's session as
+   *  they change. Left out, the engine's defaults. */
+  readonly typing?: Typing;
   /** 我的配色 (设置 › 编辑): ⌃⌥1–8 apply them in order; none set, the keys do nothing. */
   colorPresets?(): { text: string | null; bg: string | null }[];
   /** The colours last applied, kept with the preferences (⌘⌥H); without it this browser keeps them. */

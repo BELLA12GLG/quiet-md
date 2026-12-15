@@ -39,9 +39,9 @@ export function More({ items, danger, testid }: { items: { label: string; run: (
   if (!items.length) return null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={t("更多", "More")} data-testid={testid}><EllipsisIcon /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t("更多", "More")} data-testid={testid} />}><EllipsisIcon /></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {items.map((x, i) => <DropdownMenuItem key={x.label} variant={danger && i === items.length - 1 ? "destructive" : undefined} onSelect={() => void x.run()}>{x.label}</DropdownMenuItem>)}
+        {items.map((x, i) => <DropdownMenuItem key={x.label} variant={danger && i === items.length - 1 ? "destructive" : undefined} onClick={() => void x.run()}>{x.label}</DropdownMenuItem>)}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -93,8 +93,8 @@ function grow(el: HTMLTextAreaElement) { el.style.height = "auto"; el.style.heig
 function Hung({ rect, children, onClose, width = 288 }: { rect: EditorProps["rect"]; children: React.ReactNode; onClose: () => void; width?: number }) {
   return (
     <Popover open onOpenChange={o => { if (!o) onClose() }}>
-      <PopoverAnchor asChild><div style={{ position: "absolute", left: rect.left, top: rect.top, width: rect.width, height: rect.height, pointerEvents: "none", boxShadow: "inset 0 0 0 2px var(--qt-ring)", borderRadius: 2, zIndex: 5 }} /></PopoverAnchor>
-      <PopoverContent padded={false} style={{ width }} onKeyDown={e => e.stopPropagation()} onOpenAutoFocus={e => { const i = (e.currentTarget as HTMLElement | null)?.querySelector("input"); if (i) { e.preventDefault(); i.focus() } }}>
+      <PopoverAnchor render={<div style={{ position: "absolute", left: rect.left, top: rect.top, width: rect.width, height: rect.height, pointerEvents: "none", boxShadow: "inset 0 0 0 2px var(--qt-ring)", borderRadius: 2, zIndex: 5 }} />} />
+      <PopoverContent padded={false} style={{ width }} onKeyDown={e => e.stopPropagation()}>
         {children}
       </PopoverContent>
     </Popover>

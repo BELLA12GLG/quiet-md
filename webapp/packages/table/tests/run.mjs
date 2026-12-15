@@ -94,7 +94,7 @@ if (owned >= 0) {
   await page.locator(".qt-scroll").evaluate((el, x) => { el.scrollLeft = x }, 2000);
   await page.waitForTimeout(150);
   await press(cell(page, 3, owned).locator("[role=checkbox]"));
-  assert.equal(await cell(page, 3, owned).locator("[role=checkbox]").getAttribute("data-state"), "checked");
+  assert.equal(await cell(page, 3, owned).locator("[role=checkbox]").getAttribute("aria-checked"), "true");
   ok("checkbox click");
 }
 await page.locator(".qt-scroll").evaluate(el => { el.scrollLeft = 0 });

@@ -196,8 +196,8 @@ function FileList({ backend, l, root, ask, onOpen, unsupported }: { backend: Web
   const kinds: [Kind, string][] = [["all", t("全部", "All")], ["pictures", t("图片", "Pictures")], ["files", t("附件", "Attachments")], ["documents", t("文档", "Documents")], ["tables", t("数据表", "Data tables")]];
   const sorts: [Sort, string][] = [["size", t("按大小", "By size")], ["name", t("按名称", "By name")], ["time", t("按修改时间", "By date changed")], ...(list === "history" ? [["versions", t("按版本数", "By versions")] as [Sort, string]] : [])];
   const pick = (label: string, opts: [string, string][], set: (v: string) => void, testid: string) => (
-    <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="sm" data-testid={testid}>{label}<ChevronDownIcon /></Button></DropdownMenuTrigger>
-      <DropdownMenuContent align="end">{opts.map(([v, w]) => <DropdownMenuItem key={v} onSelect={() => set(v)}>{w}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>);
+    <DropdownMenu><DropdownMenuTrigger render={<Button variant="ghost" size="sm" data-testid={testid} />}>{label}<ChevronDownIcon /></DropdownMenuTrigger>
+      <DropdownMenuContent align="end">{opts.map(([v, w]) => <DropdownMenuItem key={v} onClick={() => set(v)}>{w}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>);
   const out: React.ReactNode[] = [];
   let group: string | null | undefined;
   for (const it of rows) {

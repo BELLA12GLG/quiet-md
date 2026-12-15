@@ -9,7 +9,7 @@ import {
   ContextMenuSeparator, ContextMenuSub, ContextMenuSubTrigger, ContextMenuSubContent, ContextMenuCheckboxItem, Popover, PopoverTrigger, PopoverContent,
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup, SelectLabel, SelectSeparator, Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle,
   DialogDescription, DialogFooter, DialogClose, AlertDialog, AlertDialogTrigger, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogCancel, AlertDialogAction, Tip, ScrollArea, Toolbar, ToolbarSeparator, ButtonGroup, ButtonGroupSeparator, Calendar, Command, CommandInput,
+  AlertDialogFooter, AlertDialogCancel, AlertDialogAction, Tip, ScrollArea, Toolbar, ToolbarButton, ToolbarSeparator, ButtonGroup, ButtonGroupSeparator, Calendar, Command, CommandInput,
   CommandList, CommandEmpty, CommandGroup, CommandItem, CommandSeparator, CommandShortcut, CommandDialog, Progress, Avatar, Spinner, StatusDot, Notice, toast, cn, tokens,
 } from "../src";
 import { menuSurface, row, label as menuLabel, separator, MenuShortcut, MenuText, Check, ChevronRight } from "../src/components/menu-parts";
@@ -21,6 +21,7 @@ import {
 } from "../src/icons";
 import { ICONS } from "../src/icons/names";
 import { t, LANGS, LANG_NAMES, setLang, useT, type Lang } from "../src/i18n";
+import { EditorPops } from "./editor-pops";
 
 const Sub = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="flex flex-col gap-3"><div className="text-xs text-muted-foreground">{title}</div>{children}</div>
@@ -83,7 +84,7 @@ function Fields() {
           <Field><Label htmlFor="g-title">标题</Label><Input id="g-title" placeholder="请输入标题" defaultValue="周报 · 第 47 周" /></Field>
           <Field>
             <Label>字段类型</Label>
-            <Select value={kind} onValueChange={setKind}>
+            <Select value={kind} onValueChange={(v) => v && setKind(v)}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectGroup>
@@ -139,7 +140,7 @@ function Toggles() {
         <RowOf className="gap-6">
           <Segmented value={seg} onValueChange={setSeg} options={[{ value: "list", label: "列表" }, { value: "grid", label: "卡片" }, { value: "board", label: "看板" }]} />
           <Segmented value={seg} onValueChange={setSeg} options={[{ value: "list", icon: <ViewListIcon />, title: "列表" }, { value: "grid", icon: <ViewGridIcon />, title: "卡片" }]} />
-          <ToggleGroup type="multiple" defaultValue={["b"]}>
+          <ToggleGroup multiple defaultValue={["b"]}>
             <ToggleGroupItem value="b" aria-label="粗体"><BoldIcon /></ToggleGroupItem>
             <ToggleGroupItem value="i" aria-label="斜体"><ItalicIcon /></ToggleGroupItem>
             <ToggleGroupItem value="u" aria-label="下划线"><UnderlineIcon /></ToggleGroupItem>
@@ -155,7 +156,7 @@ function Toggles() {
             </Swatch>
           ))}
         </RowOf>
-        <div className="w-52"><Slider value={v} onValueChange={setV} max={100} step={10} /></div>
+        <div className="w-52"><Slider value={v} onValueChange={(x) => setV(x as number[])} max={100} step={10} /></div>
       </Sub>
       <Sub title="状态对照：勾上 / 部分 / 不可用">
         <RowOf className="gap-5">
@@ -212,7 +213,7 @@ function Menus() {
       <Sub title="可操作：下拉菜单挂在按钮上（side bottom、sideOffset 4、放不下翻面），子菜单一层">
         <RowOf>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline"><EllipsisIcon />更多</Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger render={<Button variant="outline" />}><EllipsisIcon />更多</DropdownMenuTrigger>
             <DropdownMenuContent width="md">
               <DropdownMenuLabel>文档</DropdownMenuLabel>
               <DropdownMenuItem icon={<PenLineIcon />} label="重命名" shortcut="⌘R" />
@@ -232,7 +233,7 @@ function Menus() {
             </DropdownMenuContent>
           </DropdownMenu>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="ghost" size="sm">排序<ChevronDownIcon /></Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>排序<ChevronDownIcon /></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuRadioGroup value={sort} onValueChange={setSort}>
                 <DropdownMenuRadioItem value="title" label="标题" />
@@ -242,7 +243,7 @@ function Menus() {
             </DropdownMenuContent>
           </DropdownMenu>
           <Popover>
-            <PopoverTrigger asChild><Button variant="outline"><SettingsGearIcon />筛选</Button></PopoverTrigger>
+            <PopoverTrigger render={<Button variant="outline" />}><SettingsGearIcon />筛选</PopoverTrigger>
             <PopoverContent>
               <Field><Label>名称包含</Label><Input size="sm" placeholder="关键词" /></Field>
               <label className="flex items-center gap-2 text-sm"><Checkbox defaultChecked />只看我的</label>
@@ -312,15 +313,15 @@ function Dialogs() {
       <Sub title="可操作：Dialog（带 ✕）、AlertDialog（取消在前，无 ✕）；Esc 取消，焦点留在里面">
         <RowOf>
           <Dialog>
-            <DialogTrigger asChild><Button variant="outline">新增字段…</Button></DialogTrigger>
+            <DialogTrigger render={<Button variant="outline" />}>新增字段…</DialogTrigger>
             <DialogContent>
               <DialogHeader><DialogTitle>新增字段</DialogTitle><DialogDescription>字段会加到这张表的每一条记录上。</DialogDescription></DialogHeader>
               <Field><Label htmlFor="d-name">字段名称</Label><Input id="d-name" defaultValue="作者" /></Field>
-              <DialogFooter><DialogClose asChild><Button variant="outline">取消</Button></DialogClose><DialogClose asChild><Button>添加</Button></DialogClose></DialogFooter>
+              <DialogFooter><DialogClose render={<Button variant="outline" />}>取消</DialogClose><DialogClose render={<Button />}>添加</DialogClose></DialogFooter>
             </DialogContent>
           </Dialog>
           <AlertDialog>
-            <AlertDialogTrigger asChild><Button variant="destructive">删除…</Button></AlertDialogTrigger>
+            <AlertDialogTrigger render={<Button variant="destructive" />}>删除…</AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader><AlertDialogTitle>删除「周报」？</AlertDialogTitle><AlertDialogDescription>文档会移到回收站，30 天内可以恢复。</AlertDialogDescription></AlertDialogHeader>
               <AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => toast.success("已删除", { action: { label: "撤销", onClick: () => {} } })}>删除</AlertDialogAction></AlertDialogFooter>
@@ -410,25 +411,25 @@ function Toolbars() {
       <Sub title="可操作：选中文字的工具条（Toolbar：Toggle、下拉、分隔、分体按钮），方向键在里面移动">
         <Toolbar aria-label="文字格式">
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="ghost" size="sm"><TypeIcon /><ChevronDownIcon /></Button></DropdownMenuTrigger>
+            <ToolbarButton render={<DropdownMenuTrigger render={<Button variant="ghost" size="sm" />} />}><TypeIcon /><ChevronDownIcon /></ToolbarButton>
             <DropdownMenuContent><DropdownMenuItem label="正文" /><DropdownMenuItem label="标题 1" /><DropdownMenuItem label="标题 2" /></DropdownMenuContent>
           </DropdownMenu>
           <ToolbarSeparator />
-          <ToggleGroup type="multiple" defaultValue={["b"]}>
-            <ToggleGroupItem value="b" aria-label="粗体"><BoldIcon /></ToggleGroupItem>
-            <ToggleGroupItem value="i" aria-label="斜体"><ItalicIcon /></ToggleGroupItem>
-            <ToggleGroupItem value="u" aria-label="下划线"><UnderlineIcon /></ToggleGroupItem>
-            <ToggleGroupItem value="s" aria-label="删除线"><StrikethroughIcon /></ToggleGroupItem>
-            <ToggleGroupItem value="c" aria-label="代码"><CodeIcon /></ToggleGroupItem>
+          <ToggleGroup multiple defaultValue={["b"]}>
+            <ToolbarButton render={<ToggleGroupItem value="b" aria-label="粗体" />}><BoldIcon /></ToolbarButton>
+            <ToolbarButton render={<ToggleGroupItem value="i" aria-label="斜体" />}><ItalicIcon /></ToolbarButton>
+            <ToolbarButton render={<ToggleGroupItem value="u" aria-label="下划线" />}><UnderlineIcon /></ToolbarButton>
+            <ToolbarButton render={<ToggleGroupItem value="s" aria-label="删除线" />}><StrikethroughIcon /></ToolbarButton>
+            <ToolbarButton render={<ToggleGroupItem value="c" aria-label="代码" />}><CodeIcon /></ToolbarButton>
           </ToggleGroup>
           <ToolbarSeparator />
-          <ToggleGroup type="single" defaultValue="l">
-            <ToggleGroupItem value="l" aria-label="左对齐"><AlignLeftIcon /></ToggleGroupItem>
-            <ToggleGroupItem value="c" aria-label="居中"><AlignCenterIcon /></ToggleGroupItem>
-            <ToggleGroupItem value="r" aria-label="右对齐"><AlignRightIcon /></ToggleGroupItem>
+          <ToggleGroup defaultValue={["l"]}>
+            <ToolbarButton render={<ToggleGroupItem value="l" aria-label="左对齐" />}><AlignLeftIcon /></ToolbarButton>
+            <ToolbarButton render={<ToggleGroupItem value="c" aria-label="居中" />}><AlignCenterIcon /></ToolbarButton>
+            <ToolbarButton render={<ToggleGroupItem value="r" aria-label="右对齐" />}><AlignRightIcon /></ToolbarButton>
           </ToggleGroup>
           <ToolbarSeparator />
-          <Button variant="ghost" size="icon-sm" aria-label="链接"><LinkIcon /></Button>
+          <ToolbarButton render={<Button variant="ghost" size="icon-sm" aria-label="链接" />}><LinkIcon /></ToolbarButton>
         </Toolbar>
       </Sub>
       <Sub title="视图工具栏（平铺在页面上）、ButtonGroup">
@@ -464,7 +465,7 @@ function Pickers() {
         <RowOf className="items-start gap-6">
           <Card className="w-fit"><Calendar mode="single" selected={day} onSelect={setDay} defaultMonth={new Date(2026, 11, 1)} /></Card>
           <Popover>
-            <PopoverTrigger asChild><Button variant="outline"><CalendarIcon />{day ? day.toLocaleDateString("zh-CN") : "选择日期"}</Button></PopoverTrigger>
+            <PopoverTrigger render={<Button variant="outline" />}><CalendarIcon />{day ? day.toLocaleDateString("zh-CN") : "选择日期"}</PopoverTrigger>
             <PopoverContent padded={false} className="w-auto"><Calendar mode="single" selected={day} onSelect={setDay} weekStartsOn={1} /></PopoverContent>
           </Popover>
         </RowOf>
@@ -629,6 +630,7 @@ export const PAGES: { name: string; note: string; Page: ComponentType }[] = [
   { name: "卡片", note: "Card、Item、Separator、ScrollArea", Page: Cards },
   { name: "提示", note: "Toast、Tooltip", Page: Toasts },
   { name: "工具栏", note: "Toolbar、Toggle、ButtonGroup", Page: Toolbars },
+  { name: "编辑器弹层", note: "AnchoredPopover、Toolbar、Command、Drawer：挂在选区和光标上，焦点留在正文里", Page: EditorPops },
   { name: "日历与命令", note: "Calendar、Command", Page: Pickers },
   { name: "状态", note: "Progress、Avatar、Spinner、StatusDot、Notice", Page: Status },
   { name: "图标", note: "Nucleo 与编辑器图标", Page: Icons },

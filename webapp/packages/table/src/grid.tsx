@@ -240,7 +240,8 @@ export function Grid(p: GridProps) {
     else if (m && k.toLowerCase() === "f") p.onFind?.();
     else if (m && k.toLowerCase() === "a") { if (shown.records.length && fields.length) setSel({ ar: 0, af: 0, hr: shown.records.length - 1, hf: fields.length - 1 }) }
     else if (m) used = false;
-    else if (k === "Escape") { setSel(null); setChecked(new Set()); setColSel([]) }
+    // nothing to clear: it goes on (a full view's Dialog closes on it)
+    else if (k === "Escape") { if (sel || checked.size || colSel.length) { setSel(null); setChecked(new Set()); setColSel([]) } else used = false }
     else if (k === "ArrowUp") step(-1, 0, e.shiftKey);
     else if (k === "ArrowDown") step(1, 0, e.shiftKey);
     else if (k === "ArrowLeft") step(0, -1, e.shiftKey);
@@ -407,9 +408,8 @@ export function Grid(p: GridProps) {
             const rec = recs.get(l.r);
             const isChecked = checked.has(l.r);
             return (
-              <ContextMenu key={l.r} onOpenChange={o => { if (o && !(range && l.i >= range.r0 && l.i <= range.r1)) setSel(s => s ?? { ar: l.i, af: 0, hr: l.i, hf: 0 }) }}>
-                <ContextMenuTrigger asChild disabled={p.readOnly}>
-                  <div className="qt-row" data-checked={isChecked || undefined} style={{ top: l.y, height: l.h, width: totalW }}>
+              <ContextMenu key={l.r} disabled={p.readOnly} onOpenChange={o => { if (o && !(range && l.i >= range.r0 && l.i <= range.r1)) setSel(s => s ?? { ar: l.i, af: 0, hr: l.i, hf: 0 }) }}>
+                <ContextMenuTrigger render={<div className="qt-row" data-checked={isChecked || undefined} style={{ top: l.y, height: l.h, width: totalW }} />}>
                     <div className="qt-gut group/gut" data-ri={l.i} style={{ height: l.h, background: l.c !== null ? tint(l.c) : undefined, paddingLeft: l.level * 0 }}>
                       {!p.readOnly && <span className="absolute left-0.5 hidden cursor-grab text-muted-foreground group-hover/gut:block" style={{ display: manual ? undefined : "none" }}
                         onPointerDown={e => { e.preventDefault(); drag.current = { kind: "rows", ids: isChecked ? [...checked] : [l.r], y0: e.clientY, to: null } }}><GripVerticalIcon className="size-3.5" /></span>}
@@ -457,8 +457,7 @@ export function Grid(p: GridProps) {
                         </div>
                       );
                     })()])}
-                  </div>
-                </ContextMenuTrigger>
+                  </ContextMenuTrigger>
                 <CellMenu n={range && l.i >= range.r0 && l.i <= range.r1 ? range.r1 - range.r0 + 1 : 1} manual={manual}
                   onInsert={d => addRecord(null, tableOrder().indexOf(l.r) + (d > 0 ? 1 : 0))}
                   onOpen={() => p.onOpenRecord(l.r)}
@@ -557,10 +556,10 @@ export function MenuAt({ at, onClose, children, width = "sm", side = "bottom", a
   const [opened] = React.useState(() => performance.now());
   return (
     <DropdownMenu open onOpenChange={o => { if (!o) onClose() }} modal={false}>
-      <DropdownMenuTrigger asChild><span style={{ position: "fixed", left: at.x, top: at.y, width: 1, height: 1 }} /></DropdownMenuTrigger>
+      <DropdownMenuTrigger nativeButton={false} render={<span style={{ position: "fixed", left: at.x, top: at.y, width: 1, height: 1 }} />} />
       {/* the right button's release (a header right-clicked near the window's edge, the menu shifted under
           the pointer) and a release right after it opened pick nothing, as a context menu's */}
-      <DropdownMenuContent width={width} side={side} align={align} onCloseAutoFocus={e => e.preventDefault()}
+      <DropdownMenuContent width={width} side={side} align={align} finalFocus={false}
         onPointerUpCapture={e => { if (e.button === 2 || performance.now() - opened < 250) { e.preventDefault(); e.stopPropagation() } }}>{children}</DropdownMenuContent>
     </DropdownMenu>
   );
@@ -570,9 +569,9 @@ function StatMenu({ f, at, meta, current, onPick, onClose }: { f: Field; at: { x
   const stats = meta.types.find(x => x.ty === f.ty)?.stats ?? [];
   return (
     <MenuAt at={at} onClose={onClose} side="top">
-      <DropdownMenuCheckboxItem checked={current === null} onSelect={() => onPick(null)} label={t("不统计", "None")} />
+      <DropdownMenuCheckboxItem checked={current === null} closeOnClick onClick={() => onPick(null)} label={t("不统计", "None")} />
       <DropdownMenuSeparator />
-      {stats.map(s => <DropdownMenuCheckboxItem key={s.stat} checked={current === s.stat} onSelect={() => onPick(s.stat)} label={s.label} />)}
+      {stats.map(s => <DropdownMenuCheckboxItem key={s.stat} checked={current === s.stat} closeOnClick onClick={() => onPick(s.stat)} label={s.label} />)}
     </MenuAt>
   );
 }
@@ -581,8 +580,8 @@ function FillChoice({ onPick, onClose }: { onPick: (copy: boolean) => void; onCl
   const [at] = React.useState(() => ({ x: lastPointer.x, y: lastPointer.y }));
   return (
     <MenuAt at={at} onClose={onClose}>
-      <DropdownMenuItem icon={<CopyIcon />} label={t("复制单元格", "Copy cells")} onSelect={() => onPick(true)} />
-      <DropdownMenuItem icon={<ListIcon />} label={t("填充序列", "Fill series")} onSelect={() => onPick(false)} />
+      <DropdownMenuItem icon={<CopyIcon />} label={t("复制单元格", "Copy cells")} onClick={() => onPick(true)} />
+      <DropdownMenuItem icon={<ListIcon />} label={t("填充序列", "Fill series")} onClick={() => onPick(false)} />
     </MenuAt>
   );
 }
@@ -594,18 +593,18 @@ function CellMenu({ n, manual, onInsert, onOpen, onCopy, onPaste, onDuplicate, o
   onClosed: () => void;
 }) {
   // shut: the keys go back to the grid (as the desktop's, where ⌘Z undoes what the menu did), not to
-  // the cell Radix would focus; a cell being edited or a panel opened keeps its own focus
+  // the cell Base UI would focus (finalFocus: nothing returned, focus stays put); a cell being edited or a panel opened keeps its own focus
   return (
-    <ContextMenuContent width="sm" onCloseAutoFocus={e => { e.preventDefault(); onClosed() }}>
-      {manual && <><ContextMenuItem icon={<RowAbove />} label={t("向上插入 1 行", "Insert 1 row above")} onSelect={() => onInsert(-1)} />
-        <ContextMenuItem icon={<RowBelow />} label={t("向下插入 1 行", "Insert 1 row below")} onSelect={() => onInsert(1)} />
+    <ContextMenuContent width="sm" finalFocus={() => { onClosed() }}>
+      {manual && <><ContextMenuItem icon={<RowAbove />} label={t("向上插入 1 行", "Insert 1 row above")} onClick={() => onInsert(-1)} />
+        <ContextMenuItem icon={<RowBelow />} label={t("向下插入 1 行", "Insert 1 row below")} onClick={() => onInsert(1)} />
         <ContextMenuSeparator /></>}
-      <ContextMenuItem icon={<ExpandIcon />} label={t("查看详情", "View details")} onSelect={onOpen} />
-      <ContextMenuItem icon={<CopyIcon />} label={t("复制", "Copy")} shortcut="⌘C" onSelect={onCopy} />
-      <ContextMenuItem icon={<ClipIcon />} label={t("粘贴", "Paste")} shortcut="⌘V" onSelect={onPaste} />
-      <ContextMenuItem icon={<DupIcon />} label={t("创建副本", "Duplicate")} onSelect={onDuplicate} />
+      <ContextMenuItem icon={<ExpandIcon />} label={t("查看详情", "View details")} onClick={onOpen} />
+      <ContextMenuItem icon={<CopyIcon />} label={t("复制", "Copy")} shortcut="⌘C" onClick={onCopy} />
+      <ContextMenuItem icon={<ClipIcon />} label={t("粘贴", "Paste")} shortcut="⌘V" onClick={onPaste} />
+      <ContextMenuItem icon={<DupIcon />} label={t("创建副本", "Duplicate")} onClick={onDuplicate} />
       <ContextMenuSeparator />
-      <ContextMenuItem variant="destructive" icon={<BinIcon />} label={n > 1 ? t("删除 {n} 条记录", "{n|one:Delete # record|other:Delete # records}", { n }) : t("删除记录", "Delete record")} onSelect={onDelete} />
+      <ContextMenuItem variant="destructive" icon={<BinIcon />} label={n > 1 ? t("删除 {n} 条记录", "{n|one:Delete # record|other:Delete # records}", { n }) : t("删除记录", "Delete record")} onClick={onDelete} />
     </ContextMenuContent>
   );
 }

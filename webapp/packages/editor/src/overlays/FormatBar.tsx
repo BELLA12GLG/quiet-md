@@ -1,11 +1,12 @@
 // The toolbar over a text selection (overlays.rs:1582-1786, design/toolbar.rs): 40 high, 4 padding,
 // radius 10, the popover shadow; 45 above the selection's first line (5 below its last when there
 // is no room), centred on the head and kept 8 inside the pane. Items in the desktop's order.
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Mark, Span } from "@quiet/core";
 import { TITLE } from "@quiet/core";
 import type { EditorApi } from "../api";
-import { Icon, MenuItem, Popover, ToolButton, ToolSep, useHang, type Anchor } from "../ui";
+import { AnchoredPopover } from "@quiet/ui";
+import { Icon, lookOf, MenuItem, Popover, ToolButton, ToolSep, useAnchor, type Anchor } from "../ui";
 import { t } from "../strings";
 import { ALIGNS, mdOk, TURN_INTO } from "./actions";
 import { ColorPanel, comment } from "./menus";
@@ -55,8 +56,12 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
     const hx = rects.length === 1 || sel.head.offset >= sel.anchor.offset ? last.right : first.left;
     return { left: hx, right: hx, top: Math.min(...rects.map(r => r.top)), bottom: Math.max(...rects.map(r => r.bottom)) };
   }, [rects]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hang = useHang(on, { placement: "top", offset: 5, fallback: ["bottom"] });
+  const { rect } = useAnchor(on);
+  // a press on the bar closes its open menu first (outside it): that press's click mustn't open it again
+  const closed = useRef<{ m: string; at: number } | null>(null);
+  const shut = () => { if (menu) closed.current = { m: menu, at: performance.now() }; setMenu(null) };
   const open = (m: "turn" | "align" | "color", e: React.MouseEvent) => {
+    if (closed.current?.m === m && performance.now() - closed.current.at < 500) { closed.current = null; return }
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setMenuAnchor({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
     setMenu(menu === m ? null : m);
@@ -65,7 +70,8 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
   const [ki, kc] = b ? kindIcon(b.kind) : ["type", "#336df4"];
   return (
     <>
-      <div ref={hang.ref} className={`q-editor-portal q-look-${api.look}${api.dark ? " q-dark" : ""}`} data-theme={api.dark ? "dark" : "light"} data-doc-theme={api.look} data-side={hang.placement} style={{ ...hang.style, zIndex: 55 }} onMouseDown={e => e.preventDefault()}>
+      <AnchoredPopover open={!!rect} rect={rect} side="top" align="center" sideOffset={5} padded={false} {...lookOf(api.dark, api.look)}
+        className={`${lookOf(api.dark, api.look).className} q-format-bar w-auto p-0 bg-transparent shadow-none overflow-visible`}>
         <div className="q-toolbar" role="toolbar" style={{ height: BAR_H }}>
           {b && <>
             <ToolButton label={t("转换为")} width={44} onClick={e => open("turn", e)} pressed={menu === "turn"}><Icon name={ki} size={16} color={kc} /><Icon name="chevron-down" size={12} style={{ opacity: 0.6 }} /></ToolButton>
@@ -90,9 +96,9 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
             ? registry.formatTools().map((C, i) => <C key={i} editor={api} />)
             : <ToolButton icon="comment" label={t("评论")} onClick={() => comment(api, {})} />}
         </div>
-      </div>
+      </AnchoredPopover>
       {menu && menuAnchor && (
-        <Popover anchor={menuAnchor} onClose={() => setMenu(null)} width={menu === "turn" ? 224 : menu === "color" ? 230 : 200} dark={api.dark} look={api.look}>
+        <Popover anchor={menuAnchor} onClose={shut} width={menu === "turn" ? 224 : menu === "color" ? 230 : 200} dark={api.dark} look={api.look}>
           {menu === "turn" && TURN_INTO.filter(a => mdOk(api, a)).map(a => <MenuItem key={a.id} icon={a.icon} iconColor={a.color} label={t(a.label)} selected={!!b && (a.id === b.kind.t || (b.kind.t === "heading" && a.id === `h${b.kind.level}`))} onSelect={() => { a.run(api); setMenu(null) }} />)}
           {menu === "align" && ALIGNS.map(a => <MenuItem key={a.id} icon={a.icon} label={t(a.label)} selected={b?.align === a.id} onSelect={() => { api.exec({ op: "setAlign", align: a.id }); setMenu(null) }} />)}
           {menu === "color" && <ColorPanel api={api} onDone={() => setMenu(null)} />}

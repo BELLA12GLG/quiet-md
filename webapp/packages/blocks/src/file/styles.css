@@ -58,7 +58,7 @@
 .qb-file-progress .done { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--q-primary); }
 
 /* The toolbars: as the image's. */
-.qb-pop.qb-file-bar { padding: 4px; }
+.qb-file-bar { padding: 4px; }
 .qb-file-bar-row { display: flex; align-items: center; gap: 4px; }
 .qb-file-tool-wrap { display: inline-flex; }
 .qb-file-tool { width: 32px; height: 32px; padding: 0; border-radius: var(--radius-md, 8px); }

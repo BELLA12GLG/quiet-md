@@ -171,12 +171,12 @@ test.describe('数据库 (DB)', () => {
     const j = await col(page, '已买');
     const box = cell(page, 1, j).locator('[role=checkbox]');
     await box.click();
-    await expect(box).toHaveAttribute('data-state', 'checked');
+    await expect(box).toHaveAttribute('aria-checked', 'true');
     await box.click();
-    await expect(box).toHaveAttribute('data-state', 'unchecked');
+    await expect(box).toHaveAttribute('aria-checked', 'false');
     await cell(page, 2, j).click({ position: { x: 4, y: 4 } });
     await page.keyboard.press(' ');
-    await expect(cell(page, 2, j).locator('[role=checkbox]')).toHaveAttribute('data-state', 'checked');
+    await expect(cell(page, 2, j).locator('[role=checkbox]')).toHaveAttribute('aria-checked', 'true');
   });
 
   test('DB-009 单选与多选字段：选择已有标签与新建选项', async ({ page }) => {
@@ -263,7 +263,7 @@ test.describe('数据库 (DB)', () => {
     await expect(ask).toContainText('同时把笔记「思考，快与慢」移进回收站？');
     await ask.getByRole('button', { name: '一起删除' }).click();
     await expect(ask).toHaveCount(0);
-    expect(await count(page)).toBe(19);
+    await expect.poll(() => count(page)).toBe(19);
     await cell(page, 0, 0).click();
     await page.keyboard.press(`${MOD}+z`);
     await expect.poll(() => count(page)).toBe(20);
