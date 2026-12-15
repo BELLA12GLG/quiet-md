@@ -1,0 +1,76 @@
+/* image (src/editor/image.rs): sizes from there; colours are the document tokens (--q-*, the 飞书 look by default). */
+.qb-image { display: flex; width: 100%; font-family: var(--q-ui-font, inherit); }
+.qb-image[data-align=center] { justify-content: center; }
+.qb-image[data-align=right] { justify-content: flex-end; }
+.qb-image-col { display: flex; flex-direction: column; max-width: 100%; }
+.qb-image-box { position: relative; flex: none; max-width: 100%; cursor: default; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.qb-image-clip { position: absolute; inset: 0; overflow: hidden; }
+.qb-image-img { position: absolute; display: block; max-width: none; transition: opacity .15s; }
+.qb-image-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+/* `.loading`: a grey spinner turning every 2 s. */
+.qb-image-spin { display: inline-flex; color: var(--q-text-disabled); animation: qb-image-turn 2s linear infinite; }
+@keyframes qb-image-turn { to { transform: rotate(360deg); } }
+/* `.img:after`: inside the picture, a 2pt accent ring once selected, a quiet darker hairline under the pointer. */
+.qb-image-ring { position: absolute; inset: 0; pointer-events: none; border: 1px solid color-mix(in srgb, var(--q-text) 16%, transparent); }
+.qb-image-ring.on { border: 2px solid var(--q-primary); }
+/* The handles: white dots (gpui::white() on the desktop, in either look) with a soft drop, the accent rim once selected. */
+.qb-image-handle { position: absolute; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; left: auto; right: -9px; bottom: -9px; touch-action: none; z-index: 2; }
+.qb-image-handle[data-left] { left: -9px; right: auto; }
+.qb-image-handle[data-top] { top: -9px; bottom: auto; }
+.qb-image-handle i { width: 10px; height: 10px; border-radius: 50%; background: white; border: 1px solid color-mix(in srgb, var(--q-text) 24%, transparent); box-shadow: 0 1px 2px var(--q-shadow); }
+.qb-image-handle.on i { border-color: var(--q-primary); }
+@media (hover: none) { .qb-image-handle { width: 32px; height: 32px; right: -15px; bottom: -15px; } .qb-image-handle[data-left] { left: -15px; } .qb-image-handle[data-top] { top: -15px; } }
+/* The failure box: a quiet fill in a hairline, 13pt secondary text and a link-coloured 点击重试. */
+.qb-image-err { position: absolute; inset: 0; border-radius: 5px; border: 1px solid var(--q-line-border); background: var(--q-bg-overlay); padding: 0 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; color: var(--q-text-caption); }
+.qb-image-err-icon { color: var(--q-icon); margin-bottom: 8px; }
+.qb-image-err-text { font-size: 13px; line-height: 24px; margin: 4px 0; white-space: nowrap; }
+.qb-image-retry { color: var(--q-link); cursor: pointer; }
+/* `.caption-editor-area`: 6px below, as wide as the picture; 13pt light, the caption grey, centred. */
+.qb-image-caption { margin-top: 6px; max-width: 100%; box-sizing: border-box; border: 0; outline: none; background: transparent; padding: 0; font: 300 13px/20px var(--q-ui-font, inherit); color: var(--q-caption); text-align: center; }
+.qb-image-caption::placeholder { color: var(--q-text-placeholder); }
+
+/* The toolbar (design::toolbar): a popover's face, p-1, gap-1, sm (h-8) items. */
+.qb-pop.qb-image-bar { padding: 4px; max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
+.qb-image-bar-row { display: flex; align-items: center; gap: 4px; }
+.qb-image-tool-wrap { display: inline-flex; }
+.qb-image-tool { height: 32px; min-width: 32px; padding: 0 10px; border-radius: var(--radius-md, 8px); font-variant-numeric: tabular-nums; }
+.qb-image-tool.sq { width: 32px; padding: 0; }
+.qb-image-tool[data-selected] { background: var(--muted); }
+.qb-image-sep { width: 1px; height: 16px; background: var(--border); flex: none; }
+
+/* `.image-cropper` */
+.qb-crop { position: absolute; inset: 0; z-index: 2; }
+.qb-crop-mask { position: absolute; background: rgb(0 0 0 / 30%); /* image.rs crop_overlay rgbaf(0,0,0,.3) */ }
+.qb-crop-area { position: absolute; }
+.qb-crop-dash { position: absolute; inset: 0; border: 1px dashed rgb(255 255 255 / 80%); /* image.rs rgbaf(255,255,255,.8) */ pointer-events: none; }
+.qb-crop-bar-edge { position: absolute; background: white; pointer-events: none; }
+.qb-crop-bar { position: absolute; background: #2b2f36; /* image.rs: brackets craft::N800 #2b2f36 in either look */ pointer-events: none; }
+.qb-crop-grab { position: absolute; touch-action: none; }
+.qb-crop-grab:active { cursor: grabbing; }
+
+/* The viewer: chrome over the dark room is near-black glass with white glyphs in either look
+   (image.rs lightbox_el's literal colours: rgba(0x14,0x15,0x17,.6/.78), white at 10% / 16% / 20%). */
+.qb-dialog.qb-viewer { display: block; }
+.qb-viewer-room { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; }
+.qb-viewer-pic { position: absolute; overflow: hidden; background: white; }
+.qb-viewer-pic img { position: absolute; max-width: none; display: block; }
+.qb-viewer-center { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; color: rgb(255 255 255 / 60%); font-size: 13px; pointer-events: none; }
+.qb-viewer-spin { color: rgb(255 255 255 / 60%); animation-duration: 1.4s; }
+.qb-viewer-close { position: absolute; top: 20px; right: 20px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgb(255 255 255 / 10%); background: rgb(20 21 23 / 60%); color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: opacity .2s; padding: 0; }
+.qb-viewer-close:hover { background: rgb(48 51 53 / 75%); }
+@media (hover: none) { .qb-viewer-close { top: calc(env(safe-area-inset-top) + 8px); right: 16px; width: 44px; height: 44px; } }
+.qb-viewer-pillrow { position: absolute; left: 0; right: 0; bottom: 20px; display: flex; justify-content: center; transition: opacity .2s; pointer-events: none; }
+.qb-viewer-pill { pointer-events: auto; height: 44px; box-sizing: border-box; padding: 0 10px; border-radius: 12px; background: rgb(20 21 23 / 78%); border: 1px solid rgb(255 255 255 / 10%); box-shadow: var(--shadow-popover); display: flex; align-items: center; color: white; font-size: 13px; line-height: 20px; }
+.qb-viewer-tool { width: 28px; height: 28px; margin: 0 4px; border: 0; padding: 0; border-radius: 6px; background: transparent; color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.qb-viewer-tool:hover:not(:disabled) { background: rgb(255 255 255 / 16%); }
+.qb-viewer-tool:disabled { opacity: .4; cursor: default; }
+.qb-viewer-label { display: flex; justify-content: center; font-variant-numeric: tabular-nums; }
+.qb-viewer-sep { width: 1px; height: 18px; margin: 2px 8px; background: rgb(255 255 255 / 20%); }
+.qb-overlay:has(+ .qb-viewer) { background: transparent; }
+.qb-image { position: relative; }
+.qb-image-cbar { position: absolute; top: 0; bottom: 0; left: calc(100% + 10px); width: 3px; border-radius: 1.5px; background: var(--q-comment-bg-active); cursor: pointer; }
+.qb-image-cbar:hover { background: var(--q-comment-line); }
+[data-theme=dark] .qb-image-tool[data-selected] { background: var(--accent); }
+/* A phone's page keeps a narrow margin: the bar 6pt out. (The desktop's narrow page adds a count badge in
+   the gutter: the comment layer's, not drawn here.) */
+@media (max-width: 600px) { .qb-image-cbar { left: calc(100% + 6px); } }
