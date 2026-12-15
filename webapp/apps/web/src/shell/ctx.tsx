@@ -48,6 +48,8 @@ export interface FileViewProps { path: string; kind: "board" | "table"; dark: bo
 export interface EditorSlotProps { session: import("@quiet/core").DocSession; path: string; dark: boolean; look: import("./prefs").DocLook; onChange(c: import("@quiet/core").Change): void; rev: number;
   /** A phone's 目录 drawer, opened from the top bar; whether the page has one (the button shows then). */
   outlineOpen?: boolean; onOutlineOpen?(open: boolean): void; onOutlineAvailable?(has: boolean): void;
+  /** The page's commands (EditorHooks.onCommands), for the 「…」 menu's 全文评论 and 历史评论. */
+  onCommands?(cmds: import("@quiet/editor").EditorCommands | null): void;
   /** Another pane's edits to this page: `apply` subscribed to each Change it made to the shared session. */
   remote?(apply: (c: import("@quiet/core").Change) => void): () => void }
 

@@ -79,6 +79,9 @@ export interface EditorHooks extends OutlineHooks {
    *  退格回到标题): the engine does them (`editor::core::Typing`), given them for this page's session as
    *  they change. Left out, the engine's defaults. */
   readonly typing?: Typing;
+  /** The page's commands for the shell's menus and keys (docmenu.rs: 全文评论 `start_page_comment`, 历史评论
+   *  `toggle_history`; 文档内查找 ⌘F, 查找和替换 ⌘⇧H), given once the editor is up and null as it goes. */
+  onCommands?(cmds: EditorCommands | null): void;
   /** 设置 › 外观 › 文档 and 设置 › 编辑, as the desktop's Preferences keeps them (settings.rs): every page
    *  alike, given as they change. Left out, the theme's and the desktop's defaults. */
   readonly doc?: DocPrefs;
@@ -123,4 +126,14 @@ export interface DocPrefs {
   readonly commentPane: "" | "demand";
   /** Turned on or off by the editor (Vim's ⌘⇧J): written back to 设置. */
   set?(change: Partial<Pick<DocPrefs, "vim" | "typewriter" | "paraFocus">>): void;
+}
+
+/** EditorHooks.onCommands: what the shell asks of the page in front. */
+export interface EditorCommands {
+  /** 全文评论: the box for a comment on the whole page, focused. */
+  pageComment(): void;
+  /** 历史评论: the page's solved comments, shown or hidden. */
+  commentHistory(): void;
+  /** 文档内查找 / 查找和替换. */
+  find(replace?: boolean): void;
 }

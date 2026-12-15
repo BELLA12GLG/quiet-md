@@ -723,12 +723,13 @@ test("ST-004", "明暗模式", async (p) => {
 });
 test("ST-005", "文档风格", async (p) => {
   await settings(p, "appearance");
-  await p.getByText("Craft", { exact: true }).click(); await wait(p, 400);
+  await p.getByRole("combobox", { name: /文档主题/ }).click(); await wait(p, 300); // a picker, as settings.rs theme-picker
+  await p.getByRole("option", { name: "Craft" }).click(); await wait(p, 400);
   await p.getByTestId("settings-back").click(); await wait(p, 600);
   await row(p, "欢迎使用 Quiet").click(); await wait(p, 1500);
   expect(await p.locator(".q-look-craft").count() > 0);
 });
-skip("ST-005b", "Notion / Obsidian 风格", "编辑器会话：packages/editor 的 look 只有 feishu / craft");
+skip("ST-005b", "Notion / Obsidian 风格", "编辑器会话：.q-look-notion / .q-look-obsidian 还没有样式（设置已能选）");
 test("ST-006", "正文字号", async (p) => {
   await settings(p, "appearance");
   await p.getByText("大", { exact: true }).first().click(); await wait(p, 400);

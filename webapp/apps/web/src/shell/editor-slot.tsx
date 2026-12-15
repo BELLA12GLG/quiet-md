@@ -24,7 +24,7 @@ function once(engine: Engine | null) {
   installLater(slots);
 }
 
-export function EditorSlot({ session, path, dark, look, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable }: EditorSlotProps) {
+export function EditorSlot({ session, path, dark, look, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands }: EditorSlotProps) {
   const c = useCtx();
   once(c.engine ?? c.docs.engineNow);
   const s = c.store;
@@ -73,7 +73,7 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
     outline: s.prefs.outline,
     outlinePinned: pinned,
     onOutlinePinned: (p) => s.setPrefs((x) => { x.outlinePinned = [...x.outlinePinned.filter((q) => q !== path), ...(p ? [path] : [])]; }),
-    outlineOpen, onOutlineOpen, onOutlineAvailable,
+    outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands,
     // a Markdown file offers only what Markdown keeps (menus.rs markdown_ok); 复制为 Markdown through the engine's export
     markdown: md,
     // 设置 › 编辑's typing helpers, done by the engine (ST-011)
@@ -83,7 +83,7 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
       const w = (cur.current.engine ?? cur.current.docs.engineNow) as (Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } }) | null;
       return w?.wasm ? w.wasm.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;
     },
-  }), [s, path, root, s.prefs.name, typingKey, docKey, s.prefs.outline, pinned, md, outlineOpen, onOutlineOpen, onOutlineAvailable]);
+  }), [s, path, root, s.prefs.name, typingKey, docKey, s.prefs.outline, pinned, md, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands]);
   const lang = getLang() === "zh" ? "zh-CN" : getLang();
   // The same element while nothing it shows changed: the shell renders afresh on every store change
   // (a title typed changes the store on each key), and a render of the editor from above writes its

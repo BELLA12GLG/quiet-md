@@ -2,6 +2,7 @@
 // `<Editor>`, handed in by the app as `Editor`); without one, the page read-only. The session is the
 // Docs' (one per page), so two panes on one page edit as one and each redraws on the other's change.
 import { useCallback, useEffect, useState } from "react";
+import type { EditorCommands } from "@quiet/editor";
 import type { Change } from "@quiet/core";
 import { t, useT } from "@quiet/ui/i18n";
 import { Spinner, cn } from "@quiet/ui";
@@ -87,6 +88,7 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
   // a phone's 目录: a drawer from the top bar's button, which shows while the page has headings
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [hasOutline, setHasOutline] = useState(false);
+  const [cmds, onCommands] = useState<EditorCommands | null>(null);
   useEffect(() => { setOutlineOpen(false); }, [path]);
   const width = s.prefs.pageWidth;
   const rows: MenuRow[] = [
@@ -117,7 +119,10 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
     "sep",
     { label: t("文档信息", "Document Info"), icon: "info", run: () => c.ui.info(path) },
     { label: t("版本历史", "Version history"), icon: "history", run: () => c.ui.history(path) },
-    { label: t("历史评论", "Comment history"), icon: "comment", run: () => s.open({ t: "comments", root: s.root(path)?.path ?? path }) },
+    // 全文评论 and 历史评论 (docmenu.rs: the editor's start_page_comment / toggle_history); until the editor
+    // gives its commands, 历史评论 is the top-level folder's page of them
+    ...(cmds ? [{ label: t("全文评论", "Comment on page"), icon: "comment", run: () => cmds.pageComment() }] : []),
+    { label: t("历史评论", "Comment history"), icon: "comment", run: () => cmds ? cmds.commentHistory() : s.open({ t: "comments", root: s.root(path)?.path ?? path }) },
     "sep",
     { label: t("删除", "Delete"), icon: "bin", destructive: true, run: () => askDelete(c, [path]) },
   ];
@@ -136,7 +141,7 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
         {err ? <div className="p-10 text-[14px] text-[var(--q-text-caption)]">{t("无法打开这篇文档", "Couldn't open this document")}: {err}</div>
           : !doc ? <div className="flex h-40 items-center justify-center"><Spinner /></div>
           : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited} remote={remote}
-              outlineOpen={outlineOpen} onOutlineOpen={setOutlineOpen} onOutlineAvailable={setHasOutline} />
+              outlineOpen={outlineOpen} onOutlineOpen={setOutlineOpen} onOutlineAvailable={setHasOutline} onCommands={onCommands} />
           : <ThumbBlockView session={doc.session} path={path} />}
       </div>
     </div>
