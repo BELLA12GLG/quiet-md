@@ -293,6 +293,16 @@ pub mod android {
         rx.recv_timeout(std::time::Duration::from_secs(3)).map_err(|e| e.to_string())?
     }
 
+    /// MainActivity, kept once it has been reached: its methods that need no main thread (the
+    /// Storage Access Framework's, device.rs) called from the thread asking, through a global ref.
+    static ACTIVITY: std::sync::OnceLock<jni::objects::GlobalRef> = std::sync::OnceLock::new();
+    pub fn with_main_activity<T>(f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>) -> Result<T, String> {
+        let g = match ACTIVITY.get() { Some(g) => g, None => { let g = with_activity(|env, a| env.new_global_ref(a))?; ACTIVITY.get_or_init(|| g) } };
+        with_env(|env, _| f(env, g.as_obj()))
+    }
+    /// `f` with MainActivity on the main thread (what starts an activity, as the folder picker).
+    pub fn on_activity<T: Send + 'static>(f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T> + Send + 'static) -> Result<T, String> { with_activity(f) }
+
     /// The cloud session in the Android Keystore (SharedPreferences encrypted with a key that
     /// never leaves it); without it, fdl_core keeps it in a file only this app can read.
     pub fn keystore() {

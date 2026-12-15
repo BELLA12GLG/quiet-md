@@ -21,6 +21,7 @@ cd $tauri
 IPHONEOS_DEPLOYMENT_TARGET=17.0 CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-7} nice -n 10 cargo build --lib --release --target aarch64-apple-ios --features tauri/custom-protocol
 mkdir -p $apple/Externals/arm64/release
 cp target/aarch64-apple-ios/release/libquiet_mobile_lib.a $apple/Externals/arm64/release/libapp.a
+mkdir -p $apple/assets  # the page is in the Rust library (custom-protocol); project.yml still names this folder
 (cd $apple && xcodegen generate --quiet)
 keys=$(mktemp -d); chmod 700 $keys; trap 'rm -rf $keys' EXIT
 security find-generic-password -s quiet-asc-api-key -w | base64 -d > $keys/AuthKey_$key_id.p8

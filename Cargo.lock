@@ -6122,11 +6122,12 @@ name = "quiet_cli"
 version = "0.2.12"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "brotli-decompressor",
  "dirs 7.0.0",
  "fdl_core",
  "minisign-verify",
- "notify",
+ "quiet_web_core",
  "rquickjs",
  "serde",
  "serde_json",

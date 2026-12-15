@@ -6,6 +6,7 @@
 //! the system can do (`platform`: sign-in sheets, links, sharing, the home screen's shortcuts).
 mod cloud;
 mod http;
+mod device;
 mod library;
 mod platform;
 #[cfg(target_os = "ios")]
@@ -15,13 +16,13 @@ mod ios_auth;
 mod ios_apple;
 
 use cloud::Cloud;
-use library::{Lib, R};
+use library::{DEVICE, Lib, R};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
 
-struct App { lib: Lib, cloud: Arc<Cloud>, docs: PathBuf }
+struct App { lib: Lib, cloud: Arc<Cloud>, docs: PathBuf, dev: Arc<device::Devices> }
 
 type S<'a> = tauri::State<'a, App>;
 
@@ -35,47 +36,82 @@ async fn roots(s: S<'_>) -> R<Value> {
     if let Value::Array(a) = &mut r { for f in st.folders.iter().filter(|f| !f.dir.join(".quiet").exists()) { a.push(json!({ "path": format!("{}/#{}", library::CLOUD, f.library), "name": f.name, "kind": "cloud", "fetching": true })) } }
     Ok(r)
 }
+/// After a change: a folder opened in place gets what changed in its copy (device.rs).
+async fn sent(s: &S<'_>, paths: &[&str]) {
+    let roots: Vec<String> = paths.iter().filter(|p| p.starts_with(DEVICE)).map(|p| library::split(p).0.to_string()).collect();
+    if roots.is_empty() { return }
+    let dev = s.dev.clone();
+    let _ = s.lib.run(move |l| { for r in &roots { if let Some(d) = l.device_dir(r) { dev.push_dir(&d) } } Ok(()) }).await;
+}
+/// The folders opened in place, level with their copies, and the library's list made again; what
+/// changed told to the views.
+async fn bring_in(app: &tauri::AppHandle, lib: &Lib, dev: &Arc<device::Devices>) {
+    if !dev.available() { return }
+    let d = dev.clone();
+    let changed = lib.run(move |l| { let _ = d.sync_all(); l.set_devices(d.dirs()); Ok(l.rescan()) }).await.unwrap_or_default();
+    let _ = app.emit("quiet://roots", json!(null));
+    if !changed.is_empty() { let _ = app.emit("quiet://changed", json!(changed)); }
+}
+/// 打开手机上的文件夹 (#740): the system's folder picker; the folder's root, or None (cancelled).
+#[tauri::command]
+async fn add_folder(app: tauri::AppHandle, s: S<'_>) -> R<Option<String>> {
+    let dev = s.dev.clone();
+    let Some(k) = blocking(move || dev.add()).await? else { return Ok(None) };
+    bring_in(&app, &s.lib, &s.dev).await;
+    let dir = device::copy_dir(&s.docs, &k.uri);
+    s.lib.run(move |l| Ok(l.root_of_dir(&dir))).await
+}
+/// Stops opening a folder here; its files stay where they are.
+#[tauri::command]
+async fn forget_folder(app: tauri::AppHandle, s: S<'_>, root: String) -> R<()> {
+    let dev = s.dev.clone();
+    s.lib.run(move |l| { if let Some(d) = l.device_dir(&root) { dev.forget_dir(&d); l.set_devices(dev.dirs()); } Ok(()) }).await?;
+    let _ = app.emit("quiet://roots", json!(null));
+    Ok(())
+}
 #[tauri::command]
 async fn list(s: S<'_>, root: String) -> R<Value> { s.lib.run(move |l| l.list(&root)).await }
 #[tauri::command]
 async fn open(s: S<'_>, path: String) -> R<Value> { s.lib.run(move |l| l.open(&path)).await }
 #[tauri::command]
 async fn save(s: S<'_>, path: String, docxml: String) -> R<Value> {
+    let p = path.clone();
     let r = s.lib.run(move |l| l.save(&path, &docxml)).await;
     s.cloud.nudge_later();
+    sent(&s, &[&p]).await;
     r
 }
 #[tauri::command]
 async fn close(s: S<'_>, path: String) -> R<()> { s.lib.run(move |l| l.close(&path)).await }
 #[tauri::command]
-async fn create(s: S<'_>, folder: String, title: String, kind: String) -> R<Value> { let r = s.lib.run(move |l| l.create(&folder, &title, &kind)).await; s.cloud.nudge_later(); r }
+async fn create(s: S<'_>, folder: String, title: String, kind: String) -> R<Value> { let f = folder.clone(); let r = s.lib.run(move |l| l.create(&folder, &title, &kind)).await; s.cloud.nudge_later(); sent(&s, &[&f]).await; r }
 #[tauri::command]
-async fn rename(s: S<'_>, path: String, title: String) -> R<String> { let r = s.lib.run(move |l| l.rename(&path, &title)).await; s.cloud.nudge_later(); r }
+async fn rename(s: S<'_>, path: String, title: String) -> R<String> { let p = path.clone(); let r = s.lib.run(move |l| l.rename(&path, &title)).await; s.cloud.nudge_later(); sent(&s, &[&p]).await; r }
 #[tauri::command]
-async fn move_to(s: S<'_>, paths: Vec<String>, to: String) -> R<()> { let r = s.lib.run(move |l| l.move_to(&paths, &to)).await; s.cloud.nudge_later(); r }
+async fn move_to(s: S<'_>, paths: Vec<String>, to: String) -> R<()> { let mut all = paths.clone(); all.push(to.clone()); let r = s.lib.run(move |l| l.move_to(&paths, &to)).await; s.cloud.nudge_later(); sent(&s, &all.iter().map(String::as_str).collect::<Vec<_>>()).await; r }
 #[tauri::command]
-async fn trash(s: S<'_>, paths: Vec<String>) -> R<()> { let r = s.lib.run(move |l| l.trash(&paths)).await; s.cloud.nudge_later(); r }
+async fn trash(s: S<'_>, paths: Vec<String>) -> R<()> { let all = paths.clone(); let r = s.lib.run(move |l| l.trash(&paths)).await; s.cloud.nudge_later(); sent(&s, &all.iter().map(String::as_str).collect::<Vec<_>>()).await; r }
 #[tauri::command]
-async fn pin(s: S<'_>, path: String, on: bool) -> R<()> { let r = s.lib.run(move |l| l.pin(&path, on)).await; s.cloud.nudge_later(); r }
+async fn pin(s: S<'_>, path: String, on: bool) -> R<()> { let p = path.clone(); let r = s.lib.run(move |l| l.pin(&path, on)).await; s.cloud.nudge_later(); sent(&s, &[&p]).await; r }
 #[tauri::command]
 async fn list_trash(s: S<'_>, root: String) -> R<Value> { s.lib.run(move |l| l.list_trash(&root)).await }
 #[tauri::command]
-async fn restore(s: S<'_>, path: String) -> R<bool> { let r = s.lib.run(move |l| l.restore(&path)).await; s.cloud.nudge_later(); r }
+async fn restore(s: S<'_>, path: String) -> R<bool> { let p = path.clone(); let r = s.lib.run(move |l| l.restore(&path)).await; s.cloud.nudge_later(); sent(&s, &[&p]).await; r }
 #[tauri::command]
-async fn purge(s: S<'_>, path: String) -> R<()> { s.lib.run(move |l| l.purge(&path)).await }
+async fn purge(s: S<'_>, path: String) -> R<()> { let p = path.clone(); let r = s.lib.run(move |l| l.purge(&path)).await; sent(&s, &[&p]).await; r }
 #[tauri::command]
 async fn versions(s: S<'_>, path: String) -> R<Value> { s.lib.run(move |l| l.versions(&path)).await }
 #[tauri::command]
 async fn version(s: S<'_>, path: String, id: String) -> R<Value> { s.lib.run(move |l| l.version(&path, &id)).await }
 #[tauri::command]
-async fn restore_version(s: S<'_>, path: String, id: String) -> R<Value> { let r = s.lib.run(move |l| l.restore_version(&path, &id)).await; s.cloud.nudge_later(); r }
+async fn restore_version(s: S<'_>, path: String, id: String) -> R<Value> { let p = path.clone(); let r = s.lib.run(move |l| l.restore_version(&path, &id)).await; s.cloud.nudge_later(); sent(&s, &[&p]).await; r }
 #[tauri::command]
 async fn search(s: S<'_>, query: String, limit: Option<usize>) -> R<Value> { s.lib.run(move |l| l.search(&query, limit.unwrap_or(50))).await }
 /// The file a picture or attachment names (the WebView loads it through `qasset:`), or null.
 #[tauri::command]
 async fn asset_path(s: S<'_>, doc: String, src: String) -> R<Option<String>> { s.lib.run(move |l| l.asset(&doc, &src)).await.map(|p| p.map(|p| p.to_string_lossy().into_owned())) }
 #[tauri::command]
-async fn put_asset(s: S<'_>, doc: String, name: String, bytes: Vec<u8>) -> R<String> { let r = s.lib.run(move |l| l.put_asset(&doc, &name, &bytes)).await; s.cloud.nudge_later(); r }
+async fn put_asset(s: S<'_>, doc: String, name: String, bytes: Vec<u8>) -> R<String> { let p = doc.clone(); let r = s.lib.run(move |l| l.put_asset(&doc, &name, &bytes)).await; s.cloud.nudge_later(); sent(&s, &[&p]).await; r }
 
 #[tauri::command]
 fn sync_state(s: S<'_>) -> Value { serde_json::to_value(s.cloud.status()).unwrap_or_default() }
@@ -110,7 +146,10 @@ async fn account(s: S<'_>) -> R<Value> { let c = s.cloud.clone(); blocking(move 
 async fn revoke_device(s: S<'_>, device: String) -> R<()> { let c = s.cloud.clone(); blocking(move || c.revoke_device(&device)).await }
 /// The app came forward (or went to the background): sync now, and pick up what changed meanwhile.
 #[tauri::command]
-fn focus(s: S<'_>, on: bool) { if on { s.cloud.nudge() } else { platform::background_time(); s.cloud.nudge() } }
+async fn focus(app: tauri::AppHandle, s: S<'_>, on: bool) -> R<()> {
+    if on { s.cloud.nudge(); bring_in(&app, &s.lib, &s.dev).await } else { platform::background_time(); s.cloud.nudge() }
+    Ok(())
+}
 // share, safe_area and take_inbox reach the activity on Android, whose calls run on the main
 // thread: they wait off it (a plain command would run there, and wait for itself).
 #[tauri::command]
@@ -125,7 +164,7 @@ async fn safe_area() -> Option<Value> { tauri::async_runtime::spawn_blocking(pla
 #[tauri::command]
 async fn take_inbox() -> Vec<Value> { tauri::async_runtime::spawn_blocking(platform::take_inbox).await.unwrap_or_default() }
 #[tauri::command]
-fn info(s: S<'_>) -> Value { json!({ "platform": local_platform(), "docs": s.docs, "version": env!("CARGO_PKG_VERSION") }) }
+fn info(s: S<'_>) -> Value { json!({ "platform": local_platform(), "docs": s.docs, "version": env!("CARGO_PKG_VERSION"), "openFolder": s.dev.available() }) }
 
 fn local_platform() -> &'static str { fdl_core::remote::cloud::local::platform() }
 
@@ -176,16 +215,20 @@ pub fn run() {
             let handle = app.handle().clone();
             let emit: cloud::Emit = Arc::new(move |ev: &str, v: Value| { let _ = handle.emit(ev, v); });
             let lib = Lib::start(docs.clone());
+            let dev = Arc::new(device::Devices::new(docs.clone()));
             let cloud = Cloud::new(docs.clone(), lib.clone(), emit);
             cloud.start();
             platform::start(app.handle(), cloud.clone());
-            app.manage(App { lib, cloud, docs });
+            // the folders opened in place: listed now, brought level in the background
+            { let (h, l, d) = (app.handle().clone(), lib.clone(), dev.clone()); let _ = l.call({ let d = d.clone(); move |s| s.set_devices(d.dirs()) }); tauri::async_runtime::spawn(async move { bring_in(&h, &l, &d).await }); }
+            app.manage(App { lib, cloud, docs, dev });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             roots, list, open, save, close, create, rename, move_to, trash, pin, list_trash, restore, purge, versions, version, restore_version,
             search, asset_path, put_asset, sync_state, sync_now, sign_in, cancel_sign_in, email_start, email_verify, sign_out,
             e2ee_join, e2ee_confirm, e2ee_cancel, e2ee_recover, new_cloud_folder, account, revoke_device, focus, share, take_inbox, safe_area, info,
+            add_folder, forget_folder,
         ])
         .build(tauri::generate_context!())
         .expect("Quiet couldn't start")
@@ -193,7 +236,11 @@ pub fn run() {
             // iOS: a quietmd:// link (a QR code, a page link) or a home-screen shortcut (platform.rs).
             #[cfg(any(target_os = "ios", target_os = "macos"))]
             tauri::RunEvent::Opened { urls } => for u in urls { platform::opened(u.as_str()) },
-            tauri::RunEvent::Resumed => if let Some(a) = _app.try_state::<App>() { a.cloud.nudge() },
+            tauri::RunEvent::Resumed => if let Some(a) = _app.try_state::<App>() {
+                a.cloud.nudge();
+                let (h, l, d) = (_app.clone(), a.lib.clone(), a.dev.clone());
+                tauri::async_runtime::spawn(async move { bring_in(&h, &l, &d).await });
+            },
             _ => {}
         });
 }

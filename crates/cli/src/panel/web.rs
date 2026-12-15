@@ -33,8 +33,11 @@ pub fn channel() -> String { format!("a{}-f{}", super::API, fdl_core::store::FOR
 
 fn root() -> PathBuf { fdl_core::store::local_data_dir().join("web-panel") }
 
+/// The page of a build: everything in one file (webapp/apps/panel).
+pub const PAGE: &str = "panel.html";
+
 /// A folder holding a web build.
-pub fn whole(dir: &Path) -> bool { dir.join("quiet_md.js").is_file() && dir.join("quiet_md_bg.wasm").is_file() }
+pub fn whole(dir: &Path) -> bool { dir.join(PAGE).is_file() }
 
 /// The signature's trusted comment for a channel's list.
 fn comment(ch: &str) -> String { format!("quiet-web-panel {ch}") }

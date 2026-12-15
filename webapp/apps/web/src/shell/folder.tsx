@@ -78,6 +78,12 @@ export function FolderPage({ path, paneFirst }: { path: Path; paneFirst: boolean
 
 function EmptyFolder({ path }: { path: Path }) {
   const c = useCtx();
+  // An end-to-end encrypted folder this browser hasn't been let in to: nothing to show or make here yet.
+  if (c.store.root(path)?.locked) return <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-24 text-center text-[14px] text-[var(--q-text-caption)]" data-testid="folder-locked">
+    <Glyph name="lock" size={40} className="text-[var(--q-icon-muted)]" />
+    <span>{t("这个文件夹是端到端加密的，要先在另一台设备上允许这个浏览器", "This folder is end-to-end encrypted: let this browser in from another device first")}</span>
+    <div className="flex gap-2"><Button variant="outline" size="sm" onClick={() => c.store.open({ t: "settings", page: "sync" })}>{t("打开同步设置", "Open Sync Settings")}</Button></div>
+  </div>;
   return <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-24 text-[14px] text-[var(--q-text-caption)]" data-testid="folder-empty">
     <Glyph name="folder-open" size={40} className="text-[var(--q-icon-muted)]" />
     <span>{t("这个文件夹是空的", "This folder is empty")}</span>

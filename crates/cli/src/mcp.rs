@@ -124,7 +124,7 @@ pub fn serve(args: Vec<String>) -> i32 {
     let panel = if args.iter().any(|a| a == "--app") {
         match crate::panel::start(&args, &library) { Ok(p) => Some(p), Err(e) => { eprintln!("quiet mcp --app: {e}"); return 1; } }
     } else { None };
-    let panel = panel.as_deref();
+    let panel = panel.as_ref();
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
     for line in stdin.lock().lines() {
