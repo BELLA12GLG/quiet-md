@@ -27,12 +27,12 @@ export function MenuRows({ rows, kind, width = "sm", align = "start", side }: { 
   const D = kind === "dropdown";
   const Content = D ? DropdownMenuContent : ContextMenuContent;
   const body = rows.map((r, i) => <Row key={i} r={r} D={D} />);
-  return D ? <DropdownMenuContent width={width} align={align} side={side} onCloseAutoFocus={keepField}>{body}</DropdownMenuContent> : <Content width={width} onCloseAutoFocus={keepField}>{body}</Content>;
+  return D ? <DropdownMenuContent width={width} align={align} side={side} finalFocus={keepField}>{body}</DropdownMenuContent> : <Content width={width} finalFocus={keepField}>{body}</Content>;
 }
 
 /** A row that put the caret in a field (新建文件夹's name, 重命名) keeps it there: the menu, closing
  *  after it, would hand the focus back to its trigger and the field, blurred, would take its first name. */
-const keepField = (e: Event) => { if (document.activeElement?.matches("input:not([type=file]), textarea, [contenteditable=true]")) e.preventDefault(); };
+const keepField = () => !document.activeElement?.matches("input:not([type=file]), textarea, [contenteditable=true]");
 
 /** A phone's submenu: no room beside its menu on either side, so it opens in place, its rows
  *  below its own, indented (the row says which way with its chevron). */
