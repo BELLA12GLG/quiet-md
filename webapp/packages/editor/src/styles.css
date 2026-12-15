@@ -348,11 +348,14 @@
 .q-dragging, .q-dragging * { cursor: grabbing !important; }
 .q-file-over { outline: 2px dashed var(--q-primary); outline-offset: 4px; border-radius: 6px; }
 
-/* overlays (stand-ins for @quiet/ui until L4 lands; src/design metrics) */
-.q-editor-portal { background: none; min-height: 0; color: var(--q-ds-fg); font-family: var(--q-font); font-size: 14px; line-height: 20px; }
+/* overlays: on @quiet/ui (ui.tsx), the rows and toggles in src/design metrics */
+.q-editor-portal { color: var(--q-ds-fg); font-family: var(--q-font); font-size: 14px; line-height: 20px; }
 .q-ic { display: inline-grid; place-items: center; flex: none; }
 .q-ic svg { width: 100%; height: 100%; display: block; }
-.q-pop { background: var(--q-ds-popover); border-radius: 10px; padding: 4px; box-shadow: var(--q-ds-shadow-popover); box-sizing: border-box; max-height: min(70vh, var(--q-avail-h, 70vh)); overflow-y: auto; user-select: none; }
+/* the face (surface, edge, radius, the room's height) is @quiet/ui's AnchoredPopover's; the editor's rows inside */
+/* faces inside a bare popup (the format bar, the link card and its 更多): @quiet/ui's surface tokens */
+.q-toolbar, .q-link-card, .q-link-card-more { background: var(--popover); color: var(--popover-foreground); border-radius: var(--radius-md); box-shadow: var(--shadow-popover); }
+.q-pop { padding: 4px; box-sizing: border-box; overflow-y: auto; user-select: none; }
 .q-mi { height: 32px; margin: 0; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 8px; cursor: default; color: var(--q-ds-fg); }
 .q-mi:hover, .q-mi.q-mi-active { background: var(--q-ds-accent); }
 .q-mi-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -369,7 +372,7 @@
 .q-turn-grid, .q-slash-grid { display: grid; grid-template-columns: repeat(6, 28px); justify-content: space-between; row-gap: 8px; padding: 8px 8px 6px; }
 .q-turn { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; cursor: pointer; padding: 0; }
 .q-turn:hover, .q-turn.q-turn-on { background: var(--q-ds-accent); }
-.q-toolbar { display: flex; align-items: center; gap: 4px; padding: 4px; box-sizing: border-box; max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; background: var(--q-ds-popover); border-radius: 10px; box-shadow: var(--q-ds-shadow-popover); user-select: none; }
+.q-toolbar { display: flex; align-items: center; gap: 4px; padding: 4px; box-sizing: border-box; max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; user-select: none; }
 .q-tb { flex: none; height: 32px; min-width: 32px; width: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 10px; background: none; color: var(--q-ds-fg); cursor: pointer; padding: 0; }
 .q-tb:hover, .q-tb.q-tb-on { background: var(--q-ds-muted); }
 .q-tsep { width: 1px; height: 30px; background: var(--q-ds-input); margin: 1px 0; flex: none; }

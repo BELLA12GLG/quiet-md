@@ -79,21 +79,21 @@ for (const [w, h, phone] of [[1440, 900, false], [390, 844, true]]) for (const d
       await p.getByRole("button", { name: "块菜单" }).click();
     }
     await p.waitForTimeout(200);
-    const m = await rect(".q-editor-portal .q-pop");
+    const m = await rect(".q-editor-portal.q-pop");
     expect(m && inside(m, w, vh) && anchor && !overlap(m, anchor), `${tag} ${name}: menu ${str(m)} inside, clear of its anchor ${str(anchor)}`);
     await shot(name);
     // the submenu (在下方添加): beside the menu on a desktop, in its place on a phone
     const row = p.locator(".q-mi", { hasText: "在下方添加" }).first();
     if (!phone) {
       await row.hover(); await p.waitForSelector(".q-sub-pop"); await p.waitForTimeout(150);
-      const s = await rect(".q-sub-pop"), parent = await p.evaluate(() => { const r = [...document.querySelectorAll(".q-editor-portal .q-pop")].find(e => !e.classList.contains("q-sub-pop")).getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
+      const s = await rect(".q-sub-pop"), parent = await p.evaluate(() => { const r = [...document.querySelectorAll(".q-editor-portal.q-pop")].find(e => !e.classList.contains("q-sub-pop")).getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
       expect(s && inside(s, w, vh) && !overlap(s, parent), `${tag} ${name} submenu ${str(s)} inside, clear of its menu ${str(parent)}`);
       // the pointer crossing the gap into it keeps it open
       await p.mouse.move(s.left + 20, s.top + 20, { steps: 6 }); await p.waitForTimeout(300);
       expect(await p.locator(".q-sub-pop").count() === 1, `${tag} ${name}: the submenu stays open as the pointer moves into it`);
     } else {
       await row.tap(); await p.waitForTimeout(200);
-      const s = await rect(".q-editor-portal .q-pop");
+      const s = await rect(".q-editor-portal.q-pop");
       expect(await p.locator(".q-mi-back").count() === 1 && await p.locator(".q-sub-pop").count() === 0 && s && inside(s, w, vh), `${tag} ${name}: no room beside it, the submenu in the menu's place ${str(s)}`);
     }
     await shot(`${name}-sub`);
@@ -111,7 +111,7 @@ for (const [w, h, phone] of [[1440, 900, false], [390, 844, true]]) for (const d
     await shot(name);
     // the link field from it (⌘K), hung below / above the selection the same way
     await p.keyboard.press(`${mod}+k`); await p.waitForTimeout(200);
-    const lf = await rect(".q-editor-portal .q-pop"), sel2 = await caret();
+    const lf = await rect(".q-editor-portal.q-pop"), sel2 = await caret();
     expect(lf && inside(lf, w, vh) && sel2?.every(r => !overlap(lf, r)), `${tag} ${name.replace("formatbar", "link")}: field ${str(lf)} inside, clear of the selection`);
     await shot(name.replace("formatbar", "link"));
     await close(); await p.mouse.click(5, vh - 5); await p.waitForTimeout(80);

@@ -78,7 +78,8 @@
 /* 填充柄 and its options. */
 .qb-table-knob { position: absolute; right: -4.5px; bottom: -4.5px; width: 8px; height: 8px; box-sizing: border-box; border-radius: 1px; background: var(--q-primary); border: 1px solid var(--q-bg-body); cursor: crosshair; z-index: 4; touch-action: none; }
 .qb-table-fillanchor { display: none; }
-.qb-table-fillopts { position: fixed; z-index: 44; }
+/* 填充选项: only the button shows, no face of its own (@quiet/ui's popover undone) */
+.qb-table-fillopts { width: auto; padding: 0; background: transparent; box-shadow: none; overflow: visible; }
 .qb-table-fillbtn { width: 22px; height: 22px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: var(--q-bg-body); color: var(--q-icon); box-shadow: var(--shadow-popover); }
 .qb-table-fillbtn:hover { background: var(--q-fill-hover); }
 
@@ -95,8 +96,8 @@
 .qb-table-capmath .katex { font-size: 1em; }
 
 /* The toolbar over selected cells: the popover's face, p-1, items 4 apart. */
-.qb-table-toolbar { max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; position: fixed; z-index: 45; display: flex; align-items: center; gap: 4px; padding: 4px; height: 40px; box-sizing: border-box; border-radius: var(--g-menu-r, 10px); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-popover); }
-.qb-table-toolbar .qb-btn-icon { width: 32px; height: 32px; }
+.qb-table-toolbar { width: auto; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; display: flex; align-items: center; gap: 4px; padding: 4px; height: 40px; box-sizing: border-box; border-radius: var(--g-menu-r, 10px); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-popover); }
+.qb-table-toolbar [data-size=icon-tool] { width: 32px; height: 32px; }
 .qb-table-toolbar .qb-table-toggle { width: 36px; }
 .qb-table-drop { height: 32px; padding: 0 6px; gap: 4px; }
 .qb-table-tsep { width: 1px; height: 16px; background: var(--border); flex: none; }
@@ -110,7 +111,7 @@
 @media (max-width: 480px) { .qb-table-toolbar .qb-table-toggle { width: 32px; } .qb-table-toolbar { gap: 2px; } }
 
 /* 单元格背景颜色 (230 wide): 2 × 8 swatches and 恢复默认. */
-.qb-table-bgpanel.qb-popover { width: 230px; box-sizing: border-box; padding: 4px 10px 12px; }
+.qb-table-bgpanel { width: 230px; box-sizing: border-box; padding: 4px 10px 12px; }
 .qb-table-bgtitle { margin: 7px 0 4px; font-size: 12px; line-height: 20px; color: var(--q-text); }
 .qb-table-swatches { display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 4px; }
 .qb-table-swatch { width: 26px; height: 26px; padding: 0; box-sizing: border-box; border: 2px solid transparent; border-radius: 4px; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer; }

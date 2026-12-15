@@ -9,6 +9,7 @@ import { CommentsDemo } from "../src/comments/demo";
 import { mockBackend } from "./backend";
 import { withExtras } from "./extras";
 import allBlocks from "../../../../crates/core/tests/fixtures/all-blocks.xml?raw";
+import "./ui.css";
 import "./tokens.snapshot.css";
 import "../src/styles.css";
 

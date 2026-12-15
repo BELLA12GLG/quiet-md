@@ -30,7 +30,7 @@
 .qb-image-caption::placeholder { color: var(--q-text-placeholder); }
 
 /* The toolbar (design::toolbar): a popover's face, p-1, gap-1, sm (h-8) items. */
-.qb-pop.qb-image-bar { padding: 4px; max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
+.qb-image-bar { padding: 4px; max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
 .qb-image-bar-row { display: flex; align-items: center; gap: 4px; }
 .qb-image-tool-wrap { display: inline-flex; }
 .qb-image-tool { height: 32px; min-width: 32px; padding: 0 10px; border-radius: var(--radius-md, 8px); font-variant-numeric: tabular-nums; }
@@ -50,7 +50,8 @@
 
 /* The viewer: chrome over the dark room is near-black glass with white glyphs in either look
    (image.rs lightbox_el's literal colours: rgba(0x14,0x15,0x17,.6/.78), white at 10% / 16% / 20%). */
-.qb-dialog.qb-viewer { display: block; }
+/* full-window, not @quiet/ui's card: the dialog's face, padding, edge and centring undone */
+.qb-viewer { display: block; position: fixed; inset: 0; z-index: 71; max-width: none; width: auto; height: auto; translate: none; transform: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; }
 .qb-viewer-room { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; }
 .qb-viewer-pic { position: absolute; overflow: hidden; background: white; }
 .qb-viewer-pic img { position: absolute; max-width: none; display: block; }
@@ -66,7 +67,7 @@
 .qb-viewer-tool:disabled { opacity: .4; cursor: default; }
 .qb-viewer-label { display: flex; justify-content: center; font-variant-numeric: tabular-nums; }
 .qb-viewer-sep { width: 1px; height: 18px; margin: 2px 8px; background: rgb(255 255 255 / 20%); }
-.qb-overlay:has(+ .qb-viewer) { background: transparent; }
+[data-slot=dialog-overlay]:has(+ .qb-viewer) { background: transparent; }
 .qb-image { position: relative; }
 .qb-image-cbar { position: absolute; top: 0; bottom: 0; left: calc(100% + 10px); width: 3px; border-radius: 1.5px; background: var(--q-comment-bg-active); cursor: pointer; }
 .qb-image-cbar:hover { background: var(--q-comment-line); }

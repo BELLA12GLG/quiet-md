@@ -389,7 +389,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   // runs after this one, added at mount, and closes it before the editor's keys see the event).
   const panelEscapes = useMemo(() => new WeakSet<Event>(), []);
   useEffect(() => {
-    const f = (e: KeyboardEvent) => { if (e.key === "Escape" && document.querySelector("[data-radix-popper-content-wrapper], [data-base-ui-popup], [role=dialog]")) panelEscapes.add(e) };
+    const f = (e: KeyboardEvent) => { if (e.key === "Escape" && document.querySelector("[data-raised]:not([data-bar])")) panelEscapes.add(e) };
     document.addEventListener("keydown", f, true);
     return () => document.removeEventListener("keydown", f, true);
   }, [panelEscapes]);

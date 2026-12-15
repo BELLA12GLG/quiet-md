@@ -13,6 +13,7 @@ import { CommentsDemo } from "../src/comments/demo";
 import { withExtras } from "./extras";
 import allBlocks from "../../../../crates/core/tests/fixtures/all-blocks.xml?raw";
 import extra from "./extra.xml?raw";
+import "./ui.css";
 import "./tokens.snapshot.css";
 import "../src/styles.css";
 import "./gallery.css";

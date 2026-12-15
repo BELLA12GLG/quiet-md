@@ -53,7 +53,7 @@ export function Equation({ object, block, offset, editor, selected }: InlineProp
   );
   return (
     <Popover open={open} onOpenChange={close}>
-      <PopoverAnchor asChild>{view}</PopoverAnchor>
+      <PopoverAnchor render={view} />
       {open && <EquationEditor value={draft} onChange={setDraft} hint={tr(editor, "按 ESC 完成输入")} />}
     </Popover>
   );
@@ -68,7 +68,7 @@ function EquationEditor({ value, onChange, hint }: { value: string; onChange: (v
     if (t.selectionEnd === t.value.length) t.scrollTop = t.scrollHeight;
   }, [value]);
   return (
-    <PopoverContent className="qb-math-editor" onOpenAutoFocus={e => { e.preventDefault(); const t = ta.current; if (t) { t.focus(); t.select() } }}
+    <PopoverContent className="qb-math-editor" initialFocus={() => { ta.current?.select(); return ta.current }}
       onClick={e => e.stopPropagation()}>
       <textarea ref={ta} className="qb-math-input" value={value} rows={1} spellCheck={false} autoCapitalize="off" autoCorrect="off"
         onChange={e => onChange(e.target.value)} />

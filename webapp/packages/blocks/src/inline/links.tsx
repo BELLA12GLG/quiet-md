@@ -69,16 +69,14 @@ export function FootnoteObject({ object, editor, selected }: InlineProps) {
   };
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverAnchor asChild>
-        <sup className="qb-inline-footnote" role="link" tabIndex={-1} data-selected={selected || undefined}
+      <PopoverAnchor render={<sup className="qb-inline-footnote" role="link" tabIndex={-1} data-selected={selected || undefined}
           onPointerDown={e => { touch.current = e.pointerType !== "mouse" }}
           onClick={e => { e.preventDefault(); e.stopPropagation(); if (touch.current) setOpen(o => !o); else { setOpen(false); jump() } }}
           onMouseEnter={() => hover(true)} onMouseLeave={() => hover(false)}>
           {[...id].slice(0, 40).join("")}
-        </sup>
-      </PopoverAnchor>
+        </sup>} />
       {open && (
-        <PopoverContent side="top" align="center" className="qb-inline-note-card" onOpenAutoFocus={e => e.preventDefault()}
+        <PopoverContent side="top" align="center" className="qb-inline-note-card" initialFocus={false}
           onMouseEnter={() => hover(true)} onMouseLeave={() => hover(false)}>
           <div className="qb-inline-note-head">{tr(editor, "脚注")} {id}</div>
           <div className="qb-inline-note-text" data-empty={!text || undefined}>{text || tr(editor, "未找到脚注内容")}</div>

@@ -1,7 +1,7 @@
 // A thread's card in the 评论 pane (src/editor/comments.rs `thread_card`, `reply_row`, `draft_card`):
 // flat with a 1px edge; under the pointer its tools; picked, lifted (`--shadow-picked`), its quote's
 // bar in the comment colour and the 回复 box under its replies.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 import type { Span } from "@quiet/core";
 import type { BlockHost, Reply, Thread } from "../host";
 import { tr } from "../host";
@@ -126,14 +126,14 @@ export function ThreadCard({ editor, thread: t, quote, active, sheet, onStep, ha
   };
 
   // the thread's own menu: its ⋯, or a right-click on the card (at the pointer, as every context menu)
-  const items = (Item: typeof MenuItem | typeof ContextMenuItem, Sep: () => ReactNode) => <>
-    <Item onSelect={() => copy(t.replies.map(r => plainOf(r.spans)).join("\n"))}>{tr(editor, "复制")}</Item>
-    <Item onSelect={() => quoteReply(first?.author ?? "")}>{tr(editor, "回复")}</Item>
-    {first && <Item onSelect={() => startEdit(first)}>{tr(editor, "编辑")}</Item>}
-    <Item onSelect={link}>{tr(editor, "复制链接")}</Item>
-    {!t.solved && <Item onSelect={solve}>{tr(editor, "解决并隐藏")}</Item>}
+  const items = (Item: typeof MenuItem | typeof ContextMenuItem, Sep: ComponentType) => <>
+    <Item onClick={() => copy(t.replies.map(r => plainOf(r.spans)).join("\n"))}>{tr(editor, "复制")}</Item>
+    <Item onClick={() => quoteReply(first?.author ?? "")}>{tr(editor, "回复")}</Item>
+    {first && <Item onClick={() => startEdit(first)}>{tr(editor, "编辑")}</Item>}
+    <Item onClick={link}>{tr(editor, "复制链接")}</Item>
+    {!t.solved && <Item onClick={solve}>{tr(editor, "解决并隐藏")}</Item>}
     <Sep />
-    <Item destructive onSelect={remove}>{tr(editor, "删除评论")}</Item>
+    <Item destructive onClick={remove}>{tr(editor, "删除评论")}</Item>
   </>;
 
   const tools = (open || hovered || menu) && <div className="qb-comments-tools">
@@ -145,14 +145,13 @@ export function ThreadCard({ editor, thread: t, quote, active, sheet, onStep, ha
     <Tool icon="editor/link" label={tr(editor, "复制链接")} onClick={link} />
     {!t.solved && <Tool icon="editor/circle-check" label={tr(editor, "解决并隐藏")} onClick={solve} />}
     <Menu open={menu} onOpenChange={setMenu} modal={false}>
-      <MenuTrigger asChild><Button size="icon-xs" aria-label={tr(editor, "更多")} className="qb-comments-tool" onClick={e => e.stopPropagation()}><Icon name="ellipsis" size={16} /></Button></MenuTrigger>
+      <MenuTrigger render={<Button size="icon-xs" aria-label={tr(editor, "更多")} className="qb-comments-tool" onClick={e => e.stopPropagation()}><Icon name="ellipsis" size={16} /></Button>} />
       <MenuContent align="end" width="sm" onClick={e => e.stopPropagation()}>{items(MenuItem, MenuSeparator)}</MenuContent>
     </Menu>
   </div>;
 
-  return <ContextMenu modal={false}>
-    <ContextMenuTrigger asChild>
-      <div className="qb-comments-card" data-active={open || undefined} data-thread={t.id}
+  return <ContextMenu>
+    <ContextMenuTrigger render={<div className="qb-comments-card" data-active={open || undefined} data-thread={t.id}
         onPointerEnter={e => { if (e.pointerType === "mouse") setCommentState(editor, { hover: t.id }) }}
         onPointerLeave={e => { if (e.pointerType === "mouse" && getCommentState(editor).hover === t.id) setCommentState(editor, { hover: null }) }}
         onMouseDown={e => e.stopPropagation()}
@@ -171,8 +170,7 @@ export function ThreadCard({ editor, thread: t, quote, active, sheet, onStep, ha
             onEscape={() => { (document.activeElement as HTMLElement | null)?.blur(); onPick(null, "card") }} inputRef={el => { replyBox.current = el }} />
           {reply.trim() && <SendRow editor={editor} onCancel={() => setReply("")} onSend={send} label={tr(editor, "发送")} />}
         </>}
-      </div>
-    </ContextMenuTrigger>
+      </div>} />
     <ContextMenuContent width="sm">{items(ContextMenuItem, ContextMenuSeparator)}</ContextMenuContent>
   </ContextMenu>;
 }
@@ -208,12 +206,10 @@ export function ReplyRow({ editor, thread: t, reply: r, open, editing, onEditTex
         <span className="qb-comments-when">{when(editor, r.at)}{r.edited != null && ` · ${tr(editor, "已编辑")}`}</span>
         <div className="qb-comments-rtools" data-open={open || undefined}>
           <Popover open={picking} onOpenChange={setPicking}>
-            <PopoverAnchor asChild>
-              <Button size="icon-xs" aria-label="👍" selected={liked} data-lit={liked || undefined} className="qb-comments-tool"
+            <PopoverAnchor render={<Button size="icon-xs" aria-label="👍" selected={liked} data-lit={liked || undefined} className="qb-comments-tool"
                 onPointerEnter={e => { if (e.pointerType === "mouse") { stay(); setMenu(false); setPicking(true) } }} onPointerLeave={away}
-                onClick={e => { e.stopPropagation(); react("👍") }}><Icon name="editor/thumbs-up" size={16} /></Button>
-            </PopoverAnchor>
-            <PopoverContent className="qb-comments-picker" align="end" onClick={e => e.stopPropagation()} onPointerEnter={stay} onPointerLeave={away} onOpenAutoFocus={e => e.preventDefault()}>
+                onClick={e => { e.stopPropagation(); react("👍") }}><Icon name="editor/thumbs-up" size={16} /></Button>} />
+            <PopoverContent className="qb-comments-picker" align="end" onClick={e => e.stopPropagation()} onPointerEnter={stay} onPointerLeave={away} initialFocus={false}>
               {REACTIONS.map(emoji => {
                 const mine = r.reactions.some(([e, w]) => e === emoji && w === user);
                 return <button key={emoji} type="button" className="qb-comments-pick" data-mine={mine || undefined} onClick={() => { react(emoji); setPicking(false) }}>{emoji}</button>;
@@ -222,13 +218,13 @@ export function ReplyRow({ editor, thread: t, reply: r, open, editing, onEditTex
           </Popover>
           {!flat && onQuote && <Tool icon="quote" label={tr(editor, "回复")} onClick={onQuote} />}
           <Menu open={menu} onOpenChange={setMenu} modal={false}>
-            <MenuTrigger asChild><Button size="icon-xs" aria-label={tr(editor, "更多")} className="qb-comments-tool" onClick={e => e.stopPropagation()}><Icon name="ellipsis" size={16} /></Button></MenuTrigger>
+            <MenuTrigger render={<Button size="icon-xs" aria-label={tr(editor, "更多")} className="qb-comments-tool" onClick={e => e.stopPropagation()}><Icon name="ellipsis" size={16} /></Button>} />
             <MenuContent align="end" width="sm" onClick={e => e.stopPropagation()}>
-              <MenuItem onSelect={() => copy(plainOf(r.spans))}>{tr(editor, "复制")}</MenuItem>
+              <MenuItem onClick={() => copy(plainOf(r.spans))}>{tr(editor, "复制")}</MenuItem>
               {/* a touch screen has no resting pointer to open the picker from 👍 */}
-              {!canHover() && <MenuItem onSelect={() => setTimeout(() => setPicking(true), 0)}>{tr(editor, "回应")}</MenuItem>}
-              {onEdit && <MenuItem onSelect={onEdit}>{tr(editor, "编辑")}</MenuItem>}
-              <MenuItem onSelect={del}>{tr(editor, "删除")}</MenuItem>
+              {!canHover() && <MenuItem onClick={() => setTimeout(() => setPicking(true), 0)}>{tr(editor, "回应")}</MenuItem>}
+              {onEdit && <MenuItem onClick={onEdit}>{tr(editor, "编辑")}</MenuItem>}
+              <MenuItem onClick={del}>{tr(editor, "删除")}</MenuItem>
             </MenuContent>
           </Menu>
         </div>

@@ -1,0 +1,4 @@
+/* @quiet/ui (L4) as the app takes it: Tailwind, its tokens and components' styles; the blocks'
+   popovers, menus, tooltips and dialogs are its own. */
+@import "tailwindcss";
+@import "@quiet/ui/styles.css";

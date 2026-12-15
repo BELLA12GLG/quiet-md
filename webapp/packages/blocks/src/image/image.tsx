@@ -244,9 +244,8 @@ export function ImageBlock({ block, editor, selected }: BlockProps) {
   return (
     <div ref={wrap} className="qb-image" data-align={block.align} style={{ paddingBottom: showCaption ? 4 : 0 }}>
       <div className="qb-image-col" style={{ width: bw }}>
-        <Popover open={barOpen}>
-          <PopoverAnchor asChild>
-            <div ref={boxRef} className={"qb-image-box" + (on ? " on" : "") + (cropping ? " cropping" : "")} style={{ width: bw, height: bh, borderRadius: radius }}
+        <Popover open={barOpen} onOpenChange={(o, d) => { if (!o && d.reason === "escape-key") { if (cropping) setCrop(null); else setActive(false) } }}>
+          <PopoverAnchor render={<div ref={boxRef} className={"qb-image-box" + (on ? " on" : "") + (cropping ? " cropping" : "")} style={{ width: bw, height: bh, borderRadius: radius }}
               data-ok={ok || undefined}
               onPointerEnter={e => e.pointerType === "mouse" && setHover(true)} onPointerLeave={() => setHover(false)}
               onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { if (press.current) window.clearTimeout(press.current.timer); press.current = null }}
@@ -255,11 +254,9 @@ export function ImageBlock({ block, editor, selected }: BlockProps) {
               {ok && !cropping && (on || hover) && <div className={"qb-image-ring" + (on ? " on" : "")} style={{ borderRadius: radius }} />}
               {handles}
               {overlay}
-            </div>
-          </PopoverAnchor>
-          <PopoverContent side="top" align="center" sideOffset={8} className="qb-image-bar" data-qb-image-keep=""
-            onOpenAutoFocus={e => e.preventDefault()} onCloseAutoFocus={e => e.preventDefault()} onInteractOutside={e => e.preventDefault()}
-            onEscapeKeyDown={() => { if (cropping) setCrop(null); else setActive(false) }}>
+            </div>} />
+          <PopoverContent side="top" align="center" sideOffset={8} className="qb-image-bar" data-bar="" data-qb-image-keep=""
+            initialFocus={false} finalFocus={false}>
             <Toolbar k={k} align={block.align} editor={editor} row={row} tight={tight} cropping={cropping} ok={ok} url={asset.url}
               small={!cropping && (Math.round(g0.w) < MIN || Math.round(g0.h) < MIN)} pct={g0.w / Math.max(container, 1)}
               crop={crop}
