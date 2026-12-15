@@ -56,7 +56,7 @@ test.describe('回收站 (TR)', () => {
     await ensureSidebar(page);
     await page.getByTestId('new-folder').click();
     const field = page.getByTestId('rename-field');
-    if (await field.isVisible({ timeout: 2000 }).catch(() => false)) {
+    if (await field.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) {
       await field.fill('临时父夹');
       await field.press('Enter');
       await page.waitForTimeout(500);
@@ -113,7 +113,7 @@ test.describe('回收站 (TR)', () => {
     await ensureSidebar(page);
     await page.getByTestId('new-folder').click();
     const field = page.getByTestId('rename-field');
-    if (await field.isVisible({ timeout: 2000 }).catch(() => false)) {
+    if (await field.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) {
       await field.fill('待删整夹');
       await field.press('Enter');
       await page.waitForTimeout(500);

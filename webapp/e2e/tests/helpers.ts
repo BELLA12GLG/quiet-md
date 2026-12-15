@@ -71,7 +71,7 @@ export async function newBlankDoc(page: Page, title?: string): Promise<void> {
         .getByRole('menuitem', { name: /^(新建)?文档$/ })
         .or(page.getByRole('button', { name: /^文档$/ }))
         .first();
-      if (await docBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+      if (await docBtn.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
         await docBtn.click();
       }
     } else {
@@ -80,11 +80,13 @@ export async function newBlankDoc(page: Page, title?: string): Promise<void> {
         .getByRole('menuitem', { name: /^(新建)?文档$/ })
         .or(page.getByRole('button', { name: /^文档$/ }))
         .first();
-      if (await docItem.isVisible({ timeout: 2000 }).catch(() => false)) {
+      if (await docItem.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) {
         await docItem.click();
       }
     }
   } else {
+    // ⌥N isn't taken from a field (on a Mac it types ñ, ã): out of the editor first
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.keyboard.press('Alt+n');
   }
   await page.waitForURL((u) => u.href !== before && u.pathname.startsWith('/d/'), { timeout: 15_000 }).catch(() => {});
@@ -192,4 +194,26 @@ export async function openSubmenu(page: Page, name: string | RegExp): Promise<vo
   await row.waitFor({ state: 'visible', timeout: 6_000 });
   if (isPhone(page)) await row.click(); else await row.hover();
   await page.waitForTimeout(250);
+}
+
+/** A new folder at the top level, named `name` where the app asks for one; the name it has back.
+ *  A desktop: the sidebar's 新建文件夹 and its inline name. A phone (the drawer has no such button):
+ *  「＋」› 文件夹, which makes 「新建文件夹」 without asking. */
+export async function newFolder(page: Page, name: string): Promise<string> {
+  if (isPhone(page)) {
+    await page.getByTestId('phone-new').click();
+    await page.getByRole('menuitem', { name: /^文件夹$/ }).first().click();
+    await page.waitForTimeout(600);
+    return '新建文件夹';
+  }
+  await ensureSidebar(page);
+  await page.getByTestId('new-folder').click();
+  const field = page.getByTestId('rename-field');
+  if (await field.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
+    await field.fill(name);
+    await field.press('Enter');
+    await page.waitForTimeout(500);
+    return name;
+  }
+  return '新建文件夹';
 }

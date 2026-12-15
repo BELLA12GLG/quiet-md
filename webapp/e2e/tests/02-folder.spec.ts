@@ -46,6 +46,7 @@ test.describe('文件夹页 (FL)', () => {
   });
 
   test('FL-004 视图切换：表格视图（文件夹作为数据表）', async ({ page }) => {
+    test.skip(isPhone(page), '手机的「显示」只有宫格和列表（viewmenu.ts viewRows，同 iOS）');
     await openApp(page);
     await openRootFolder(page);
     await page.getByTestId('folder-view').click();
@@ -91,12 +92,14 @@ test.describe('文件夹页 (FL)', () => {
     await page.getByTestId('folder-view').click();
     await page.getByRole('menuitemcheckbox', { name: /^标题/ }).first().click();
     await page.waitForTimeout(300);
-    const asc = await page.getByTestId('doc-card').first().innerText();
+    // the whole page's order (folders and pages: the root holds one page beside its folders)
+    const order = () => page.locator('[data-page-item]').evaluateAll((xs) => xs.map((x) => (x as HTMLElement).dataset.title ?? '').join('|'));
+    const asc = await order();
     await page.getByTestId('folder-view').click();
     // the direction: the picked order again (folder_page.rs `SORTS`: a second click turns it round)
     await page.getByRole('menuitemcheckbox', { name: /^标题/ }).first().click();
     await page.waitForTimeout(300);
-    const desc = await page.getByTestId('doc-card').first().innerText();
+    const desc = await order();
     expect(desc).not.toBe(asc);
   });
 
@@ -106,7 +109,8 @@ test.describe('文件夹页 (FL)', () => {
     await page.getByTestId('folder-view').click();
     // 文件夹优先 is off under 手动排序 (the hand order has no kinds): an order picked first
     await page.getByRole('menuitemcheckbox', { name: /^标题/ }).first().click();
-    if (!(await page.getByRole('menuitemcheckbox', { name: /文件夹优先/ }).first().isVisible())) await page.getByTestId('folder-view').click();
+    await page.waitForTimeout(300);
+    await page.getByTestId('folder-view').click();
     const item = page.getByRole('menuitemcheckbox', { name: /文件夹优先/ }).first();
     await expect(item).toBeVisible();
     await item.click();
@@ -176,7 +180,7 @@ test.describe('文件夹页 (FL)', () => {
     await page.getByRole('menuitem', { name: /文件夹/ }).first().click();
     await page.waitForTimeout(600);
     const field = page.getByTestId('rename-field');
-    if (await field.isVisible({ timeout: 2000 }).catch(() => false)) {
+    if (await field.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) {
       await field.fill('卡片新建夹');
       await field.press('Enter');
       await page.waitForTimeout(500);
@@ -229,7 +233,7 @@ test.describe('文件夹页 (FL)', () => {
     await page.getByRole('menuitem', { name: /文件夹/ }).first().click();
     await page.waitForTimeout(500);
     const field = page.getByTestId('rename-field');
-    if (await field.isVisible({ timeout: 2000 }).catch(() => false)) {
+    if (await field.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) {
       await field.fill('拖放目标夹');
       await field.press('Enter');
       await page.waitForTimeout(500);

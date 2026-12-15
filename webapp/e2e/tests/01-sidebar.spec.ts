@@ -10,6 +10,7 @@ import {
   openRowMenu,
   treeRow,
   waitForSave,
+  newFolder,
 } from './helpers';
 
 test.describe('侧栏 (SB)', () => {
@@ -68,6 +69,7 @@ test.describe('侧栏 (SB)', () => {
   });
 
   test('SB-006 点击侧栏顶部「新建文件夹」创建文件夹并内联命名', async ({ page }) => {
+    test.skip(isPhone(page), '手机的侧栏抽屉没有「新建文件夹」：从「＋」› 文件夹新建（SB-012、SB-014 走那条）');
     await openApp(page);
     await ensureSidebar(page);
     await page.getByTestId('new-folder').click();
@@ -156,19 +158,13 @@ test.describe('侧栏 (SB)', () => {
 
   test('SB-012 文件夹置顶后在置顶区显示文件夹图标并可打开', async ({ page }) => {
     await openApp(page);
+    const folder = await newFolder(page, '置顶夹');
     await ensureSidebar(page);
-    await page.getByTestId('new-folder').click();
-    const field = page.getByTestId('rename-field');
-    if (await field.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
-      await field.fill('置顶夹');
-      await field.press('Enter');
-      await page.waitForTimeout(500);
-    }
-    const row = await treeRow(page, '置顶夹');
+    const row = await treeRow(page, folder);
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: '置顶' }).click();
     await page.waitForTimeout(500);
-    const pinned = page.getByTestId('tree-row').filter({ hasText: '置顶夹' }).first();
+    const pinned = page.getByTestId('tree-row').filter({ hasText: folder }).first();
     await pinned.click();
     await expect(page).toHaveURL(/\/f\//);
   });
@@ -190,23 +186,16 @@ test.describe('侧栏 (SB)', () => {
 
   test('SB-014 文档行右键「移动到」将文档移入子文件夹', async ({ page }) => {
     await openApp(page);
-    await ensureSidebar(page);
-    await page.getByTestId('new-folder').click();
-    const field = page.getByTestId('rename-field');
-    if (await field.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
-      await field.fill('目标夹');
-      await field.press('Enter');
-      await page.waitForTimeout(500);
-    }
+    const folder = await newFolder(page, '目标夹');
     await newBlankDoc(page, '待移动文档');
     await waitForSave(page, 600);
     const row = await treeRow(page, '待移动文档');
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: /移动到/ }).click();
     await page.waitForTimeout(300);
-    await page.getByRole('dialog').getByText('目标夹').first().click();
+    await page.getByRole('dialog').getByText(folder).first().click();
     await page.waitForTimeout(600);
-    await expect(page.getByTestId('tree')).toContainText('目标夹');
+    await expect(page.getByTestId('tree')).toContainText(folder);
   });
 
   test('SB-015 文档行右键「新建子文档」创建层级子文档', async ({ page }) => {
