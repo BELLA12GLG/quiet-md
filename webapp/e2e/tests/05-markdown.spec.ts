@@ -222,4 +222,15 @@ test.describe('Markdown 快捷输入 (MD)', () => {
     await page.waitForTimeout(300);
     await expect(page.getByRole('menuitem', { name: '倒计时' })).toHaveCount(0);
   });
+
+  // 复制为 Markdown（keymap.rs:162 cmd-shift-c → view.rs copy_markdown：只有光标时整篇，标题作一级标题）
+  test('MD-C01 ⌘⇧C 复制为 Markdown', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openApp(page);
+    await newBlankDoc(page, '标题甲');
+    await page.keyboard.type('一段 **粗体** 文字');
+    await page.keyboard.press(`${MOD}+Shift+c`);
+    await expect(page.getByText('已复制为 Markdown')).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('# 标题甲\n\n一段 **粗体** 文字\n');
+  });
 });

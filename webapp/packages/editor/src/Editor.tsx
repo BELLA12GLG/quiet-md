@@ -410,7 +410,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     if (!typedAt.current) noteCaret();
     if (slash) {
       const sel = session.selection();
-      const flat = slashItems(sel.head.block === slash.block ? blockText(api, slash.block).slice(slash.offset + 1, sel.head.offset) : "").flat;
+      const flat = slashItems(sel.head.block === slash.block ? blockText(api, slash.block).slice(slash.offset + 1, sel.head.offset) : "", api.markdown).flat;
       const n = flat.length;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { done(); setSlash({ ...slash, index: (slash.index + (e.key === "ArrowDown" ? 1 : n - 1)) % Math.max(1, n) }); return }
       if (e.key === "Enter") { done(); const a = flat[slash.index]; if (a) pickSlash(a); return }

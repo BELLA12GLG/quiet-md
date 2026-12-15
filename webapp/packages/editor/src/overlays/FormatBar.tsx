@@ -7,7 +7,7 @@ import { TITLE } from "@quiet/core";
 import type { EditorApi } from "../api";
 import { Icon, MenuItem, Popover, ToolButton, ToolSep, useHang, type Anchor } from "../ui";
 import { t } from "../strings";
-import { ALIGNS, TURN_INTO } from "./actions";
+import { ALIGNS, mdOk, TURN_INTO } from "./actions";
 import { ColorPanel, comment } from "./menus";
 import { kindIcon } from "../blocks";
 import { isMac } from "../keymap";
@@ -69,9 +69,9 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
         <div className="q-toolbar" role="toolbar" style={{ height: BAR_H }}>
           {b && <>
             <ToolButton label={t("转换为")} width={44} onClick={e => open("turn", e)} pressed={menu === "turn"}><Icon name={ki} size={16} color={kc} /><Icon name="chevron-down" size={12} style={{ opacity: 0.6 }} /></ToolButton>
-            <ToolSep />
+            {!api.markdown && <><ToolSep />
             <ToolButton label={t("对齐")} width={44} onClick={e => open("align", e)} pressed={menu === "align"}><Icon name={`align-${b.align}`} size={16} /><Icon name="chevron-down" size={12} style={{ opacity: 0.6 }} /></ToolButton>
-            <ToolSep />
+            <ToolSep /></>}
           </>}
           <ToolButton icon="bold" label={`${t("粗体")} ${kb("⌘B", "Ctrl+B")}`} pressed={marks.has("bold")} onClick={() => toggle("bold")} />
           <ToolButton icon="strikethrough" label={`${t("删除线")} ${kb("⌘⇧X", "Ctrl+Shift+X")}`} pressed={marks.has("strike")} onClick={() => toggle("strike")} />
@@ -83,7 +83,7 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
             const c = api.session.copy();
             api.exec({ op: "insertInline", object: { t: "equation", latex: c?.text ?? "" } });
           }} />
-          {b && <ToolButton label={t("颜色")} width={64} onClick={e => open("color", e)} pressed={menu === "color"}><Icon name="baseline" size={16} /><Icon name="chevron-down" size={12} style={{ opacity: 0.6 }} /></ToolButton>}
+          {b && !api.markdown && <ToolButton label={t("颜色")} width={64} onClick={e => open("color", e)} pressed={menu === "color"}><Icon name="baseline" size={16} /><Icon name="chevron-down" size={12} style={{ opacity: 0.6 }} /></ToolButton>}
           <ToolSep />
           <ToolButton icon="layout-grid" label={t("更多")} width={32} onClick={e => open("turn", e)} />
           {registry.formatTools().length
@@ -93,7 +93,7 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
       </div>
       {menu && menuAnchor && (
         <Popover anchor={menuAnchor} onClose={() => setMenu(null)} width={menu === "turn" ? 224 : menu === "color" ? 230 : 200} dark={api.dark} look={api.look}>
-          {menu === "turn" && TURN_INTO.map(a => <MenuItem key={a.id} icon={a.icon} iconColor={a.color} label={t(a.label)} selected={!!b && (a.id === b.kind.t || (b.kind.t === "heading" && a.id === `h${b.kind.level}`))} onSelect={() => { a.run(api); setMenu(null) }} />)}
+          {menu === "turn" && TURN_INTO.filter(a => mdOk(api, a)).map(a => <MenuItem key={a.id} icon={a.icon} iconColor={a.color} label={t(a.label)} selected={!!b && (a.id === b.kind.t || (b.kind.t === "heading" && a.id === `h${b.kind.level}`))} onSelect={() => { a.run(api); setMenu(null) }} />)}
           {menu === "align" && ALIGNS.map(a => <MenuItem key={a.id} icon={a.icon} label={t(a.label)} selected={b?.align === a.id} onSelect={() => { api.exec({ op: "setAlign", align: a.id }); setMenu(null) }} />)}
           {menu === "color" && <ColorPanel api={api} onDone={() => setMenu(null)} />}
         </Popover>

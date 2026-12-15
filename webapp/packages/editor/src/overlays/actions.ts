@@ -76,6 +76,11 @@ export const SLASH_GROUPS: { title: string; items: Action[] }[] = [
   ] },
 ];
 
+/** What a Markdown file can't hold (menus.rs markdown_ok): files, columns, 高亮块, buttons, reminders,
+ *  countdowns, boards and data tables. */
+const MD_NO = new Set(["file", "grid", "callout", "callout2", "button", "reminder", "countdown", "board", "datatable"]);
+export const mdOk = (api: { markdown?: boolean }, a: Action) => !api.markdown || !MD_NO.has(a.id);
+
 export const ALIGNS = [
   { id: "left", label: "左对齐", icon: "align-left" },
   { id: "center", label: "居中对齐", icon: "align-center" },
