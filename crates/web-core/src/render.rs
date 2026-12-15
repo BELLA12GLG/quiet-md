@@ -221,3 +221,20 @@ pub fn kind_of(v: &Value, old: &BlockKind) -> Option<BlockKind> {
         t => new_kind(t, None)?,
     })
 }
+
+/// `Engine.highlight`: fdl_core::highlight's tokens of a code block's text as
+/// `[{from, to, cls}]`, UTF-16 offsets (one pass over the text, the ranges in order).
+pub fn highlight(code: &str, lang: &str) -> serde_json::Value {
+    let (mut b, mut u) = (0usize, 0usize);
+    let mut at = |byte: usize| {
+        if byte < b { b = 0; u = 0 }
+        u += crate::utf16::len16(&code[b..byte]);
+        b = byte;
+        u
+    };
+    serde_json::Value::Array(fdl_core::highlight::spans(lang, code).into_iter().map(|(r, t)| {
+        let from = at(r.start);
+        let to = at(r.end);
+        serde_json::json!({ "from": from, "to": to, "cls": t.class() })
+    }).collect())
+}

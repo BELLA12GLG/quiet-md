@@ -60,6 +60,11 @@ export function boardFromClipboard(text: string): string | undefined;
 
 export function boardScene(file: string): string;
 
+/**
+ * `Engine.highlight`: a code block's tokens (UTF-16 ranges and classes) as JSON.
+ */
+export function highlight(code: string, lang: string): string;
+
 export function htmlToDocxml(html: string): string;
 
 export function markdownToDocxml(md: string): string;
@@ -154,6 +159,7 @@ export interface InitOutput {
     readonly docsession_title: (a: number, b: number) => void;
     readonly docsession_units: (a: number, b: number) => void;
     readonly docsession_wordAt: (a: number, b: number, c: number, d: number) => void;
+    readonly highlight: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly htmlToDocxml: (a: number, b: number, c: number) => void;
     readonly library_closeDoc: (a: number, b: number, c: number) => void;
     readonly library_create: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
