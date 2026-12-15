@@ -12,7 +12,7 @@ import type { Backend } from "@quiet/backend";
 import type { EditorApi, EditorHooks } from "./api";
 import { EditorStore } from "./store";
 import { useOutline } from "./outline";
-import { BLINK_MAC, kernCount, BlockList, Cover, Ctx, kindIcon, renderSpans, useStableText } from "./blocks";
+import { BLINK_MAC, kernCount, BlockList, Ctx, kindIcon, renderSpans, useStableText } from "./blocks";
 import { BLOCK_SEL, collapsed, domToPos, inTableCell, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
 import { handleKey, blockText } from "./keymap";
 import { onCopy, onPaste, insertFiles } from "./clipboard";
@@ -22,6 +22,7 @@ import { FormatBar } from "./overlays/FormatBar";
 import { LinkCard } from "./overlays/LinkCard";
 import { TextMenu } from "./overlays/TextMenu";
 import { EmojiPicker } from "./overlays/EmojiPicker";
+import { CoverPanel, DocCover, useCover } from "./cover";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
 import { Button, Tip } from "@quiet/ui";
 import { follow, Icon, type Anchor, type HangOn } from "./ui";
@@ -89,6 +90,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const [menu, setMenu] = useState<{ ids: BlockId[]; anchor: HangOn } | null>(null);
   // the emoji picker: on the page's icon (target null) or a callout's emoji
   const [emoji, setEmoji] = useState<{ target: BlockId | null; el: Element } | null>(null);
+  // 添加封面's panel, under the button
+  const [coverPick, setCoverPick] = useState<Element | null>(null);
   const [slash, setSlash] = useState<{ block: BlockId; offset: number; anchor: HangOn; index: number; q?: string } | null>(null);
   const [link, setLink] = useState<{ anchor: HangOn; initial: string } | null>(null);
   /** A block's element, what a menu on it moves with (follow). */
@@ -625,6 +628,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   void title; void struct;
   const outline = useOutline({ api, wrap: wrapRef, root: rootRef, changed: changed.current, room, t });
   const roots = session.roots();
+  const cover = useCover(api);
   const titleSpans = session.title();
   const titleContent = useStableText(api, TITLE, () => <>{renderSpans(titleSpans, TITLE, undefined, api)}{!titleSpans.length && <br data-skip="" />}</>);
   const onlyEmpty = roots.length === 1 && session.block(roots[0]!).kind.t === "text" && session.block(roots[0]!).spans.length === 0;
@@ -634,7 +638,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   return (
     <Ctx.Provider value={api}>
       <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
-        {session.cover() && <Cover api={api} src={session.cover()!} />}
+        <DocCover api={api} />
         {outline.node}
         <TextMenu api={api} openLink={openLink} sync={syncFromDom}>
         <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
@@ -643,8 +647,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
           onDragOver={onDragOver} onDragLeave={() => setFileOver(false)} onDrop={onDrop}>
           <div className="q-header">
             {/* 添加图标 on hover (cover.rs header_entries); a Markdown file has none */}
-            {!api.readOnly && !api.markdown && !session.icon() && <div className="q-header-entries" contentEditable={false}>
-              <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={addIcon}><Icon name="smile-plus" size={16} />{t("添加图标")}</Button>
+            {!api.readOnly && !api.markdown && (!session.icon() || !cover) && <div className="q-header-entries" contentEditable={false} data-on={coverPick ? "" : undefined}>
+              {!session.icon() && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={addIcon}><Icon name="smile-plus" size={16} />{t("添加图标")}</Button>}
+              {!cover && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={e => { const el = e.currentTarget; setCoverPick(p => p ? null : el) }}><Icon name="image" size={16} />{t("添加封面")}</Button>}
             </div>}
             <div className="q-title-row" data-block={TITLE}>
               {session.icon() && (api.readOnly
@@ -678,6 +683,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         {menu && <BlockMenu api={api} ids={menu.ids} anchor={menu.anchor} onClose={() => { setMenu(null); setHover(null) }} />}
         {slash && <SlashMenu api={api} anchor={slash.anchor} query={slashQuery} index={slash.index} setIndex={i => setSlash(s => s && { ...s, index: i })} onPick={pickSlash} onClose={() => setSlash(null)} />}
         {link && <LinkField api={api} anchor={link.anchor} initial={link.initial} onClose={() => setLink(null)} />}
+        {coverPick && coverPick.isConnected && <CoverPanel api={api} anchor={coverPick} onClose={() => setCoverPick(null)} />}
         {emoji && emoji.el.isConnected && <EmojiPicker anchor={emoji.el} doc={emoji.target === null} dark={dark} look={look}
           onPick={pickEmoji} onClose={() => { setEmoji(null); api.focus() }} />}
         <LinkCard api={api} busy={!!link || !!drag || !!menu} openLink={openLink} />
