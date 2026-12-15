@@ -532,10 +532,10 @@ test("TS-013", "同一文档两屏同步", async (p) => {
   await p.keyboard.type("实时同步测试", { delay: 40 }); await wait(p, 900);
   expect((await p.getByTestId("pane").nth(1).locator("[contenteditable=true]").first().innerText()).includes("实时同步测试"));
 });
-test("TS-014", "标签页右键向下拆分", async (p) => {
+test("TS-014", "标签页右键向下分屏", async (p) => {
   await row(p, "欢迎使用 Quiet").click(); await wait(p, 900);
   await row(p, "文档").click({ modifiers: ["Meta"] }); await wait(p, 900);
-  await ctxMenu(p, p.getByTestId("tab").first(), "向下拆分"); await wait(p, 900);
+  await ctxMenu(p, p.getByTestId("tab").first(), "向下分屏"); await wait(p, 900);
   const boxes = await p.getByTestId("pane").evaluateAll((xs) => xs.map((x) => x.getBoundingClientRect().top));
   expect(boxes.length === 2 && boxes[1] > boxes[0] + 50, boxes.join("/"));
 });

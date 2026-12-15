@@ -131,18 +131,21 @@ function TabView({ pane, tab, active, next, drop }: { pane: Pane; tab: Tab; acti
   const s = c.store;
   const r = routeOf(tab);
   const { title, glyph, emoji } = routeLabel(c, r);
+  // tabs.rs render_tab_menu: 关闭, 关闭其他 / 关闭右侧 (greyed with nothing to close), 固定, 向右 / 向下分屏
+  // (no 在新窗口中打开 on the web); then the web's own 复制链接, as the doc menu's
+  const i = pane.tabs.findIndex((x) => x.id === tab.id);
+  const others = pane.tabs.some((x, j) => j !== i && !x.pinned), right = pane.tabs.some((x, j) => j > i && !x.pinned);
   const menu: MenuRow[] = [
-    { label: t("新标签页", "New Tab"), icon: "plus", run: () => s.newTab(pane.id) },
-    { label: t("复制标签页", "Duplicate Tab"), icon: "copy", run: () => s.open(r, { newTab: true, pane: pane.id }) },
+    { label: t("关闭", "Close"), shortcut: "⌥W", run: () => s.closeTab(tab.id, pane.id) },
+    { label: t("关闭其他标签页", "Close Other Tabs"), disabled: !others, run: () => s.closeOthers(tab.id, pane.id) },
+    { label: t("关闭右侧标签页", "Close Tabs to the Right"), disabled: !right, run: () => s.closeRight(tab.id, pane.id) },
+    "sep",
     { label: tab.pinned ? t("取消固定", "Unpin") : t("固定", "Pin"), icon: tab.pinned ? "pin-off" : "pin", run: () => s.pinTab(tab.id, !tab.pinned, pane.id) },
     "sep",
-    { label: t("向右拆分", "Split Right"), icon: "page-width", run: () => s.split("right", undefined, pane.id, tab.id) },
-    { label: t("向下拆分", "Split Down"), icon: "page-width", run: () => s.split("down", undefined, pane.id, tab.id) },
-    { label: t("复制链接", "Copy Link"), icon: "link", run: () => void navigator.clipboard.writeText(link(c, r)) },
+    { label: t("向右分屏", "Split Right"), run: () => s.split("right", undefined, pane.id, tab.id) },
+    { label: t("向下分屏", "Split Down"), run: () => s.split("down", undefined, pane.id, tab.id) },
     "sep",
-    { label: t("关闭", "Close"), shortcut: "⌥W", run: () => s.closeTab(tab.id, pane.id) },
-    { label: t("关闭其他标签页", "Close Other Tabs"), run: () => s.closeOthers(tab.id, pane.id) },
-    { label: t("关闭右侧标签页", "Close Tabs to the Right"), run: () => s.closeRight(tab.id, pane.id) },
+    { label: t("复制链接", "Copy Link"), icon: "link", run: () => void navigator.clipboard.writeText(link(c, r)) },
   ];
   const press = (ev: React.PointerEvent) => {
     if ((ev.target as HTMLElement).closest("[data-tab-close]")) return;

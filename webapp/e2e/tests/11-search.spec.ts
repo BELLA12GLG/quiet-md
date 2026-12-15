@@ -103,7 +103,7 @@ test.describe('搜索 (SR)', () => {
     await openApp(page);
     await page.keyboard.press(`${MOD}+j`);
     await page.waitForTimeout(250);
-    const titleBtn = page.getByRole('button', { name: /^T$|仅.*标题/ }).first();
+    const titleBtn = page.getByRole('button', { name: /只搜标题|仅.*标题/ }).first();
     await expect(titleBtn).toBeVisible();
     await titleBtn.click();
     await page.keyboard.type('Excalidraw');
@@ -200,7 +200,7 @@ test.describe('搜索 (SR)', () => {
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: '删除' }).click();
     const ok = page.getByTestId('confirm-ok');
-    if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
+    if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await ok.click();
     await page.waitForTimeout(600);
     await page.keyboard.press(`${MOD}+j`);
     await page.keyboard.type('唯一搜索词XYZ');

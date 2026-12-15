@@ -94,8 +94,16 @@ export class Docs {
   }
   async saveAll() { await Promise.all([...this.docs.keys()].map((p) => this.save(p))); }
 
-  /** The page changed under the open session by the shell itself (a rename): merged back now. */
-  reload(path: Path) { return this.outside(path); }
+  /** 重命名 on an open page: its title line changed in the session (every view redraws, then it is
+   *  saved), as the desktop's rename edits the open document's title. */
+  async setTitle(path: Path, text: string) {
+    const d = this.docs.get(path);
+    if (!d) return;
+    let ch;
+    try { ch = d.session.exec({ op: "setTitle", text }); } catch { return; } // a Markdown file's title is its name: the rename alone
+    this.edited(path, ch, null);
+    await this.save(path);
+  }
   /** The page changed elsewhere: merged into the open session by the core. */
   private async outside(path: Path) {
     const d = this.docs.get(path);

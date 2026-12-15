@@ -85,7 +85,7 @@ export async function newBlankDoc(page: Page, title?: string): Promise<void> {
         .getByRole('menuitem', { name: /^(新建)?文档$/ })
         .or(page.getByRole('button', { name: /^文档$/ }))
         .first();
-      if (await docBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+      if (await docBtn.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
         await docBtn.click();
       }
     } else {
@@ -94,11 +94,13 @@ export async function newBlankDoc(page: Page, title?: string): Promise<void> {
         .getByRole('menuitem', { name: /^(新建)?文档$/ })
         .or(page.getByRole('button', { name: /^文档$/ }))
         .first();
-      if (await docItem.isVisible({ timeout: 2000 }).catch(() => false)) {
+      if (await docItem.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) {
         await docItem.click();
       }
     }
   } else {
+    // ⌥N isn't taken from a field (on a Mac it types ñ, ã): out of the editor first
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.keyboard.press('Alt+n');
   }
   await page.waitForURL((u) => u.href !== before && u.pathname.startsWith('/d/'), { timeout: 15_000 }).catch(() => {});

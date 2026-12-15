@@ -66,7 +66,8 @@ test.describe('标签页和分屏 (TS)', () => {
     await page.waitForTimeout(600);
     await page.keyboard.press('Alt+w');
     await page.waitForTimeout(400);
-    await page.keyboard.press(`${MOD}+Shift+t`);
+    // the web's is ⇧⌥T (keys.ts): the browser keeps ⌘⇧T for its own closed tabs, as ⌘W (the web's ⌥W)
+    await page.keyboard.press('Shift+Alt+t');
     await page.waitForTimeout(600);
     expect(await page.getByTestId('tab').count()).toBeGreaterThanOrEqual(2);
   });
@@ -202,7 +203,12 @@ test.describe('标签页和分屏 (TS)', () => {
     await (await treeRow(page, '书写：文字、列表与高亮块')).click({ modifiers: [MOD] });
     await page.waitForTimeout(600);
     const t0 = await page.getByTestId('tab').nth(0).innerText();
-    await page.getByTestId('tab').nth(1).dragTo(page.getByTestId('tab').nth(0));
+    // a carry starts past a few pixels and aims as the pointer moves: steps, not dragTo's one jump
+    const from = (await page.getByTestId('tab').nth(1).boundingBox())!, to = (await page.getByTestId('tab').nth(0).boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 4, to.y + to.height / 2, { steps: 12 });
+    await page.mouse.up();
     await page.waitForTimeout(400);
     const after0 = await page.getByTestId('tab').nth(0).innerText();
     expect(after0).not.toBe(t0);
