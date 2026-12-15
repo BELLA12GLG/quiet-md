@@ -2,12 +2,13 @@
 // registry) with none of the editing machinery: no input layer, no overlays, no DocSession ops, no
 // sync Worker. For the shared-link page (docs/design/web-stack.md, last section) and any read-only
 // place. Load it from its own entry, `@quiet/editor/read`, so a reading page bundles nothing else.
-import { useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { BlockId, Change, DocSession, Op, RenderBlock, Selection, Span, Thread } from "@quiet/core";
 import { TITLE } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
 import type { EditorApi, EditorHooks } from "./api";
-import { BlockList, Cover, Ctx, renderSpans } from "./blocks";
+import { useOutline } from "./outline";
+import { BLINK_MAC, BlockList, Cover, Ctx, renderSpans } from "./blocks";
 import { EditorStore } from "./store";
 import { t } from "./strings";
 
@@ -114,12 +115,18 @@ export function ReadView({ doc, backend = null, docPath = null, dark = false, lo
     redraw(ids) { for (const id of ids ?? store.ids()) store.redraw(id) },
   }), [store, session, backend, docPath, dark, look, lang, hooks]);
   useSyncExternalStore(l => store.subscribeStructure(l), () => store.structureVersion());
+  // the outline (a folded heading renumbers the rest): told after every structural change
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const changed = useMemo(() => new Set<() => void>(), []);
+  useEffect(() => { const off = store.subscribeStructure(() => { for (const l of changed) l() }); return () => { off() } }, [store, changed]);
+  const outline = useOutline({ api, wrap: wrapRef, root: rootRef, changed, room: 0, t });
   const title = session.title();
   return (
     <Ctx.Provider value={api}>
-      <div className={`q-editor q-read q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look}>
+      <div ref={wrapRef} className={`q-editor q-read q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC}>
         {session.cover() && <Cover api={api} src={session.cover()!} />}
-        <div ref={rootRef} className="q-root q-read-root" translate="no" role="document" aria-label={t("文档")}>
+        {outline.node}
+        <div ref={rootRef} className="q-root q-read-root" style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} translate="no" role="document" aria-label={t("文档")}>
           <div className="q-header">
             <div className="q-title-row" data-block={TITLE}>
               {session.icon() && <span className="q-icon">{session.icon()}</span>}

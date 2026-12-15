@@ -2,6 +2,7 @@
 import type { BlockId, Change, DocSession, Op, Pos, Selection } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
 import type { EditorStore } from "./store";
+import type { OutlineHooks } from "./outline";
 
 export interface EditorApi extends EditorHooks {
   readonly store: EditorStore;
@@ -34,7 +35,7 @@ export interface EditorApi extends EditorHooks {
 }
 
 /** What only the app shell knows, handed through the editor to the blocks (L3's BlockHost): all optional. */
-export interface EditorHooks {
+export interface EditorHooks extends OutlineHooks {
   openDoc?(id: string): void;
   docTitle?(id: string): string | null;
   docIcon?(id: string): string | null;

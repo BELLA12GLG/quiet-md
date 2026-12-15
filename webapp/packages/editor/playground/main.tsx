@@ -40,6 +40,7 @@ import extra from "../../blocks/gallery/extra.xml?raw";
 import allBlocks from "../../../../crates/core/tests/fixtures/all-blocks.xml?raw";
 import writing from "../../../../shared-mock/guides/src/02-writing.xml?raw";
 import writingZh from "../../../../shared-mock/guides/src/zh/02-writing.xml?raw";
+import welcomeZh from "../../../../shared-mock/guides/src/zh/01-welcome.xml?raw";
 import tablesZh from "../../../../shared-mock/guides/src/zh/03-tables.xml?raw";
 
 const q = new URLSearchParams(location.search);
@@ -51,6 +52,7 @@ const DOCS: Record<string, () => string> = {
   extra: () => extra,
   writing: () => writing,
   "writing-zh": () => writingZh,
+  "welcome-zh": () => welcomeZh,
   "tables-zh": () => tablesZh,
   empty: () => "<title></title><p></p>",
   // a long document: ~10 000 words over 2 000 blocks
@@ -99,7 +101,7 @@ function Playground({ engine }: { engine: Engine }) {
   document.documentElement.dataset.docTheme = look;
   return (
     <>
-      <Editor key={docName} session={session} backend={mockBackend} docPath="playground/doc.xml" hooks={rerender ? { ...HOOKS } : HOOKS} onChange={rerender ? () => setRenders(n => n + 1) : undefined} input={input} dark={dark} look={look} keyBar={new URLSearchParams(location.search).has("keybar") ? "force" : undefined} />
+      <Editor key={docName} session={session} backend={mockBackend} docPath="playground/doc.xml" hooks={rerender ? { ...HOOKS } : q.has("outlineOpen") ? { ...HOOKS, outlineOpen: true } : HOOKS} onChange={rerender ? () => setRenders(n => n + 1) : undefined} input={input} dark={dark} look={look} keyBar={new URLSearchParams(location.search).has("keybar") ? "force" : undefined} />
       <div id="bar">
         <select value={docName} onChange={e => { setDoc(e.target.value); history.replaceState(null, "", `?doc=${e.target.value}${dark ? "&dark=1" : ""}`) }}>{Object.keys(DOCS).map(d => <option key={d}>{d}</option>)}</select>
         <button onClick={() => setDark(!dark)}>{dark ? "light" : "dark"}</button>
