@@ -5,6 +5,6 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const { loadEngine } = await import("../src/engine.ts");
 export const engine = await loadEngine({
   wasm: readFileSync(here("../wasm/quiet_core_bg.wasm")),
-  l10n: async (lang) => JSON.parse(readFileSync(here(`../wasm/l10n/${lang}.json`), "utf8")),
+  l10n: async () => ({}),
 });
 export const repo = here("../../../../");

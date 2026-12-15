@@ -46,7 +46,8 @@ const strings = new Map<string, Record<string, string>>([["zh", {}]]);
 export interface LoadOptions {
   /** The wasm: a URL, its bytes or a compiled module (Node, tests); default: beside the glue. */
   wasm?: URL | string | BufferSource | WebAssembly.Module;
-  /** Where `<lang>.json` are (scripts/l10n.py), or how to get one; default: wasm/l10n/ beside the glue. */
+  /** A language's strings: a function (the app passes @quiet/ui/i18n's `strings`), or a URL of
+   *  `<lang>.json` files; default: none (every language shows the Chinese source). */
   l10n?: URL | string | ((lang: string) => Promise<Record<string, string>>);
   /** A language to have ready for `strings` from the start. */
   lang?: string;
@@ -57,7 +58,7 @@ let ready: Promise<unknown> | null = null;
 export async function loadEngine(opts: LoadOptions = {}): Promise<EngineExt> {
   ready ??= opts.wasm ? init({ module_or_path: opts.wasm }) : init();
   await ready;
-  const base = opts.l10n ?? new URL("../wasm/l10n/", import.meta.url);
+  const base = opts.l10n ?? (async () => ({}));
   const engine: EngineExt = {
     open(bytes, kind, name) { return new Session(w.openDoc(bytes, kind, name)) },
     strings(lang) {
