@@ -182,7 +182,6 @@ async function handle(m: PageToSync) {
       lib = m.lib;
       lib.onmessage = (e: MessageEvent<FromLib>) => later(() => fromLib(e.data));
       return start(m.library, m.wasm);
-    case "ack": return;
     case "now": for (const id of ids(m.id)) await sync(id, false); return;
     case "online": return syncAll();
     case "focus": await syncAll(); if (unlock?.state === "error") await checkKeys(); return refreshAccount();
@@ -348,7 +347,7 @@ async function start(requested: string | null, wasm?: string) {
   for (const o of fresh) fetching.add(o.id);
   for (const o of JSON.parse(w.opened()) as OpenedLib[]) { live(o.id, lib_(o.id)); enqueue(o.id); }
   later(checkKeys);
-  setInterval(() => later(syncAll), FULL);
+  self.setInterval(() => later(syncAll), FULL);
 }
 
 function openWindow(early: boolean) {
@@ -396,9 +395,9 @@ function onKeys(k: any) {
   const was = unlock?.state;
   unlock = k.error ? { state: "error", kind: k.error.kind, message: k.error.message } : k;
   toPage({ t: "e2ee", unlock: JSON.stringify(unlock) });
-  if (k.error) { if (k.error.kind === "auth") return later(expired); askTimer = setTimeout(() => later(checkKeys), ASK_AGAIN); return; }
-  if (k.state === "asking") askTimer = setTimeout(() => later(askStep), ASK);
-  if (k.state === "needs_app") askTimer = setTimeout(() => later(checkKeys), ASK_AGAIN);
+  if (k.error) { if (k.error.kind === "auth") return later(expired); askTimer = self.setTimeout(() => later(checkKeys), ASK_AGAIN); return; }
+  if (k.state === "asking") askTimer = self.setTimeout(() => later(askStep), ASK);
+  if (k.state === "needs_app") askTimer = self.setTimeout(() => later(checkKeys), ASK_AGAIN);
   if (k.state === "ready" && was && was !== "ready") later(letIn);
 }
 
@@ -422,7 +421,7 @@ function edited(id: string) {
   if (!s.first) s.first = now;
   s.last = now;
   clearTimeout(s.timer);
-  s.timer = setTimeout(() => later(() => sync(id, true)), Math.max(0, Math.min(s.last + QUIET, s.first + MOST) - now));
+  s.timer = self.setTimeout(() => later(() => sync(id, true)), Math.max(0, Math.min(s.last + QUIET, s.first + MOST) - now));
 }
 
 async function sync(id: string, edit: boolean) {
@@ -437,7 +436,7 @@ async function sync(id: string, edit: boolean) {
   if (r.signed_out) return expired();
   if (unlock?.state === "ready" && !w.has_keys) { unlock = null; later(checkKeys); }
   if (r.more) enqueue(id);
-  if (r.retry_in != null) s.retry = setTimeout(() => later(() => sync(id, false)), Math.max(1000, r.retry_in));
+  if (r.retry_in != null) s.retry = self.setTimeout(() => later(() => sync(id, false)), Math.max(1000, r.retry_in));
   status();
   return r;
 }
@@ -483,7 +482,7 @@ function live(id: string, s: Lib) {
   const ws = token ? new WebSocket(url, ["quiet", `bearer.${token}`]) : new WebSocket(url);
   s.ws = ws;
   let ping = 0, opened = false;
-  ws.onopen = () => { opened = true; s.backoff = 1000; ping = setInterval(() => { try { ws.send(JSON.stringify({ type: "ping" })); } catch {} }, PING); };
+  ws.onopen = () => { opened = true; s.backoff = 1000; ping = self.setInterval(() => { try { ws.send(JSON.stringify({ type: "ping" })); } catch {} }, PING); };
   ws.onmessage = (e) => { try { if (JSON.parse(e.data).type === "head") later(() => sync(id, false)); } catch {} };
   ws.onclose = (e) => {
     clearInterval(ping);
@@ -491,8 +490,8 @@ function live(id: string, s: Lib) {
     s.ws = null;
     if (!libs.has(id) || s.closing) return;
     if (e.code === 4401 || !opened) later(refreshAccount);
-    const poll = setInterval(() => later(() => (signedOut ? clearInterval(poll) : sync(id, false))), POLL);
-    setTimeout(() => { clearInterval(poll); live(id, s); }, s.backoff);
+    const poll = self.setInterval(() => later(() => (signedOut ? clearInterval(poll) : sync(id, false))), POLL);
+    self.setTimeout(() => { clearInterval(poll); live(id, s); }, s.backoff);
     s.backoff = Math.min(s.backoff * 2, MAX_BACKOFF);
   };
 }
