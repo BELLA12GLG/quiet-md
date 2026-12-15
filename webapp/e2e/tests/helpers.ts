@@ -64,6 +64,8 @@ export async function closeDrawer(page: Page): Promise<void> {
   if (!isPhone(page)) return;
   const d = page.getByTestId('drawer');
   if ((await d.getAttribute('aria-hidden').catch(() => 'true')) !== 'true') {
+    // going somewhere from the drawer shuts it by itself: then its scrim is fading and takes no tap
+    if (await expect(d).toHaveAttribute('aria-hidden', 'true', { timeout: 500 }).then(() => true, () => false)) return;
     const w = page.viewportSize()?.width ?? 390;
     await page.getByTestId('drawer-scrim').click({ position: { x: w - 10, y: 200 } });
     await page.waitForTimeout(300);
@@ -240,6 +242,7 @@ export { expect };
 export async function openSubmenu(page: Page, name: string | RegExp): Promise<void> {
   const row = page.getByRole('menuitem', { name }).first();
   await row.waitFor({ state: 'visible', timeout: 6_000 });
-  if (isPhone(page)) await row.click(); else await row.hover();
+  // a phone's submenu opens in place (menus.tsx InlineSub), a tap toggling it: one left open stays open
+  if (isPhone(page)) { if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click(); } else await row.hover();
   await page.waitForTimeout(250);
 }

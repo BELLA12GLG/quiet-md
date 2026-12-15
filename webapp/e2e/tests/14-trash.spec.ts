@@ -55,6 +55,7 @@ test.describe('回收站 (TR)', () => {
   });
 
   test('TR-003 原父文件夹已删除时恢复文档落至顶层目录', async ({ page }) => {
+    test.setTimeout(60_000); // 建夹、建文档、删两次、恢复：手机上一长串
     await openApp(page);
     await newFolder(page, '临时父夹');
     await (await treeRow(page, '临时父夹')).click();
