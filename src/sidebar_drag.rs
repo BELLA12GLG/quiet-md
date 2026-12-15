@@ -217,6 +217,8 @@ pub(crate) struct SidebarDrag {
     drawers: Vec<Drawer>,
     /// The folders open last frame, to notice one opening or closing.
     was_open: HashSet<String>,
+    /// A folder just opened or closed: its open icon fading in or out over the closed one (#750); gone once still.
+    icon_open: FxHashMap<String, Fade>,
     /// A dropped folder whose rows should open back out under it.
     reopen: Option<String>,
     /// The rename field fading in over its row.
@@ -240,6 +242,8 @@ impl SidebarDrag {
     pub(crate) fn reveal(&self, id: &str) -> f32 { self.fx.get(id).map_or(0., |f| f.hover.unit()) }
     /// The folder icon's scale (rests at 1, bounces when kicked).
     pub(crate) fn pop(&self, id: &str) -> f32 { self.fx.get(id).map_or(1., |f| f.pop.p.max(0.5)) }
+    /// How far a folder's icon shows it open (0 closed – 1 open): its state, or on its way there.
+    pub(crate) fn open_icon(&self, id: &str, open: bool) -> f32 { self.icon_open.get(id).map_or(if open { 1. } else { 0. }, Fade::unit) }
     pub(crate) fn has_children(&self, id: &str) -> bool { self.rows.borrow().parents.contains(id) }
     /// How far the rename field on `id` has faded in (0–1).
     pub(crate) fn rename_in(&self, id: &str) -> f32 { self.rename_fx.as_ref().filter(|(r, _)| r == id).map_or(1., |(_, f)| f.unit()) }
@@ -664,6 +668,13 @@ impl Workspace {
         // Rows that appear at once, without fading in (folding is instant).
         let mut instant: HashSet<String> = HashSet::new();
         if primed {
+            // The icon crossfades about as fast as shadcn's fades (150 ms); at once with reduced motion.
+            if !crate::reduce_motion::on() {
+                for (f, to) in open_now.difference(&fd.was_open).map(|f| (f, 1.)).chain(fd.was_open.difference(&open_now).map(|f| (f, 0.))) {
+                    let from = fd.icon_open.get(f).map_or(1. - to, |a| a.p);
+                    fd.icon_open.insert(f.clone(), QUICK.from(from, to));
+                }
+            }
             for f in open_now.difference(&fd.was_open) {
                 let Some(i) = position(f.as_str()) else { continue };
                 if under(&rows, i).is_empty() { continue; }
@@ -694,6 +705,8 @@ impl Workspace {
             }
         }
         fd.was_open = open_now;
+        // (stepped before the rows, so a list still crossfading an icon is not taken as settled)
+        fd.icon_open.retain(|_, f| { let m = f.step(dt); moving |= m; m });
         // Lifting an open folder closes its rows into the place it left ...
         if let Some(id) = &dragged && let Some(i) = fd.shown.iter().position(|r| &r.entry.id == id) && position(id.as_str()).is_none() {
             let gone = under(&fd.shown, i);

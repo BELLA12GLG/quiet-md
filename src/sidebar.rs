@@ -918,9 +918,12 @@ impl Workspace {
                     .map(|d| match &e.icon {
                     _ if folder => {
                         let s = if key == "doc" { self.folder_drag.pop(&e.id) } else { 1. };
-                        d.child(div().absolute().inset_0().flex().items_center().justify_center().opacity(1. - chevron)
-                            .child(icon(if drop_target { "folder-input" } else { "folder" }, ROW_ICON, Theme::icon())
-                                .with_transformation(Transformation::scale(size(s, s)))))
+                        // Open, the open folder's icon, crossfading with the closed one as it opens and closes (#750).
+                        let o = if drop_target || !toggle { 0. } else if key == "doc" { self.folder_drag.open_icon(&e.id, open) } else if open { 1. } else { 0. };
+                        let face = |name: &'static str, a: f32| div().absolute().inset_0().flex().items_center().justify_center().opacity((1. - chevron) * a)
+                            .child(icon(name, ROW_ICON, Theme::icon()).with_transformation(Transformation::scale(size(s, s))));
+                        d.when(o < 0.995, |d| d.child(face(if drop_target { "folder-input" } else { "folder" }, 1. - o)))
+                            .when(o > 0.005, |d| d.child(face("folder-open", o)))
                         .when(chevron > 0.005, |d| d.child(div().absolute().inset_0().flex().items_center().justify_center().opacity(chevron)
                             .child(icon("disclosure", ROW_ICON, Theme::icon())
                                 .with_transformation(Transformation::rotate(radians(if open { std::f32::consts::FRAC_PI_2 } else { 0. }))))))
