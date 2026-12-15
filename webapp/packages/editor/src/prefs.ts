@@ -38,6 +38,7 @@ export function themeType(look: string): ThemeType {
   if (had) return had;
   const probe = document.createElement("div");
   probe.className = `q-editor q-look-${look}`;
+  probe.dataset.docTheme = look;
   probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;width:0;height:0;overflow:hidden";
   const h1 = document.createElement("div"); h1.className = "q-heading q-h1"; probe.appendChild(h1);
   document.body.appendChild(probe);

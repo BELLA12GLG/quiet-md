@@ -561,6 +561,80 @@
 .q-look-feishu .q-tbl th { background: var(--q-table-header); }
 .q-look-feishu .q-tbl .q-text { min-height: 22px; }
 
+/* ── Notion and Obsidian looks (assets/themes/notion.css, obsidian.css): drawn from the theme's tokens
+   (@quiet/ui tokens.css [data-doc-theme=…], tools/web-tokens from the same sheets, dark ones through
+   theme::adapt), so one set of rules serves both; Craft above is the base. The dark selectors only
+   outrank the Craft dark block: the tokens turn dark themselves on [data-theme=dark]. ── */
+.q-look-notion, .q-look-obsidian, :is(.q-look-notion, .q-look-obsidian).q-dark,
+.dark :is(.q-look-notion, .q-look-obsidian), [data-theme="dark"] :is(.q-look-notion, .q-look-obsidian) {
+  --q-page: var(--doc-page-bg);
+  --q-text: var(--doc-page-color);
+  --q-caption: var(--doc-quote-color);
+  --q-link: var(--doc-a-color);
+  --q-link-hover: var(--doc-a-hover);
+  --q-primary: var(--doc-task-checked);
+  --q-selection: var(--doc-selection);
+  --q-quote-bar: var(--doc-quote-bar-color);
+  --q-todo-done: var(--doc-done-color);
+  --q-todo-box: var(--doc-task-border);
+  --q-chip: var(--doc-code-bg);
+  --q-chip-border: var(--doc-code-border);
+  --q-code-bg: var(--doc-pre-bg);
+  --q-code-border: var(--doc-pre-border);
+  --q-code-gutter: var(--doc-pre-gutter);
+  --q-code-number: var(--doc-pre-number-color);
+  --q-code-text: var(--doc-pre-color);
+  --q-table-line: var(--doc-table-line);
+  --q-table-header: var(--doc-th-bg);
+  --q-callout-bg: var(--doc-callout-bg-light-gray);
+  --q-callout-border: var(--doc-callout-border-gray);
+  --q-body: var(--doc-page-size); --q-body-line: var(--doc-page-line); --q-gap: var(--doc-p-gap);
+  --q-font: var(--doc-page-font), "Quiet Han", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --q-mono: var(--doc-pre-font);
+  --q-width: var(--doc-page-width);
+  --q-title-size: var(--doc-title-size); --q-title-line: var(--doc-title-line);
+  --q-c-gray: var(--doc-text-gray); --q-c-red: var(--doc-text-red); --q-c-orange: var(--doc-text-orange); --q-c-yellow: var(--doc-text-yellow); --q-c-green: var(--doc-text-green); --q-c-blue: var(--doc-text-blue); --q-c-purple: var(--doc-text-purple);
+  --q-h-gray: var(--doc-highlight-light-gray); --q-h-red: var(--doc-highlight-light-red); --q-h-orange: var(--doc-highlight-light-orange); --q-h-yellow: var(--doc-highlight-light-yellow); --q-h-green: var(--doc-highlight-light-green); --q-h-blue: var(--doc-highlight-light-blue); --q-h-purple: var(--doc-highlight-light-purple);
+  --q-H-gray: var(--doc-highlight-gray); --q-H-red: var(--doc-highlight-red); --q-H-orange: var(--doc-highlight-orange); --q-H-yellow: var(--doc-highlight-yellow); --q-H-green: var(--doc-highlight-green); --q-H-blue: var(--doc-highlight-blue); --q-H-purple: var(--doc-highlight-purple);
+  --q-b-gray: var(--doc-bg-light-gray); --q-b-red: var(--doc-bg-light-red); --q-b-orange: var(--doc-bg-light-orange); --q-b-yellow: var(--doc-bg-light-yellow); --q-b-green: var(--doc-bg-light-green); --q-b-blue: var(--doc-bg-light-blue); --q-b-purple: var(--doc-bg-light-purple);
+  --q-B-gray: var(--doc-bg-medium-gray); --q-B-red: var(--doc-bg-medium-red); --q-B-orange: var(--doc-bg-medium-orange); --q-B-yellow: var(--doc-bg-medium-yellow); --q-B-green: var(--doc-bg-medium-green); --q-B-blue: var(--doc-bg-medium-blue); --q-B-purple: var(--doc-bg-medium-purple);
+  --q-k-gray: var(--doc-callout-border-gray); --q-k-red: var(--doc-callout-border-red); --q-k-orange: var(--doc-callout-border-orange); --q-k-yellow: var(--doc-callout-border-yellow); --q-k-green: var(--doc-callout-border-green); --q-k-blue: var(--doc-callout-border-blue); --q-k-purple: var(--doc-callout-border-purple);
+  caret-color: var(--doc-page-caret);
+}
+.q-look-notion .q-root, .q-look-obsidian .q-root { caret-color: var(--doc-page-caret); }
+.q-look-notion .q-title, .q-look-obsidian .q-title { font-family: var(--doc-title-font), var(--q-font); font-weight: var(--doc-title-weight); color: var(--doc-title-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-h1 { --q-hs: var(--doc-h1-size); --q-hl: var(--doc-h1-line); margin: var(--doc-h1-mt) 0 var(--doc-h1-mb); font-weight: var(--doc-h1-weight); font-family: var(--doc-h1-font); color: var(--doc-h1-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-h2 { --q-hs: var(--doc-h2-size); --q-hl: var(--doc-h2-line); margin: var(--doc-h2-mt) 0 var(--doc-h2-mb); font-weight: var(--doc-h2-weight); font-family: var(--doc-h2-font); color: var(--doc-h2-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-h3 { --q-hs: var(--doc-h3-size); --q-hl: var(--doc-h3-line); margin: var(--doc-h3-mt) 0 var(--doc-h3-mb); font-weight: var(--doc-h3-weight); font-family: var(--doc-h3-font); color: var(--doc-h3-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-h4 { --q-hs: var(--doc-h4-size); --q-hl: var(--doc-h4-line); margin: var(--doc-h4-mt) 0 var(--doc-h4-mb); font-weight: var(--doc-h4-weight); font-family: var(--doc-h4-font); color: var(--doc-h4-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-h5 { --q-hs: var(--doc-h5-size); --q-hl: var(--doc-h5-line); margin: var(--doc-h5-mt) 0 var(--doc-h5-mb); font-weight: var(--doc-h5-weight); font-family: var(--doc-h5-font); color: var(--doc-h5-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-h6 { --q-hs: var(--doc-h6-size); --q-hl: var(--doc-h6-line); margin: var(--doc-h6-mt) 0 var(--doc-h6-mb); font-weight: var(--doc-h6-weight); font-family: var(--doc-h6-font); color: var(--doc-h6-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-h7 { --q-hs: var(--doc-h7-size); --q-hl: var(--doc-h7-line); margin: var(--doc-h7-mt) 0 var(--doc-h7-mb); font-weight: var(--doc-h7-weight); font-family: var(--doc-h7-font); color: var(--doc-h7-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-h8 { --q-hs: var(--doc-h8-size); --q-hl: var(--doc-h8-line); margin: var(--doc-h8-mt) 0 var(--doc-h8-mb); font-weight: var(--doc-h8-weight); font-family: var(--doc-h8-font); color: var(--doc-h8-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-h9 { --q-hs: var(--doc-h9-size); --q-hl: var(--doc-h9-line); margin: var(--doc-h9-mt) 0 var(--doc-h9-mb); font-weight: var(--doc-h9-weight); font-family: var(--doc-h9-font); color: var(--doc-h9-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-b { font-weight: var(--doc-strong-weight); color: var(--doc-strong-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-i { color: var(--doc-em-color, inherit); }
+:is(.q-look-notion, .q-look-obsidian) .q-a { text-decoration-line: var(--doc-a-underline); text-decoration-color: var(--doc-a-underline-color); text-underline-offset: 2px; }
+:is(.q-look-notion, .q-look-obsidian) .q-code-i { color: var(--doc-code-color); border-radius: var(--doc-code-radius); padding: 0.1em var(--doc-code-pad); }
+/* quote: the theme's bar width and indent, its text colour and slant */
+:is(.q-look-notion, .q-look-obsidian) .q-quote { padding-left: var(--doc-quote-indent); color: var(--doc-quote-color); font-style: var(--doc-quote-italic); }
+:is(.q-look-notion, .q-look-obsidian) .q-quote::before { width: var(--doc-quote-bar); border-radius: 0; }
+:is(.q-look-notion, .q-look-obsidian) .q-quote .q-colored { opacity: 1; }
+/* lists: the theme's indent, its marker colours */
+:is(.q-look-notion, .q-look-obsidian) .q-marker { width: calc(var(--doc-list-indent) - 6px); }
+:is(.q-look-notion, .q-look-obsidian) .q-dot { color: var(--doc-bullet-color); background: currentColor; } /* the token may be inherit */
+:is(.q-look-notion, .q-look-obsidian) .q-dot.q-d1 { background: transparent; border-color: currentColor; }
+:is(.q-look-notion, .q-look-obsidian) .q-num { color: var(--doc-number-color); }
+/* to-do: the theme's box, its checked fill and tick */
+:is(.q-look-notion, .q-look-obsidian) .q-check { width: var(--doc-task-size); height: var(--doc-task-size); margin-top: calc((var(--q-body-line) - var(--doc-task-size)) / 2); border-radius: var(--doc-task-radius); border-color: var(--doc-task-border); }
+:is(.q-look-notion, .q-look-obsidian) .q-check.q-on { background: var(--doc-task-checked); border-color: var(--doc-task-checked); }
+:is(.q-look-notion, .q-look-obsidian) .q-check svg { color: var(--doc-task-check); }
+:is(.q-look-notion, .q-look-obsidian) .q-done > .q-line > .q-text { text-decoration-line: var(--doc-done-strike); text-decoration-thickness: 1px; }
+/* divider: a solid rule of the theme's width and colour (both sheets draw it solid) */
+:is(.q-look-notion, .q-look-obsidian) .q-divider::after { height: var(--doc-hr-width); background: var(--doc-hr-color); }
+/* callout: the theme's radius, padding and border width */
+:is(.q-look-notion, .q-look-obsidian) .q-callout { border-radius: var(--doc-callout-radius); padding: var(--doc-callout-pad-y) var(--doc-callout-pad-x); border-width: var(--doc-callout-border); }
+
 /* code tokens from L3's highlighter (its classes; colours from the document theme's --doc-syntax-*) */
 .qb-hl-comment { color: var(--doc-syntax-comment); } .qb-hl-keyword { color: var(--doc-syntax-keyword); }
 .qb-hl-tag { color: var(--doc-syntax-tag); } .qb-hl-literal { color: var(--doc-syntax-literal); }

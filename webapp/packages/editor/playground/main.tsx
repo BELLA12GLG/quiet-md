@@ -78,7 +78,8 @@ function App() {
 function Playground({ engine }: { engine: Engine }) {
   const [docName, setDoc] = useState(q.get("doc") ?? "all-blocks");
   const [dark, setDark] = useState(q.get("dark") === "1");
-  const [look, setLook] = useState<"feishu" | "craft">(q.get("look") === "craft" ? "craft" : "feishu");
+  const LOOKS = ["feishu", "craft", "notion", "obsidian"] as const;
+  const [look, setLook] = useState<(typeof LOOKS)[number]>(LOOKS.find(l => l === q.get("look")) ?? "feishu");
   // ?rerender=1: a parent that re-renders on every key and every change, passing fresh hooks and
   // onChange each time (as a shell that keeps the caret's line in its state would)
   const rerender = q.get("rerender") === "1";
@@ -116,7 +117,7 @@ function Playground({ engine }: { engine: Engine }) {
       <div id="bar">
         <select value={docName} onChange={e => { setDoc(e.target.value); history.replaceState(null, "", `?doc=${e.target.value}${dark ? "&dark=1" : ""}`) }}>{Object.keys(DOCS).map(d => <option key={d}>{d}</option>)}</select>
         <button onClick={() => setDark(!dark)}>{dark ? "light" : "dark"}</button>
-        <button onClick={() => setLook(look === "feishu" ? "craft" : "feishu")}>{look === "feishu" ? "craft" : "feishu"}</button>
+        <select value={look} onChange={e => setLook(e.target.value as typeof look)}>{LOOKS.map(l => <option key={l}>{l}</option>)}</select>
       </div>
     </>
   );
