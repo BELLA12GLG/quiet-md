@@ -30,13 +30,18 @@ export function watchKeyboard(onChange?: (s: KeyboardState) => void): () => void
     if (vk && vk.boundingRect.height > 0) inset = Math.round(vk.boundingRect.height);
     const up = inset >= MIN_KEYBOARD || (focusedEditable() && matchMedia("(pointer: coarse)").matches && layout < screenHeight() * 0.7);
     const bottom = Math.round(top + h);
-    const key = `${inset}/${bottom}/${up}`;
+    // Left and width too: a page that overflows sideways widens the layout viewport (and with it a
+    // `left:0;right:0` fixed bar) past the screen on Chrome for Android; the bar spans what is seen.
+    const left = vv ? Math.round(vv.offsetLeft) : 0, width = vv ? Math.round(vv.width) : window.innerWidth;
+    const key = `${inset}/${bottom}/${up}/${left}/${width}`;
     if (key !== last) {
       last = key;
       html.style.setProperty("--keyboard-inset", `${up ? inset : 0}px`);
       html.style.setProperty("--visual-bottom", `${up ? bottom : layout}px`);
       html.style.setProperty("--visual-height", `${Math.round(h)}px`);
       html.style.setProperty("--visual-top", `${Math.round(top)}px`);
+      html.style.setProperty("--visual-left", `${left}px`);
+      html.style.setProperty("--visual-width", `${width}px`);
     }
     if (up) html.dataset.keyboard = "up"; else delete html.dataset.keyboard;
     onChange?.({ inset: up ? inset : 0, up, viewportHeight: h, viewportTop: top, bottom });

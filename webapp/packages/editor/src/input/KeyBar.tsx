@@ -136,8 +136,8 @@ export function KeyBar(p: KeyBarProps) {
     <div role="toolbar" aria-label={t("键盘工具栏")} data-keybar
       onPointerDown={keep} onMouseDown={keep}
       // Hung off the visible area's bottom (iOS pans the visual viewport over a fixed layout one).
-      style={{ top: p.force && !kb.up ? undefined : `calc(var(--visual-bottom, 100dvh) - ${KEY_BAR_H}px)`, bottom: p.force && !kb.up ? 0 : undefined, height: KEY_BAR_H }}
-      className="fixed inset-x-0 z-50 flex items-center gap-0.5 border-t border-border bg-background px-1.5 pb-[env(safe-area-inset-bottom,0px)]">
+      style={{ top: p.force && !kb.up ? undefined : `calc(var(--visual-bottom, 100dvh) - ${KEY_BAR_H}px)`, bottom: p.force && !kb.up ? 0 : undefined, left: "var(--visual-left, 0px)", width: "var(--visual-width, 100%)", height: KEY_BAR_H }}
+      className="fixed z-50 flex items-center gap-0.5 border-t border-border bg-background px-1.5 pb-[env(safe-area-inset-bottom,0px)]">
       <div className="flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
         <span ref={aa} className="contents">
           <Tool label={t("格式")} text="Aa" on={format} popup onPress={() => setFormat(f => !f)} />

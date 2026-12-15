@@ -131,6 +131,17 @@ test("Chinese pinyin: compose and pick a word", async ({ page, browserName }) =>
   expect(log.every(t => !/[a-z]/.test(t))).toBe(true);
 });
 
+test("iOS 26 order: the pick deleted and inserted before compositionend, Return confirming kana", async ({ page }) => {
+  await caret(page, 1, 0);
+  await fakeCompose(page, ["n", "ni", "ni hao"], "你好", "ios26");
+  await fakeCompose(page, ["か", "かん", "かんじ"], "感じ", "ios26");
+  await fakeCompose(page, ["を"], "を", "ios26");
+  expect(await texts(page)).toEqual(["你好感じを"]);
+  await same(page);
+  const log = await page.evaluate(() => window.__q.session.log.filter(o => o.op === "replaceInBlock").map(o => (o as { text: string }).text));
+  expect(log.every(t => !/[a-zぁ-ん]{2}/.test(t) || t === "を")).toBe(true);
+});
+
 test("Japanese: kana composed, converted to kanji", async ({ page, browserName }) => {
   await caret(page, 1, 0);
   if (browserName === "chromium") {

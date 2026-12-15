@@ -28,7 +28,7 @@ export async function cdpCompose(cdp: CDPSession, steps: string[], commit: strin
   if (commit !== null) await cdp.send("Input.insertText", { text: commit });
 }
 
-export type Order = "chrome" | "safari" | "firefox";
+export type Order = "chrome" | "safari" | "firefox" | "ios26";
 
 /** A scripted composition for engines without a CDP IME (WebKit, Firefox): the events and DOM writes
  *  in the order that engine's IME sends them, the DOM edited as the engine edits it (the marked text
@@ -71,6 +71,17 @@ export async function fakeCompose(p: Page, steps: string[], commit: string, orde
       ev("beforeinput", { inputType: "insertFromComposition", data: commit, isComposing: false });
       put(commit as string);
       ev("input", { inputType: "insertFromComposition", data: commit, isComposing: false });
+    } else if (order === "ios26") {
+      // iOS 26 Safari, measured on the simulator with the system pinyin and kana keyboards: the
+      // marked text deleted and the pick inserted while still composing, compositionend last.
+      ev("beforeinput", { inputType: "deleteCompositionText", data: null, isComposing: true });
+      text.replaceData(start, len, ""); len = 0;
+      sel.setBaseAndExtent(text, start, text, start);
+      ev("input", { inputType: "deleteCompositionText", data: null, isComposing: true });
+      ev("beforeinput", { inputType: "insertFromComposition", data: commit, isComposing: true });
+      put(commit as string);
+      ev("input", { inputType: "insertFromComposition", data: commit, isComposing: true });
+      ev("compositionend", { data: commit });
     } else if (order === "firefox") {
       // Gecko: the committing input before compositionend.
       ev("beforeinput", { inputType: "insertCompositionText", data: commit, isComposing: true });

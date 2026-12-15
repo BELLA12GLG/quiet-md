@@ -51,8 +51,8 @@ function Bench() {
       <div id="editor" ref={ref} />
       {q.get("debug") !== "0" && (
         <div className="mt-6 space-y-2 border-t border-border pt-3 text-[12px] text-muted-foreground">
-          <div id="model" className="font-mono whitespace-pre-wrap">{model.map((t, i) => `${i + 1}. ${JSON.stringify(t)}`).join("\n")}</div>
-          <div id="trace" className="font-mono whitespace-pre-wrap opacity-70">{trace.join("\n")}</div>
+          <div id="model" className="font-mono whitespace-pre-wrap [overflow-wrap:anywhere]">{model.map((t, i) => `${i + 1}. ${JSON.stringify(t)}`).join("\n")}</div>
+          <div id="trace" className="font-mono whitespace-pre-wrap [overflow-wrap:anywhere] opacity-70">{trace.join("\n")}</div>
         </div>
       )}
       {ctl && <KeyBar controller={ctl.controller} session={ctl.session} root={ref.current!} force={q.get("bar") === "1"} />}
