@@ -1,4 +1,4 @@
-// The editor playground: ?doc=all-blocks|writing|writing-zh|tables-zh|long|empty, ?dark=1, ?engine=mock.
+// The editor playground: ?doc=all-blocks|writing|writing-zh|tables-zh|long|empty, ?dark=1, ?look=craft (default feishu), ?unfold=1, ?engine=mock.
 // Until crates/web-core (L1) lands it runs on the mock DocSession in ./mock.
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -34,6 +34,7 @@ const DOCS: Record<string, () => string> = {
 function App() {
   const [docName, setDoc] = useState(q.get("doc") ?? "all-blocks");
   const [dark, setDark] = useState(q.get("dark") === "1");
+  const [look, setLook] = useState<"feishu" | "craft">(q.get("look") === "craft" ? "craft" : "feishu");
   const session: DocSession = useMemo(() => {
     const s = mockEngine.open(new TextEncoder().encode(DOCS[docName]!()), "xml", docName);
     if (q.get("unfold") === "1") { const walk = (ids: number[]) => { for (const id of ids) { const b = s.block(id); if (b.folded) s.exec({ op: "toggleFold", block: id }); walk(b.children) } }; walk(s.roots()) }
@@ -43,10 +44,11 @@ function App() {
   document.body.classList.toggle("dark", dark);
   return (
     <>
-      <Editor key={docName} session={session} dark={dark} />
+      <Editor key={docName} session={session} dark={dark} look={look} />
       <div id="bar">
         <select value={docName} onChange={e => { setDoc(e.target.value); history.replaceState(null, "", `?doc=${e.target.value}${dark ? "&dark=1" : ""}`) }}>{Object.keys(DOCS).map(d => <option key={d}>{d}</option>)}</select>
         <button onClick={() => setDark(!dark)}>{dark ? "light" : "dark"}</button>
+        <button onClick={() => setLook(look === "feishu" ? "craft" : "feishu")}>{look === "feishu" ? "craft" : "feishu"}</button>
       </div>
     </>
   );

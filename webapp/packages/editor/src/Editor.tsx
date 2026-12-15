@@ -26,6 +26,8 @@ export interface EditorProps {
   backend?: Backend | null;
   docPath?: string | null;
   dark?: boolean;
+  /** The document's look (设置 › 外观 › 文档风格): "feishu", the desktop's default for new libraries, or "craft". */
+  look?: "feishu" | "craft";
   /** The input layer (L12's `src/input`); the editor's basic one until it lands. */
   input?: InputController;
   onChange?: (c: Change) => void;
@@ -34,7 +36,10 @@ export interface EditorProps {
 
 const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
 
-export function Editor({ session, backend = null, docPath = null, dark = false, input = basicInput, onChange, className }: EditorProps) {
+/** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
+const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
+
+export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", input = basicInput, onChange, className }: EditorProps) {
   const store = useMemo(() => new EditorStore(session), [session]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -88,7 +93,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
    *  queued: a key pressed right after an arrow arrives first). */
   const syncFromDom = () => {
     const root = rootRef.current;
-    if (!root || composing.current.on || dragging.current || store.extra) return;
+    if (!root || composing.current.on || dragging.current || store.extra || inField()) return;
     const s = getSelection();
     if (!s?.rangeCount || !root.contains(s.anchorNode)) return;
     const dom = readDomSelection(root);
@@ -105,20 +110,20 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   }, [store, decorate]);
 
   const api: EditorApi = useMemo(() => ({
-    store, session, backend, docPath, dark,
+    store, session, backend, docPath, dark, look,
     root: () => rootRef.current,
     exec,
     group(f) { session.exec({ op: "beginGroup" }); try { f() } finally { session.exec({ op: "endGroup" }) } },
     selectBlocks(ids) { exec({ op: "select", selection: session.selection(), extra: { blocks: ids } }) },
     caretTo(p) { exec({ op: "select", selection: { anchor: p, head: p }, extra: null }) },
     focus() { rootRef.current?.focus({ preventScroll: true }); decorate(session.selection(), true) },
-  }), [store, session, backend, docPath, dark, exec, decorate]);
+  }), [store, session, backend, docPath, dark, look, exec, decorate]);
 
   // —— selection from the DOM ——
   useEffect(() => {
     const onSel = () => {
       const root = rootRef.current;
-      if (!root || composing.current.on || dragging.current) return;
+      if (!root || composing.current.on || dragging.current || inField()) return;
       const dom = readDomSelection(root);
       if (!dom) return;
       const cur = session.selection();
@@ -411,7 +416,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
   return (
     <Ctx.Provider value={api}>
-      <div ref={wrapRef} className={`q-editor${dark ? " q-dark" : ""} ${className ?? ""}`} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
+      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
         {session.cover() && <Cover api={api} src={session.cover()!} />}
         <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
           role="textbox" aria-multiline aria-label={t("文档")}
@@ -460,6 +465,6 @@ function same(a: Selection, b: Selection) {
 function Cover({ api, src }: { api: EditorApi; src: string }) {
   const [url, setUrl] = useState<string | null>(/^(https?:|blob:|data:)/.test(src) ? src : null);
   useEffect(() => { if (!url && api.backend && api.docPath) void api.backend.assetUrl(api.docPath, src).then(setUrl, () => {}) }, [src]);
-  if (!url) return null;
-  return <div className="q-cover" contentEditable={false} style={{ backgroundImage: `url(${JSON.stringify(url)})` }} />;
+  // a cover that can't be shown keeps its place, grey, as on the desktop
+  return <div className="q-cover" contentEditable={false} style={url ? { backgroundImage: `url(${JSON.stringify(url)})` } : undefined} />;
 }

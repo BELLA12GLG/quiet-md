@@ -70,7 +70,7 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
   const [ki, kc] = b ? kindIcon(b.kind) : ["type", "#336df4"];
   return (
     <>
-      <div ref={ref} className={`q-editor-portal${api.dark ? " q-dark" : ""}`} style={{ position: "fixed", left: pos?.x ?? -9999, top: pos?.y ?? -9999, zIndex: 55 }} onMouseDown={e => e.preventDefault()}>
+      <div ref={ref} className={`q-editor-portal q-look-${api.look}${api.dark ? " q-dark" : ""}`} style={{ position: "fixed", left: pos?.x ?? -9999, top: pos?.y ?? -9999, zIndex: 55 }} onMouseDown={e => e.preventDefault()}>
         <div className="q-toolbar" role="toolbar" style={{ height: BAR_H }}>
           {b && <>
             <ToolButton label={t("转换为")} width={44} onClick={e => open("turn", e)} pressed={menu === "turn"}><Icon name={ki} size={16} color={kc} /><Icon name="chevron-down" size={12} style={{ opacity: 0.6 }} /></ToolButton>
@@ -95,7 +95,7 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
         </div>
       </div>
       {menu && menuAnchor && (
-        <Popover anchor={menuAnchor} onClose={() => setMenu(null)} width={menu === "turn" ? 224 : menu === "color" ? 230 : 200} dark={api.dark}>
+        <Popover anchor={menuAnchor} onClose={() => setMenu(null)} width={menu === "turn" ? 224 : menu === "color" ? 230 : 200} dark={api.dark} look={api.look}>
           {menu === "turn" && TURN_INTO.map(a => <MenuItem key={a.id} icon={a.icon} iconColor={a.color} label={t(a.label)} selected={!!b && (a.id === b.kind.t || (b.kind.t === "heading" && a.id === `h${b.kind.level}`))} onSelect={() => { a.run(api); setMenu(null) }} />)}
           {menu === "align" && ALIGNS.map(a => <MenuItem key={a.id} icon={a.icon} label={t(a.label)} selected={b?.align === a.id} onSelect={() => { api.exec({ op: "setAlign", align: a.id }); setMenu(null) }} />)}
           {menu === "color" && <ColorPanel api={api} onDone={() => setMenu(null)} />}

@@ -18,6 +18,7 @@ export interface EditorApi {
   caretTo(p: Pos): void;
   focus(): void;
   readonly dark: boolean;
+  readonly look: "feishu" | "craft";
 }
 
 /** The input layer's view of the editor (L12 owns `src/input/`: beforeinput, composition,

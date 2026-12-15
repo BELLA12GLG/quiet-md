@@ -1,7 +1,7 @@
 // Blocks as DOM. Each block is a memo component that reads its RenderBlock when its version moves;
 // a list of siblings redraws only on structure (or numbering / fold) changes. Classes and metrics
 // follow the desktop (styles.css); `data-block` marks a block's frame, `data-text` its text.
-import { createContext, memo, useContext, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import type { BlockId, BlockKind, InlineObject, RenderBlock, Span } from "@quiet/core";
 import type { EditorApi } from "./api";
 import { registry } from "./registry";
@@ -54,7 +54,7 @@ function ObjPlaceholder({ o }: { o: InlineObject }) {
   switch (o.t) {
     case "equation": return <span className="q-obj-ph" style={{ fontFamily: "var(--q-mono)" }}>{o.latex}</span>;
     case "docLink": return <span className="q-a">📄 {o.title}</span>;
-    case "footnote": return <sup className="q-a">[{o.id}]</sup>;
+    case "footnote": return <sup className="q-a q-fn">{o.id}</sup>;
     case "file": return <span className="q-obj-ph">📎 {o.file.name}</span>;
     case "button": return <span className="q-obj-ph">{o.text}</span>;
     case "reminder": return <span className="q-obj-ph">⏰ {new Date(o.expire).toLocaleDateString()}</span>;
@@ -165,10 +165,10 @@ export function kindIcon(k: BlockKind): [string, string] {
   return KIND_ICON[k.t] ?? ["doc", "#336df4"];
 }
 
-function Fold({ b, line }: { b: RenderBlock; line?: number }) {
+function Fold({ b, line }: { b: RenderBlock; line?: string }) {
   const api = useContext(Ctx);
   return (
-    <button type="button" contentEditable={false} className={`q-fold${b.folded ? " q-folded" : ""}`} style={line ? ({ "--q-fl": `${line}px` } as CSSProperties) : undefined} tabIndex={-1}
+    <button type="button" contentEditable={false} className={`q-fold${b.folded ? " q-folded" : ""}`} style={line ? ({ "--q-fl": line } as CSSProperties) : undefined} tabIndex={-1}
       onMouseDown={e => { e.preventDefault(); api.exec({ op: "toggleFold", block: b.id }) }} aria-label={b.folded ? t("展开") : t("折叠")}
       dangerouslySetInnerHTML={{ __html: ICON_TRI }} />
   );
@@ -206,7 +206,7 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: Bl
       return <div {...common} className={cls.join(" ")}><div className="q-line">{foldable && <Fold b={b} />}<Text id={id} spans={b.spans} ph={t("输入“/”快速插入内容")} /></div>{kids}</div>;
     case "heading": {
       cls.push("q-heading", `q-h${k.level}`);
-      return <div {...common} className={cls.join(" ")}><div className="q-line">{foldable && <Fold b={b} line={[0, 27, 25, 24, 25][k.level] ?? 22} />}{label && <span className="q-seq" contentEditable={false}>{label}</span>}<Text id={id} spans={b.spans} ph={`H${k.level}`} /></div>{kids}</div>;
+      return <div {...common} className={cls.join(" ")}><div className="q-line">{foldable && <Fold b={b} line="var(--q-hl)" />}{label && <span className="q-seq" contentEditable={false}>{label}</span>}<Text id={id} spans={b.spans} ph={`H${k.level}`} /></div>{kids}</div>;
     }
     case "bullet":
       return <div {...common} className={cls.join(" ")}><div className="q-line">{foldable && <Fold b={b} />}<span className="q-marker q-bullet-m" contentEditable={false}><span className={`q-dot q-d${depth % 3}`} /></span><Text id={id} spans={b.spans} /></div>{kids}</div>;
@@ -241,18 +241,28 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden }: { id: Bl
       const code = b.spans.map(s => s.text).join("");
       const hl = registry.highlighter()?.(code, k.lang);
       const lines = code.split("\n").length;
+      const plain = !k.lang || k.lang === "plaintext" || k.lang === "Plain Text";
+      // Header (render.rs code_block): the fold triangle at 6/7, the name (its caption, else the language,
+      // else 代码块) at the gutter + 10, then the toolbar right-aligned, shown on hover or while editing.
+      const sep = <span className="q-code-sep" />;
       return (
         <div {...common} className={cls.join(" ")}>
           <div className="q-code-head" contentEditable={false}>
-            <button type="button" className="q-lang" tabIndex={-1}>{langName(k.lang)}</button>
-            <button type="button" tabIndex={-1} onMouseDown={e => { e.preventDefault(); api.exec({ op: "setBlock", block: id, kind: { ...k, wrap: !k.wrap } }) }}>{k.wrap ? t("取消换行") : t("自动换行")}</button>
-            <button type="button" tabIndex={-1} onMouseDown={e => { e.preventDefault(); void navigator.clipboard?.writeText(code) }}>{t("复制")}</button>
+            <CodeCaption b={b} name={k.caption ?? (plain ? t("代码块") : langName(k.lang))} />
+            <div className="q-code-tools">
+              {b.folded
+                ? <span className="q-code-langlabel">{langName(k.lang || "plaintext")}{sep}</span>
+                : <button type="button" className="q-lang" tabIndex={-1}><span>{langName(k.lang || "plaintext")}</span><Icon name="caret-down" size={14} />{sep}</button>}
+              {!b.folded && <button type="button" tabIndex={-1} onMouseDown={e => { e.preventDefault(); api.exec({ op: "setBlock", block: id, kind: { ...k, wrap: !k.wrap } }) }}><Icon name="wrap-text" size={14} />{k.wrap ? t("取消换行") : t("自动换行")}{sep}</button>}
+              <button type="button" tabIndex={-1} onMouseDown={e => { e.preventDefault(); void navigator.clipboard?.writeText(code) }}><Icon name="copy" size={14} />{t("复制")}</button>
+            </div>
           </div>
-          <div className="q-code-body">
+          <button type="button" className="q-code-fold" contentEditable={false} tabIndex={-1} aria-label={b.folded ? t("展开") : t("折叠")}
+            onMouseDown={e => { e.preventDefault(); api.exec({ op: "toggleFold", block: id }) }}><span><Icon name={b.folded ? "code-fold-right" : "code-fold-down"} size={12} /></span></button>
+          {!b.folded && <div className="q-code-body">
             {k.lines && <div className="q-gutter" contentEditable={false}>{Array.from({ length: lines }, (_, i) => <div key={i}>{i + 1}</div>)}</div>}
             <Text id={id} spans={b.spans} highlight={hl ?? undefined} tag="pre" />
-          </div>
-          {k.caption && <div className="q-code-cap" contentEditable={false}>{k.caption}</div>}
+          </div>}
         </div>
       );
     }
@@ -286,6 +296,7 @@ function BasicTable({ b }: { b: RenderBlock }) {
   const k = b.kind as Extract<BlockKind, { t: "table" }>;
   return (
     <div className="q-table-wrap">
+      {k.caption && <div className="q-tbl-cap" style={{ width: k.colWidths.reduce((a, w) => a + w, 0) || undefined }}>{k.caption}</div>}
       <table className="q-tbl" style={{ width: k.colWidths.reduce((a, w) => a + w, 0) || undefined }}>
         <colgroup>{k.colWidths.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
         <tbody>
@@ -300,7 +311,6 @@ function BasicTable({ b }: { b: RenderBlock }) {
           ))}
         </tbody>
       </table>
-      {k.caption && <div className="q-tbl-cap">{k.caption}</div>}
     </div>
   );
 }
@@ -314,5 +324,39 @@ function SlotPlaceholder({ b }: { b: RenderBlock }) {
 
 const LANGS: Record<string, string> = { plaintext: "Plain Text", rust: "Rust", bash: "Bash", python: "Python", javascript: "JavaScript", typescript: "TypeScript", html: "HTML", css: "CSS", json: "JSON", mermaid: "Mermaid", go: "Go", java: "Java", c: "C", cpp: "C++", sql: "SQL", yaml: "YAML", markdown: "Markdown", swift: "Swift", kotlin: "Kotlin" };
 function langName(l: string) { return LANGS[l] ?? l }
+
+/** The code block's name (caption.rs): a one-line field showing the caption, or the language / 代码块 when
+ *  there is none; typing sets the caption, emptied it goes back to the language. Its keys stay out of the page. */
+function CodeCaption({ b, name }: { b: RenderBlock; name: string }) {
+  const api = useContext(Ctx);
+  const k = b.kind as Extract<BlockKind, { t: "code" }>;
+  const ref = useRef<HTMLInputElement>(null);
+  const live = useRef({ api, b, k, name });
+  live.current = { api, b, k, name };
+  const commit = () => {
+    const { api, b, k, name } = live.current, v = ref.current!.value.trim();
+    const caption = v === "" || v === name && k.caption == null ? null : v;
+    if (caption !== (k.caption ?? null)) api.exec({ op: "setBlock", block: b.id, kind: { ...k, caption } });
+  };
+  // Native listeners: the page's own (the InputController's beforeinput on the root, its keys) sit on
+  // ancestors and would take the field's typing for the document's, so nothing leaves the field.
+  useEffect(() => {
+    const el = ref.current!, stop = (e: Event) => e.stopPropagation();
+    const key = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      if (e.isComposing || !(e.key === "Enter" || e.key === "ArrowDown" || e.key === "Escape")) return;
+      e.preventDefault();
+      commit();
+      const { api, b } = live.current;
+      if (!b.folded) api.caretTo({ block: b.id, offset: 0 }); else el.blur();
+    };
+    const kinds = ["beforeinput", "input", "keyup", "keypress", "compositionstart", "compositionupdate", "compositionend", "paste", "copy", "cut", "pointerdown", "mousedown"];
+    for (const k of kinds) el.addEventListener(k, stop);
+    el.addEventListener("keydown", key);
+    return () => { for (const k of kinds) el.removeEventListener(k, stop); el.removeEventListener("keydown", key) };
+  }, []);
+  useEffect(() => { if (document.activeElement !== ref.current) ref.current!.value = name }, [name]);
+  return <input ref={ref} className="q-code-name" defaultValue={name} placeholder={t("请输入代码块名称")} spellCheck={false} onBlur={commit} />;
+}
 
 export { Icon };

@@ -34,8 +34,8 @@ export function place(anchor: Anchor, size: { w: number; h: number }, side: Side
   return { x, y, side };
 }
 
-export function Popover({ anchor, side = "bottom", align = "start", offset = 4, onClose, children, width, className, dark, style }: {
-  anchor: Anchor; side?: Side; align?: "start" | "center" | "end"; offset?: number; onClose?: () => void; children: ReactNode; width?: number; className?: string; dark?: boolean; style?: CSSProperties;
+export function Popover({ anchor, side = "bottom", align = "start", offset = 4, onClose, children, width, className, dark, look, style }: {
+  anchor: Anchor; side?: Side; align?: "start" | "center" | "end"; offset?: number; onClose?: () => void; children: ReactNode; width?: number; className?: string; dark?: boolean; look?: string; style?: CSSProperties;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -53,7 +53,7 @@ export function Popover({ anchor, side = "bottom", align = "start", offset = 4, 
     return () => { clearTimeout(t); window.removeEventListener("pointerdown", down, true); window.removeEventListener("keydown", key, true) };
   }, [onClose]);
   return createPortal(
-    <div ref={ref} className={`q-editor-portal${dark ? " q-dark" : ""}`} style={{ position: "fixed", left: pos?.x ?? -9999, top: pos?.y ?? -9999, zIndex: 60 }} onMouseDown={e => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault() }}>
+    <div ref={ref} className={`q-editor-portal q-look-${look ?? "feishu"}${dark ? " q-dark" : ""}`} style={{ position: "fixed", left: pos?.x ?? -9999, top: pos?.y ?? -9999, zIndex: 60 }} onMouseDown={e => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault() }}>
       <div className={`q-pop ${className ?? ""}`} style={{ width, ...style }}>{children}</div>
     </div>,
     document.body,

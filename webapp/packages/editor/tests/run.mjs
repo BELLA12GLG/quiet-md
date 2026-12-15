@@ -257,6 +257,19 @@ await check("to-do click toggles", async () => {
   expect(x.includes(`<checkbox done="true">未完成`), x.slice(x.indexOf("<checkbox"), x.indexOf("<checkbox") + 200));
 });
 
+await check("code block name: typed, Enter, caret into the code", async () => {
+  const p = await page("all-blocks&unfold=1");
+  const name = p.locator(".q-code .q-code-name").first();
+  await name.click();
+  await p.keyboard.press(`${mod}+a`);
+  await p.keyboard.type("主函数");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("// ");
+  const x = await xml(p);
+  expect(x.includes(`caption="主函数"`), x.slice(x.indexOf("<pre"), x.indexOf("<pre") + 120));
+  expect(x.includes("<code>// fn main()"), "caret not at the code's start: " + x.slice(x.indexOf("<pre"), x.indexOf("<pre") + 120));
+});
+
 await check("long document: typing stays fast", async () => {
   const p = await page("long");
   await clickEnd(p, "The quick brown fox jumps over the lazy dog 200.");

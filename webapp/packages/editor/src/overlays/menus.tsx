@@ -72,7 +72,7 @@ export function BlockMenu({ api, ids, anchor, onClose }: { api: EditorApi; ids: 
     onClose();
   };
   return (
-    <Popover anchor={anchor} side="bottom" align="start" onClose={onClose} width={256} dark={api.dark}>
+    <Popover anchor={anchor} side="bottom" align="start" onClose={onClose} width={256} dark={api.dark} look={api.look}>
       {(textual || b.kind.t === "code" || b.kind.t === "quote" || b.kind.t === "callout") && <><TurnGrid api={api} current={b} onDone={onClose} /><MenuSep /></>}
       <Sub label={textual ? "缩进和对齐" : "缩进"} icon="indent-increase">
         {textual && ALIGNS.map(a => <MenuItem key={a.id} icon={a.icon} label={t(a.label)} selected={b.align === a.id} onSelect={() => { api.exec({ op: "setAlign", align: a.id }); onClose() }} />)}
@@ -121,7 +121,7 @@ export function SlashMenu({ api, anchor, query, onPick, onClose, index, setIndex
   if (!flat.length) return null;
   let n = basic.length;
   return (
-    <Popover anchor={anchor} side="bottom" align="start" width={256} onClose={onClose} className="q-slash" dark={api.dark}>
+    <Popover anchor={anchor} side="bottom" align="start" width={256} onClose={onClose} className="q-slash" dark={api.dark} look={api.look}>
       {basic.length > 0 && <>
         <MenuLabel>{t("基础")}</MenuLabel>
         {q ? basic.map((a, i) => <Row key={a.id} a={a} on={index === i} pick={onPick} hover={() => setIndex(i)} />) : (
@@ -151,7 +151,7 @@ function Row({ a, on, pick, hover }: { a: Action; on: boolean; pick: (a: Action)
 export function LinkField({ api, anchor, initial, onClose }: { api: EditorApi; anchor: Anchor; initial: string; onClose: () => void }) {
   const [v, setV] = useState(initial);
   return (
-    <Popover anchor={anchor} side="bottom" align="start" width={320} onClose={onClose} dark={api.dark}>
+    <Popover anchor={anchor} side="bottom" align="start" width={320} onClose={onClose} dark={api.dark} look={api.look}>
       <form className="q-link-form" onSubmit={e => { e.preventDefault(); api.exec({ op: "setLink", href: v.trim() ? (/^[a-z]+:|^#|^\//i.test(v.trim()) ? v.trim() : `https://${v.trim()}`) : null }); onClose(); api.focus() }}>
         <Icon name="link" size={16} />
         <input autoFocus className="q-link-input" placeholder={t("粘贴或输入链接")} value={v} onChange={e => setV(e.target.value)} onKeyDown={e => { if (e.key === "Escape") { onClose(); api.focus() } }} />
