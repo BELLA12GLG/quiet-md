@@ -486,6 +486,10 @@ test.describe('弹层几何 (GM)', () => {
     test.skip(isPhone(page), '手机触屏无 hover Tooltip');
     await openApp(page);
     const vp = page.viewportSize()!;
+    // the bubble stands TIP off its trigger: the desktop's design::tooltip gap (ui.rs TIP_GAP, 10 today; the
+    // design audit may make it 4). When the user settles it the tokens are regenerated and @quiet/ui's
+    // TooltipContent sideOffset follows: change this with it.
+    const TIP = 10;
 
     // Left edge tooltip (sidebar button)
     const leftTrig = page.getByTestId('sidebar').locator('[data-slot="tooltip-trigger"]').first();
@@ -496,7 +500,7 @@ test.describe('弹层几何 (GM)', () => {
     const leftTipBox = await getBox(leftTip, 'left tooltip');
     assertInViewport(leftTipBox, vp, 'left tooltip');
     assertDoesNotCoverTrigger(leftTipBox, leftTrigBox, 'left tooltip');
-    assertAdjacentToTrigger(leftTipBox, leftTrigBox, 'left tooltip');
+    assertAdjacentToTrigger(leftTipBox, leftTrigBox, 'left tooltip', TIP);
     await shot(page, info, 'GM-014-tooltip-left');
 
     // Right edge tooltip (top-bar right button)
@@ -508,7 +512,7 @@ test.describe('弹层几何 (GM)', () => {
     const rightTipBox = await getBox(rightTip, 'right tooltip');
     assertInViewport(rightTipBox, vp, 'right tooltip');
     assertDoesNotCoverTrigger(rightTipBox, rightTrigBox, 'right tooltip');
-    assertAdjacentToTrigger(rightTipBox, rightTrigBox, 'right tooltip');
+    assertAdjacentToTrigger(rightTipBox, rightTrigBox, 'right tooltip', TIP);
     await shot(page, info, 'GM-014-tooltip-right');
   });
 });

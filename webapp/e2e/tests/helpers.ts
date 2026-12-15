@@ -217,3 +217,17 @@ export async function newFolder(page: Page, name: string): Promise<string> {
   }
   return '新建文件夹';
 }
+
+/** A settings page's nav row (or 返回): the sidebar's on a desktop; on a phone the nav lives in the
+ *  drawer, as the tree does elsewhere, so the drawer is opened first. */
+export async function settingsNav(page: Page, id: 'back' | 'general' | 'appearance' | 'editing' | 'shortcuts' | 'sync' | 'privacy' | 'trash' | 'changelog' | 'about'): Promise<void> {
+  const row = page.getByTestId(`settings-${id}`);
+  // a closed drawer is only moved off screen (isVisible still says yes): its aria-hidden tells
+  if (isPhone(page) && (await page.getByTestId('drawer').getAttribute('aria-hidden').catch(() => 'true')) !== 'false') {
+    await page.getByTestId('open-sidebar').click();
+    await page.getByTestId('settings-nav').waitFor({ state: 'visible', timeout: 8_000 });
+    await page.waitForTimeout(300);
+  }
+  await row.click();
+  await page.waitForTimeout(400);
+}

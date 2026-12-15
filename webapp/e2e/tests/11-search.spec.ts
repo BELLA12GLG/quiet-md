@@ -8,6 +8,7 @@ import {
   openRowMenu,
   treeRow,
   waitForSave,
+  isPhone,
 } from './helpers';
 
 test.describe('搜索 (SR)', () => {
@@ -15,7 +16,8 @@ test.describe('搜索 (SR)', () => {
     await openApp(page);
     await page.keyboard.press(`${MOD}+j`);
     await page.waitForTimeout(300);
-    const dlg = page.getByTestId('search-dialog').or(page.getByRole('dialog')).first();
+    // a phone's search is a page of its own (search.tsx, as iOS's), a desktop's a dialog
+    const dlg = page.getByTestId('search-dialog').or(page.getByTestId('search-page')).or(page.getByRole('dialog')).first();
     await expect(dlg).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dlg).toBeHidden();
@@ -25,7 +27,7 @@ test.describe('搜索 (SR)', () => {
     await openApp(page);
     await page.getByTestId('open-search').first().click();
     await page.waitForTimeout(300);
-    await expect(page.getByTestId('search-dialog').or(page.getByRole('dialog')).first()).toBeVisible();
+    await expect(page.getByTestId('search-dialog').or(page.getByTestId('search-page')).or(page.getByRole('dialog')).first()).toBeVisible();
   });
 
   test('SR-003 空搜索词时展示最近访问的文档列表', async ({ page }) => {
@@ -70,6 +72,7 @@ test.describe('搜索 (SR)', () => {
   });
 
   test('SR-007 搜索选项「Aa」区分大小写开关', async ({ page }) => {
+    test.skip(isPhone(page), '手机搜索页只有「取消」，没有 Aa / ab / T（search.tsx，同 iOS）');
     await openApp(page);
     await page.keyboard.press(`${MOD}+j`);
     await page.waitForTimeout(250);
@@ -82,6 +85,7 @@ test.describe('搜索 (SR)', () => {
   });
 
   test('SR-008 搜索选项「ab」全词匹配开关', async ({ page }) => {
+    test.skip(isPhone(page), '手机搜索页只有「取消」，没有 Aa / ab / T（search.tsx，同 iOS）');
     await openApp(page);
     await page.keyboard.press(`${MOD}+j`);
     await page.waitForTimeout(250);
@@ -91,10 +95,11 @@ test.describe('搜索 (SR)', () => {
   });
 
   test('SR-009 搜索选项「T」仅搜标题开关', async ({ page }) => {
+    test.skip(isPhone(page), '手机搜索页只有「取消」，没有 Aa / ab / T（search.tsx，同 iOS）');
     await openApp(page);
     await page.keyboard.press(`${MOD}+j`);
     await page.waitForTimeout(250);
-    const titleBtn = page.getByRole('button', { name: /^T$|仅.*标题/ }).first();
+    const titleBtn = page.getByRole('button', { name: /只搜标题|仅.*标题/ }).first();
     await expect(titleBtn).toBeVisible();
     await titleBtn.click();
     await page.keyboard.type('Excalidraw');
@@ -205,7 +210,7 @@ test.describe('搜索 (SR)', () => {
     await page.waitForTimeout(250);
     await page.keyboard.type('title:欢迎');
     await page.waitForTimeout(500);
-    await expect(page.getByTestId('search-dialog').or(page.getByRole('dialog')).first()).toBeVisible();
+    await expect(page.getByTestId('search-dialog').or(page.getByTestId('search-page')).or(page.getByRole('dialog')).first()).toBeVisible();
   });
 
   test.skip('SR-018 网页搜索（右键选中词「网页搜索」）', async () => {

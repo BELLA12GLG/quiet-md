@@ -10,6 +10,7 @@ import {
   openSettings,
   treeRow,
   waitForSave,
+  settingsNav,
 } from './helpers';
 
 async function openHistoryDrawer(page: import('@playwright/test').Page) {
@@ -94,34 +95,28 @@ test.describe('版本历史 (VH)', () => {
     await saveBtn.click();
   });
 
-  test('VH-008 将历史版本「另存为副本」创建新文档', async ({ page }) => {
+  test('VH-008 将历史版本「另存副本」创建新文档', async ({ page }) => {
+    // history.rs: 另存副本 is a button over the version being looked at (no row menu)
     await openApp(page);
     await newBlankDoc(page, '另存副本历史');
     await page.keyboard.type('版本内容');
     await waitForSave(page, 1200);
     await openHistoryDrawer(page);
-    const row = page.locator('[data-testid="history-row"], .q-history-row').first();
-    await row.click({ button: 'right' });
-    await expect(page.getByRole('menuitem', { name: /另存为副本/ }).first()).toBeVisible();
-  });
-
-  test('VH-009 删除单条历史快照', async ({ page }) => {
-    await openApp(page);
-    await newBlankDoc(page, '删除快照测试');
-    await page.keyboard.type('快照内容');
-    await waitForSave(page, 1200);
-    await openHistoryDrawer(page);
-    const row = page.locator('[data-testid="history-row"], .q-history-row').first();
-    await row.click({ button: 'right' });
-    await expect(page.getByRole('menuitem', { name: /删除/ }).first()).toBeVisible();
-  });
-
-  test('VH-010 顶层文件夹「…」›「版本历史」查看文件夹级改动', async ({ page }) => {
-    await openApp(page);
+    await page.getByTestId('history-save').click();
+    await page.waitForTimeout(800);
+    await page.getByTestId('history-row').nth(1).click(); // the first is 当前版本: nothing to look at
+    await page.getByTestId('history-copy').click();
+    await page.waitForTimeout(1500);
     await ensureSidebar(page);
-    await page.getByTestId('root-heading').first().click({ button: 'right' });
-    await page.waitForTimeout(250);
-    await expect(page.getByRole('menuitem', { name: /版本历史/ }).first()).toBeVisible();
+    await expect(page.getByTestId('tree')).toContainText(/另存副本历史（\d\d:\d\d）/);
+  });
+
+  test('VH-009 删除单条历史快照', async () => {
+    test.skip(true, '等核心：wasm Library 没有 deleteVersion（桌面 history.rs 选中版本后的「删除」）');
+  });
+
+  test('VH-010 顶层文件夹「…」›「版本历史」查看文件夹级改动', async () => {
+    test.skip(true, 'history_folder.rs：文件夹级版本历史只在桌面，网页和手机的菜单不提供');
   });
 
   test('VH-011 版本历史随文档移入回收站并恢复保留', async ({ page }) => {
@@ -136,12 +131,12 @@ test.describe('版本历史 (VH)', () => {
     if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
     await page.waitForTimeout(500);
     await openSettings(page);
-    await page.getByTestId('settings-trash').click();
+    await settingsNav(page, 'trash');
     await page.waitForTimeout(600);
     const trashed = page.getByTestId('trash-row').filter({ hasText: '回收站历史保留' }).first();
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
-    await page.getByTestId('settings-back').click();
+    await settingsNav(page, 'back');
     await openDoc(page, '回收站历史保留');
     await openHistoryDrawer(page);
     await expect(page.getByText(/版本历史/).first()).toBeVisible();
