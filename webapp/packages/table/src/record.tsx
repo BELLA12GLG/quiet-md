@@ -15,9 +15,13 @@ import { valueOf } from "./types";
 
 export const RECORD_W = 560, LABEL_W = 160;
 
-export function RecordPanel({ session, table, view, meta, records, rec, version, readOnly, phone, exec, onGo, onClose }: {
+export function RecordPanel({ session, table, view, meta, records, rec, version, readOnly, phone, exec, onGo, onClose, onNote, pane }: {
   session: TableSession; table: TableInfo; view: View; meta: Meta; records: Id[]; rec: Id; version: number; readOnly: boolean; phone: boolean;
   exec: (a: Action) => ExecResult; onGo: (r: Id) => void; onClose: () => void;
+  /** A 笔记 field's row clicked: its note (or the picker under `at`). */
+  onNote?: (r: Id, f: Id, at: { left: number; top: number }) => void;
+  /** A 笔记 cell's note open: the panel is the note alone (src/table/notes.rs `pane`). */
+  pane?: React.ReactNode;
 }) {
   const [showHidden, setShowHidden] = React.useState(false);
   // Esc shuts it wherever the keys are (the grid's included, as the desktop's: a popup and 搜索 go
@@ -28,7 +32,7 @@ export function RecordPanel({ session, table, view, meta, records, rec, version,
       if (e.key !== "Escape" || e.isComposing) return;
       const at = e.target instanceof Element ? e.target : null;
       if (at?.closest("[data-testid=record-panel], [data-testid=find-bar]")) return;
-      if ([...document.querySelectorAll("[role=menu], [role=listbox], [role=dialog], [data-slot=popover-content]")].some(e => e.getAttribute("data-state") !== "closed")) return;
+      if ([...document.querySelectorAll("[role=menu], [role=listbox], [role=dialog]:not([data-table-full]), [data-slot=popover-content]")].some(e => !e.hasAttribute("data-closed") && e.getAttribute("data-state") !== "closed")) return;
       e.preventDefault(); e.stopPropagation(); close.current();
     };
     window.addEventListener("keydown", key, true);
@@ -41,6 +45,10 @@ export function RecordPanel({ session, table, view, meta, records, rec, version,
   const i = records.indexOf(rec);
   const prim = table.fields[0];
   if (!r || !prim) return null;
+  if (pane) return (
+    <aside className={phone ? "fixed inset-x-0 bottom-0 top-10 z-40 flex flex-col rounded-t-xl bg-popover shadow-[var(--shadow-sheet)]" : "flex h-full shrink-0 flex-col border-l border-border bg-background"}
+      style={phone ? undefined : { width: RECORD_W }} data-testid="record-panel">{pane}</aside>
+  );
   const computed = (f: Field) => !!meta.types.find(x => x.ty === f.ty)?.computed;
   const fmt = (ms: number) => new Date(ms).toLocaleString(undefined, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
   return (
@@ -63,13 +71,13 @@ export function RecordPanel({ session, table, view, meta, records, rec, version,
       <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
         <TitleBox key={`${rec}`} text={r.cells[String(prim.id)]?.d ?? ""} readOnly={readOnly || computed(prim)} onText={s => exec({ op: "setText", t: table.id, r: rec, f: prim.id, text: s })} />
         <div className="mt-4 flex flex-col">
-          {shown.slice(1).map(f => <Line key={f.id} f={f} {...{ session, table, rec, readOnly, exec, phone }} cell={r.cells[String(f.id)]} computed={computed(f)} />)}
+          {shown.slice(1).map(f => <Line key={f.id} f={f} {...{ session, table, rec, readOnly, exec, phone, onNote }} cell={r.cells[String(f.id)]} computed={computed(f)} />)}
         </div>
         {hidden.length > 0 && <>
           <button className="mt-3 flex w-full items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground" onClick={() => setShowHidden(!showHidden)}>
             <ChevronDownIcon className={showHidden ? "size-3.5" : "size-3.5 -rotate-90"} />{t("{n} 个隐藏字段", "{n|one:# hidden field|other:# hidden fields}", { n: hidden.length })}
           </button>
-          {showHidden && <div className="mt-2 flex flex-col">{hidden.map(f => <Line key={f.id} f={f} {...{ session, table, rec, readOnly, exec, phone }} cell={r.cells[String(f.id)]} computed={computed(f)} />)}</div>}
+          {showHidden && <div className="mt-2 flex flex-col">{hidden.map(f => <Line key={f.id} f={f} {...{ session, table, rec, readOnly, exec, phone, onNote }} cell={r.cells[String(f.id)]} computed={computed(f)} />)}</div>}
         </>}
         <div className="mt-6 flex flex-col gap-1 text-xs text-muted-foreground">
           <span>{t("创建于", "Created")} {fmt(r.created)}{r.createdBy ? ` · ${r.createdBy}` : ""}</span>
@@ -88,8 +96,9 @@ function TitleBox({ text, readOnly, onText }: { text: string; readOnly: boolean;
     onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); (e.target as HTMLTextAreaElement).blur() } }} />;
 }
 
-function Line({ f, cell, computed, session, table, rec, readOnly, exec, phone }: {
+function Line({ f, cell, computed, session, table, rec, readOnly, exec, phone, onNote }: {
   f: Field; cell: import("./types").Cell | undefined; computed: boolean; session: TableSession; table: TableInfo; rec: Id; readOnly: boolean; exec: (a: Action) => ExecResult; phone: boolean;
+  onNote?: (r: Id, f: Id, at: { left: number; top: number }) => void;
 }) {
   const kind = editKind(f, computed || readOnly);
   const [open, setOpen] = React.useState(false);
@@ -110,7 +119,10 @@ function Line({ f, cell, computed, session, table, rec, readOnly, exec, phone }:
         <FieldGlyph ty={f.ty} className="size-4 shrink-0" /><span className="truncate">{f.name}</span>
       </div>
       <div ref={box} className={"relative flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-1 rounded-md px-2 text-sm" + (kind !== "none" && typing === null ? " cursor-text hover:bg-accent" : "")}
-        onClick={() => { if (kind === "text" && typing === null) setTyping(editText(f, cell)); else if (kind !== "none" && kind !== "text") setOpen(true) }}>
+        onClick={() => {
+          if (kind === "note") { const b = box.current?.getBoundingClientRect(); onNote?.(rec, f.id, b ? { left: b.left, top: b.bottom + 2 } : { left: 100, top: 100 }) }
+          else if (kind === "text" && typing === null) setTyping(editText(f, cell)); else if (kind !== "none" && kind !== "text") setOpen(true)
+        }}>
         {value}
         {open && <CellEditor field={f} cell={cell} rect={rect} initial={null} session={session} table={table.id}
           onText={s => exec({ op: "setText", t: table.id, r: rec, f: f.id, text: s })} onValue={setValue} onClose={() => setOpen(false)} />}
@@ -125,6 +137,7 @@ function placeholderFor(f: Field) {
     case "person": return t("请选择人员", "Pick a person");
     case "link": return t("请选择记录", "Pick a record");
     case "attachment": return t("添加附件", "Add attachment");
+    case "note": return t("新建笔记", "New note");
     default: return t("请输入", "Enter");
   }
 }

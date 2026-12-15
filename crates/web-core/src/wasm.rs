@@ -243,6 +243,9 @@ impl WasmTable {
     #[wasm_bindgen(js_name = formulaCheck)]
     pub fn formula_check(&self, table: f64, src: &str) -> String { self.0.formula_check(table as u64, src).to_string() }
     pub fn pick(&self, table: f64, q: &str, limit: u32) -> Result<String, JsError> { self.0.pick(table as u64, q, limit as usize).map(|v| v.to_string()).map_err(js) }
+    /// Every 笔记 cell holding a note: `[[record, field, href], …]`.
+    #[wasm_bindgen(js_name = noteCells)]
+    pub fn note_cells(&self, table: f64) -> Result<String, JsError> { self.0.note_cells(table as u64).map(|v| v.to_string()).map_err(js) }
     pub fn find(&mut self, table: f64, view: f64, needle: &str) -> Result<String, JsError> { self.0.find(table as u64, view as u64, needle).map(|v| v.to_string()).map_err(js) }
     /// `sep` "," or "\t"; `ids` / `fields` empty: the whole view.
     pub fn csv(&mut self, table: f64, view: f64, sep: &str, ids: &[f64], fields: &[f64]) -> Result<String, JsError> {

@@ -194,8 +194,9 @@ function kindOf(e: LibEntry): Entry["kind"] { return e.folder ? "folder" : e.kin
 // `order` beyond the contract, as the shell reads it (apps/web shell/backend.ts): the sidebar and a
 // folder's page list siblings in the library's places, as the desktop does.
 function entry(root: string, e: LibEntry): Entry {
-  const out: Entry & { order: number } = { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, icon: e.icon, gen: e.modified, order: e.order };
-  return out;
+  return { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, icon: e.icon, gen: e.modified,
+    // the contract's: its place among its siblings, a folder's 正文, its tags, its file from the top-level folder
+    order: e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path };
 }
 function find(root: string, id: string): LibEntry {
   const e = libOf(root).list().find((x) => x.id === id);
@@ -355,12 +356,14 @@ async function writeBack(root: string, paths: string[]) {
 
 const api: Record<string, (...a: any[]) => unknown> = {
   // 数据库 (L7's @quiet/table/worker): the table engine's calls on the .sqlite in the vfs, a path being
-  // a page's (root#id) or, for one embedded in a page, relative to that page's file
+  // a page's (root#id) or, for one embedded in a page, from the top of its library
   async table(op: string, args: any) {
     const w: any = await loadLibrary();
     const r = answerTable((w.tableCall ?? (LibWasm as any).tableCall) as RawTableCall, op, args, (p: string, doc?: string) => {
       if (p.includes("#")) { const { root, id } = split(p); return `${root}/${find(root, id!).path}`; }
-      if (doc) { const { root, id } = split(doc); const d = find(root, id!).path; return normalize(`${root}/${d.includes("/") ? d.slice(0, d.lastIndexOf("/") + 1) : ""}${p}`); }
+      // a block's src is from the top of the library, wherever its page is, as the desktop reads it
+      // (editor/datatable.rs `root.join(&t.src)`): 「.assets/guides/tables/…」 in a page of 数据库/
+      if (doc) { const { root } = split(doc); return normalize(`${root}/${p}`); }
       return p;
     });
     if (op === "save" || op === "create" || op === "replace" || op === "rewrite") pump();

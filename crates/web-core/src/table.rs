@@ -128,6 +128,17 @@ impl TableSession {
     }
 
     /// 查找: the cells whose text holds `needle`, `[record, field]` in the view's order.
+    /// Every 笔记 cell of table `t` that holds a note, in no view's order or filter: `[[record, field, href], …]`
+    /// (where a note moved, its cells follow it, filtered out or not).
+    pub fn note_cells(&self, t: TableId) -> Result<Value, String> {
+        let tb = self.doc.base.table(t).ok_or("no such table")?;
+        let mut out = vec![];
+        for f in tb.fields.iter().filter(|f| f.ty == FieldType::Note) {
+            for r in &tb.records { if let Cell::Text(h) = r.get(f.id) { out.push(json!([r.id, f.id, h])) } }
+        }
+        Ok(Value::Array(out))
+    }
+
     pub fn find(&mut self, t: TableId, v: ViewId, needle: &str) -> Result<Value, String> {
         self.run(t, v)?;
         let res = &self.shown.as_ref().unwrap().result;
@@ -374,6 +385,21 @@ mod tests {
         let next = a.take_save().unwrap();
         let (_, left) = wire::decode(&next).unwrap();
         assert_eq!(left.rows[&t].len(), if f1 != 0 { 2 } else { 1 });
+    }
+
+    #[test]
+    fn note_cells_whatever_the_view_shows() {
+        let mut s = demo();
+        let t = s.doc.base.tables[0].id;
+        let v = s.doc.base.tables[0].views[0].id;
+        assert_eq!(s.note_cells(t).unwrap(), json!([]));
+        let f = s.exec(&json!({ "op": "addField", "t": t, "name": "笔记", "ty": "note" })).unwrap()["id"].as_u64().unwrap();
+        let (r0, r1) = (s.doc.base.tables[0].records[0].id, s.doc.base.tables[0].records[1].id);
+        s.exec(&json!({ "op": "setCells", "t": t, "cells": [[r0, f, { "Text": "书单 · 笔记/甲.xml" }], [r1, f, { "Text": "乙.xml" }]] })).unwrap();
+        // filtered out of the view, still listed (a note renamed must be followed everywhere)
+        s.exec(&json!({ "op": "setView", "t": t, "view": { "id": v, "opts": { "filter": { "all": true, "conds": [{ "field": f, "op": "contains", "value": "乙" }] } } } })).ok();
+        assert_eq!(s.note_cells(t).unwrap(), json!([[r0, f, "书单 · 笔记/甲.xml"], [r1, f, "乙.xml"]]));
+        assert!(s.note_cells(999_999).is_err());
     }
 
     #[test]

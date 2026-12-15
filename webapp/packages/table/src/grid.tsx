@@ -46,6 +46,8 @@ export interface GridProps {
   exec: (a: Action) => ExecResult;
   setView: (v: View) => void;
   onOpenRecord: (r: Id) => void;
+  /** A 笔记 cell opened (double click, F2): its note in 记录详情, or for an empty one the picker under `at`. */
+  onNote?: (r: Id, f: Id, at: { left: number; top: number }) => void;
   onEditField: (f: Id | null, at?: number) => void;
   onFind?: () => void;
   /** Reports the selection (the 已选 bar, 记录详情 follow it). */
@@ -176,6 +178,13 @@ export function Grid(p: GridProps) {
     const f = fields[fj], r = recAt(ri); if (!f || r === undefined || p.readOnly) return;
     const kind = editKind(f, computed(f));
     if (kind === "none") { if (f.ty === "checkbox" && initial === null) toggleCheck(r, f); else if (computed(f)) p.onOpenRecord(r); return }
+    // the note opens beside the table (picked or made first for an empty cell); typing over the cell doesn't
+    if (kind === "note") {
+      if (initial !== null) return;
+      const b = scroller.current?.querySelector(`.qt-c[data-ri="${ri}"][data-fj="${fj}"]`)?.getBoundingClientRect();
+      p.onNote?.(r, f.id, b ? { left: b.left, top: b.bottom + 2 } : { left: 100, top: 100 });
+      return;
+    }
     setEditing({ r, f: f.id, initial });
   };
   const toggleCheck = (r: Id, f: Field) => { const v = recs.get(r)?.cells[String(f.id)]?.v ?? "Empty"; setValue(r, f.id, typeof v === "object" && "Bool" in v && v.Bool ? "Empty" : { Bool: true }) };
@@ -231,7 +240,8 @@ export function Grid(p: GridProps) {
     else if (m && k.toLowerCase() === "f") p.onFind?.();
     else if (m && k.toLowerCase() === "a") { if (shown.records.length && fields.length) setSel({ ar: 0, af: 0, hr: shown.records.length - 1, hf: fields.length - 1 }) }
     else if (m) used = false;
-    else if (k === "Escape") { setSel(null); setChecked(new Set()); setColSel([]) }
+    // nothing to clear: it goes on (a full view's Dialog closes on it)
+    else if (k === "Escape") { if (sel || checked.size || colSel.length) { setSel(null); setChecked(new Set()); setColSel([]) } else used = false }
     else if (k === "ArrowUp") step(-1, 0, e.shiftKey);
     else if (k === "ArrowDown") step(1, 0, e.shiftKey);
     else if (k === "ArrowLeft") step(0, -1, e.shiftKey);
@@ -329,7 +339,8 @@ export function Grid(p: GridProps) {
   const [fillMenu, setFillMenu] = React.useState<null | { src: Id[]; dst: Id[]; fields: Id[] }>(null);
 
   // ---- menus
-  const [fieldMenu, setFieldMenu] = React.useState<null | { f: Id; x: number; y: number }>(null);
+  // from the ▾: hung by its right edge, the menu's right with it (the desktop's Align::End); right-click: at the pointer
+  const [fieldMenu, setFieldMenu] = React.useState<null | { f: Id; x: number; y: number; end?: boolean }>(null);
 
   // ---- drawing
   const inlineH = p.inline ? HEAD_H + Math.min(lines.height, p.maxBodyHeight ?? 1120) + (hasStats(v) || true ? FOOT_H : 0) + (scrollbarX(totalW, port.w) ? 12 : 0) : undefined;
@@ -371,7 +382,7 @@ export function Grid(p: GridProps) {
               <span className="truncate">{f.name}</span>
               {f.desc && <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/40" title={f.desc} />}
               {!p.readOnly && <button className="qt-hc-menu ml-auto rounded-sm text-muted-foreground hover:bg-accent" aria-label={t("字段菜单", "Field menu")}
-                onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setFieldMenu({ f: f.id, x: r.left, y: r.bottom }) }}>
+                onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setFieldMenu({ f: f.id, x: r.right, y: r.bottom, end: true }) }}>
                 <ChevronDownIcon className="size-4" />
               </button>}
               {!p.readOnly && <div className="qt-resize" data-on={live?.f === f.id || undefined} onPointerDown={e => { e.stopPropagation(); e.preventDefault(); drag.current = { kind: "width", f: f.id, x: e.clientX, w: widths[j]! } }}
@@ -541,11 +552,15 @@ function Footer({ fields, widths, lefts, frozen, totalW, view, shown, meta, read
 
 
 /** A menu hung at a point the grid measured (a header's chevron, a stats cell): an invisible trigger there. */
-export function MenuAt({ at, onClose, children, width = "sm", side = "bottom" }: { at: { x: number; y: number }; onClose: () => void; children: React.ReactNode; width?: "sm" | "md" | "lg"; side?: "top" | "bottom" }) {
+export function MenuAt({ at, onClose, children, width = "sm", side = "bottom", align = "center" }: { at: { x: number; y: number }; onClose: () => void; children: React.ReactNode; width?: "sm" | "md" | "lg"; side?: "top" | "bottom"; align?: "start" | "center" | "end" }) {
+  const [opened] = React.useState(() => performance.now());
   return (
     <DropdownMenu open onOpenChange={o => { if (!o) onClose() }} modal={false}>
       <DropdownMenuTrigger nativeButton={false} render={<span style={{ position: "fixed", left: at.x, top: at.y, width: 1, height: 1 }} />} />
-      <DropdownMenuContent width={width} side={side} finalFocus={false}>{children}</DropdownMenuContent>
+      {/* the right button's release (a header right-clicked near the window's edge, the menu shifted under
+          the pointer) and a release right after it opened pick nothing, as a context menu's */}
+      <DropdownMenuContent width={width} side={side} align={align} finalFocus={false}
+        onPointerUpCapture={e => { if (e.button === 2 || performance.now() - opened < 250) { e.preventDefault(); e.stopPropagation() } }}>{children}</DropdownMenuContent>
     </DropdownMenu>
   );
 }

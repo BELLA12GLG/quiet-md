@@ -13,6 +13,7 @@ interface RawTable {
   formulaCheck(t: number, src: string): string;
   find(t: number, v: number, needle: string): string;
   csv(t: number, v: number, sep: string, ids: Float64Array, fields: Float64Array): string;
+  noteCells(t: number): string;
   exec(action: string): string;
   takeSave(): Uint8Array | undefined;
   replace(wire: Uint8Array): void;
@@ -64,6 +65,8 @@ export class TableSession {
   exec(a: Action): ExecResult { return JSON.parse(this.s.exec(JSON.stringify(a))) }
   takeSave(): Uint8Array | null { return this.s.takeSave() ?? null }
   replace(wire: Uint8Array): void { this.s.replace(wire) }
+  /** Every 笔记 cell holding a note, in no view's order or filter: [record, field, href]. */
+  noteCells(t: Id): [Id, Id, string][] { return JSON.parse(this.s.noteCells(t)) }
   /** What `takeSave` gave is in the file now. */
   saved(): void { this.s.saved() }
   /** A save was refused (409): `theirs` is the file now; our changes go into it cell by cell and
