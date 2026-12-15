@@ -356,19 +356,14 @@
 /* faces inside a bare popup (the format bar, the link card and its 更多): @quiet/ui's surface tokens */
 .q-toolbar, .q-link-card, .q-link-card-more { background: var(--popover); color: var(--popover-foreground); border-radius: var(--radius-md); box-shadow: var(--shadow-popover); }
 .q-pop { padding: 4px; box-sizing: border-box; overflow-y: auto; user-select: none; }
-.q-mi { height: 32px; margin: 0; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 8px; cursor: default; color: var(--q-ds-fg); }
-.q-mi:hover, .q-mi.q-mi-active { background: var(--q-ds-accent); }
-.q-mi-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* a row's switch (shadcn Switch, the menu's size: 28×16, thumb 12) */
+/* the rows, separators and labels are @quiet/ui/menu-parts' (ui.tsx); the pointer lights a row as Base UI's keys do */
+.q-mi:hover:not([data-disabled]) { background: var(--accent); color: var(--accent-foreground); }
+.q-mi[data-variant=destructive]:hover { background: var(--destructive-soft); }
 .q-mi-switch { margin-left: auto; flex: none; width: 28px; height: 16px; border-radius: 999px; background: var(--q-ds-input, #e5e5e5); position: relative; transition: background .15s; }
 .q-mi-switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .15); transition: transform .15s; }
 .q-mi-switch.q-on { background: var(--q-primary); }
 .q-mi-switch.q-on::after { transform: translateX(12px); }
-.q-mi-hint { color: var(--q-ds-muted-fg); font-size: 12px; }
-.q-mi-danger { color: #e7000b; }
-.q-mi-off { opacity: 0.5; pointer-events: none; }
-.q-msep { height: 1px; background: var(--q-ds-border); margin: 4px -4px; }
-.q-mlabel { padding: 6px 8px 4px; font-size: 12px; line-height: 16px; color: var(--q-ds-muted-fg); font-weight: 500; }
 .q-turn-grid, .q-slash-grid { display: grid; grid-template-columns: repeat(6, 28px); justify-content: space-between; row-gap: 8px; padding: 8px 8px 6px; }
 .q-turn { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; cursor: pointer; padding: 0; }
 .q-turn:hover, .q-turn.q-turn-on { background: var(--q-ds-accent); }
