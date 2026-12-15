@@ -2719,4 +2719,6 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("已复制同步日志", "Đã sao chép nhật ký đồng bộ"),
     ("「{}」的排序", "Sắp xếp “{}”"),
     ("手动排序时，文件夹不能单独排序", "Khi sắp xếp thủ công, thư mục không thể sắp xếp riêng"),
+    ("点击文件夹名时展开", "Bấm vào tên thư mục để mở rộng"),
+    ("关闭后，点文件夹名只打开文件夹页，点左侧箭头才展开或收起。", "Khi tắt, bấm tên chỉ mở trang thư mục; mũi tên bên trái mới mở rộng hoặc thu gọn."),
 ];

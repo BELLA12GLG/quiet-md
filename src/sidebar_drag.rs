@@ -1017,8 +1017,9 @@ impl Workspace {
         }
         if self.entries.iter().any(|e| e.id == id && e.meta.folder.is_some()) {
             let shown = self.view == crate::app::View::Folder && self.folder_current.as_deref() == Some(id);
-            let (open_page, opening) = folder_click(on_icon, shown, self.expanded.contains(id));
+            let (open_page, fold) = folder_click(on_icon, shown, self.expanded.contains(id), crate::settings::prefs().folder_name_unfolds);
             if open_page && !self.open_folder(id, window, cx) { return; }
+            let Some(opening) = fold else { cx.notify(); return };
             let folders: Vec<String> = if on_icon && all {
                 crate::tree::Tree::new(&self.entries).subtree(id).into_iter()
                     .filter(|k| self.entries.iter().any(|e| &e.id == k && e.meta.folder.is_some())).collect()
@@ -1084,7 +1085,11 @@ impl Workspace {
 /// folder's page is the one shown and whether it is unfolded: (open its page, unfold it — else fold).
 /// Every click flips the fold; the row also opens the page when another is shown (opening a folder
 /// elsewhere, by search, links or back, leaves the tree alone, #556).
-fn folder_click(on_icon: bool, shown: bool, unfolded: bool) -> (bool, bool) { (!on_icon && !shown, !unfolded) }
+/// With 设置 › 通用 › 点击文件夹名时展开 off (#736) the name only opens the page and leaves the fold
+/// alone, as Finder's sidebar does; the chevron still folds. (open its page, the fold to set).
+fn folder_click(on_icon: bool, shown: bool, unfolded: bool, name_unfolds: bool) -> (bool, Option<bool>) {
+    (!on_icon && !shown, (on_icon || name_unfolds).then_some(!unfolded))
+}
 
 #[cfg(test)]
 mod tests {
@@ -1095,14 +1100,19 @@ mod tests {
     /// page, and from the chevron, a click only flips the fold.
     #[test]
     fn one_click_on_a_folder_row_flips_its_fold() {
-        assert_eq!(folder_click(false, false, true), (true, false));
-        assert_eq!(folder_click(false, false, false), (true, true));
-        assert_eq!(folder_click(false, true, true), (false, false));
-        assert_eq!(folder_click(false, true, false), (false, true));
+        assert_eq!(folder_click(false, false, true, true), (true, Some(false)));
+        assert_eq!(folder_click(false, false, false, true), (true, Some(true)));
+        assert_eq!(folder_click(false, true, true, true), (false, Some(false)));
+        assert_eq!(folder_click(false, true, false, true), (false, Some(true)));
         for shown in [false, true] {
-            assert_eq!(folder_click(true, shown, true), (false, false));
-            assert_eq!(folder_click(true, shown, false), (false, true));
+            for name in [false, true] {
+                assert_eq!(folder_click(true, shown, true, name), (false, Some(false)));
+                assert_eq!(folder_click(true, shown, false, name), (false, Some(true)));
+            }
         }
+        // #736: the setting off, the name opens the page and leaves the fold as it is.
+        assert_eq!(folder_click(false, false, true, false), (true, None));
+        assert_eq!(folder_click(false, true, false, false), (false, None));
     }
 
     /// A row thousands of rows down settles as one at the top does, in the same frames: its last
