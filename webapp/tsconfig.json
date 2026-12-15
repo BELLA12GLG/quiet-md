@@ -7,6 +7,8 @@
     { "path": "packages/editor" },
     { "path": "packages/blocks" },
     { "path": "packages/backend-web" },
+    { "path": "packages/board" },
+    { "path": "packages/table" },
     { "path": "apps/web" }
   ]
 }

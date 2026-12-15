@@ -4,7 +4,7 @@ import * as React from "react";
 import { Command as C } from "cmdk";
 import { cn } from "../lib/utils";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./dialog";
-import { row, separator, MenuShortcut } from "./menu-parts";
+import { commandRow, separator, MenuShortcut } from "./menu-parts";
 import SearchIcon from "../icons/shell/search";
 
 export function Command({ className, ...props }: React.ComponentProps<typeof C>) {
@@ -42,6 +42,6 @@ export function CommandSeparator({ className, ...props }: React.ComponentProps<t
   return <C.Separator data-slot="command-separator" className={cn(separator, className)} {...props} />;
 }
 export function CommandItem({ className, ...props }: React.ComponentProps<typeof C.Item>) {
-  return <C.Item data-slot="command-item" className={cn(row, "data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground", className)} {...props} />;
+  return <C.Item data-slot="command-item" className={cn(commandRow, "data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground", className)} {...props} />;
 }
 export const CommandShortcut = MenuShortcut;

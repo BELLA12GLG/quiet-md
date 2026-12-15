@@ -8,8 +8,6 @@ import { CheckIcon, XIcon } from "@quiet/ui/icons";
 import { t } from "@quiet/ui/i18n";
 import type { Cell, Field, Id, Value } from "./types";
 import { valueOf } from "./types";
-/** cmdk writes data-disabled="false" on every item, which @quiet/ui's row reads as disabled (L4 to fix in command.tsx). */
-const ITEM = "data-[disabled=false]:pointer-events-auto! data-[disabled=false]:opacity-100!";
 import type { TableSession } from "./engine";
 
 export type EditKind = "text" | "select" | "date" | "link" | "files" | "none";
@@ -123,7 +121,7 @@ function SelectEditor({ field, cell, rect, initial, onValue, onText, onClose }: 
           <CommandEmpty>{t("没有选项", "No options")}</CommandEmpty>
           <CommandGroup>
             {q.trim() && !exact && (
-              <CommandItem className={ITEM} value={`\u0000new ${q}`} keywords={[q]} onSelect={() => {
+              <CommandItem value={`\u0000new ${q}`} keywords={[q]} onSelect={() => {
                 const names = [...picked.map(id => options.find(o => o.id === id)?.name).filter(Boolean), q.trim()];
                 onText(multi ? names.join(", ") : q.trim()); setQ("");
                 if (!multi) onClose("down");
@@ -132,7 +130,7 @@ function SelectEditor({ field, cell, rect, initial, onValue, onText, onClose }: 
               </CommandItem>
             )}
             {options.map(o => (
-              <CommandItem className={ITEM} key={o.id} value={o.name} onSelect={() => {
+              <CommandItem key={o.id} value={o.name} onSelect={() => {
                 if (multi) write(picked.includes(o.id) ? picked.filter(x => x !== o.id) : [...picked, o.id]);
                 else { write(picked[0] === o.id ? [] : [o.id]); onClose("down") }
               }}>
@@ -201,7 +199,7 @@ function LinkEditor({ field, cell, rect, session, onValue, onClose }: EditorProp
           <CommandEmpty>{t("没有记录", "No records")}</CommandEmpty>
           <CommandGroup>
             {found.map(([id, name]) => (
-              <CommandItem className={ITEM} key={id} value={String(id)} onSelect={() => {
+              <CommandItem key={id} value={String(id)} onSelect={() => {
                 const on = picked.some(x => x[0] === id);
                 if (single) { write(on ? [] : [[id, name]]); onClose("down") }
                 else write(on ? picked.filter(x => x[0] !== id) : [...picked, [id, name]]);

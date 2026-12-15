@@ -6,8 +6,6 @@ import { CheckIcon, EyeIcon, GripVerticalIcon, PlusIcon, XIcon } from "@quiet/ui
 import { t } from "@quiet/ui/i18n";
 import { FieldGlyph } from "./cells";
 import { orderedFields } from "./grid";
-/** cmdk writes data-disabled="false" on every item, which @quiet/ui's row reads as disabled (L4 to fix in command.tsx). */
-const ITEM = "data-[disabled=false]:pointer-events-auto! data-[disabled=false]:opacity-100!";
 import type { Cond, DateRef, Field, FieldType, FilterOp, Meta, SortBy, TableInfo, View, ViewOpts } from "./types";
 
 export type PanelKind = "fields" | "filter" | "group" | "sort" | "height" | "color";
@@ -166,7 +164,7 @@ function OptionsPick({ field, value, set }: { field: Field; value: string; set: 
       </PopoverTrigger>
       <PopoverContent padded={false} className="w-60">
         <Command><CommandInput placeholder={t("搜索", "Search")} /><CommandList><CommandEmpty>{t("无结果", "No results")}</CommandEmpty><CommandGroup>
-          {opts.map(o => <CommandItem className={ITEM} key={o.id} value={o.name} onSelect={() => toggle(o.name)}><Badge chip={o.color}>{o.name}</Badge>{names.includes(o.name) && <CheckIcon className="ml-auto size-4" />}</CommandItem>)}
+          {opts.map(o => <CommandItem key={o.id} value={o.name} onSelect={() => toggle(o.name)}><Badge chip={o.color}>{o.name}</Badge>{names.includes(o.name) && <CheckIcon className="ml-auto size-4" />}</CommandItem>)}
         </CommandGroup></CommandList></Command>
       </PopoverContent>
     </Popover>

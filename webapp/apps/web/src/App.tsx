@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { WebBackend } from "@quiet/backend-web";
 import { SignIn, SyncSettings } from "@quiet/backend-web/ui";
-import { EditorSlot, Shell } from "./shell";
+import { EditorSlot, FileSlot, Shell } from "./shell";
 
 const SIGN_IN = "/sign-in";
 
@@ -12,5 +12,5 @@ export function App({ backend }: { backend: WebBackend }) {
   useEffect(() => { const f = () => setPath(location.pathname); addEventListener("popstate", f); return () => removeEventListener("popstate", f); }, []);
   const go = (to: string) => { history.pushState(null, "", to); setPath(to); };
   if (path === SIGN_IN) return <SignIn backend={backend} onSkip={() => go("/")} onServer={() => go("/settings/sync")} />;
-  return <Shell backend={backend} Editor={EditorSlot} syncPanel={<SyncSettings backend={backend} onSignIn={() => go(SIGN_IN)} />} />;
+  return <Shell backend={backend} Editor={EditorSlot} FileView={FileSlot} syncPanel={<SyncSettings backend={backend} onSignIn={() => go(SIGN_IN)} />} />;
 }

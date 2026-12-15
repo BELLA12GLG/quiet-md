@@ -30,6 +30,14 @@ const emit = () => { version++; listeners.forEach((l) => l()) };
 const loaders = import.meta.glob<{ default: Record<string, string | Plural> }>("./locales/*.json");
 const load = (code: string) => loaders[`./locales/${code}.json`]?.().then((m) => m.default);
 
+/** One language's table as the engine takes it (`loadEngine({ l10n: strings })`): the single source of the
+ *  web's strings (scripts/l10n.mjs), plural pairs as their "other" form; 简体中文 is the keys themselves. */
+export async function strings(code: string): Promise<Record<string, string>> {
+  const m = code === "zh" ? {} : await load(code);
+  if (!m) throw new Error(`no strings for ${code}`);
+  return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === "string" ? v : v.other]));
+}
+
 /** The language the browser asks for, among ours (English otherwise). */
 export function preferredLang(list: readonly string[] = typeof navigator === "undefined" ? [] : navigator.languages): Lang {
   for (const l of list) {

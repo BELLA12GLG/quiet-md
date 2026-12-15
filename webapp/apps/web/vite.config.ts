@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 // by path, not the package name: so the config bundles it (Node would load the package's .ts as it is)
 import { quietOffline } from "../../packages/backend-web/src/offline/vite";
+import { quietBoardAssets } from "../../packages/board/vite";
 
 // Mermaid's wasm (packages/blocks/scripts/build-parts.sh) is optional in dev: unbuilt, its blocks show their error.
 const optionalWasm = { name: "optional-wasm", enforce: "pre" as const,
@@ -29,7 +30,7 @@ const proxy = { "^/(v1|auth)(/.*)?$": cloud, "/terms": cloud, "/privacy": cloud 
 const repo = fileURLToPath(new URL("../../..", import.meta.url));
 
 export default defineConfig({
-  plugins: [optionalWasm, react(), tailwind(), quietOffline()],
+  plugins: [optionalWasm, react(), tailwind(), quietOffline(), quietBoardAssets()],
   build: { target: "es2022" },
   worker: { format: "es" },
   optimizeDeps: { exclude: ["@quiet/core"] },

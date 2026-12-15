@@ -1,2 +1,2 @@
 { "extends": "../../tsconfig.base.json", "compilerOptions": { "outDir": "../../node_modules/.tsc/web", "types": ["vite/client"] }, "include": ["src"], "exclude": ["src/shell/dev/vite.config.ts"],
-  "references": [{ "path": "../../packages/core" }, { "path": "../../packages/backend" }, { "path": "../../packages/ui" }, { "path": "../../packages/editor" }, { "path": "../../packages/blocks" }, { "path": "../../packages/backend-web" }] }
+  "references": [{ "path": "../../packages/core" }, { "path": "../../packages/backend" }, { "path": "../../packages/ui" }, { "path": "../../packages/editor" }, { "path": "../../packages/blocks" }, { "path": "../../packages/board" }, { "path": "../../packages/table" }, { "path": "../../packages/backend-web" }] }

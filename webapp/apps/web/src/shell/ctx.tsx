@@ -34,7 +34,11 @@ export interface ShellCtx {
   syncPanel?: React.ReactNode;
   /** The editor for a page (L2's `<Editor>`), given by the app; none: a read-only preview. */
   Editor?: React.ComponentType<EditorSlotProps>;
+  /** A board or 数据库 file's own page (L8's BoardFileView, L7's TablePage), given by the app; none: they open as pages. */
+  FileView?: React.ComponentType<FileViewProps>;
 }
+
+export interface FileViewProps { path: string; kind: "board" | "table"; dark: boolean }
 
 export interface EditorSlotProps { session: import("@quiet/core").DocSession; path: string; dark: boolean; look: "feishu" | "craft"; onChange(c: import("@quiet/core").Change): void; rev: number }
 
