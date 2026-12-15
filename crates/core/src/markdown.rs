@@ -365,9 +365,14 @@ impl Writer<'_> {
         // (`[TOC]` is a mark other editors read, not words: no backslashes)
         let text = if b.is_toc() { b.text.text.clone() } else { inline(&one_line, &mut |k| self.object_link(k)) };
         let text = if !self.opts.file { text } else if b.kind == BlockKind::Text && b.text.is_empty() { BLANK.into() } else if text == BLANK { format!("\\{BLANK}") } else { hold_end(text) };
+        // An item that is only a picture (`- ![alt](src)`, as read): the picture on the item's line, when it is one line.
+        let picture = (self.opts.file && b.text.is_empty() && matches!(b.kind, BlockKind::Bullet | BlockKind::Ordered { .. } | BlockKind::Todo { .. })
+            && matches!(b.children.first().map(|c| &c.kind), Some(BlockKind::Image { .. })))
+            .then(|| joined_raw(&self.pieces(&b.children[..1]))).filter(|p| !p.is_empty() && !p.contains('\n'));
+        let rest = &b.children[picture.is_some() as usize..];
         let nested = |w: &mut Self, head: String| -> String {
             // (children written as nothing, a 电子表格 alone, add no line)
-            let pieces = if b.children.is_empty() { vec![] } else { w.pieces(&b.children) };
+            let pieces = if rest.is_empty() { vec![] } else { w.pieces(rest) };
             let kids = joined_raw(&pieces);
             if kids.is_empty() {
                 return head;
@@ -389,6 +394,7 @@ impl Writer<'_> {
         let text = if matches!(b.kind, BlockKind::Text | BlockKind::Bullet | BlockKind::Ordered { .. } | BlockKind::Todo { .. }) { hold_start(text) } else { text };
         // A paragraph opening like an HTML block (or a picture alone, or an `import` line) would read back as one.
         let text = if b.kind == BlockKind::Text { crate::paste::hold_html_start(&text).unwrap_or(text) } else { text };
+        let text = picture.unwrap_or(text);
         match &b.kind {
             BlockKind::Text => nested(self, text),
             BlockKind::Heading { level, .. } => {
@@ -4175,5 +4181,19 @@ mod html_blocks {
         let resolved = parse_file("![Image](<./My Images/example.png>)\n", "t", Some(&root));
         assert!(matches!(&resolved.blocks[0].kind, BlockKind::Image { src, .. } if Path::new(src) == img));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A list item that is only a picture (`- ![alt](src)`, as Obsidian writes it) reads as a bullet
+    /// holding the image, and is written back the same, also when nothing hands the writer the original.
+    #[test]
+    fn a_list_items_sole_image_round_trips() {
+        for md in ["- ![湖边](assets/a.jpg)\n- next\n", "1. ![](b.png)\n2. two\n", "- [ ] ![x](d.png)\n    under\n", "- <img src=\"e.png\" width=\"300\">\n"] {
+            let d = parse_file(md, "t", None);
+            assert!(matches!(d.blocks[0].children.first().map(|b| &b.kind), Some(BlockKind::Image { .. })), "{md}: {:?}", d.blocks[0]);
+            assert_eq!(write_file(&d, "", None), md, "{md}");
+        }
+        // Obsidian's `|300` width, kept as the file wrote it.
+        let md = "- ![a|300](c.png)\n";
+        assert_eq!(write_file_with(&parse_file(md, "t", None), "", &Options { original: Some(md), ..Default::default() }).text, md);
     }
 }

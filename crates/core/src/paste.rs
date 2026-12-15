@@ -1990,26 +1990,22 @@ fn md_blocks(lines: &[&str], off: Off, mut spans: Option<&mut Vec<(usize, usize)
                     }
                 },
             };
-            // `- ![alt](src)` or `1. ![alt](src)`: a single image as the item's whole
-            // content becomes a bullet + Image child (how Obsidian writes it); paste
-            // mode skips images anyway, so this only applies when reading files.
-            let sole_image = off.file.then(|| image_line(text.trim())).flatten();
-            let mut children = match sole_image {
-                Some((alt, src)) => {
-                    let (_a, w) = alt_width(alt);
-                    let mut img = Block::new(
-                        BlockKind::Image { src_kind: "src".into(), src: src.to_string(), width: w, height: None, caption: None, crop: None },
-                        RichText::default(),
-                    );
-                    img.align = crate::model::Align::Center;
+            // `- ![alt](src)` or `1. ![alt](src)`: an item that is only a picture (how Obsidian writes one) is a
+            // bullet holding the image, read as a picture line is (its alt, width, an `<img>`); a paste's stays words.
+            let sole = off.file.then(|| image_line(text.trim()).map(|(a, s)| { let (a, w) = alt_width(a); (md_inline(a).text, s.to_string(), w, None, None) }).or_else(|| html_image_line(text.trim()))).flatten();
+            let mut children = match sole.clone() {
+                Some((alt, src, width, share, side)) => {
+                    let caption = (off.alt && !alt.is_empty()).then_some(alt);
+                    let mut img = Block::new(BlockKind::Image { src_kind: "src".into(), src, width, height: None, caption, crop: None, share }, RichText::default());
+                    img.align = side.unwrap_or(crate::model::Align::Center);
                     vec![img]
                 }
                 None => vec![],
             };
             children.extend(lazy.iter().map(|l| Block::new(BlockKind::Text, md_inline(&tabs(l)))));
             children.extend(md_blocks(&sub, off, None));
-            // The image is the item's content, not words: the bullet keeps no text of its own.
-            let words = if sole_image.is_some() { "" } else { text.trim() };
+            // (the picture is the item's content, not words: the item keeps none of its own)
+            let words = if sole.is_some() { "" } else { text.trim() };
             out.push(Block::new(kind, md_inline(words)).with_children(children));
             last_list = true;
             i = j;
