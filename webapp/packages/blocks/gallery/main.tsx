@@ -20,7 +20,9 @@ document.documentElement.dataset.theme = q.get("theme") === "dark" ? "dark" : "l
 
 const blocks = new Map<string, ComponentType<any>>();
 const inlines = new Map<string, ComponentType<any>>();
-install({ registerBlock: (t, C) => blocks.set(t, C), registerInline: (t, C) => inlines.set(t, C) });
+let highlighter: import("../src/host").Highlighter | null = null;
+install({ registerBlock: (t, C) => blocks.set(t, C), registerInline: (t, C) => inlines.set(t, C), registerHighlighter: h => { highlighter = h } });
+(window as any).__highlighter = () => highlighter;
 
 /** Per-block redraws, as L2's EditorStore does it. */
 class Store {

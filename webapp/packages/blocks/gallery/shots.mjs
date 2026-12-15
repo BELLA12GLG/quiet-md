@@ -3,7 +3,7 @@
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 const [out = "shots", ...pages] = process.argv.slice(2);
-const list = pages.length ? pages.map(p => p.split("=")) : [["all", ""], ["extra", "doc=extra"]];
+const list = pages.length ? pages.map(p => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)]) : [["all", ""], ["extra", "doc=extra"]];
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 for (const [name, query] of list)
