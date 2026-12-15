@@ -124,9 +124,15 @@ function Playground({ engine }: { engine: Engine }) {
 const HOOKS = {
   user: "韩梅梅",
   openDoc: (id: string) => console.info("openDoc", id),
-  docTitle: (id: string) => (id === "d-guide" ? "入门指南（实时标题）" : null),
+  docTitle: (id: string) => ({ "d-guide": "入门指南（实时标题）", p1: "会议纪要", p2: "读书笔记", f1: "工作" } as Record<string, string>)[id] ?? null,
   docIcon: (id: string) => (id === "d-guide" ? "📘" : null),
   subPages: () => [{ id: "p1", title: "会议纪要", icon: "📝" }, { id: "p2", title: "读书笔记", icon: null }],
+  mentionDocs: () => [
+    { id: "d-guide", title: "入门指南（实时标题）", icon: null, modified: 3, opened: 9, path: "Quiet 指南" },
+    { id: "p1", title: "会议纪要", icon: "📝", modified: 5, path: "工作 › 周会" },
+    { id: "p2", title: "读书笔记", icon: null, modified: 4 },
+    { id: "f1", title: "工作", icon: null, folder: true, top: true, modified: 6 },
+  ],
 };
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

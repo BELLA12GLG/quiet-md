@@ -668,3 +668,15 @@
 @media (hover: none) { .q-header-entries { position: static; margin-bottom: 8px; opacity: 1; } }
 .q-header-entry { margin-right: 4px; color: var(--muted-foreground); }
 .q-icon { cursor: pointer; }
+
+/* @ 文档 (links.rs mention_panel): 320 wide, at most 366 high; a row: the glyph, the title (13, at most
+   200, the match in the accent), the folders it is in (12, muted) at the right */
+.q-mention { padding: 0 !important; }
+.q-mention-list { max-height: 366px; overflow-y: auto; padding: 4px; }
+.q-mention-none { padding: 16px; font-size: 13px; line-height: 20px; color: var(--q-caption); }
+.q-mention-row { gap: 8px; }
+.q-mention-glyph { flex: none; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; color: var(--muted-foreground); }
+.q-mention-emoji { font-size: 14px; line-height: 1; }
+.q-mention-title { flex: none; min-width: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 20px; }
+.q-mention-title em { font-style: normal; color: var(--q-primary); }
+.q-mention-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; line-height: 20px; color: var(--muted-foreground); }

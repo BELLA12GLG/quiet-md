@@ -322,8 +322,23 @@ await check("BK-044", "⌃⇧↑ / ⌃⇧↓ 上下移块", async P => {
 await check("BK-045", "@ 提及文档", async P => {
   const p = P(await page());
   await type(p, "见 @"); await p.waitForTimeout(250);
-  const m = p.locator(".q-pop .q-mi").first(); expect(await m.count() === 1, "no mention menu"); await key(p, "Enter"); await p.waitForTimeout(150);
+  // the most recently opened first; top-level folders last
+  const rows = p.locator(".q-mention .q-mention-row");
+  expect((await rows.first().textContent()).includes("入门指南"), await rows.first().textContent());
+  expect((await rows.last().textContent()).includes("工作"), await rows.last().textContent());
+  // the query filters, ↓ moves, Enter puts the link in place of 「@…」
+  await type(p, "笔"); await p.waitForTimeout(150);
+  expect(await rows.count() === 1, `${await rows.count()} rows`);
+  await key(p, "Backspace"); await type(p, "会"); await p.waitForTimeout(150);
+  await key(p, "Enter"); await p.waitForTimeout(150);
+  expect(await p.locator(".q-mention").count() === 0, "panel stays");
   await has(p, `<cite type="doc"`);
+  expect(!(await body(p)).includes("@"), await body(p));
+  expect((await p.locator(".q-root .qb-inline-mention").first().textContent()).includes("会议纪要"), "no mention shown");
+  // Escape closes, 「@」 stays as typed
+  await type(p, " @"); await p.waitForTimeout(250); await key(p, "Escape"); await p.waitForTimeout(100);
+  expect(await p.locator(".q-mention").count() === 0, "Escape");
+  expect((await body(p)).includes("@"), await body(p));
 });
 await check("BK-046", "行内算式 12+34= 出结果（开启时，同桌面默认关）", async P => {
   const p = P(await page()); await p.evaluate(() => window.__q.session.setTyping({ calc: true })); await type(p, "12+34="); await p.waitForTimeout(100);

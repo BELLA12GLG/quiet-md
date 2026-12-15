@@ -37,6 +37,25 @@ export interface EditorApi extends EditorHooks {
 }
 
 /** What only the app shell knows, handed through the editor to the blocks (L3's BlockHost): all optional. */
+/** A document @ can link to (links.rs DocRef). */
+export interface MentionDoc {
+  /** What the link keeps (`InlineObject` docLink's id), given back to `openDoc` / `docTitle`. */
+  id: string;
+  title: string;
+  icon: string | null;
+  /** A folder rather than a document. */
+  folder?: boolean;
+  /** A top-level folder: listed after the rest, seldom what is mentioned. */
+  top?: boolean;
+  modified: number;
+  /** When it was last opened here: the empty query lists the most recent first. */
+  opened?: number;
+  /** Its 属性 aliases: @ finds it by them too. */
+  aliases?: string[];
+  /** The folders it is in, as one line (「工作 › 招商」). */
+  path?: string;
+}
+
 export interface EditorHooks extends OutlineHooks {
   openDoc?(id: string): void;
   docTitle?(id: string): string | null;
@@ -45,6 +64,8 @@ export interface EditorHooks extends OutlineHooks {
   openLink?(href: string): void;
   revealBlock?(id: BlockId): void;
   subPages?(): { id: string; title: string; icon: string | null }[];
+  /** The documents 「@」 offers, this page left out (links.rs `set_links`). Without it @ is plain text. */
+  mentionDocs?(): MentionDoc[];
   readonly user?: string;
   focusComment?(id: string | null): void;
   readonly readOnly?: boolean;

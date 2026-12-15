@@ -22,6 +22,7 @@ import { FormatBar } from "./overlays/FormatBar";
 import { LinkCard } from "./overlays/LinkCard";
 import { TextMenu } from "./overlays/TextMenu";
 import { EmojiPicker } from "./overlays/EmojiPicker";
+import { MentionPanel, docMatches, mentionQuery, type MentionState } from "./overlays/Mention";
 import { CoverPanel, DocCover, useCover } from "./cover";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
 import { Button, Tip } from "@quiet/ui";
@@ -92,6 +93,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const [emoji, setEmoji] = useState<{ target: BlockId | null; el: Element } | null>(null);
   // 添加封面's panel, under the button
   const [coverPick, setCoverPick] = useState<Element | null>(null);
+  // the @ panel (links.rs Mention): 「@」 at `trigger`, the query from `start`
+  const [mention, setMention] = useState<MentionState | null>(null);
   const [slash, setSlash] = useState<{ block: BlockId; offset: number; anchor: HangOn; index: number; q?: string } | null>(null);
   const [link, setLink] = useState<{ anchor: HangOn; initial: string } | null>(null);
   /** A block's element, what a menu on it moves with (follow). */
@@ -272,11 +275,12 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       // to keep the keys puts a DOM caret somewhere: that one doesn't count)
       if (store.extra && !pointerSel.current) return;
       pointerSel.current = false;
-      if (same(dom, cur) && !store.extra) { updateBar(); checkSlash(); noteCaret(); return }
+      if (same(dom, cur) && !store.extra) { updateBar(); checkSlash(); checkMention(); noteCaret(); return }
       // a selection that runs out of a table cell stays the cell's
       applyChange(session.exec({ op: "select", selection: dom, extra: null }), { keepSelection: true });
       updateBar();
       checkSlash();
+      checkMention();
       noteCaret();
     };
     document.addEventListener("selectionchange", onSel);
@@ -319,6 +323,37 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       return q === (cur.q ?? "") ? cur : { ...cur, q, index: 0 };
     });
   };
+  // —— @ 文档 (links.rs) ——
+  const mentionDocs = () => api.mentionDocs?.() ?? [];
+  const checkMention = () => {
+    setMention(cur => {
+      if (!cur) return cur;
+      const sel = session.selection();
+      const q = mentionQuery(cur, blockText(api, cur.block), sel.head, collapsed(sel) && !store.extra, mentionDocs);
+      if (q === null) return null;
+      if (q === cur.q) return cur;
+      // a new query: its first match
+      return { ...cur, q, selected: 0 };
+    });
+  };
+  /** links.rs maybe_open_mention: 「@」 just typed in a text block other than code or the title. */
+  const maybeOpenMention = (h: { block: BlockId; offset: number }, txt: string) => {
+    if (!api.mentionDocs || api.readOnly) return;
+    const c = txt[h.offset - 1];
+    if (c !== "@" && c !== "＠") return;
+    const k = session.block(h.block).kind.t;
+    if (k === "code" || ["table", "divider", "image", "file", "equation", "board", "columns", "column", "embed"].includes(k)) return;
+    requestAnimationFrame(() => { const r = caretRect(); if (r) setMention({ block: h.block, trigger: h.offset - 1, start: h.offset, selected: 0, anchor: follow(rectOf(r), blockEl(h.block)), q: "" }) });
+  };
+  const pickMention = (d: { id: string; title: string }) => {
+    const m = mention; if (!m) return;
+    setMention(null);
+    const head = session.selection().head;
+    api.group(() => {
+      exec({ op: "select", selection: { anchor: { block: m.block, offset: m.trigger }, head }, extra: null });
+      exec({ op: "insertInline", object: { t: "docLink", id: d.id, title: d.title } });
+    });
+  };
   // view.rs maybe_open_slash: "/" or "、" just typed at a line's start or after a space, in a text block
   // other than code (the input layer types it; an IME commits 「、」)
   const typedAt = useRef<{ block: BlockId; offset: number; len: number } | null>(null);
@@ -336,6 +371,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     // (the caret noted may already be past it: the browser moves it before the text is read back)
     const n = txt.length - (was?.len ?? 0);
     if (!was || was.block !== h.block || n <= 0 || h.offset - n < 0) return;
+    maybeOpenMention(h, txt);
     let at = -1;
     for (let k = h.offset - n; k < h.offset; k++) if ((txt[k] === "/" || txt[k] === "、") && (k === 0 || /\s/.test(txt[k - 1]!))) { at = k; break }
     if (at < 0 || /\s{2}|\n/.test(txt.slice(at + 1, h.offset))) return;
@@ -373,7 +409,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       posFromDom: (n, o) => domToPos(root, n, o),
       domFromPos: p => posToDom(root, p),
       readText: id => { const el = textEl(root, id); return el ? readText(el) : "" },
-      apply: (c, o) => { applyChange(c, o); if (!o?.keepSelection) scrollCaretIntoView(); updateBar(); checkSlash(); maybeOpenSlash() },
+      apply: (c, o) => { applyChange(c, o); if (!o?.keepSelection) scrollCaretIntoView(); updateBar(); checkSlash(); checkMention(); maybeOpenSlash() },
       editable: id => !!textEl(root, id),
     };
     // window.__qtrace = console.log before the page loads prints what the input layer sees
@@ -420,6 +456,14 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     syncFromDom();
     // where typing starts from, for the slash menu (the core's caret, before what the key types)
     if (!typedAt.current) noteCaret();
+    if (mention) {
+      const sel = session.selection();
+      const q = mentionQuery(mention, blockText(api, mention.block), sel.head, true, mentionDocs) ?? mention.q;
+      const found = docMatches(mentionDocs(), q), n = Math.max(1, found.length);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { done(); setMention({ ...mention, selected: (mention.selected + (e.key === "ArrowDown" ? 1 : n - 1)) % n }); return }
+      if (e.key === "Enter" && !e.isComposing) { done(); const d = found[mention.selected]; if (d) pickMention(d); else setMention(null); return }
+      if (e.key === "Escape") { done(); setMention(null); return }
+    }
     if (slash) {
       const sel = session.selection();
       const flat = slashItems(sel.head.block === slash.block ? blockText(api, slash.block).slice(slash.offset + 1, sel.head.offset) : "", api.markdown).flat;
@@ -681,6 +725,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         {drag && <div className="q-drag-card" style={{ left: drag.x + 12, top: drag.y + 8, width: 280 }}>{drag.label}</div>}
         {fileOver && <div className="q-file-over" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />}
         {menu && <BlockMenu api={api} ids={menu.ids} anchor={menu.anchor} onClose={() => { setMenu(null); setHover(null) }} />}
+        {mention && <MentionPanel api={api} m={mention} docs={docMatches(mentionDocs(), mention.q)} onPick={pickMention}
+          onHover={i => setMention(x => x && { ...x, selected: i })} onClose={() => setMention(null)} />}
         {slash && <SlashMenu api={api} anchor={slash.anchor} query={slashQuery} index={slash.index} setIndex={i => setSlash(s => s && { ...s, index: i })} onPick={pickSlash} onClose={() => setSlash(null)} />}
         {link && <LinkField api={api} anchor={link.anchor} initial={link.initial} onClose={() => setLink(null)} />}
         {coverPick && coverPick.isConnected && <CoverPanel api={api} anchor={coverPick} onClose={() => setCoverPick(null)} />}

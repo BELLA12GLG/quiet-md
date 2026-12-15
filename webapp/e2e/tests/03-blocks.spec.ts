@@ -579,8 +579,12 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.waitForTimeout(400);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(300);
-    const mention = page.locator('.q-root .q-mention, .q-root a').filter({ hasText: '欢迎使用 Quiet' }).first();
+    // the link in place of 「@欢迎」 (links.rs pick_mention); a click opens the document
+    const mention = page.locator('.q-root .qb-inline-mention').filter({ hasText: '欢迎使用 Quiet' }).first();
     await expect(mention).toBeVisible();
+    await expect(page.locator('.q-root > .q-blocks').first()).not.toContainText('@');
+    await mention.click();
+    await expect(page.locator('.q-title').first()).toContainText('欢迎使用 Quiet');
   });
 
   test('BK-046 行内算式自动计算（输入 12+34= 自动出结果）', async ({ page }) => {
