@@ -7,7 +7,8 @@
 // Differences from shadcn's, and why: align `start` (shadcn `center`): the desktop hangs everything
 // from its trigger's start edge (`design::hang`); `shadow-popover` for `shadow-md ring-1` (affectUI's
 // edge); `padded={false}` for a picker that lays out its own insides; 8 from the window and above a
-// phone's keyboard (hang.ts) rather than 5; `PopoverAnchor` (Radix had one, Base UI takes `anchor`
+// phone's keyboard (hang.ts) rather than 5, and never wider than the window less those 8s (a
+// wide panel on a phone, GM-011); `PopoverAnchor` (Radix had one, Base UI takes `anchor`
 // on the Positioner): an element to hang from other than the trigger. `AnchoredPopover` is ours:
 // a popover on a rectangle (a text selection, a caret), not an element.
 import * as React from "react";
@@ -46,7 +47,7 @@ export function PopoverContent({ className, align = "start", alignOffset = 0, si
       <P.Positioner className="isolate z-50" align={align} alignOffset={alignOffset} side={side} sideOffset={sideOffset}
         collisionPadding={collisionPadding ?? room} collisionAvoidance={collisionAvoidance} anchor={anchor ?? ctx?.el ?? undefined} sticky={sticky} positionMethod={positionMethod}>
         <P.Popup data-slot="popover-content" data-raised=""
-          className={cn(surface, motion, "w-72 max-h-(--available-height) origin-(--transform-origin) text-sm", padded && "flex flex-col gap-4 p-4", className as string)} {...props} />
+          className={cn(surface, motion, "w-72 max-w-[calc(100vw-16px)] max-h-(--available-height) origin-(--transform-origin) text-sm", padded && "flex flex-col gap-4 p-4", className as string)} {...props} />
       </P.Positioner>
     </P.Portal>
   );
