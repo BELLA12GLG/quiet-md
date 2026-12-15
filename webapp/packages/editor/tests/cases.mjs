@@ -445,7 +445,7 @@ await check("SL-008", "/表格 旁的尺寸网格选 3 行 4 列；分栏选 3 �
 await check("SL-009", "/分栏", async P => { const p = P(await page()); await slash(p, "分栏"); await has(p, "<grid>") });
 await check("SL-010", "/分隔线", async P => { const p = P(await page()); await slash(p, "分隔线"); await has(p, "<hr/>") });
 await check("SL-011", "/画板", async P => { const p = P(await page()); await slash(p, "画板"); await p.waitForTimeout(300); await has(p, "<whiteboard") });
-await check("SL-012", "/数据库", async P => { const p = P(await page()); await slash(p, "数据库"); await p.waitForTimeout(300); await has(p, "<datatable") });
+await check("SL-012", "/数据库", async P => { const p = P(await page()); await slash(p, "数据库"); await p.waitForTimeout(300); await has(p, '<datatable src="Playground.assets/new.sqlite"') });
 await check("SL-013", "/日期提醒 /倒计时 /按钮 /公式", async P => {
   const want = { 日期提醒: /<time /, 倒计时: /<countdown[^>]*\/>\n<p><\/p>/, 按钮: /<button /, 公式: /<latex|<equation|<math/ };
   for (const [w, re] of Object.entries(want)) {

@@ -80,6 +80,10 @@ export interface Registry {
   registerKeyHandler?(f: (editor: any, e: KeyboardEvent) => boolean): void;
   /** 评论 from the block menu (on blocks) or the editor's own button (L2 `registerCommenter`). */
   registerCommenter?(f: (editor: any, at: { blocks?: BlockId[] }) => boolean): void;
+  /** What follows the last block (L2 `registerPageEnd`): 评论's 全文评论. */
+  registerPageEnd?(C: ComponentType<{ editor: any }>): void;
+  /** A command the page's menus run by name (L2 `registerCommand`): 评论's "pageComment", "commentHistory". */
+  registerCommand?(name: string, f: (editor: any) => void): void;
   /** The column beside the page (L2 `registerAside`): 评论's pane. */
   registerAside?(C: ComponentType<{ editor: any; tops: Map<string, number>; setRoom(px: number): void }>): void;
 }

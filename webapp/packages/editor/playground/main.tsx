@@ -128,6 +128,8 @@ const HOOKS = {
   docTitle: (id: string) => ({ "d-guide": "入门指南（实时标题）", p1: "会议纪要", p2: "读书笔记", f1: "工作" } as Record<string, string>)[id] ?? null,
   docIcon: (id: string) => (id === "d-guide" ? "📘" : null),
   subPages: () => [{ id: "p1", title: "会议纪要", icon: "📝" }, { id: "p2", title: "读书笔记", icon: null }],
+  // a 数据库 file as the shell would make it (no library here: its block shows it missing)
+  newDataTable: async () => "Playground.assets/new.sqlite",
   backlinks: (): Backlink[] => [
     { id: "p1", title: "会议纪要", lines: [{ block: 3, line: [["周会上提到 ", null], ["入门指南（实时标题）", "d-guide"], [" 的第二节，下周再过一遍。", null]] }, { block: 7, line: [["待办：整理进 ", null], ["读书笔记", "p2"]] }] },
     { id: "p2", title: "读书笔记", lines: [{ block: 1, line: [["摘自本文。", null]] }] },
