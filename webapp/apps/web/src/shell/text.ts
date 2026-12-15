@@ -70,7 +70,5 @@ export function assets(s: DocSession): { src: string; name: string; image: boole
   return out;
 }
 
-/** A library time as JS milliseconds: the library keeps seconds (`Entry.modified`, `created`, trash's `deleted`), JS dates count ms. */
-export const ms = (t: number) => t > 0 && t < 1e11 ? t * 1000 : t;
 /** The locale dates are written in: the interface's language, not the browser's. */
 export const loc = () => ({ zh: "zh-CN", "zh-TW": "zh-TW", ja: "ja-JP", ko: "ko-KR" } as Record<string, string>)[getLang()] ?? getLang();

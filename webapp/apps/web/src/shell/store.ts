@@ -99,10 +99,13 @@ export class ShellStore {
     const r = rootOf(parent);
     const at = parent === r ? null : parent;
     const list = (this.entries.get(r) ?? []).filter((e) => e.parent === at && !this.isNote(e));
-    // the library's places: numbers at the top level, fractional-index keys inside a folder
-    const key = (o: number | string | undefined, i: number) => o ?? i;
-    const cmp = (a: number | string, b: number | string) => typeof a === "number" && typeof b === "number" ? a - b : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
-    const base = list.map((e, i) => [e, key(e.order, i), i] as const).sort((a, b) => cmp(a[1], b[1]) || a[2] - b[2]).map(([e]) => e);
+    // the library's places (Entry.order, fdl_core `Meta::place`): 1 first; 0 or none never placed by
+    // hand, before the placed ones, most recently changed first
+    const placed = (e: ShellEntry) => typeof e.order === "number" && e.order > 0;
+    const base = list.map((e, i) => [e, i] as const).sort(([a, i], [b, j]) =>
+      placed(a) !== placed(b) ? (placed(a) ? 1 : -1)
+      : placed(a) ? (a.order as number) - (b.order as number) || i - j
+      : b.modified - a.modified || i - j).map(([e]) => e);
     const hand = this.prefs.order[parent];
     if (!hand) return base;
     const rank = new Map(hand.map((p, i) => [p, i]));

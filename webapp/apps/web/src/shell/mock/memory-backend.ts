@@ -7,6 +7,7 @@
 import type { Entry, Opened, Path, Root, SyncState, Version } from "@quiet/backend";
 import { Library, loadLibrary, type LibEntry } from "@quiet/core/library";
 import type { ShellBackend, ShellEntry, Trashed } from "../backend";
+import { t } from "@quiet/ui/i18n";
 
 /** `assets`: another bundle whose `.assets/` this folder takes too (the Chinese guides use the English ones' pictures). */
 export interface MemoryFolder { name: string; bundle: string | Uint8Array; assets?: string | Uint8Array; kind?: Root["kind"] }
@@ -32,7 +33,6 @@ export class MemoryBackend implements ShellBackend {
   private changes = new Set<(p: Path[]) => void>();
   private syncs = new Set<(s: SyncState) => void>();
   private urls = new Map<string, string>();
-  private top = new Map<string, Map<string, string | number>>();
   private started: Promise<void>;
   private state: SyncState = { signedIn: false, account: null, status: "idle", unsynced: 0 };
 
@@ -40,23 +40,17 @@ export class MemoryBackend implements ShellBackend {
 
   private async start(folders: MemoryFolder[]) {
     await loadLibrary();
+    Library.setUntitled(t("未命名文档", "Untitled document"));
     for (const f of folders) {
       const bytes = typeof f.bundle === "string" ? new Uint8Array(await (await fetch(f.bundle)).arrayBuffer()) : f.bundle;
       const root = `${BASE}/${f.name}`;
-      const top = new Map<string, string | number>();
       if (f.assets) {
         const more = typeof f.assets === "string" ? new Uint8Array(await (await fetch(f.assets)).arrayBuffer()) : f.assets;
         for (const [p, b] of unpack(more)) if (p.startsWith(".assets/")) Library.seed(`${root}/${p}`, b);
       }
       for (const [p, b] of unpack(bytes)) {
         Library.seed(`${root}/${p}`, b);
-        // The top level's places (`root_order`), which the library's list doesn't give yet (L1)
-        if (p.startsWith(".quiet/meta/") && p.endsWith(".json")) try {
-          const items = (JSON.parse(new TextDecoder().decode(b)) as { items?: Record<string, { root_order?: [string | number, number] }> }).items ?? {};
-          for (const [id, m] of Object.entries(items)) if (m.root_order) top.set(id, m.root_order[0]);
-        } catch { /* not a meta shard */ }
       }
-      this.top.set(root, top);
       this.libs.set(root, { lib: Library.open(root, `/settings/${f.name}`), root: { path: root, name: f.name, kind: f.kind ?? "local" } });
     }
   }
@@ -64,7 +58,7 @@ export class MemoryBackend implements ShellBackend {
   private find(root: string, id: string) { const e = this.lib(root).list().find((x) => x.id === id); if (!e) throw new Error(`no page ${id}`); return e; }
   private entry(root: string, e: LibEntry): ShellEntry {
     return { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, icon: e.icon, gen: e.modified,
-      order: e.parent ? e.order : this.top.get(root)?.get(e.id) ?? e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path };
+      order: e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path };
   }
   private emit(paths: Path[]) { queueMicrotask(() => { for (const f of this.changes) f(paths); }); }
 
@@ -130,6 +124,7 @@ export class MemoryBackend implements ShellBackend {
     return out.slice(0, limit);
   }
   async versions(path: Path): Promise<Version[]> { const { root, id } = split(path); return this.lib(root).versions(id!).map((v) => ({ id: v.name, at: v.ms, device: v.label ?? "", size: v.size })); }
+  async saveVersion(path: Path): Promise<boolean> { const { root, id } = split(path); return this.lib(root).saveVersion(id!); }
   async version(path: Path, name: string): Promise<Opened> { const { root, id } = split(path); return { bytes: new TextEncoder().encode(this.lib(root).version(id!, name)), gen: 0, kind: "xml" }; }
   async restoreVersion(path: Path, name: string): Promise<Opened> {
     const { root, id } = split(path);
