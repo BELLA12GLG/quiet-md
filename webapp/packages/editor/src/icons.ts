@@ -1,6 +1,9 @@
 // Icons from assets/editor-icons (Nucleo UI Outline 18 / Lucide, see THIRD_PARTY.md), inlined by a one-off script.
 // Each is an SVG string drawn with currentColor.
 export const ICONS: Record<string, string> = {
+  "catalogue-list": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\"> <path d=\"M2.75 4.25h12.5M2.75 9h12.5M2.75 13.75h7.5\" /> </svg>",
+  "catalogue-collapse": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 18 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"> <path d=\"M8.5 4.5L4 9l4.5 4.5M14 4.5L9.5 9l4.5 4.5\" /> </svg>",
+  "triangle-right": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"1\" stroke-linejoin=\"round\"> <path d=\"M5.75 4v8l5-4z\" /> </svg>",
   "grip-vertical": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"currentColor\"> <circle cx=\"8.6\" cy=\"5.1\" r=\"1.7\"/><circle cx=\"15.4\" cy=\"5.1\" r=\"1.7\"/> <circle cx=\"8.6\" cy=\"12\" r=\"1.7\"/><circle cx=\"15.4\" cy=\"12\" r=\"1.7\"/> <circle cx=\"8.6\" cy=\"18.9\" r=\"1.7\"/><circle cx=\"15.4\" cy=\"18.9\" r=\"1.7\"/> </svg>",
   "triangle-down": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"1\" stroke-linejoin=\"round\"> <path d=\"M4 5.75h8L8 10.75z\" /> </svg>",
   "plus": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"> <path d=\"M12 3v18M3 12h18\"/> </svg>",

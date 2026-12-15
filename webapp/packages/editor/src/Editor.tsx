@@ -11,7 +11,8 @@ import { TITLE } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
 import type { EditorApi, EditorHooks } from "./api";
 import { EditorStore } from "./store";
-import { BlockList, Cover, Ctx, kindIcon, renderSpans, useStableText } from "./blocks";
+import { useOutline } from "./outline";
+import { BLINK_MAC, BlockList, Cover, Ctx, kindIcon, renderSpans, useStableText } from "./blocks";
 import { BLOCK_SEL, collapsed, domToPos, inTableCell, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
 import { handleKey, blockText } from "./keymap";
 import { onCopy, onPaste, insertFiles } from "./clipboard";
@@ -530,6 +531,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const title = useSyncExternalStore(l => store.subscribeBlock(TITLE, l), () => store.version(TITLE));
   const struct = useSyncExternalStore(l => store.subscribeStructure(l), () => store.structureVersion());
   void title; void struct;
+  const outline = useOutline({ api, wrap: wrapRef, root: rootRef, changed: changed.current, room, t });
   const roots = session.roots();
   const titleSpans = session.title();
   const titleContent = useStableText(api, TITLE, () => <>{renderSpans(titleSpans, TITLE, undefined, api)}{!titleSpans.length && <br data-skip="" />}</>);
@@ -539,9 +541,10 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
   return (
     <Ctx.Provider value={api}>
-      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} style={room ? { paddingRight: room } : undefined} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
+      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
         {session.cover() && <Cover api={api} src={session.cover()!} />}
-        <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
+        {outline.node}
+        <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
           role="textbox" aria-multiline aria-label={t("文档")}
           onCopy={onCopyE} onCut={onCutE} onPaste={onPasteE} onPointerDown={onPointerDownRoot}
           onDragOver={onDragOver} onDragLeave={() => setFileOver(false)} onDrop={onDrop}>

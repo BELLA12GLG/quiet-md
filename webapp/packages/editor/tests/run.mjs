@@ -86,6 +86,60 @@ await check("a parent re-rendering on every key (fresh hooks and onChange): care
   expect(renders > 30, "the parent re-rendered only " + renders + " times");
 });
 
+await check("the outline (文档目录): rows, jump, scroll-spy, fold, pin, float, drawer, a section dragged", async () => {
+  const p = await page("welcome-zh");
+  const rows = () => p.locator(".q-cat-row .q-cat-label").allTextContents();
+  let r = await rows();
+  expect(r[0] === "欢迎使用 Quiet" && r.includes("认识界面") && r.includes("斜杠命令"), JSON.stringify(r));
+  // pinned (the default): the column moves over, clear of the outline
+  const catR = await p.evaluate(() => document.querySelector(".q-cat-list").getBoundingClientRect().right);
+  const textL = await p.evaluate(() => document.querySelector(".q-title").getBoundingClientRect().left);
+  expect(textL >= catR + 40, `column ${textL} beside outline ${catR}`);
+  // jump: the heading at the top, its row current
+  await p.locator(".q-cat-row", { hasText: "值得记住的快捷键" }).click();
+  await p.waitForTimeout(500);
+  const top = await p.evaluate(() => [...document.querySelectorAll(".q-heading")].find(h => h.textContent.includes("值得记住的快捷键")).getBoundingClientRect().top);
+  expect(top >= 0 && top < 60, "heading at " + top);
+  expect(await p.locator(".q-cat-row.q-on").textContent() === "值得记住的快捷键", "current row " + await p.locator(".q-cat-row.q-on").textContent());
+  // scroll-spy: back at the top the title is current
+  await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(300);
+  expect((await p.locator(".q-cat-row.q-on").textContent()).includes("欢迎使用"), "spy");
+  // fold a row of the outline: its subheadings go, the page keeps them
+  await p.locator(".q-cat-row", { hasText: "三种书写方式" }).hover();
+  await p.locator(".q-cat-row", { hasText: "三种书写方式" }).locator(".q-cat-fold").click();
+  r = await rows();
+  expect(!r.includes("斜杠命令") && r.includes("浏览指南"), JSON.stringify(r));
+  // the pin: folded to its button, the column centred again
+  await p.click(".q-cat-pin"); await p.waitForTimeout(100);
+  expect(await p.locator(".q-cat-row").count() === 0, "rows after unpinning");
+  const centred = await p.evaluate(() => { const e = document.querySelector(".q-editor").getBoundingClientRect(), t = document.querySelector(".q-root").getBoundingClientRect(); return Math.abs((t.left - e.left) - (e.right - t.right)) < 2 });
+  expect(centred, "column centred");
+  await p.click(".q-cat-pin");
+  // too narrow beside it: it floats over the text
+  await p.setViewportSize({ width: 760, height: 800 }); await p.waitForTimeout(200);
+  expect(await p.locator(".q-cat.q-cat-float").count() === 1, "floating");
+  // a phone: no button in the page; the drawer opens from the shell (hooks.outlineOpen)
+  await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(200);
+  expect(await p.locator(".q-cat-pin").count() === 0 && await p.locator(".q-cat-drawer").count() === 0, "phone: nothing in the page");
+  await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(200);
+  // drag 笔记完全属于你 before 认识界面: its section moves, one undo puts it back
+  const order = () => p.evaluate(() => [...document.querySelectorAll(".q-root > .q-blocks > .q-heading")].map(h => h.textContent.trim()));
+  const before = await order();
+  const from = await p.locator(".q-cat-row", { hasText: "笔记完全属于你" }).boundingBox();
+  const to = await p.locator(".q-cat-row", { hasText: "认识界面" }).boundingBox();
+  await p.mouse.move(from.x + 30, from.y + 10); await p.mouse.down();
+  await p.mouse.move(from.x + 30, from.y - 20, { steps: 4 });
+  await p.mouse.move(to.x + 30, to.y + 3, { steps: 6 });
+  expect(await p.locator(".q-cat-drop").count() === 1, "drop line");
+  await p.mouse.up(); await p.waitForTimeout(200);
+  const after = await order();
+  expect(after.indexOf("笔记完全属于你") === after.indexOf("认识界面") - 1 && after.length === before.length, JSON.stringify(after));
+  await p.click(".q-root .q-text >> nth=1");
+  await p.keyboard.press(`${mod}+z`); await p.waitForTimeout(200);
+  expect(JSON.stringify(await order()) === JSON.stringify(before), "undo " + JSON.stringify(await order()));
+  if (shots) await p.screenshot({ path: `${shots}/outline.png` });
+});
+
 await check("Enter splits, Backspace merges", async () => {
   const p = await page("empty");
   await p.click(".q-blocks [data-text]");

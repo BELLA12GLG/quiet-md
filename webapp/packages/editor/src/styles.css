@@ -219,6 +219,9 @@
 .q-callout { display: flex; padding: 12px 14px; border-radius: 4px; border: 1px solid var(--q-cb, var(--q-callout-border)); background: var(--q-cbg, var(--q-callout-bg)); }
 .q-emoji { flex: none; width: 24px; height: 24px; border-radius: 4px; font-size: 20px; line-height: 24px; text-align: center; margin: 0 10px 0 0; user-select: none; cursor: pointer; }
 .q-emoji:hover { background: var(--q-fill-hover); }
+/* Chromium on a Mac draws Apple Color Emoji a tenth small (BLINK_MAC in blocks.tsx): 22 there is
+   CoreText's and WebKit's 20 */
+.q-editor[data-blink-mac] .q-emoji { font-size: 22px; }
 .q-callout > .q-blocks { flex: 1; min-width: 0; }
 .q-callout > .q-blocks > .q-block:first-child { margin-top: 0; }
 .q-callout > .q-blocks > .q-block:last-child { margin-bottom: 0; }
@@ -276,7 +279,7 @@
 .q-s { text-decoration: line-through; text-decoration-thickness: max(1.2px, calc(var(--q-body) / 10)); }
 .q-u.q-s { text-decoration: underline line-through; }
 .q-s { opacity: 0.65; }
-.q-code-i { font-family: var(--q-mono); font-weight: 400; font-size: 0.93em; background: var(--q-chip); box-shadow: 0 0 0 1px var(--q-chip-border) inset; border-radius: 3px; padding: 0.08em 4px; margin: 0 1px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.q-code-i { font-family: var(--q-mono); font-weight: 400; font-size: 0.93em; background: var(--q-chip); box-shadow: 0 0 0 1px var(--q-chip-border) inset; border-radius: 3px; padding: 0.08em 4px; margin: 0 -4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .q-b.q-code-i, .q-b .q-code-i { font-weight: 700; }
 .q-a { color: var(--q-link); text-decoration: none; cursor: text; }
 .q-a:hover { color: var(--q-link-hover); }
@@ -474,7 +477,9 @@
 /* strikethrough keeps its full colour */
 .q-look-feishu .q-s { opacity: 1; text-decoration-thickness: 1px; }
 /* inline code: the overlay grey in a 1px border, radius 4, 2 across, inset 3 from the line box */
-.q-look-feishu .q-code-i { font-size: 0.94em; border-radius: 4px; padding: 0.1em 2px; margin: 0 2px; }
+/* the chip 2 past the glyphs on each side, painted behind (text.rs): no room of its own, the code sits
+   in the line as its glyphs do */
+.q-look-feishu .q-code-i { font-size: 0.94em; border-radius: 4px; padding: 0.1em 2px; margin: 0 -2px; }
 /* quote: 2px bar radius 1, 14 in, caption-grey text */
 .q-look-feishu .q-quote { padding-left: 14px; color: var(--q-caption); }
 .q-look-feishu .q-quote::before { width: 2px; border-radius: 1px; }
@@ -523,3 +528,42 @@
 /* commented words: L3's colours when its tokens are there */
 .q-comment { background: var(--q-comment-bg, rgb(255 198 10 / 0.18)); }
 .q-comment.q-comment-active { background: var(--q-comment-bg-active, rgb(255 198 10 / 0.36)); }
+
+/* —— 文档目录 (outline.tsx, catalogue.rs): a lane down the page below the cover, the outline sticky in it
+   54 below the top; rows 22 + 8, 13 (the title 14), the current one and h1 semibold in the text colour,
+   the rest the caption grey; a fold arrow on hover; the pin a 32 × 24 ghost button at 14, 10. —— */
+.q-editor { position: relative; }
+.q-cat-lane { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; pointer-events: none; display: flex; flex-direction: column; }
+.q-cat-lane.q-cat-right { align-items: flex-end; }
+.q-cat { position: sticky; top: calc(var(--qb-sticky-top, 0px) + 54px); pointer-events: auto; box-sizing: border-box; padding: 40px 0 0 4px; width: fit-content; cursor: default; user-select: none; font-family: var(--q-ui-font, var(--q-font)); -webkit-user-select: none; }
+.q-cat-float { background: var(--q-ds-popover); border-radius: 10px; box-shadow: var(--q-ds-shadow-popover); }
+.q-cat-pin { position: absolute; top: 10px; height: 24px; width: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--q-ds-muted-fg); display: grid; place-items: center; cursor: pointer; }
+.q-cat-pin:hover { background: var(--q-fill-hover); }
+.q-cat-pin:focus-visible { outline: 2px solid var(--q-primary); outline-offset: 1px; }
+.q-cat-box { position: relative; }
+.q-cat-list { box-sizing: border-box; overflow: hidden auto; padding-bottom: 22px; scrollbar-width: thin; overscroll-behavior: contain; }
+.q-cat-list.q-cat-scrolls { padding-bottom: 44px; }
+.q-cat-row { display: flex; box-sizing: border-box; padding-bottom: 8px; cursor: pointer; }
+.q-cat-fold { flex: none; width: 16px; height: 22px; box-sizing: border-box; padding: 6px 3px; display: grid; place-items: center; color: var(--q-icon); opacity: 0; }
+.q-cat-row:hover .q-cat-fold, .q-cat-fold.q-folded { opacity: 1; }
+.q-cat-fold:hover { color: var(--q-text); }
+.q-cat-label { flex: 1; min-width: 0; height: 22px; line-height: 22px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--q-caption); }
+.q-cat-title .q-cat-label { font-size: 14px; }
+.q-cat-row.q-strong .q-cat-label { font-weight: 600; }
+.q-cat-row.q-on .q-cat-label, .q-cat-row:hover .q-cat-label { color: var(--q-text); }
+.q-cat-dragging, .q-cat-dragging .q-cat-row { cursor: grabbing; }
+.q-cat-drop { position: absolute; height: 2px; border-radius: 1px; background: var(--q-primary); pointer-events: none; }
+.q-cat-drop-in { position: absolute; border-radius: 4px; background: color-mix(in srgb, var(--q-primary) 12%, transparent); pointer-events: none; }
+/* touch: an iOS list's density, 36 rows, the fold arrows always shown */
+@media (pointer: coarse) {
+  .q-cat-row { padding-bottom: 0; align-items: center; }
+  .q-cat-fold { width: 24px; height: 36px; padding: 0; opacity: 1; }
+  .q-cat-label { font-size: 15px; }
+  .q-cat-title .q-cat-label, .q-cat-row[aria-level="1"] .q-cat-label, .q-cat-row[aria-level="2"] .q-cat-label { font-size: 17px; }
+}
+/* a phone's drawer from the right over everything; tapping the scrim or a heading closes it */
+.q-cat-drawer { position: fixed; inset: 0; z-index: 60; }
+.q-cat-scrim { position: absolute; inset: 0; background: var(--q-ds-overlay, rgb(0 0 0 / 0.32)); }
+.q-cat-panel { position: absolute; top: 0; right: 0; height: 100%; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 12px) 0 env(safe-area-inset-bottom) 8px; background: var(--q-page); box-shadow: var(--q-ds-shadow-dialog, 0 8px 40px rgb(0 0 0 / 0.2)); font-family: var(--q-ui-font, var(--q-font)); user-select: none; -webkit-user-select: none; }
+.q-cat-head { height: 44px; padding-left: 24px; display: flex; align-items: center; font-size: 17px; font-weight: 600; color: var(--q-text); }
+.q-cat-clip { overflow: hidden; }

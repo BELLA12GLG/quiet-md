@@ -102,6 +102,11 @@ export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: n
   return out;
 }
 
+/** Chromium on a Mac draws Apple Color Emoji about a tenth smaller than CoreText (the desktop) and
+ *  WebKit at the same size: 💡 at 20px is 11.5 × 19.5 there against 13 × 21.5 (measured at 2x).
+ *  The editor's root carries `data-blink-mac` so the stylesheet can size emoji up for it alone. */
+export const BLINK_MAC = typeof navigator !== "undefined" && "userAgentData" in navigator && /Mac/.test(navigator.platform) ? "" : undefined;
+
 /** A text element's children, made again only when the block's own version or nonce moves (or its
  *  highlight or read-only state). The browser types into these text nodes before the core hears of
  *  it; a render for any other reason (the parent's, a new context) must hand React the same element
@@ -135,9 +140,9 @@ function alpha(n: number) { let s = ""; while (n > 0) { n--; s = String.fromChar
 /** Ordered-list label by depth: 1. → a. → i. (core.rs ordered_label). */
 export function orderedLabel(n: number, depth: number) { return (depth % 3 === 0 ? String(n) : depth % 3 === 1 ? alpha(n) : roman(n)) + "." }
 
-interface Item { id: BlockId; hidden: boolean; label?: string }
+export interface Item { id: BlockId; hidden: boolean; label?: string }
 /** Fold-hidden siblings, list numbers and heading numbers for one list of siblings. */
-function layoutList(api: EditorApi, ids: BlockId[], listDepth: number): Item[] {
+export function layoutList(api: EditorApi, ids: BlockId[], listDepth: number): Item[] {
   const s = api.session;
   const blocks = ids.map(id => s.block(id));
   // heading numbering: rank the auto-numbered levels in use
