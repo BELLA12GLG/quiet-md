@@ -20,6 +20,9 @@ pub mod ops;
 pub mod order;
 pub mod query;
 pub mod sample;
+/// Where SQLite runs: a 数据表 file's calls from the panel or the web client's page (`serve.rs`).
+#[cfg(any(not(target_family = "wasm"), feature = "web-sqlite"))]
+pub mod serve;
 #[cfg(not(target_family = "wasm"))]
 pub mod sqlite;
 /// The web build's: the agent panel's server does the SQLite work (`sqlite_remote.rs`), or with
