@@ -844,7 +844,10 @@ impl Workspace {
                             .items_center()
                             .gap(px(8.))
                             .cursor_control()
-                            .on_click(cx.listener(|w, _, _, cx| {
+                            .child(Checkbox::new(on))
+                            .child(ui_text(match c { Confirm::OpenApp { scheme, .. } => crate::localized_format!("始终允许 {}: 链接", "Always allow {}: links", scheme).into(), _ => SharedString::from(crate::settings::text("不再提示")) })), 6.)
+                            // a checkbox: space ticks it, ↩ answers the dialog
+                            .space_only().on_click(cx.listener(|w, _, _, cx| {
                                 match &mut w.confirm {
                                     Some(Confirm::Refs { no_ask, .. }) => *no_ask = !*no_ask,
                                     Some(Confirm::OpenApp { always, .. }) => *always = !*always,
@@ -852,8 +855,6 @@ impl Workspace {
                                 }
                                 cx.notify();
                             }))
-                            .child(Checkbox::new(on))
-                            .child(ui_text(match c { Confirm::OpenApp { scheme, .. } => crate::localized_format!("始终允许 {}: 链接", "Always allow {}: links", scheme).into(), _ => SharedString::from(crate::settings::text("不再提示")) })), 6.)
                     })))
                     .child(Button::outline("confirm-cancel").label(if matches!(c, Confirm::Migrate(_) | Confirm::LibraryFailed { .. }) { crate::settings::tr("稍后", "Later") } else { crate::settings::text("取消") }).when(danger, |b| b.autofocus()).on_click(cx.listener(|w, _, _, cx| {
                         // 稍后 asks again in a week, not at every launch.

@@ -1020,7 +1020,7 @@ impl Workspace {
             let shown = if under.is_some() { c.label.clone() } else { format!("#{}", c.tag) };
             chips = chips.child(div().id(("search-tag", i)).flex_none().flex().items_center().gap(px(4.)).cursor_pointer()
                 .on_mouse_down(MouseButton::Left, cx.listener(move |w, _, window, cx| { cx.stop_propagation(); w.search_pick_chip(&tag, window, cx) }))
-                .child(crate::design::Badge::chip(shown, crate::editor::props::slot(&c.tag)))
+                .child(crate::design::Badge::chip(shown, crate::editor::props::slot(&c.tag)).max_w(px(180.)))
                 .child(div().text_size(px(11.)).text_color(Theme::text_caption()).child(c.n.to_string()))
                 .when(c.nested, |d| d.child(icon("chevron-right", 10., Theme::text_caption()).ml(px(-2.)))));
         }
@@ -1191,7 +1191,7 @@ impl Workspace {
             // 搜索范围 (#744): every top-level folder, or the one in front; with one there is no choice.
             .children(self.search_scopes().map(|name| {
                 let here = o.here;
-                Segmented::new().named("search-scope").flex_none()
+                Segmented::new("search-scope").flex_none()
                     .child(Segment::new(("search-scope", 0usize), crate::settings::tr("全部文件夹", "All folders")).selected(!here)
                         .on_click(cx.listener(|w, _, window, cx| if w.search_options().here { w.toggle_search_option(|o| o.here = false, window, cx) })))
                     .child(Segment::new(("search-scope", 1usize), name).selected(here)

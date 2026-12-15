@@ -25,10 +25,14 @@
 | 按下 | `active:not-aria-[haspopup]:translate-y-px` | 按下时下移 1pt（菜单触发器 `selected` 时、调用方绝对定位时不移） | 改（新增） |
 | 图标颜色 | `[&_svg]` 继承 `currentColor` | 和文字同色 | 改（原来是 `muted-foreground`） |
 | 图标尺寸 | `size-4`；xs / icon-xs `size-3` | 16；带文字的 Xs 12，只有图标的 Xs（icon-xs）16 | 维护者 2026-11-24：icon-xs 的 12 在侧栏、关闭 × 等处又小又细，回到应用原来的 16 |
-| 焦点环 | `focus-visible:ring-3 ring-ring/50` | 无 | 保留 C（按钮不接键盘焦点，没有 focus-visible） |
+| 焦点环 | `focus-visible:ring-3 ring-ring/50`，所有变体 `border-transparent` 聚焦时 `border-ring` | 3pt `ring/50` 空心框（`focus::ring`），所有变体都有透明 1px 边，聚焦时变 `ring` | 一致；画法保留 C（空心框，见 DS） |
+| destructive 焦点 | `focus-visible:border-destructive/40 ring-destructive/20`（深色 /40） | 同（`focus::Tint`） | 改（原来用普通的 ring 色） |
+| 出错 | `aria-invalid:border-destructive ring-3 ring-destructive/20`（深色边 /50、环 /40） | `.invalid(bool)` | 新增 |
+| 键盘 | 原生 `<button>`：↩ 按下时点，空格松开时点（Base UI `useButton`） | `Button::on_click`：↩ 在按下时点，空格照 GPUI 在松开时点 | 改（原来两个键都在松开时） |
+| 过渡 | `transition-all` | 直接切换 | 保留 C（见 DS「悬停、焦点、选中没有 150ms 过渡」） |
 | default 变体 | `.cn-button-variant-default` bg-primary，悬停 primary/80 | 同 | 一致 |
 | outline | `border-border bg-background hover:bg-muted`，深色 `bg-input/30 border-input hover:bg-input/50`，`aria-expanded:bg-muted`，shadow-xs | 同 | 一致 |
-| secondary | bg-secondary，悬停 secondary 混 5% foreground | 同 | 一致 |
+| secondary | bg-secondary text-secondary-foreground，悬停 secondary 混 5% foreground | 同 | 改（字色原来是 `foreground`） |
 | ghost 悬停 | `hover:bg-muted`，深色 `hover:bg-muted/50` | 同 | 改（原来是 `accent_hover`） |
 | ghost 在用 | `aria-expanded:bg-muted`；按下的 Toggle `aria-pressed:bg-muted` | `selected` → `muted` | 改（原来是 `accent`） |
 | ghost 在深色弹层上 | muted / muted/50（弹层 #171717 上看得见） | 悬停 白 6%（`accent_hover`），在用 `accent` #404040 | 保留 C：我们的深色弹层 #262626 就是 `muted`，muted 画上去看不见；在弹层、对话框、卡片里（`base::raised()`）提一档 |
@@ -84,9 +88,10 @@
 | 边、阴影 | border-input，shadow-xs | 1px `input`，`shadow::xs()` | 一致 |
 | 底色（浅色） | bg-transparent | 白 | 保留 C（GPUI 把阴影画在元素底下，透明底会透出 shadow-xs） |
 | 底色（深色） | `dark:bg-input/30` | 同 | 一致；深色去掉 shadow-xs 也属 C（同上） |
-| 焦点 | `focus-visible:border-ring ring-3 ring-ring/50` | `focused`：`ring` 边加 3pt `ring/50` 光晕 | 一致 |
+| 焦点 | `focus-visible:border-ring ring-3 ring-ring/50` | `focused`：`ring` 边加 3pt `ring/50` 光晕，画成空心框 | 改（原来是扩散阴影，深色半透明底会把整个框染亮） |
 | 出错 | `aria-invalid:border-destructive ring-3 ring-destructive/20`，深色边 /50、光晕 /40 | `.invalid(true)` | 新增 |
-| 不可用 | `disabled:opacity-50` | 整体 50% | 改（原来换底色和字色） |
+| 不可用 | `disabled:opacity-50`；Nova 另有 `disabled:bg-input/50`（深色 /80） | `input/50` 底（浅色铺在白底上，深色 `input/80`），再整体 50% | 改 |
+| 过渡 | `transition-[color,box-shadow]`（Nova `transition-colors`） | 直接切换 | 保留 C（见 DS） |
 | 占位 | `placeholder:text-muted-foreground` | `color::placeholder()` = muted-foreground | 一致 |
 | select 尺寸 | `.cn-select-trigger` h-9 / h-8，gap-1.5，py-2 pr-2 pl-2.5 | 36 / 32，6，右 8、左 10 | 改（右边原来 10） |
 | select 箭头 | `.cn-select-trigger-icon` size-4 muted | 16 muted | 改（原来 14） |
@@ -94,7 +99,10 @@
 | select 展开 | 无变化（焦点进了列表，触发器没有 ring） | `.open()` 不改外观 | 改（原来展开时画焦点环） |
 | textarea | `.cn-textarea` rounded-md px-2.5 py-2 min-h-16 | 8、10 / 8、最小 64 | 改（上下原来 10，没有最小高度） |
 | textarea 不可用、出错 | opacity-50；aria-invalid 同 input | `.disabled()`、`.invalid()` | 新增 |
-| Label | `.cn-label` text-sm leading-none font-medium，不可用 opacity-50 | 14、行高 14、`.disabled()` | 改（行高原来 20）；字重保留 C |
+| Label | `.cn-label` text-sm leading-none font-medium，不可用 opacity-50；`Field` 出错时 `text-destructive` | 14、行高 14、`.disabled()`、`.invalid()` | 改（行高原来 20）；字重保留 C |
+| 标签到控件 | `.cn-field` gap-3（12） | `label_gap` 12 | 改（原来 8） |
+| 字段之间 | `.cn-field-group` gap-7（28），嵌套的 gap-4（16） | `FieldGroup`：28，`.nested()` 16 | 新增（原来一律 16） |
+| FieldError | `.cn-field-error` text-sm text-destructive | `FieldError` | 新增 |
 | 说明文字 | `.cn-field-description` text-sm muted leading-normal | `Label::muted()`：14、行高 21 | 改（原来 12 号） |
 
 ## Checkbox、Radio、Switch（`src/design/control.rs`）
@@ -110,6 +118,10 @@
 | switch 阴影 | shadow-xs | `shadow::xs()` | 改（原来没有） |
 | switch 颜色 | 开 primary，关 input（深色 input/80）；thumb background，深色关 foreground、开 primary-foreground | 同 | 一致 |
 | 不可用 | opacity-50 | 50% | 一致 |
+| 出错 | `aria-invalid:border-destructive ring-3 ring-destructive/20`（勾上时边仍是 primary） | `Checkbox` / `Radio` / `Switch` 的 `.invalid()` | 新增 |
+| ↩ | Base UI 的 Checkbox、Radio 只认空格，↩ 交给外面的表单（Switch 两个键都切换） | `Focusable::space_only()`：↩ 不点它，对话框的默认动作照常 | 改（原来 ↩ 也切换） |
+| RadioGroup | `.cn-radio-group` grid gap-3；方向键移到哪就选哪 | `RadioGroup`：竖排 12，自带 `Roving::picks` | 新增 |
+| switch 滑动 | thumb `transition-transform` | 所有开关都 150ms 滑过去（`Switch::new(key, on)`） | 改（原来只有带 key 的滑） |
 | switch sm | 24 × 14，thumb 12 | 没有 | 没用到，未加 |
 
 ## Tabs（`Segmented` / `Segment`）
@@ -121,7 +133,11 @@
 | 触发器文字 | text-foreground/60，深色 muted-foreground，悬停 foreground | 同 | 改（浅色原来 muted-foreground） |
 | 选中 | bg-background text-foreground shadow-sm；深色 `border-input bg-input/30` | 同 | 改（深色原来是抬高的实色底、无边） |
 | 不可用 | opacity-50 | `Segment::disabled()` | 新增 |
-| 圆角嵌套 | 外 10、内 8（shadcn 不按「外 − 内边距」算） | 8 | 改（原来按 10 − 3 = 7） |
+| 圆角嵌套 | 外 10、内 8（shadcn 不按「外 − 内边距」算） | 外 12、内 10（R = 12 的档位） | 改（原来按 10 − 3 = 7） |
+| 图标加文字 | `has-data-[icon=inline-start]:pl-1.5` | 左 6 | 改（原来 8） |
+| 焦点 | `focus-visible:border-ring ring-[3px] ring-ring/50 outline-1 outline-ring` | 边变 `ring` 加 3pt 环（1px outline 由这条边代替） | 改（原来边不变色） |
+| 键盘 | Base UI `Tabs.List`：一组一个停靠点，`activateOnFocus` 默认关：方向键只移焦点，↩ / 空格选 | `Segmented::new(id)` 都套一层 `Roving`，不 `picks` | 改（原来照 Radix 自动激活；没命名的每段一个停靠点） |
+| line 变体 | 透明底，选中的一段下面 2px `foreground` 横线 | `Segmented::line()` | 新增 |
 
 ## Badge、Kbd（`src/design/badge.rs`）
 
@@ -129,7 +145,8 @@
 |---|---|---|---|
 | 尺寸 | `.cn-badge` h-5 gap-1 rounded-4xl px-2 py-0.5 text-xs，透明 1px 边 | 20、4、胶囊、8、12 | 改（间距原来 2，没有透明边） |
 | 字重 | font-medium | 400 | 保留 C |
-| 变体 | default / secondary / outline / destructive / ghost / link | `Badge::new`（secondary）、`primary`、`outline`、`destructive` | 新增三种（ghost、link 只在 `<a>` 上有区别，没加） |
+| 变体 | default / secondary / outline / destructive / ghost / link | `Badge::primary`（default）、`secondary`、`outline`、`destructive` | 新增三种；ghost、link 没用到，未加 |
+| 宽度 | `w-fit`，不限宽 | 不限宽；要收住的调用方自己加 `max_w`（数据表的选项、关联、正文属性里的选项、搜索的标签 180） | 改（原来组件里写死 180） |
 | secondary 字色 | secondary-foreground | `color::secondary_foreground()` | 改（原来 foreground） |
 | 末尾图标 | `has-data-[icon=inline-end]:pr-1.5`，`[&>svg]:size-3` 继承颜色 | `.closable()`：右 6，× 12，和文字同色 | 改（原来右 3、× 放在 14 的格里、muted） |
 | 选项颜色 | 无 | `chip` | 我们的 |
@@ -262,5 +279,5 @@
 | 属性 | shadcn / Radix | 我们 | 处理 |
 |---|---|---|---|
 | 切换后 | DropdownMenuCheckboxItem 默认选中后关菜单，`onSelect` 里 `preventDefault` 才留住 | 固定留住：点行或开关只切换，Esc、点外面才关 | 按留住做（用户 2026-11-25：「开关开启或者关闭完之后，能不能不要自动关闭菜单」，和页宽选择一致） |
-| 开关动画 | Switch 的 thumb `transition-transform`，track `transition-all` | `Switch::keyed`：150ms ease-out 滑动，轨道和滑块颜色同步过渡 | 一致 |
+| 开关动画 | Switch 的 thumb `transition-transform`，track `transition-all` | `Switch`：150ms ease-out 滑动，轨道和滑块颜色同步过渡 | 一致 |
 | Esc | 关菜单 | 关菜单；编辑器把 Esc 绑成自己的动作，在窗口根部用 `capture_action` 先截住 | 一致（原来编辑器有焦点时 Esc 被拿去选块，菜单关不掉） |

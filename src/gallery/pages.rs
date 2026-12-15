@@ -2,8 +2,8 @@
 //! The 数据库's pieces are laid out as the table lays them out, with made-up rows.
 
 use super::*;
-use crate::design::{Badge, Button, ButtonSize, Card, Dialog, Field, Popover, Item, Kbd, Label, MenuItem, MenuLabel, MenuSeparator, Radio, Segment, Segmented, Separator, Slider, Switch, Textarea, Toast, ToastTone, geo};
-use crate::design::focus::{Focusable, Roving, focusable};
+use crate::design::{Badge, Button, ButtonSize, Card, Dialog, Field, FieldError, FieldGroup, Popover, RadioGroup, Item, Kbd, Label, MenuItem, MenuLabel, MenuSeparator, Radio, Segment, Segmented, Separator, Slider, Switch, Textarea, Toast, ToastTone, geo};
+use crate::design::focus::{Focusable, focusable};
 
 type Cx<'a> = Context<'a, Gallery>;
 
@@ -13,14 +13,14 @@ const OPS: [&str; 6] = ["是", "不是", "包含", "不包含", "为空", "不�
 const FIELDS: [(&str, &str); 5] = [("ft-text", "Title"), ("ft-text", "Author"), ("ft-select", "Status"), ("ft-number", "Pages"), ("star", "Rating")];
 
 /// A checkbox to click.
-fn check(k: K, cx: &mut Cx, on: bool) -> Focusable { focusable(div().id(k).cursor_control().child(checkbox(on)), 6.).on_click(tap(cx, move |g, _, _| g.flip(k))) }
+fn check(k: K, cx: &mut Cx, on: bool) -> Focusable { focusable(div().id(k).cursor_control().child(checkbox(on)), 6.).space_only().on_click(tap(cx, move |g, _, _| g.flip(k))) }
 /// A switch to click.
 fn toggle(k: K, cx: &mut Cx, on: bool, enabled: bool) -> Focusable {
-    focusable(div().id(k).when(enabled, |d| d.cursor_control().on_click(tap(cx, move |g, _, _| g.flip(k)))).child(switch(on, enabled)), 10.).disabled(!enabled)
+    focusable(div().id(k).when(enabled, |d| d.cursor_control().on_click(tap(cx, move |g, _, _| g.flip(k)))).child(switch(k, on, enabled)), 10.).disabled(!enabled)
 }
 /// A segmented control whose segments pick.
 fn segs(g: &Gallery, k: K, opts: &[&'static str], cx: &mut Cx) -> Segmented {
-    let mut s = Segmented::new().named(k);
+    let mut s = Segmented::new(k);
     for (i, o) in opts.iter().enumerate() { s = s.child(Segment::new((k.0, k.1 * 16 + i), o.to_string()).selected(g.at(k) == i).on_click(tap(cx, move |g, _, _| { g.pick.insert(k, i); }))); }
     s
 }
@@ -114,6 +114,7 @@ pub fn buttons(g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
             .child(Button::ghost("bh5").icon("view-settings").label("字段配置").selected(true)).child(Button::outline("bh8").label("排序").icon_end("chevron-down").has_popup().selected(true))))
         .child(item("弹层上的文字按钮 · 悬停 / 在用（深色提一档）", Popover::new("bpop").padded().flex_row().child(Button::ghost("bp0").icon("view-settings").label("悬停")
             .bg(if crate::theme::dark() { color::accent_hover() } else { color::muted() })).child(Button::ghost("bp1").icon("view-settings").label("在用").selected(true))))
+        .child(item("出错（aria-invalid）", div().flex().gap(px(8.)).child(Button::outline("bv0").label("选择文件").invalid(true)).child(Button::ghost("bv1").icon("plus").label("添加").invalid(true))))
         .child(item("不可用", div().flex().gap(px(8.)).child(Button::primary("bx0").label("确定").disabled(true)).child(Button::outline("bx1").label("取消").disabled(true)).child(Button::ghost("bx2").icon("plus").label("添加").disabled(true))))
         .child(item("工具按钮 · 在用", tool_btn("s-t", "sort-down", 2)));
     two(live, still)
@@ -138,6 +139,9 @@ pub fn fields(g: &mut Gallery, w: &mut Window, cx: &mut Cx) -> Div {
         .child(item("小选择框（值）", small_select(g, ("op", 0), &OPS, 108., cx)))
         .child(item("Textarea（公式）", area))
         .child(item("Label + Field", lab("文档标题", field_in(&g.inputs.rename, w, cx).into_any_element()).w(px(220.))));
+    let group = FieldGroup::new().w(px(260.))
+        .child(div().flex().flex_col().gap(px(gg.label_gap)).child(Label::new("名称")).child(Field::new("fg0").child(t("周报"))))
+        .child(div().flex().flex_col().gap(px(gg.label_gap)).child(Label::new("地址").invalid(true)).child(Field::new("fg1").invalid(true).child(t("quiet.md/"))).child(FieldError::new("地址不能以 / 结尾")));
     let still = row()
         .child(item("空", Field::new("f0").w(px(220.)).child(faint("请输入标题"))))
         .child(item("有值", Field::new("f1").w(px(220.)).child(t("Reading log"))))
@@ -148,6 +152,7 @@ pub fn fields(g: &mut Gallery, w: &mut Window, cx: &mut Cx) -> Div {
         .child(item("Textarea · 输入中 / 不可用", div().flex().gap(px(8.)).child(Textarea::new("ta1").focused(true).w(px(160.)).child(t("=SUM(A)"))).child(Textarea::new("ta2").disabled(true).w(px(160.)).child(t("=SUM(A)")))))
         .child(item("Label · 说明文字", div().flex().flex_col().gap(px(gg.label_gap)).child(Label::new("文档标题")).child(Field::new("f8").w(px(220.)).child(t("周报"))).child(Label::new("在侧栏和标签页里显示").muted())))
         .child(item("Select · 展开", Field::select("f6").open(true).w(px(220.)).child(icon("ft-text", 16., color::muted_foreground())).child(t("文本"))))
+        .child(item("FieldGroup（字段之间 28）· Label + FieldError", group))
         .child(item("小选择框（选项）", pick_box("s-pt", div().flex().items_center().gap(px(4.)).child(tag("Reading", 0)).child(tag("Next", 9))).w(px(200.))));
     two(live, still)
 }
@@ -157,26 +162,34 @@ pub fn fields(g: &mut Gallery, w: &mut Window, cx: &mut Cx) -> Div {
 pub fn toggles(g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
     let live = row()
         .child(item("Checkbox", div().flex().gap(px(16.)).child(check(("chk", 0), cx, g.is(("chk", 0)))).child(check(("chk", 1), cx, g.is(("chk", 1))))))
-        .child(item("带文字", focusable(div().id("chk-l").flex().items_center().gap(px(8.)).cursor_control().child(checkbox(g.is(("chk", 2)))).child(t("允许多选")), 6.).on_click(tap(cx, |g, _, _| g.flip(("chk", 2))))))
+        .child(item("带文字", focusable(div().id("chk-l").flex().items_center().gap(px(8.)).cursor_control().child(checkbox(g.is(("chk", 2)))).child(t("允许多选")), 6.).space_only().on_click(tap(cx, |g, _, _| g.flip(("chk", 2))))))
         .child(item("Switch", div().flex().gap(px(16.)).child(toggle(("sw", 0), cx, g.is(("sw", 0)), true)).child(toggle(("sw", 1), cx, g.is(("sw", 1)), true))))
         .child(item("Segmented（两段）", segs(g, ("seg", 0), &["A → Z", "Z → A"], cx).w(px(200.))))
         .child(item("Segmented（四段）", segs(g, ("seg", 1), &["低", "中等", "高", "超高"], cx).w(px(260.))))
-        .child(item("Segmented（图标）", Segmented::new().named("seg-ic")
+        .child(item("Segmented（图标）", Segmented::new("seg-ic")
             .child(Segment::new("seg-ic-0", "").icon("view-grid").selected(g.at(("seg-ic", 0)) == 0).on_click(tap(cx, |g, _, _| { g.pick.insert(("seg-ic", 0), 0); })))
             .child(Segment::new("seg-ic-1", "").icon("view-list").selected(g.at(("seg-ic", 0)) == 1).on_click(tap(cx, |g, _, _| { g.pick.insert(("seg-ic", 0), 1); })))))
-        .child(item("Radio", Roving::new("rd-group", div().flex().gap(px(16.)).children((0..2).map(|i| focusable(div().id(("rd", i)).flex().items_center().gap(px(8.)).cursor_control()
-            .child(Radio::new(g.at(("rd", 0)) == i)).child(t(["仅文本", "所有内容"][i])), 6.).picked(g.at(("rd", 0)) == i)
-            .on_click(tap(cx, move |g, _, _| { g.pick.insert(("rd", 0), i); }))))).picks()))
+        .child(item("RadioGroup（方向键选、空格选）", RadioGroup::new("rd-group").children((0..3).map(|i| focusable(div().id(("rd", i)).flex().items_center().gap(px(8.)).cursor_control()
+            .child(Radio::new(g.at(("rd", 0)) == i)).child(t(["仅文本", "所有内容", "带附件"][i])), 6.).picked(g.at(("rd", 0)) == i).space_only()
+            .on_click(tap(cx, move |g, _, _| { g.pick.insert(("rd", 0), i); }))))))
         .child(item("Swatch（选项、填色、画板颜色）", swatches(g, ("sw-c", 0), 10, 22., cx).w(px(200.))))
         .child(item("Slider（按下、拖动；Tab 到它后 ← → / Home / End）", slider(g, cx)))
+        .child(item("Slider · 竖向（Tab 到它后 ↑ ↓）", { let keys = cx.listener(|g, v: &f32, _, cx| { g.pick.insert(("sld", 0), (v * 10.).round() as usize); cx.notify(); });
+            Slider::new("sld-v", g.at(("sld", 0)) as f32 / 10.).vertical().keys(0.1, move |v, window, cx| keys(&v, window, cx)) }))
+        .child(item("Segmented · line", { let k = ("seg-ln", 0); let mut s = Segmented::new(k).line();
+            for (i, o) in ["概览", "评论", "历史"].iter().enumerate() { s = s.child(Segment::new(("seg-ln", 16 + i), o.to_string()).selected(g.at(k) == i).on_click(tap(cx, move |g, _, _| { g.pick.insert(k, i); }))); }
+            s }))
         .child(item("Progress", crate::design::Progress::new(g.at(("sld", 0)) as f32 / 10.).w(px(200.))));
     let still = row()
         .child(item("Checkbox · 关 / 开 / 部分 / 不可用", div().flex().gap(px(16.)).child(checkbox(false)).child(checkbox(true)).child(checkbox(false).partial(true)).child(checkbox(true).disabled(true))))
         .child(item("Radio · 关 / 开 / 不可用", div().flex().gap(px(16.)).child(Radio::new(false)).child(Radio::new(true)).child(Radio::new(true).disabled(true))))
-        .child(item("Switch · 关 / 开 / 不可用", div().flex().gap(px(16.)).child(switch(false, true)).child(switch(true, true)).child(switch(true, false))))
+        .child(item("Switch · 关 / 开 / 不可用", div().flex().gap(px(16.)).child(switch("sw-s0", false, true)).child(switch("sw-s1", true, true)).child(switch("sw-s2", true, false))))
         .child(item("Slider · 0 / 40% / 混合 / 不可用", div().w(px(200.)).flex().flex_col().gap(px(16.))
             .child(Slider::new("sld0", 0.)).child(Slider::new("sld1", 0.4)).child(Slider::new("sld2", 0.7).mixed(true)).child(Slider::new("sld3", 0.6).disabled(true))))
-        .child(item("Segmented · 一段不可用", Segmented::new().named("sgd").w(px(260.)).child(Segment::new("sgd0", "低").selected(true)).child(Segment::new("sgd1", "中等")).child(Segment::new("sgd2", "高").disabled(true))));
+        .child(item("出错（aria-invalid）· Checkbox / Radio / Switch", div().flex().items_center().gap(px(16.)).child(checkbox(false).invalid(true)).child(checkbox(true).invalid(true))
+            .child(Radio::new(false).invalid(true)).child(Switch::new("sw-bad", false).invalid(true))))
+        .child(item("Segmented · 图标加文字（左边距 6）", Segmented::new("sgi").child(Segment::new("sgi0", "宫格").icon("view-grid").selected(true)).child(Segment::new("sgi1", "列表").icon("view-list"))))
+        .child(item("Segmented · 一段不可用", Segmented::new("sgd").w(px(260.)).child(Segment::new("sgd0", "低").selected(true)).child(Segment::new("sgd1", "中等")).child(Segment::new("sgd2", "高").disabled(true))));
     two(live, still)
 }
 
@@ -192,7 +205,7 @@ pub fn badges(g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
     const CHIPS: [&str; 3] = ["Status 是 Reading", "Pages > 300", "Author 不为空"];
     let mut chips = div().flex().flex_wrap().gap(px(6.)).w(px(360.));
     for &i in g.rows["chips"].iter() {
-        chips = chips.child(div().id(("cx", i)).cursor_control().child(Badge::new(CHIPS[i]).closable())
+        chips = chips.child(div().id(("cx", i)).cursor_control().child(Badge::secondary(CHIPS[i]).closable())
             .on_click(tap(cx, move |g, _, cx| { g.rows.get_mut("chips").unwrap().retain(|&c| c != i); g.say("去掉了一个筛选条件", cx); })));
     }
     if g.rows["chips"].is_empty() { chips = chips.child(ghost_btn("cx-reset", "undo", "恢复").on_click(tap(cx, |g, _, _| { g.rows.insert("chips", vec![0, 1, 2]); }))); }
@@ -203,7 +216,7 @@ pub fn badges(g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
             for (slot, name) in ["蓝", "绿", "黄", "橙", "红", "粉", "紫", "青", "天蓝", "灰", "深蓝", "深绿", "深黄", "深橙", "深红", "深粉", "深紫", "深青", "深天蓝", "深灰"].iter().enumerate() { all = all.child(tag(name, slot as u8)); }
             all
         }))
-        .child(item("Badge · secondary / default / outline / destructive", div().flex().gap(px(8.)).child(Badge::new("草稿")).child(Badge::primary("新")).child(Badge::outline("只读")).child(Badge::destructive("过期"))))
+        .child(item("Badge · secondary / default / outline / destructive", div().flex().gap(px(8.)).child(Badge::secondary("草稿")).child(Badge::primary("新")).child(Badge::outline("只读")).child(Badge::destructive("过期"))))
         .child(item("关联 / 人员", div().flex().gap(px(8.)).child(link_chip("Objectivity")).child(person("Okafor", 0)).child(person("Lin", 4))))
         .child(item("Kbd", div().flex().gap(px(4.)).child(Kbd::new("⌘")).child(Kbd::new("⇧")).child(Kbd::new("F"))))
         .child(item("KbdGroup · 连按", crate::design::KbdGroup::new(vec![vec!["⌘".into(), "K".into()], vec!["⌘".into(), "S".into()]])));
@@ -394,7 +407,7 @@ pub fn dialogs(g: &mut Gallery, w: &mut Window, cx: &mut Cx) -> Div {
 
 pub fn cards(g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
     let line = |k: K, title: &'static str, about: &'static str, cx: &mut Cx| Item::new(title).description(Some(about))
-        .child(div().id(k).cursor_control().on_click(tap(cx, move |g, _, _| g.flip(k))).child(Switch::new(g.is(k))));
+        .child(div().id(k).cursor_control().on_click(tap(cx, move |g, _, _| g.flip(k))).child(Switch::new(k, g.is(k))));
     let card = Card::new("card-live").w(px(420.))
         .child(line(("card-sw", 0), "拼写检查", "输入时在拼错的词下画波浪线", cx)).child(Separator::new())
         .child(line(("card-sw", 1), "自动配对括号", "输入左括号时补上右括号", cx));

@@ -41,11 +41,11 @@ pub use card::{Card, Item, Separator};
 #[allow(unused_imports)]
 pub use toast::{Toast, ToastTone};
 #[allow(unused_imports)]
-pub use control::{Checkbox, Radio, Segment, Segmented, Slider, Swatch, Switch};
+pub use control::{Checkbox, Radio, RadioGroup, Segment, Segmented, Slider, Swatch, Switch};
 #[allow(unused_imports)]
 pub use dialog::{Dialog, DialogFocus, scrim, set_keyboard};
 #[allow(unused_imports)]
-pub use field::{Field, FieldSize, Label, Textarea};
+pub use field::{Field, FieldError, FieldGroup, FieldSize, Label, Textarea};
 #[allow(unused_imports)]
 pub use scroll::ScrollBar;
 #[allow(unused_imports)]
@@ -377,12 +377,15 @@ pub struct Geo {
     /// Sidebar rows: the gap between them (the tree's, and the nav's above it), so a selected row
     /// and a hovered one beside it never touch.
     pub sidebar_gap: f32,
-    /// Popovers holding a form: padding, gap between fields, a label over its field.
+    /// Popovers holding a form: padding, gap between fields (a nested `FieldGroup`'s gap-4).
     pub popover_pad: f32,
     pub popover_gap: f32,
     /// Between the lines of a filter / sort panel.
     pub panel_gap: f32,
+    /// A label over its control (`Field`'s gap-3; `FieldLegend`'s mb-3).
     pub label_gap: f32,
+    /// Between the fields of a form on a page or in a dialog (`FieldGroup`'s gap-7).
+    pub field_group_gap: f32,
     /// Between a settings page's sections (a caption and its card): shadcn's settings forms, `gap-8`.
     pub section_gap: f32,
     /// Dialogs: corners, padding, the gap between header, body and footer.
@@ -445,7 +448,7 @@ pub const G: Geo = Geo {
     field_h: 36., field_r: R - 2., field_sm_h: 32., field_sm_r: R - 2., field_px: 10.,
     area_r: R - 2., area_pad: 10.,
     menu_r: R - 2., menu_pad: 4., menu_row_h: 32., menu_row_r: R - 4., menu_row_px: 8., menu_gap: 8., rule_inset: 12., sidebar_gap: 1.,
-    popover_pad: 16., popover_gap: 16., panel_gap: 8., label_gap: 8., section_gap: 32.,
+    popover_pad: 16., popover_gap: 16., panel_gap: 8., label_gap: 12., field_group_gap: 28., section_gap: 32.,
     dialog_r: R + 4., dialog_pad: 24., dialog_gap: 24.,
     badge_h: 20., badge_r: radius::PILL, badge_px: 8.,
     checkbox: 16., checkbox_r: 4., switch_w: 32., switch_h: 18.4, thumb: 16.,
@@ -508,6 +511,8 @@ pub mod shadow {
     }
     /// shadow-sm: the picked segment of a segmented control.
     pub fn sm() -> Vec<BoxShadow> { if dark() { vec![] } else { vec![drop(0.1, 1., 3., 0.), drop(0.1, 1., 2., -1.)] } }
+    /// shadow-sm on an opaque face, so kept in the dark look (×3): a slider's white thumb.
+    pub fn sm_rest() -> Vec<BoxShadow> { vec![drop(0.1, 1., 3., 0.), drop(0.1, 1., 2., -1.)] }
     /// A card's edge (a table in a page): a 10% hairline 0.5pt wide (Vega's card ring,
     /// `ring-foreground/10`, drawn like affectUI's) and a 1–2pt drop. GPUI paints the shadow under the
     /// card, so the card needs its own opaque ground.

@@ -77,7 +77,8 @@ shadcn Neutral 主题的语义色，浅色、深色各一套，用 `theme::dark(
 - **菜单快捷键的字距**（`tracking-widest`）：GPUI 没有 letter-spacing，把字符拆开、每个后面空 0.1em 来模拟。
 - **对话框遮罩的模糊**（`backdrop-blur-xs`）：GPUI 画不了背景模糊，只有黑 10%。
 - **提示气泡不自动换行**（`max-w-xs`）：气泡按行量宽来定位，调用方用 `\n` 分行。
-- **焦点环画成空心的一圈**：shadcn 的 `ring-3 ring/50` 是盒子外面 3px 的 box-shadow。GPUI 把阴影整块画在元素底下，透明底的控件（ghost、link）会被涂成一块灰，所以焦点环是叠在控件上的一个 3pt 空心圆角框（`focus::ring`），颜色、宽度照旧。什么时候显示照 Radix 的 `:focus-visible`，见 [FOCUS.md](FOCUS.md)。
+- **焦点环画成空心的一圈**：shadcn 的 `ring-3 ring/50` 是盒子外面 3px 的 box-shadow。GPUI 把阴影整块画在元素底下，透明底的控件（ghost、link）会被涂成一块灰，深色输入框的半透明底（`input/30`）也会透出整块光晕，所以焦点环、输入框的聚焦和出错光晕、`aria-invalid` 的环都是叠在控件上的空心圆角框（`focus::ring` / `focus::halo`），颜色、宽度照旧，从边框外沿往外量（GPUI 按内边距盒摆绝对定位的子元素，有 1px 边的控件让出这 1px）。什么时候显示照 `:focus-visible`，见 [FOCUS.md](FOCUS.md)。
+- **悬停、焦点、选中没有 150ms 过渡**（shadcn 的 `transition-all` / `transition-colors` / `transition-[color,box-shadow]`：按钮、输入框、多行输入框、复选框、分段、滑块）。GPUI 的 `hover()`、`group_hover()`、`active()` 是绘制时按指针位置直接套上的样式（vendor gpui `elements/div.rs` 里 `hover_style` 那一段），中间没有插值；`with_animation`（如 `status.rs` 的 Spinner）只从元素出现时起算，不跟状态变化。要渐变，每个控件得自己记住悬停 / 焦点状态（`use_keyed_state` 加 `on_hover`），把声明式的 `hover` 换成按状态算出的颜色，再逐帧重画所在的视图（`Switch` 的滑动、滚动条的悬停就是这样各自做的）。六类控件、每类三四种属性都这样改，代价太大，所以直接切换。开关的滑动照旧是 150ms。
 
 - **只有图标的 xs 按钮，图标 16。** shadcn 的 icon-xs 是 `size-3`（12）。侧栏行上的 …、新建、关闭 × 这些地方原来都是 15–16，缩到 12 又小又细（维护者 2026-11-24）。带文字的 xs 仍是 12。
 
@@ -119,12 +120,13 @@ shadcn Neutral 主题的语义色，浅色、深色各一套，用 `theme::dark(
 | 字号 | 14（`text-sm`，行高 20）；小字 12（`text-xs`，行高 16） |
 | 按钮 | Lg 40、默认 36、Sm 32、Xs 24（12 号字、12 的图标）；左右 10（Xs 8），图标那一侧 8（Sm、Xs 6）；工具栏 28 |
 | 输入框、选择框 | 高 36，左右 10；面板里的小号高 32 |
-| 多行输入框 | 内边距 10 |
+| 多行输入框 | 左右 10、上下 8，最小高 64 |
 | 菜单 | 内边距 4；菜单项高 32、左右 8、图标和文字间距 8；分隔线通栏 |
-| 弹窗 | 内边距 16，字段之间 16，筛选和排序的行之间 8，标签在控件上方 8 |
+| 表单 | 标签在控件上方 12（`label_gap`，Field 的 gap-3）；页面和对话框里的字段之间 28（`FieldGroup`，gap-7），弹窗里嵌套的 16（`FieldGroup::nested`，gap-4） |
+| 弹窗 | 内边距 16，字段之间 16，筛选和排序的行之间 8 |
 | 选项标签 | 高 20，左右 8 |
 | 复选框、开关 | 16；32×18.4，圆点 16 |
-| 分段控件 | 高 36，内边距 3；每段高 29、左右 8、圆角 8 |
+| 分段控件 | 高 36，内边距 3；每段高 29、左右 8（图标在文字前时左 6）、圆角 10；`line` 变体没有底，选中的一段下面 2pt `foreground` 横线 |
 | 对话框 | 默认宽 448（AlertDialog 512），内边距 24，关闭 × 32、距上右 16 |
 | Toast | 宽 356，内边距 16，间距 6，13 号字，圆角 18；结构照 Sonner：类型图标 + 标题 + 可选描述（第二行，`muted-foreground`）+ 可选操作按钮（Xs 的 primary）+ 可选关闭按钮（左上角 20 的圆）；标题和描述各自自动换行，最多 3 行，多出的加省略号。显示 4 秒，带操作的 6 秒（留出够到按钮的时间），最后 0.3 秒淡出。每个窗口一个堆叠：新的在最前，最多显示 3 条，后面两条从前一条下面各露出 10、每级窄 9；指针移到堆叠上时展开成一列（间距 14）并暂停所有计时，移开后各自接着走。焦点在提示上时（点过它），Esc 关掉最前面一条，提示都关完后焦点还给原来的地方；焦点在别处时 Esc 照旧给编辑器、菜单、对话框（Radix Toast、Sonner 一样）。同样内容的提示再出现时不叠新的，而是把原来那条移到最前、重新计时 |
 | 提示气泡 | 离触发器 10，立即出现（`delayDuration = 0`） |
@@ -139,7 +141,8 @@ shadcn Neutral 主题的语义色，浅色、深色各一套，用 `theme::dark(
 | 0 平面 | 无 | — | 侧栏、笔记平面、页面本身 |
 | 0 平面 | `plane()` | 只有向左的一点阴影：0 0 1 黑 1.2% + −1 0 6 黑 1.4% | 笔记平面压在侧栏上的左边缘 |
 | 1 贴面 | `xs()` | 0 1 2 黑 5%；深色去掉 | 输入框、描边按钮（配 1px `input` 边）——深色下它们半透明，阴影会透出来 |
-| 1 贴面 | `sm()` | 0 1 3 黑 10% + 0 1 2 −1 黑 10%；深色去掉 | 分段控件选中的一段、滑块 |
+| 1 贴面 | `sm()` | 0 1 3 黑 10% + 0 1 2 −1 黑 10%；深色去掉 | 分段控件选中的一段 |
+| 1 贴面 | `sm_rest()` | 同 `sm()`；深色同（×3） | 不透明的白：滑块 |
 | 1 贴面 | `rest()` | 0 1 2 黑 5%；深色同（×3） | 不透明的贴面：正文里的文件卡片、行内按钮静止、关于页的应用图标 |
 | 1 贴面 | `frame()` | 0.5px 环（黑 10%）+ 0 1 1 −1 黑 10% + 0 1 2 黑 5%；深色：白 12% 的环 + 0 1 2 黑 40% | 卡片：页面里的表格外框、组件库里的卡片 |
 | 1 贴面 | `picked()` | 0.5px 环（黑 10%）+ 0 2 6 −1 黑 8% + 0 1 2 黑 5%；深色：白 14% 的环 + 0 2 6 −1 黑 45% + 0 1 2 黑 30% | 一列静止卡片里被选中的那张（评论栏）：比邻居高一档，投影只出边 5pt（维护者 2026-12-10：要精致、收敛，不用菜单那档） |
@@ -172,14 +175,14 @@ shadcn 的表头、标签、按钮是 500，组件库目前都是常规字重（
 | `ghost_btn` / `icon_btn` / `tool_btn` | Button ghost | 无底，悬停和在用 `muted`（深色悬停 `muted/50`；深色弹层上提一档）；工具栏 28 高 |
 | `danger_btn` | Button destructive | `destructive` 的浅底和字 |
 | `field_box` / `input_box` | Input | `input` 细边，36 / 32 高，圆角 8；输入中是 `ring` 边加 3pt 的 `ring/50` 光晕 |
-| `area_box` | Textarea | 圆角 8，内边距 10 |
+| `area_box` | Textarea | 圆角 10，左右 10、上下 8 |
 | `select_trigger` / `select_box` / `pick_box` | SelectTrigger | 输入框的外观，展开时和输入中一样 |
-| `field_label` | Label | 14，`foreground`，在控件上方 8 |
+| `field_label` | Label | 14，`foreground`，在控件上方 12 |
 | `checkbox` | Checkbox | 16，圆角 4，勾上是 `primary` |
 | `switch` | Switch | 32×18，开 `primary`、关 `input` |
 | `segmented` / `seg_track` / `segment` | Tabs | `muted` 底，36 高、圆角 10、内边距 3；选中的一段白底加 shadow-sm（深色 `input/30` 加 `input` 边）、圆角 8 |
 | `swatch` | — | 颜色块；选中时 2pt 的环，用边框画（半透明） |
-| `design::Slider` | Slider | 轨道 6pt `muted`、已选段 `primary`；滑块 16pt `background` 底、`primary` 边、shadow-sm，悬停 4pt `ring/50` 光晕 |
+| `design::Slider` | Slider | 轨道 6pt `muted`、已选段 `primary`；滑块 16pt 白底（深色也是白，`bg-white`）、`primary` 边、shadow-sm（深色保留），悬停和键盘焦点 4pt `ring/50` 光晕；`vertical()` 竖向 |
 | `tag` / `link_chip` / `person` | Badge | 高 20，胶囊，12 号字 |
 | `popover` | DropdownMenuContent / PopoverContent | `popover` 底，圆角 8，`shadow::popover()`，无描边 |
 | `menu_row` / `menu_item` / `list_row` / `menu_title` / `menu_rule` | DropdownMenuItem / Label / Separator | 32 高、圆角 6；亮的行 `accent` 底、`accent-foreground` 字；不可用整行 50%；分隔线 `border`，0.5pt，左右各收进 12（和行里的图标、文字对齐；维护者 2026-11-24 定的） |

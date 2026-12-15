@@ -124,7 +124,7 @@ fn preferences(me: &BoardView, cx: &mut Context<BoardView>) -> impl IntoElement 
     let run = |act: BoardAction| cx.listener(move |me: &mut BoardView, _: &ClickEvent, window, cx| me.run(act.clone(), window, cx));
     let back = { let board = cx.entity().downgrade(); move |_: &mut Window, cx: &mut App| { let _ = board.update(cx, |_, cx| set_pop(Some(Pop::MainMenu), cx)); } };
     let radio = |id: &'static str, label: &'static str, choices: [(&'static str, BoardAction, bool); 2]| {
-        let mut seg = Segmented::new();
+        let mut seg = Segmented::new(id);
         for (i, (l, act, on)) in choices.into_iter().enumerate() { seg = seg.child(Segment::new((id, i), l).selected(on).on_click(run(act))); }
         div().id(id).relative().children(crate::devtools::anchor_probe(id)).h(px(design::menu::ROW_H)).px(px(design::geo().menu_row_px)).flex().items_center().justify_between().gap(px(design::geo().menu_gap))
             .child(div().text_color(design::color::foreground()).child(label)).child(seg)

@@ -2276,7 +2276,7 @@ impl Editor {
         if e >= ZOOM_BADGE + 0.2 { return None }
         window.request_animation_frame();
         let a = if e > ZOOM_BADGE { (ZOOM_BADGE + 0.2 - e) / 0.2 } else { 1. };
-        Some(div().absolute().bottom(px(12.)).right(px(34.)).opacity(a).child(crate::design::Badge::new(format!("{pct}%"))).into_any_element())
+        Some(div().absolute().bottom(px(12.)).right(px(34.)).opacity(a).child(crate::design::Badge::secondary(format!("{pct}%"))).into_any_element())
     }
 }
 

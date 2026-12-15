@@ -891,7 +891,7 @@ fn desc(s: &'static str) -> Option<SharedString> { Some(s.into()) }
 /// A `Switch` that takes the click (the switch itself only draws).
 pub(crate) fn switch(id: impl Into<ElementId>, on: bool) -> crate::design::focus::Focusable {
     let id = id.into();
-    crate::design::focus::focusable(div().id(id.clone()).flex_none().flex().items_center().cursor_control().child(Switch::new(on).keyed(id)), 10.)
+    crate::design::focus::focusable(div().id(id.clone()).flex_none().flex().items_center().cursor_control().child(Switch::new(id, on)), 10.)
 }
 
 /// 外观 › 主题 CSS (duplicate, edit, restore a theme's stylesheet): hidden in
@@ -1114,7 +1114,7 @@ fn font_row(family: &str, dl: Option<&'static str>, flat: bool, g: SharedString,
     let zh = matches!(lang(), Lang::Zh | Lang::ZhTw);
     let info = font_info(family, e);
     let small = |t: String| div().flex_none().text_size(px(crate::design::geo().text_xs)).text_color(crate::design::color::muted_foreground()).child(t);
-    let tag = |t: &str| crate::design::Badge::new(t.to_string());
+    let tag = |t: &str| crate::design::Badge::secondary(t.to_string());
     let here = e.is_none_or(|e| fd::on_disk(&e.id) || crate::fonts::installed(&e.family, cx) && !fd::registered(&e.id));
     let drawable = e.is_none_or(|e| crate::fonts::installed(&e.family, cx) || fd::fonts(&e.id).is_some() && fd::register(&e.id, cx.text_system()));
     let mut tags: Vec<&str> = vec![];
@@ -1165,7 +1165,7 @@ thread_local! {
 
 /// A segmented control, each segment `(id, i)`.
 fn segmented(id: &'static str, labels: &[&'static str], selected: usize, on: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + Clone + 'static, cx: &mut Context<Workspace>) -> Segmented {
-    Segmented::new().named(id).children(labels.iter().enumerate().map(|(i, label)| {
+    Segmented::new(id).children(labels.iter().enumerate().map(|(i, label)| {
         let on = on.clone();
         Segment::new((id, i), *label).selected(i == selected).on_click(cx.listener(move |w, _, _, cx| on(w, i, cx)))
     }))
@@ -1427,7 +1427,7 @@ impl Workspace {
             let g = SharedString::from(format!("theme-opt-{}", t.id));
             let (id, hover_id) = (t.id.clone(), t.id.clone());
             MenuItem::new(g).label(t.name().to_string()).selected(&t.id == focused)
-                .children(badge(t).map(|b| crate::design::Badge::new(label(b))))
+                .children(badge(t).map(|b| crate::design::Badge::secondary(label(b))))
                 .checked(t.id == current)
                 .on_hover(cx.listener(move |w, hovered: &bool, _, cx| if *hovered && w.theme_menu.as_ref() != Some(&hover_id) { w.theme_menu = Some(hover_id.clone()); cx.notify(); }))
                 .on_click(cx.listener(move |w, _, _, cx| apply_theme(w, id.clone(), cx)))
