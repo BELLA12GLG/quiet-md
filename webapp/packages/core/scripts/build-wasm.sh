@@ -15,6 +15,14 @@ wb=${WASM_BINDGEN:-$HOME/.local/wasm-bindgen-$ver/bin/wasm-bindgen}
 [ -n "$wb" ] && "$wb" --version | grep -q " $ver\$" || { echo "wasm-bindgen $ver is needed (cargo install wasm-bindgen-cli --version $ver)" >&2; exit 1; }
 profile=${FAST:+quick}; profile=${profile:-web}
 cd "$repo"
+# quiet_library compiles SQLite's C for wasm (sqlite-wasm-rs, the 数据表 files): its archive needs an
+# ar that knows wasm objects (Apple's and GNU's write no index for them), the toolchain's llvm-ar
+# (rustup component add llvm-tools).
+if [ -z "$AR_wasm32_unknown_unknown" ]; then
+  ar=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/llvm-ar
+  [ -x "$ar" ] || { command -v llvm-ar > /dev/null && ar=$(command -v llvm-ar) } || { echo "llvm-ar is needed: rustup component add llvm-tools" >&2; exit 1; }
+  export AR_wasm32_unknown_unknown=$ar
+fi
 mkdir -p "$out"
 # name, cargo features: the page's engine, and the Worker's with the library.
 for name features in quiet_core "" quiet_library library; do

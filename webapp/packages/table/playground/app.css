@@ -1,0 +1,8 @@
+@import "tailwindcss";
+@import "../../ui/src/styles.css";
+@import "../src/styles.css";
+@source "./";
+@source "../src";
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--q-bg-body, var(--background)); color: var(--foreground); }
+.pg-page { max-width: 880px; margin: 0 auto; padding: 32px 24px 120px; }

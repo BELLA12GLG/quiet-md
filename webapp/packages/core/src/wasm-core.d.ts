@@ -27,6 +27,30 @@ export class DocSession {
     wordAt(id: number, offset: number): string;
 }
 
+export class TableSession {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    base(): string;
+    static blank(name: string, column: string): TableSession;
+    /**
+     * `sep` "," or "\t"; `ids` / `fields` empty: the whole view.
+     */
+    csv(table: number, view: number, sep: string, ids: Float64Array, fields: Float64Array): string;
+    exec(action: string): string;
+    find(table: number, view: number, needle: string): string;
+    formulaCheck(table: number, src: string): string;
+    /**
+     * A base as `Backend.table("load")` answers it (`table::wire`).
+     */
+    static open(wire: Uint8Array): TableSession;
+    pick(table: number, q: string, limit: number): string;
+    records(table: number, ids: Float64Array, fields: Float64Array): string;
+    replace(wire: Uint8Array): void;
+    takeSave(): Uint8Array | undefined;
+    view(table: number, view: number): string;
+}
+
 export function boardFile(scene: string): string;
 
 export function boardFromClipboard(text: string): string | undefined;
@@ -56,6 +80,18 @@ export function start(): void;
 
 export function tableBlank(name: string, column: string): Uint8Array;
 
+export function tableFormatDate(ms: number, fmt: string, time: boolean): string;
+
+/**
+ * A CSV or TSV file as a new 数据库's base (`Backend.table("create")`'s body), as the desktop imports
+ * one (src/transfer.rs `import_csv`): the first row names the columns, each column's type guessed.
+ */
+export function tableFromCsv(name: string, text: string): Uint8Array;
+
+export function tableMeta(): string;
+
+export function tableParseCell(field: string, text: string): string;
+
 export function tableQuery(wire: Uint8Array, table: string, view: string): string;
 
 export function toHtml(bytes: Uint8Array, kind_: string, name: string): string;
@@ -67,6 +103,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_docsession_free: (a: number, b: number) => void;
+    readonly __wbg_tablesession_free: (a: number, b: number) => void;
     readonly boardFile: (a: number, b: number, c: number) => void;
     readonly boardFromClipboard: (a: number, b: number, c: number) => void;
     readonly boardScene: (a: number, b: number, c: number) => void;
@@ -95,7 +132,23 @@ export interface InitOutput {
     readonly plainText: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly start: () => void;
     readonly tableBlank: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly tableFormatDate: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly tableFromCsv: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly tableMeta: (a: number) => void;
+    readonly tableParseCell: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly tableQuery: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly tablesession_base: (a: number, b: number) => void;
+    readonly tablesession_blank: (a: number, b: number, c: number, d: number) => number;
+    readonly tablesession_csv: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly tablesession_exec: (a: number, b: number, c: number, d: number) => void;
+    readonly tablesession_find: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly tablesession_formulaCheck: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly tablesession_open: (a: number, b: number, c: number) => void;
+    readonly tablesession_pick: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly tablesession_records: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly tablesession_replace: (a: number, b: number, c: number, d: number) => void;
+    readonly tablesession_takeSave: (a: number, b: number) => void;
+    readonly tablesession_view: (a: number, b: number, c: number, d: number) => void;
     readonly toHtml: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly toMarkdown: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly __wbindgen_export: (a: number) => void;

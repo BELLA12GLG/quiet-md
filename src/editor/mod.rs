@@ -38,6 +38,10 @@ mod scrollbar;
 pub mod reminder;
 mod render;
 pub(crate) use render::equation_numbers;
+#[cfg(test)]
+pub(crate) use render::CODE as CODE_FRAME;
+#[cfg(test)]
+pub(crate) use file::{kind_color as file_kind_color, Kind as FileKind};
 mod subpages;
 pub mod vim;
 pub mod table;
