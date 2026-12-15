@@ -569,3 +569,4 @@
 .q-cat-panel { position: absolute; top: 0; right: 0; height: 100%; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 12px) 0 env(safe-area-inset-bottom) 8px; background: var(--q-page); box-shadow: var(--q-ds-shadow-dialog, 0 8px 40px rgb(0 0 0 / 0.2)); font-family: var(--q-ui-font, var(--q-font)); user-select: none; -webkit-user-select: none; }
 .q-cat-head { height: 44px; padding-left: 24px; display: flex; align-items: center; font-size: 17px; font-weight: 600; color: var(--q-text); }
 .q-cat-clip { overflow: hidden; }
+.q-kern { margin-left: 0.125em; }

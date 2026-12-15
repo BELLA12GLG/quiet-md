@@ -12,7 +12,7 @@ import type { Backend } from "@quiet/backend";
 import type { EditorApi, EditorHooks } from "./api";
 import { EditorStore } from "./store";
 import { useOutline } from "./outline";
-import { BLINK_MAC, BlockList, Cover, Ctx, kindIcon, renderSpans, useStableText } from "./blocks";
+import { BLINK_MAC, kernCount, BlockList, Cover, Ctx, kindIcon, renderSpans, useStableText } from "./blocks";
 import { BLOCK_SEL, collapsed, domToPos, inTableCell, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
 import { handleKey, blockText } from "./keymap";
 import { onCopy, onPaste, insertFiles } from "./clipboard";
@@ -68,6 +68,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const focusEls = useRef<HTMLElement[]>([]);
   /** Called after every redraw (the aside measures its anchors again). */
   const changed = useRef(new Set<() => void>());
+  /** The session's generation this view last drew: one it didn't (another pane on the same session
+   *  changed it, and the shell rendered this one again) redraws everything. */
+  const drawnGen = useRef(session.generation());
   const [room, setRoom] = useState(0);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -133,6 +136,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     const last = spans[spans.length - 1]!;
     const trailing = !last.marks.inline && last.text.endsWith("\n");
     if (kids.length !== spans.length || el.dataset.empty !== undefined || trailing !== (el.lastChild?.nodeName === "BR")) return false;
+    // the 1/8 em before full-width punctuation after a Latin letter (kernCjk): the browser types none
+    if (kernCount(spans) !== el.querySelectorAll(".q-kern").length) return false;
     return spans.every((x, i) => {
       const n = kids[i]!;
       if (n.nodeType !== 1) return false;
@@ -164,6 +169,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     if (comp != null) keep.add(comp);
     for (const id of [...c.blocks, ...(c.title ? [TITLE] : [])]) if (!keep.has(id) && domOwned.current.delete(id)) { store.renew(id); remount = true }
     const stray = c.structure && strayDom();
+    drawnGen.current = c.generation;
     flushSync(() => { store.apply(c, undefined, keep); if (stray) { domOwned.current.clear(); setRootKey(k => k + 1) } });
     decorate(c.selection, !opts.keepSelection || remount || stray);
     onChangeRef.current?.(c);
@@ -315,6 +321,17 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     const off = c.onChange(() => { if (c.composing) setBarRects(null) });
     return () => { off(); c.destroy(); ctl.current = null; setCtlState(null) };
   }, [session, store, input, applyChange]);
+
+  // another view of the session changed it: draw it afresh (not under a composition)
+  useLayoutEffect(() => {
+    const g = session.generation();
+    if (g === drawnGen.current || ctl.current?.composing) return;
+    drawnGen.current = g;
+    domOwned.current.clear();
+    store.resync();
+    if (rootRef.current?.contains(document.activeElement)) decorate(session.selection(), true);
+    for (const l of changed.current) l();
+  });
 
   // first paint: the caret where the core has it
   useLayoutEffect(() => { decorate(session.selection(), false) }, [decorate]);
