@@ -47,7 +47,8 @@ function FileView({ path, kind, paneFirst }: { path: Path; kind: "board" | "tabl
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="file-view" data-kind={kind} data-path={path}>
       <TopBar crumbs={crumbsFor(c, path)} actions={actions} paneFirst={paneFirst} />
-      <div className="relative min-h-0 flex-1">{e ? <View key={path} path={path} kind={kind} dark={isDarkNow()} /> : null}</div>
+      {/* isolate: the view's own layers (Excalidraw's at z 100) stay under the shell's drawer and dialogs */}
+      <div className="relative isolate min-h-0 flex-1">{e ? <View key={path} path={path} kind={kind} dark={isDarkNow()} /> : null}</div>
     </div>
   );
 }

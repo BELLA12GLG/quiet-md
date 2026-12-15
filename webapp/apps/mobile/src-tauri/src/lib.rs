@@ -113,6 +113,16 @@ async fn asset_path(s: S<'_>, doc: String, src: String) -> R<Option<String>> { s
 #[tauri::command]
 async fn put_asset(s: S<'_>, doc: String, name: String, bytes: Vec<u8>) -> R<String> { let p = doc.clone(); let r = s.lib.run(move |l| l.put_asset(&doc, &name, &bytes)).await; s.cloud.nudge_later(); sent(&s, &[&p]).await; r }
 
+/// 数据库: a table engine call (library.rs `table`); a write goes out like a save.
+#[tauri::command]
+async fn table(s: S<'_>, op: String, path: String, doc: Option<String>, query: Vec<(String, String)>, body: Vec<u8>) -> R<Value> {
+    let writes = matches!(op.as_str(), "save" | "create" | "replace" | "rewrite");
+    let p = doc.clone().unwrap_or_else(|| path.clone());
+    let r = s.lib.run(move |l| l.table(&op, &path, doc.as_deref(), &query, &body)).await;
+    if writes { s.cloud.nudge_later(); sent(&s, &[&p]).await; }
+    r
+}
+
 #[tauri::command]
 fn sync_state(s: S<'_>) -> Value { serde_json::to_value(s.cloud.status()).unwrap_or_default() }
 #[tauri::command]
@@ -188,9 +198,11 @@ fn asset(app: &tauri::AppHandle, req: &tauri::http::Request<Vec<u8>>) -> tauri::
         let start = a.parse::<u64>().unwrap_or(0).min(len.saturating_sub(1));
         let end = b.parse::<u64>().ok().unwrap_or(len.saturating_sub(1)).min(len.saturating_sub(1));
         return tauri::http::Response::builder().status(206).header("Content-Type", library::mime_of(&path)).header("Accept-Ranges", "bytes")
-            .header("Content-Range", format!("bytes {start}-{end}/{len}")).body(bytes[start as usize..=end as usize].to_vec()).unwrap();
+            .header("Content-Range", format!("bytes {start}-{end}/{len}")).header("Access-Control-Allow-Origin", "*").body(bytes[start as usize..=end as usize].to_vec()).unwrap();
     }
-    tauri::http::Response::builder().header("Content-Type", library::mime_of(&path)).header("Accept-Ranges", "bytes").body(bytes).unwrap()
+    // Access-Control-Allow-Origin: the page (tauri.localhost) reads a board's pictures with fetch (into
+    // data: URLs for Excalidraw), another origin than qasset.localhost; only Documents is served here.
+    tauri::http::Response::builder().header("Content-Type", library::mime_of(&path)).header("Accept-Ranges", "bytes").header("Access-Control-Allow-Origin", "*").body(bytes).unwrap()
 }
 
 fn percent_decode(s: &str) -> String {
@@ -228,7 +240,7 @@ pub fn run() {
             roots, list, open, save, close, create, rename, move_to, trash, pin, list_trash, restore, purge, versions, version, restore_version,
             search, asset_path, put_asset, sync_state, sync_now, sign_in, cancel_sign_in, email_start, email_verify, sign_out,
             e2ee_join, e2ee_confirm, e2ee_cancel, e2ee_recover, new_cloud_folder, account, revoke_device, focus, share, take_inbox, safe_area, info,
-            add_folder, forget_folder,
+            add_folder, forget_folder, table,
         ])
         .build(tauri::generate_context!())
         .expect("Quiet couldn't start")

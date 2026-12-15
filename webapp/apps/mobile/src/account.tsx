@@ -164,14 +164,16 @@ export function SyncPanel({ backend }: { backend: MobileBackend }) {
   const [out, setOut] = useState(false);
   useEffect(() => { if (s.user) void backend.account().then(setAcct, () => {}); }, [backend, s.user]);
   if (!s.user) return null;
-  const gb = (b: number) => (b / (1 << 30)).toFixed(b < 1 << 30 ? 2 : 1);
+  // as the web's 设置 › 同步 says it (backend-web ui/hooks.ts `bytes`): what the current files and the older versions take
+  const bytes = (n: number) => { if (n < 1024) return `${n} B`; const u = ["KB", "MB", "GB", "TB"]; let v = n / 1024, i = 0; while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${u[i]}`; };
+  const usage = acct?.space?.usage;
   return (
     <div className="flex flex-col gap-4">
       <UnlockCard backend={backend} />
       <Card>
         <CardHeader><CardTitle>{s.user.name || s.user.email}</CardTitle><CardDescription>{s.user.email}</CardDescription></CardHeader>
         <CardContent className="flex flex-col gap-3 text-sm">
-          {acct?.space && <div className="text-muted-foreground">{t("已用 {} GB，共 {} GB", "{} GB of {} GB used", [gb(acct.space.used), gb(acct.space.quota)])}</div>}
+          {usage && usage.quota > 0 && <div className="text-muted-foreground">{t("已用 {} / {}", "{} of {} used", [bytes(usage.current + usage.history), bytes(usage.quota)])}</div>}
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => void backend.syncNow()} disabled={s.status === "syncing"}>{s.status === "syncing" && <Spinner />}{t("立即同步", "Sync Now")}</Button>
             {s.status === "offline" && <span className="text-muted-foreground">{t("离线", "Offline")}</span>}

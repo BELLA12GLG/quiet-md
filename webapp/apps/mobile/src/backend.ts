@@ -34,7 +34,8 @@ export interface MobileState {
 }
 
 export interface Account {
-  space: { used: number; quota: number } & Record<string, unknown> | null;
+  /** fdl_core `api::Space`: the account's bytes (`usage`), and each folder's. */
+  space: { usage: { current: number; history: number; quota: number } } & Record<string, unknown> | null;
   sessions: { id: string; device_id?: string; device_name?: string; platform?: string; last_seen?: number; current?: boolean }[];
   me: Record<string, unknown> | null;
   device: string;
@@ -117,7 +118,13 @@ export class MobileBackend implements Backend {
   onSync(cb: (s: SyncState) => void) { this.syncs.add(cb); return () => void this.syncs.delete(cb); }
   onState(cb: (s: MobileState) => void) { this.states.add(cb); cb(this.state); return () => void this.states.delete(cb); }
   onInbox(cb: (m: Inbox) => void) { this.inboxes.add(cb); void invoke<Inbox[]>("take_inbox").then((l) => l.forEach(cb)); return () => void this.inboxes.delete(cb); }
-  async table(call: string, _args: unknown): Promise<unknown> { throw new Error(`数据库 on the phone comes with line L7's engine (${call})`); }
+  /** 数据库: the table engine natively on the file (src-tauri library.rs `table`), answered as the web's Worker does. */
+  async table(call: string, args: unknown): Promise<unknown> {
+    const a = args as { path: string; doc?: string; base?: string; from?: string; to?: string; body?: Uint8Array };
+    const query = (["base", "from", "to"] as const).filter((k) => a[k] !== undefined).map((k) => [k, String(a[k])]);
+    const r = await invoke<{ status: number; body?: string; count?: number; stamp?: string; error?: string }>("table", { op: call, path: a.path, doc: a.doc ?? null, query, body: Array.from(a.body ?? []) });
+    return { ...r, body: r.body === undefined ? undefined : Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)) };
+  }
 
   sync(): SyncState {
     const s = this.state;
