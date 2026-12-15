@@ -559,3 +559,32 @@ fn backlinks_follow_mentions_through_renames() {
     lib.save_doc(&from, "<title>新引用方</title><p>没了</p>").unwrap();
     assert_eq!(lib.backlinks(&target), json!([]));
 }
+
+/// 转换为 Markdown / 转换为 Quiet 文档 and 删除 a version, as the desktop's docmenu.rs and history.rs call
+/// the Store (core's store.rs `convert_between_markdown_and_docxml` has the rest).
+#[test]
+fn convert_and_delete_version() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-convert");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let id = lib.create("doc", "周报", None).unwrap();
+    lib.save_doc(&id, r##"<title icon="📝">周报</title><p>正文 <span text-color="red">红</span></p>"##).unwrap();
+    assert_eq!(lib.convert_losses(&id, true).unwrap(), json!(["iconCover", "colors"]));
+    assert_eq!(lib.convert_losses(&id, false).unwrap(), json!([]));
+    assert_eq!(lib.convert(&id, true).unwrap(), json!({ "warnings": [] }));
+    let e = lib.list().as_array().unwrap().iter().find(|e| e["id"] == id.as_str()).cloned().unwrap();
+    assert_eq!((e["markdown"].as_bool(), e["title"].as_str(), e["path"].as_str()), (Some(true), Some("周报"), Some("周报.md")), "{e}");
+    assert_eq!(lib.list_trash().as_array().unwrap().len(), 1, "the old file in the 回收站");
+    assert!(lib.open_doc(&id).unwrap()["markdown"].as_bool().unwrap());
+    // and back: the same id, a Quiet document again
+    lib.convert(&id, false).unwrap();
+    assert_eq!(lib.open_doc(&id).unwrap()["markdown"], false);
+    // the text before each conversion kept as a version; 删除 takes one away
+    let vs = lib.versions(&id);
+    let n = vs.as_array().unwrap().len();
+    assert!(n >= 2, "{vs}");
+    let name = vs[0]["name"].as_str().unwrap().to_string();
+    lib.delete_version(&id, &name).unwrap();
+    let after = lib.versions(&id);
+    assert_eq!(after.as_array().unwrap().len(), n - 1, "{after}");
+    assert!(!after.as_array().unwrap().iter().any(|v| v["name"] == name.as_str()));
+}

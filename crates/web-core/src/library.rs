@@ -202,5 +202,28 @@ impl Library {
         Ok(fdl_core::docxml::serialize(&doc))
     }
 
+    /// 删除 a version (history.rs `delete_selected_version`): gone from the list; the present is not touched.
+    pub fn delete_version(&mut self, id: &str, name: &str) -> Result<(), String> { self.store.delete_version(id, name).map_err(err) }
+
+    /// What 转换为 Markdown would drop (docmenu.rs `ask_convert`, `markdown::losses`), as keys (`iconCover`,
+    /// `colors`, … `frontMatter`; the labels in @quiet/core's `CONVERT_LOSSES`): none, convert straight
+    /// away; some, ask first. To a Quiet document nothing is lost (front matter becomes its 属性).
+    pub fn convert_losses(&mut self, id: &str, markdown: bool) -> Result<Value, String> {
+        if !markdown { return Ok(json!([])) }
+        let doc = self.store.load(id).map_err(err)?;
+        Ok(Value::Array(fdl_core::markdown::losses(&doc).iter().map(|l| {
+            let n = format!("{l:?}");
+            Value::String(n[..1].to_lowercase() + &n[1..])
+        }).collect()))
+    }
+
+    /// 转换为 Markdown / 转换为 Quiet 文档 (`Store::convert`, as docmenu.rs `convert_doc`): the page written in
+    /// the other format beside it, keeping its id (its place, settings and history); its text before kept as
+    /// a version, the old file in the 回收站. `warnings`: what the desktop toasts instead of 「已转换为 …」.
+    pub fn convert(&mut self, id: &str, markdown: bool) -> Result<Value, String> {
+        self.store.convert(id, markdown).map_err(err)?;
+        Ok(json!({ "warnings": std::mem::take(&mut self.store.warnings) }))
+    }
+
     pub fn warnings(&mut self) -> Vec<String> { std::mem::take(&mut self.store.warnings) }
 }

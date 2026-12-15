@@ -466,6 +466,9 @@ const api: Record<string, (...a: any[]) => unknown> = {
     return find(root, id!).modified;
   },
   saveVersion(path: string) { const { root, id } = split(path); return libOf(root).saveVersion(id!); },
+  deleteVersion(path: string, name: string) { const { root, id } = split(path); libOf(root).deleteVersion(id!, name); pump(); },
+  convertLosses(path: string, markdown: boolean) { const { root, id } = split(path); return libOf(root).convertLosses(id!, markdown); },
+  convert(path: string, markdown: boolean) { const { root, id } = split(path); const r = libOf(root).convert(id!, markdown); pump(); return r; },
   trash(paths: string[]) { for (const p of paths) { const { root, id } = split(p); libOf(root).trash(id!); } pump(); },
   listTrash(root: string) { return libOf(root).listTrash().map((t) => ({ ...t, path: pathOf(root, t.id), parent: t.parent ? pathOf(root, t.parent) : null })); },
   restore(path: string) { const { root, id } = split(path); const r = libOf(root).restore(id!); pump(); return r; },

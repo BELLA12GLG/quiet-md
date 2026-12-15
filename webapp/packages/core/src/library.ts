@@ -38,6 +38,32 @@ export interface Saved {
   merged: string | null;
 }
 export interface Hit { id: DocId; title: string; icon: string | null; snippet: string; in: "title" | "body" }
+/** What 转换为 Markdown cannot keep (`markdown::Loss`) and the desktop's words for it (docmenu.rs
+ *  `loss_label`), for its dialog: 「转换为 Markdown？」 「转换后会丢失：{、-joined}。原文件会移到回收站，可以从那里恢复。」 [转换]. */
+export const CONVERT_LOSSES = {
+  iconCover: ["文档图标和封面", "document icon and cover"],
+  colors: ["文字颜色和背景色", "text and background colors"],
+  lineBreaks: ["段内换行", "line breaks within a paragraph"],
+  align: ["对齐方式", "alignment"],
+  indent: ["缩进", "indentation"],
+  headingNumbers: ["标题自动编号", "heading numbering"],
+  deepHeadings: ["七到九级标题", "headings below level 6"],
+  codeOptions: ["代码块名称和自动换行", "code block names and wrapping"],
+  callout: ["高亮块", "callouts"],
+  grid: ["分栏", "columns"],
+  table: ["表格的合并单元格、单元格背景和格内排版", "merged cells, cell colors and layout inside table cells"],
+  imageSize: ["图片尺寸和裁剪", "image sizes and cropping"],
+  files: ["文件和视频卡片", "file and video cards"],
+  objects: ["提及、日期提醒和按钮", "mentions, date reminders and buttons"],
+  board: ["画板", "whiteboards"],
+  dataTable: ["数据表", "data tables"],
+  countdown: ["倒计时", "countdowns"],
+  subPages: ["子页面列表", "subpage lists"],
+  unknown: ["无法识别的内容（如书签、电子表格）", "content Quiet doesn't recognize (bookmarks, sheets …)"],
+  frontMatter: ["文件开头的 YAML 信息（front matter）", "the YAML front matter at the top of the file"],
+} as const satisfies Record<string, readonly [string, string]>;
+export type ConvertLoss = keyof typeof CONVERT_LOSSES;
+
 /** A page linking to another (`Library.backlinks`). A part with `link` is a mention: show it as a link to that page. */
 export interface Backlink {
   id: DocId; title: string; icon: string | null; kind: string; snippet: string;
@@ -108,6 +134,13 @@ export class Library {
   saveVersion(id: DocId): boolean { return this.lib.saveVersion(id) }
   /** 恢复 a version (the present kept as one first); the page as it now is, as DocxXML. */
   restoreVersion(id: DocId, name: string): string { return this.lib.restoreVersion(id, name) }
+  /** 删除 a version (the desktop's history.rs `delete_selected_version`). */
+  deleteVersion(id: DocId, name: string): void { this.lib.deleteVersion(id, name) }
+  /** What 转换为 Markdown would drop (`CONVERT_LOSSES` has the words); none for 转换为 Quiet 文档. */
+  convertLosses(id: DocId, markdown: boolean): ConvertLoss[] { return JSON.parse(this.lib.convertLosses(id, markdown)) }
+  /** 转换为 Markdown / 转换为 Quiet 文档 (`Store::convert`): the same id, the old file in the 回收站, its text
+   *  before kept as a version. `warnings` (diagnostics) are shown instead of 「已转换为 …」. */
+  convert(id: DocId, markdown: boolean): { warnings: string[] } { return JSON.parse(this.lib.convert(id, markdown)) }
   /** What went wrong quietly (a file it could not read…), since last asked. */
   warnings(): string[] { return this.lib.warnings() }
   dispose(): void { this.lib.free() }

@@ -115,6 +115,16 @@ export interface Backend {
   restoreVersion?(path: Path, id: string): Promise<Opened>;
   /** 保存当前版本: false when the newest version already has this text. */
   saveVersion?(path: Path): Promise<boolean>;
+  /** 删除 a version (版本历史's row menu; history.rs `delete_selected_version`). */
+  deleteVersion?(path: Path, id: string): Promise<void>;
+  /** What 转换为 Markdown would drop (keys of @quiet/core's `CONVERT_LOSSES`): none, convert straight away;
+   *  some, ask first, listing them (docmenu.rs `ask_convert`). Always none to a Quiet document. */
+  convertLosses?(path: Path, markdown: boolean): Promise<string[]>;
+  /** 转换为 Markdown / 转换为 Quiet 文档 (the desktop's `Store::convert`): the page written in the other
+   *  format beside it under the same path (its id kept, so its place, settings, history and the links to it
+   *  stay), its text before kept as a version, the old file in the 回收站. The open page is to be opened
+   *  again. `warnings`: shown instead of 「已转换为 Markdown」/「已转换为 Quiet 文档」. */
+  convert?(path: Path, markdown: boolean): Promise<{ warnings: string[] }>;
   /** A new top-level folder (the browser: one kept in this browser). */
   newRoot?(name: string): Promise<Path>;
   renameRoot?(root: Path, name: string): Promise<void>;

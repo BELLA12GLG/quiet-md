@@ -222,6 +222,9 @@ export class WebBackend implements Backend {
   rename(path: Path, title: string) { return this.rpc.call<Path>("rename", path, title); }
   move(paths: Path[], to: Path, before?: Path) { return this.rpc.call<void>("move", paths, to, before); }
   saveVersion(path: Path) { return this.rpc.call<boolean>("saveVersion", path); }
+  deleteVersion(path: Path, id: string) { return this.rpc.call<void>("deleteVersion", path, id); }
+  convertLosses(path: Path, markdown: boolean) { return this.rpc.call<string[]>("convertLosses", path, markdown); }
+  convert(path: Path, markdown: boolean) { return this.rpc.call<{ warnings: string[] }>("convert", path, markdown); }
   /** 从 CSV 新建: where a new 数据库 named `name` goes in `folder`, and, once the table engine has
    *  written it there, the page it became. */
   tableFile(folder: Path, name: string) { return this.rpc.call<string>("tableFile", folder, name); }

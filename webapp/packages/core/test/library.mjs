@@ -116,3 +116,21 @@ console.log("library: reorder / move across top-level folders / saveVersion / un
   assert.deepEqual(bl.backlinks(from), []);
   console.log("library: backlinks pass");
 }
+
+// 转换为 Markdown / 转换为 Quiet 文档 and 删除 a version (web-core tests.rs has the rest)
+{
+  const { CONVERT_LOSSES } = await import("../src/library.ts");
+  const cv = Library.open("/convert");
+  const id = cv.create("doc", "周报");
+  cv.saveDoc(id, `<title icon="📝">周报</title><callout><p>提示</p></callout><p><span text-color="red">红</span></p>`);
+  const losses = cv.convertLosses(id, true);
+  assert.ok(losses.length >= 3, losses.join());
+  for (const l of losses) assert.ok(l in CONVERT_LOSSES, `${l} has no words in CONVERT_LOSSES`);
+  assert.deepEqual(cv.convert(id, true), { warnings: [] });
+  assert.equal(cv.list().find((e) => e.id === id).path, "周报.md");
+  cv.convert(id, false);
+  const vs = cv.versions(id);
+  cv.deleteVersion(id, vs[0].name);
+  assert.equal(cv.versions(id).length, vs.length - 1);
+  console.log("library: convert / deleteVersion pass");
+}
