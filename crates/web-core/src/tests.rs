@@ -666,3 +666,39 @@ fn a_new_table_asset() {
     assert!(!lib.list().as_array().unwrap().iter().any(|e| e["kind"] == "table"));
     assert_ne!(lib.new_table_asset("未命名数据库", "文本").unwrap(), src);
 }
+
+/// 文档属性: the props functions and `setProps` (one undo step, `props` in the Change), as editor/props.rs.
+#[test]
+fn props_panel_round_trip() {
+    use crate::extras::*;
+    let yaml = "title: 周报\ntags: [a, b]\ncount: 4.50\ndone: true\nday: 2026-12-16\nat: 2026-12-16T09:30\nnested:\n  x: 1\n";
+    let p = props_parse(yaml);
+    let kinds: Vec<_> = p.as_array().unwrap().iter().map(|x| x["kind"].clone()).collect();
+    assert_eq!(kinds, vec![json!("text"), json!("list"), json!("number"), json!("checkbox"), json!("date"), json!("datetime"), Value::Null]);
+    assert_eq!(p[1]["value"], json!(["a", "b"]));
+    assert_eq!(p[2]["value"], "4.50", "as written");
+    assert_eq!(p[6]["value"], "nested:\n  x: 1");
+    let y = props_set(yaml, "done", r#"{"kind":"checkbox","value":false}"#).unwrap();
+    assert_eq!(props_parse(&y)[3]["value"], false);
+    let y = props_set(&y, "new", r#"{"kind":"list","value":["x"]}"#).unwrap();
+    assert_eq!(props_parse(&y).as_array().unwrap().last().unwrap()["key"], "new");
+    assert!(props_set(&y, "k", r#"{"kind":"nope","value":1}"#).is_err());
+    let y = props_rename(&y, "title", "名称");
+    let y = props_move(&y, "名称", 2);
+    assert_eq!(props_parse(&y)[2]["key"], "名称");
+    let y = props_remove(&y, "nested");
+    assert!(!y.contains("nested"));
+    assert_eq!(props_free_key(&y, "tags"), "tags 1");
+    assert_eq!(props_free_key(&y, "属性"), "属性");
+    // on a page: one step, drawn again in the other pane
+    let mut s = Session::open("---\ntags: [a]\n---\n# T\n\nx\n".as_bytes(), Kind::Md, "Note").unwrap();
+    s.exec(&json!({ "op": "insertText", "text": "" })).ok();
+    let before = s.props();
+    let next = props_set(before.as_deref().unwrap(), "status", r#"{"kind":"text","value":"草稿"}"#).unwrap();
+    let ch = s.exec(&json!({ "op": "setProps", "yaml": next })).unwrap();
+    assert_eq!(ch["props"], true);
+    assert!(s.serialize().contains("status: 草稿"), "{}", s.serialize());
+    assert_eq!(s.exec(&json!({ "op": "setProps", "yaml": next })).unwrap()["props"], false, "the same: nothing");
+    s.exec(&json!({ "op": "undo" })).unwrap();
+    assert_eq!(s.props(), before);
+}

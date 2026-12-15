@@ -65,3 +65,19 @@ const fixture = readFileSync(new URL("../../../../crates/core/tests/fixtures/all
 const md = engine.wasm.toMarkdown(fixture, "xml", "");
 assert.ok(md.includes("被折叠的段落"));
 console.log(`edits: ${n} scripts match the desktop's Core; contract checks pass`);
+
+// 文档属性 through the page build: the props functions and setProps (web-core tests.rs has the rest)
+{
+  const yaml = "tags: [a]\ncount: 4.50\n";
+  assert.deepEqual(engine.propsParse(yaml), [{ key: "tags", kind: "list", value: ["a"] }, { key: "count", kind: "number", value: "4.50" }]);
+  const next = engine.propsSet(yaml, engine.propsFreeKey(yaml, "tags"), { kind: "checkbox", value: true });
+  assert.equal(engine.propsParse(next)[2].key, "tags 1");
+  assert.throws(() => engine.propsSet(yaml, "x", { kind: "nope", value: 1 }));
+  const s = engine.open(new TextEncoder().encode(`---\n${yaml}---\n# T\n`), "md", "Note");
+  const ch = s.exec({ op: "setProps", yaml: engine.propsMove(next, "count", 0) });
+  assert.equal(ch.props, true);
+  assert.equal(engine.propsParse(s.props())[0].key, "count");
+  s.exec({ op: "undo" });
+  assert.equal(s.props(), yaml);
+  console.log("edits: 文档属性 pass");
+}

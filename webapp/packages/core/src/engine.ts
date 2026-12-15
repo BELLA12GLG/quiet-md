@@ -81,6 +81,12 @@ export async function loadEngine(opts: LoadOptions = {}): Promise<EngineExt> {
       return s;
     },
     highlight(code, lang) { return JSON.parse(w.highlight(code, lang)) },
+    propsParse(yaml) { return JSON.parse(w.propsParse(yaml)) },
+    propsSet(yaml, key, value) { return w.propsSet(yaml, key, JSON.stringify(value)) },
+    propsRemove(yaml, key) { return w.propsRemove(yaml, key) },
+    propsRename(yaml, from, to) { return w.propsRename(yaml, from, to) },
+    propsMove(yaml, key, to) { return w.propsMove(yaml, key, to) },
+    propsFreeKey(yaml, base) { return w.propsFreeKey(yaml, base) },
     wasm: w,
   };
   if (opts.lang) await engine.loadStrings(opts.lang);

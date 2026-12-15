@@ -83,6 +83,7 @@ struct Shadow {
     title: RichText,
     icon: Option<String>,
     cover: Option<String>,
+    props: Option<String>,
 }
 
 pub struct Session {
@@ -202,11 +203,14 @@ impl Session {
         let cover = doc.cover.as_ref().map(|c| format!("{}|{}|{}", c.src, c.x, c.y));
         let title = self.shadow.title != doc.title || self.shadow.icon != doc.icon || self.shadow.cover != cover;
         if title { self.shadow.title = doc.title.clone(); self.shadow.icon = doc.icon.clone(); self.shadow.cover = cover; }
+        let props = self.shadow.props != doc.props;
+        if props { self.shadow.props = doc.props.clone(); }
         let mut out = json!({
             "blocks": changed.iter().map(|b| b.0).collect::<Vec<_>>(),
             "removed": removed.iter().map(|b| b.0).collect::<Vec<_>>(),
             "structure": structure,
             "title": title,
+            "props": props,
             "selection": self.selection(),
             "extra": self.extra(),
             "generation": self.core.generation,
@@ -491,6 +495,14 @@ impl Session {
             }
             // the icon is outside the edit history, as the desktop's (core.rs `keep_outside_history`)
             "setIcon" => { self.core.doc.icon = s("icon").filter(|i| !i.is_empty()); self.core.generation += 1; self.core.dirty = true; }
+            // 文档属性: the front matter becomes `yaml` (written with `propsSet` and kin), one undo step
+            // (editor/props.rs through `Core::set_props`)
+            "setProps" => {
+                let yaml = s("yaml").ok_or("setProps needs `yaml`")?;
+                let was = self.core.doc.props.clone();
+                self.core.set_props(yaml);
+                if self.core.doc.props != was { self.core.generation += 1; self.core.dirty = true; }
+            }
             // 封面: set, changed (another picture, or moved: x, y) or removed (null), one undo step (editor/cover.rs `set_cover`)
             "setCover" => {
                 let c = &op["cover"];
