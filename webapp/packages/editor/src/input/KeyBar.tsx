@@ -3,8 +3,7 @@
 // slash menu at the caret), the caret block's menu, 图片, 待办, indent and outdent, undo and redo, and
 // the keyboard put away at its right end. It scrolls sideways when too narrow. Every button keeps the
 // focus in the editor (pointer and mouse down are cancelled) so the keyboard stays up.
-import { useEffect, useState, type ReactNode } from "react";
-import * as Popover from "@radix-ui/react-popover";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BlockKind, DocSession, Marks, Op } from "@quiet/core";
 import type { InputController } from "./host";
 import { keepCaretVisible, watchKeyboard, type KeyboardState } from "./viewport";
@@ -60,10 +59,23 @@ function caretMarks(s: DocSession): { marks: Marks; kind: BlockKind | null } {
 
 export function KeyBar(p: KeyBarProps) {
   const t = p.t ?? ((s: string) => s);
-  const [kb, setKb] = useState<KeyboardState>({ inset: 0, up: false, viewportHeight: 0, viewportTop: 0 });
+  const [kb, setKb] = useState<KeyboardState>({ inset: 0, up: false, viewportHeight: 0, viewportTop: 0, bottom: 0 });
   const [focused, setFocused] = useState(() => p.root.contains(document.activeElement));
   const [format, setFormat] = useState(false);
   const [, setGen] = useState(0);
+  const aa = useRef<HTMLSpanElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [aaLeft, setAaLeft] = useState(6);
+  // A tap outside the panel and its Aa, or Escape, closes it (as a shadcn popover).
+  useEffect(() => {
+    if (!format) return;
+    const r = aa.current?.getBoundingClientRect();
+    if (r) setAaLeft(Math.max(6, Math.round(r.left)));
+    const down = (e: PointerEvent) => { const t = e.target as Node; if (!panelRef.current?.contains(t) && !aa.current?.contains(t)) setFormat(false) };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setFormat(false) };
+    document.addEventListener("pointerdown", down, true); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("keydown", key) };
+  }, [format]);
 
   useEffect(() => watchKeyboard(setKb), []);
   useEffect(() => {
@@ -78,7 +90,14 @@ export function KeyBar(p: KeyBarProps) {
     document.addEventListener("selectionchange", bump);
     return () => { off(); document.removeEventListener("selectionchange", bump) };
   }, [p.controller, p.root, kb.up]);
-  useEffect(() => { if (kb.up) keepCaretVisible(p.root, KEY_BAR_H) }, [kb.up, kb.inset, kb.viewportHeight, p.root]);
+  // When the keyboard comes up (or changes height: emoji, candidates) the browser scrolls the caret
+  // just above the keyboard, under the bar; once its own scroll has settled, lift the caret clear.
+  // Not on every viewport scroll: the person may be scrolling away on purpose.
+  useEffect(() => {
+    if (!kb.up) return;
+    const t = [0, 120, 400].map(ms => window.setTimeout(() => keepCaretVisible(p.root, KEY_BAR_H), ms));
+    return () => t.forEach(clearTimeout);
+  }, [kb.up, kb.inset, p.root]);
 
   const shown = p.force || (kb.up && focused);
   if (!shown) return null;
@@ -116,24 +135,13 @@ export function KeyBar(p: KeyBarProps) {
   const bar: ReactNode = (
     <div role="toolbar" aria-label={t("键盘工具栏")} data-keybar
       onPointerDown={keep} onMouseDown={keep}
-      style={{ bottom: p.force && !kb.up ? 0 : "var(--keyboard-inset, 0px)", height: KEY_BAR_H }}
+      // Hung off the visible area's bottom (iOS pans the visual viewport over a fixed layout one).
+      style={{ top: p.force && !kb.up ? undefined : `calc(var(--visual-bottom, 100dvh) - ${KEY_BAR_H}px)`, bottom: p.force && !kb.up ? 0 : undefined, height: KEY_BAR_H }}
       className="fixed inset-x-0 z-50 flex items-center gap-0.5 border-t border-border bg-background px-1.5 pb-[env(safe-area-inset-bottom,0px)]">
       <div className="flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
-        <Popover.Root open={format} onOpenChange={setFormat}>
-          <Popover.Anchor asChild>
-            <span className="contents">
-              <Tool label={t("格式")} text="Aa" on={format} popup onPress={() => setFormat(f => !f)} />
-            </span>
-          </Popover.Anchor>
-          <Popover.Portal>
-            <Popover.Content side="top" align="start" sideOffset={4} collisionPadding={8}
-              onOpenAutoFocus={e => e.preventDefault()} onCloseAutoFocus={e => e.preventDefault()}
-              onPointerDown={keep} onMouseDown={keep}
-              className="z-50 rounded-lg bg-popover p-2 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none">
-              {panel}
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
+        <span ref={aa} className="contents">
+          <Tool label={t("格式")} text="Aa" on={format} popup onPress={() => setFormat(f => !f)} />
+        </span>
         <Tool label={t("插入")} icon="plus" onPress={() => { setFormat(false); p.onInsert?.() }} />
         <Tool label={t("块菜单")} icon="grip" onPress={() => { setFormat(false); p.onBlockMenu?.() }} />
         <Tool label={t("图片")} icon="image" onPress={() => { setFormat(false); p.onImage?.() }} />
@@ -145,6 +153,15 @@ export function KeyBar(p: KeyBarProps) {
       </div>
       <div className="h-5 w-px flex-none bg-border" />
       <Tool label={t("收起键盘")} icon="keyboard" onPress={() => { setFormat(false); p.controller.flush(); (document.activeElement as HTMLElement | null)?.blur() }} />
+      {/* The 格式 panel hangs over its Aa inside the bar (side top, align start, 4 px), not portalled:
+          a fixed popover is mispositioned by iOS 26 Safari's offsetTop while the keyboard is up. */}
+      {format && (
+        <div ref={panelRef} role="dialog" aria-label={t("格式")} onPointerDown={keep} onMouseDown={keep}
+          style={{ left: aaLeft, bottom: KEY_BAR_H + 4 }}
+          className="absolute z-50 rounded-lg bg-popover p-2 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none">
+          {panel}
+        </div>
+      )}
     </div>
   );
   return bar;

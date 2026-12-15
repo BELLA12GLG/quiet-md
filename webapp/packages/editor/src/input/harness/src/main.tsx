@@ -3,7 +3,7 @@
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
-import { attachInput, KeyBar, type InputController } from "../../index";
+import { attachInput, KeyBar, watchKeyboard, caretRect, type InputController } from "../../index";
 import { MockSession } from "./mock-session";
 import { View } from "./view";
 
@@ -15,6 +15,7 @@ const docs: Record<string, ConstructorParameters<typeof MockSession>[0]> = {
   empty: [""],
   ko: [""],
   list: [["a", { t: "bullet" }], ["b", { t: "bullet" }]],
+  long: Array.from({ length: 40 }, (_, i) => `第 ${i + 1} 段：键盘弹起时光标要留在可见区域里，不被键盘和工具条挡住。`),
 };
 
 declare global { interface Window { __q: { session: MockSession; view: View; controller: InputController; trace: string[]; texts(): string[] } } }
@@ -28,9 +29,17 @@ function Bench() {
     const session = new MockSession(docs[q.get("doc") ?? "default"] ?? docs.default!);
     const view = new View(ref.current!, session);
     const lines: string[] = [];
-    const controller = attachInput(view, { trace: l => { lines.push(l); if (lines.length > 400) lines.shift(); setTrace(lines.slice(-14)) } });
+    const reporting = q.get("report") === "1";
+    let pending: string[] = [];
+    const send = () => { if (!pending.length) return; const body = JSON.stringify({ t: Date.now(), ua: navigator.userAgent.slice(0, 60), trace: pending, model: session.texts(), dom: session.roots().map(id => view.readText(id)) }); pending = []; navigator.sendBeacon ? navigator.sendBeacon("/__report", body) : fetch("/__report", { method: "POST", body }) };
+    let timer = 0;
+    const controller = attachInput(view, { trace: l => {
+      lines.push(l); if (lines.length > 400) lines.shift(); setTrace(lines.slice(-14));
+      if (reporting) { pending.push(l); clearTimeout(timer); timer = window.setTimeout(send, 300) }
+    } });
     view.composingBlock = () => controller.composingBlock;
     controller.onChange(() => setModel(session.texts()));
+    if (reporting) watchKeyboard(k => { const vv = window.visualViewport!; pending.push(`kb up=${k.up} inset=${k.inset} vv=${Math.round(vv.height)}@${Math.round(vv.offsetTop)} layout=${document.documentElement.clientHeight} inner=${innerHeight} scrollY=${Math.round(scrollY)} focus=${document.activeElement?.id} caret=${JSON.stringify(caretRect()?.toJSON())} bar=${JSON.stringify(document.querySelector("[data-keybar]")?.getBoundingClientRect().toJSON())}`); clearTimeout(timer); timer = window.setTimeout(send, 300) });
     setModel(session.texts());
     window.__q = { session, view, controller, trace: lines, texts: () => session.texts() };
     setCtl({ controller, session });

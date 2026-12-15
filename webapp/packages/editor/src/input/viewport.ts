@@ -1,12 +1,15 @@
 // The on-screen keyboard and the caret. iOS Safari never resizes the layout viewport for the keyboard
 // (it pans the visual viewport over it); Android Chrome resizes it only with
 // `<meta name="viewport" content="…, interactive-widget=resizes-content">`. Both report the keyboard
-// through `visualViewport`, so the keyboard's height is taken from there and published as the CSS
-// variable `--keyboard-inset` (px) on <html>, with `data-keyboard="up"` while it is up: the keyboard
-// bar sits on it and the editor pads its bottom by it. After every change and caret move the caret is
+// through `visualViewport`, so the keyboard's height is taken from there and published on <html> as
+// `--keyboard-inset` (px, the editor pads its bottom by it) and `--visual-bottom` (px from the layout
+// viewport's top to the visible area's bottom: the keyboard bar's `top` hangs off it), with
+// `data-keyboard="up"` while it is up. The keyboard is `layout height − visual height × scale`, not
+// `layout − (visual height + offsetTop)`: iOS 26 Safari grows `offsetTop` with the page's scroll while
+// the keyboard is up (measured: 714 − (377 + 333)), which would read as no keyboard at all. After every change and caret move the caret is
 // scrolled into the part of the page the keyboard and the bar leave visible, as Feishu keeps it.
 
-export interface KeyboardState { inset: number; up: boolean; viewportHeight: number; viewportTop: number }
+export interface KeyboardState { inset: number; up: boolean; viewportHeight: number; viewportTop: number; /** offsetTop + height */ bottom: number }
 
 /** Below this a difference between layout and visual viewport is a URL bar sliding, not a keyboard. */
 const MIN_KEYBOARD = 120;
@@ -14,25 +17,29 @@ const MIN_KEYBOARD = 120;
 export function watchKeyboard(onChange?: (s: KeyboardState) => void): () => void {
   const vv = window.visualViewport;
   const html = document.documentElement;
-  let last = -1;
+  let last = "";
   const update = () => {
     const h = vv ? vv.height : window.innerHeight;
     const top = vv ? vv.offsetTop : 0;
+    const scale = vv ? vv.scale : 1;
     // Layout viewport bottom minus visual viewport bottom: the keyboard (iOS) or 0 once the layout
     // viewport itself shrank (Android with resizes-content). A virtualKeyboard API answer wins.
     const vk = (navigator as Navigator & { virtualKeyboard?: { boundingRect: DOMRect } }).virtualKeyboard;
     const layout = document.documentElement.clientHeight;
-    let inset = Math.max(0, Math.round(layout - (h + top)));
+    let inset = Math.max(0, Math.round(layout - h * scale));
     if (vk && vk.boundingRect.height > 0) inset = Math.round(vk.boundingRect.height);
     const up = inset >= MIN_KEYBOARD || (focusedEditable() && matchMedia("(pointer: coarse)").matches && layout < screenHeight() * 0.7);
-    if (inset !== last) {
-      last = inset;
+    const bottom = Math.round(top + h);
+    const key = `${inset}/${bottom}/${up}`;
+    if (key !== last) {
+      last = key;
       html.style.setProperty("--keyboard-inset", `${up ? inset : 0}px`);
+      html.style.setProperty("--visual-bottom", `${up ? bottom : layout}px`);
       html.style.setProperty("--visual-height", `${Math.round(h)}px`);
       html.style.setProperty("--visual-top", `${Math.round(top)}px`);
     }
     if (up) html.dataset.keyboard = "up"; else delete html.dataset.keyboard;
-    onChange?.({ inset: up ? inset : 0, up, viewportHeight: h, viewportTop: top });
+    onChange?.({ inset: up ? inset : 0, up, viewportHeight: h, viewportTop: top, bottom });
   };
   update();
   vv?.addEventListener("resize", update);
@@ -80,14 +87,33 @@ function scroller(el: HTMLElement): HTMLElement {
   return (document.scrollingElement as HTMLElement) ?? document.documentElement;
 }
 
+/** Where the visible area is in client (getBoundingClientRect) coordinates. Per the spec it is
+ *  [offsetTop, offsetTop + height]; iOS 26 Safari with the keyboard up reports an offsetTop that has
+ *  grown with the page's scroll while client coordinates already start at the visible top, and puts
+ *  position: fixed boxes that much higher. A fixed probe at top 0 tells the two apart: the visible top
+ *  is the probe's client top plus offsetTop in both. */
+let probe: HTMLElement | null = null;
+export function visibleBand(): { top: number; bottom: number } {
+  const vv = window.visualViewport;
+  if (!vv) return { top: 0, bottom: window.innerHeight };
+  if (!probe || !probe.isConnected) {
+    probe = document.createElement("div");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:0;pointer-events:none;visibility:hidden";
+    document.body.appendChild(probe);
+  }
+  const top = probe.getBoundingClientRect().top + vv.offsetTop;
+  return { top, bottom: top + vv.height };
+}
+
 /** Scroll so the caret sits at least `margin` px clear of the keyboard bar's top (`bottomReserve`:
  *  the bar's height) and of the visible top. Only scrolls when it is out of that band. */
 export function keepCaretVisible(root: HTMLElement, bottomReserve = 0, margin = 24): void {
   const r = caretRect();
   if (!r) return;
-  const vv = window.visualViewport;
-  const top = vv ? vv.offsetTop : 0;
-  const bottom = top + (vv ? vv.height : window.innerHeight) - bottomReserve;
+  const band = visibleBand();
+  const top = band.top;
+  const bottom = band.bottom - bottomReserve;
   const sc = scroller(root);
   const scTop = sc === document.scrollingElement ? top : Math.max(top, sc.getBoundingClientRect().top);
   let dy = 0;

@@ -3,5 +3,5 @@ export type { InputHost, InputController, InputOptions, ApplyOptions, DomPoint }
 export { attachInput, plainText } from "./pipeline";
 export * as dom from "./dom";
 export { findDiff, mapThrough } from "./diff";
-export { watchKeyboard, keepCaretVisible, caretRect } from "./viewport";
+export { watchKeyboard, keepCaretVisible, caretRect, visibleBand } from "./viewport";
 export { KeyBar, KEY_BAR_H } from "./KeyBar";
