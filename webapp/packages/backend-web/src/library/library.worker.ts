@@ -1,0 +1,421 @@
+// The library worker (docs/design/web-stack.md L6): L1's `Library` (fdl_core's Store on its
+// in-memory vfs) for every folder this browser shows, and what the GPUI page did for the sync
+// worker (src/cloud/web.rs, cloud-sync.md §12.3), in TypeScript:
+//
+// - what the library writes (the vfs journal, taken after every call) goes to the sync worker as
+//   `edits`, each with the generation of the file it was made on; a picture moved before it was
+//   read goes as `{path, from}` (the sync worker copies its own);
+// - what the sync worker wrote comes as `files` with its generation, put in unnoted, acked; the
+//   pages it touched are told to the page (`change`);
+// - pictures stay in OPFS (`lazy`), read on demand (`quietRead`, from the File kept for each);
+// - the folders: cloud libraries as the sync worker opens and lists them, `/Local/<name>` (only in
+//   this browser, kept in OPFS by the sync worker, never synced: the guides on a first visit
+//   signed out), `/Device/<name>` (a folder on this computer, File System Access, written back).
+/// <reference lib="webworker" />
+import { Library, loadLibrary } from "@quiet/core/library";
+import type { LibEntry } from "@quiet/core/library";
+import type { Call, FromLib, LibEvent, OpenedLib, Reply, ToLib, WireFile } from "../protocol";
+import { CLOUD, DATA, DEVICE, LOCAL, OPFS_ROOT } from "../protocol";
+import { basename, dirname, isPicture, mime, normalize, pathOf, split } from "./paths";
+import type { Entry, Root } from "@quiet/backend";
+
+declare const self: DedicatedWorkerGlobalScope & { quietRead?: (key: string) => Uint8Array | null };
+
+interface Folder { path: string; name: string; kind: Root["kind"]; key: string; lib: Library | null; seen: Map<string, number> }
+interface Device { handle: FileSystemDirectoryHandle; stamps: Map<string, string> }
+
+const SKIP = new Set([".git", "node_modules", ".DS_Store", "target", ".Trash"]);
+let sync: MessagePort | null = null;
+let guidesUrl: string | null = null;
+let lang = "en";
+let device: { id: string; name: string } | null = null;
+let opened: OpenedLib[] = [], listed: string[] = [], signedIn: boolean | null = null;
+const vers = new Map<string, number>();
+const folders = new Map<string, Folder>();
+const devices = new Map<string, Device>();
+/** Pictures left in OPFS: path → its File there (`quietRead`). */
+const kept = new Map<string, File>();
+let chain: Promise<unknown> = Promise.resolve();
+let started!: () => void;
+const ready = new Promise<void>((ok) => (started = ok));
+let seeding = false;
+
+const later = <T>(f: () => T | Promise<T>): Promise<T> => { const p = chain.then(f); chain = p.catch(() => {}); return p; };
+const emit = (e: LibEvent) => self.postMessage(e);
+
+self.quietRead = (key) => {
+  const f = kept.get(key);
+  if (!f) return null;
+  try { return new Uint8Array(new FileReaderSync().readAsArrayBuffer(f)); } catch (e) { console.warn("opfs read", key, e); return null; }
+};
+
+// ---- the in-memory file system
+
+function isDir(p: string): boolean {
+  if (p === "/") return true;
+  return Library.readDir(dirname(p)).includes(basename(p) + "/");
+}
+function filesUnder(dir: string, out: string[] = []): string[] {
+  for (const n of Library.readDir(dir)) { const p = `${dir}/${n.replace(/\/$/, "")}`; if (n.endsWith("/")) filesUnder(p, out); else out.push(p); }
+  return out;
+}
+/** A folder made without it being a change (an empty one the sync worker has). */
+function seedDir(dir: string) { Library.seed(`${dir}/.quiet-dir`, new Uint8Array()); Library.remove(`${dir}/.quiet-dir`); }
+
+/** `f` changes the vfs as it is elsewhere already: what the library wrote before goes out first, what `f` writes doesn't. */
+function quietly<T>(f: () => T): T { pump(); try { return f(); } finally { Library.journal(); } }
+
+async function opfsFile(path: string): Promise<File | null> {
+  try {
+    let d = await (await navigator.storage.getDirectory()).getDirectoryHandle(OPFS_ROOT);
+    const parts = path.split("/").filter(Boolean), name = parts.pop()!;
+    for (const p of parts) d = await d.getDirectoryHandle(p);
+    return await (await d.getFileHandle(name)).getFile();
+  } catch { return null; }
+}
+
+// ---- from the sync worker
+
+async function fromSync(m: ToLib) {
+  if (m.t === "folders") {
+    if (m.device && !device) {
+      device = m.device;
+      // fdl_core `meta::device()`: this browser as the sync worker knows it, before any folder opens.
+      Library.seed(`${DATA}/device.json`, new TextEncoder().encode(JSON.stringify({ id: device.id, name: device.name, platform: "web" })));
+    }
+    opened = m.opened; listed = m.listed; signedIn = m.signedIn;
+    refreshFolders();
+    started();
+    return guides();
+  }
+  if (m.t === "renamed") {
+    quietly(() => {
+      for (const p of filesUnder(m.from)) { const b = Library.read(p); const to = m.to + p.slice(m.from.length); if (b) Library.seed(to, b); else { const k = Library.backingKey(p); const f = k && kept.get(k); if (f) Library.seedBacked(to, f.size, f.lastModified); } }
+      Library.remove(m.from);
+    });
+    for (const [p, g] of [...vers]) if (p.startsWith(m.from + "/")) { vers.delete(p); vers.set(m.to + p.slice(m.from.length), g); }
+    for (const [k, f] of [...kept]) if (k.startsWith(m.from + "/")) kept.set(m.to + k.slice(m.from.length), f);
+    const f = folders.get(m.from);
+    if (f) { f.lib?.dispose(); folders.delete(m.from); }
+    refreshFolders();
+    return emit({ ev: "roots" });
+  }
+  // files
+  let top = 0;
+  const lazy: WireFile[] = [];
+  const touched = new Set<string>();
+  quietly(() => {
+    for (const f of m.files) {
+      top = Math.max(top, f.gen);
+      vers.set(f.path, f.gen);
+      touched.add(f.path);
+      if (f.dir) seedDir(f.path);
+      else if (f.lazy) lazy.push(f);
+      else if (f.bytes) { kept.delete(f.path); Library.seed(f.path, f.bytes); }
+      else { Library.remove(f.path); kept.delete(f.path); }
+    }
+  });
+  for (const f of lazy) {
+    const file = await opfsFile(f.path);
+    if (file) { kept.set(f.path, file); quietly(() => Library.seedBacked(f.path, file.size, file.lastModified)); }
+  }
+  if (top > 0) toSync({ t: "ack", gen: top });
+  changed(touched);
+}
+
+const toSync = (m: FromLib, transfer: Transferable[] = []) => sync?.postMessage(m, transfer);
+
+/** What the library wrote since the last look: to the sync worker (cloud and this browser's), or back to the folder on this computer. */
+function pump() {
+  const journal = Library.journal();
+  if (!journal.length) return;
+  const edits: WireFile[] = [], transfer: ArrayBuffer[] = [];
+  const outs = new Map<string, string[]>();
+  for (const path of journal) {
+    if (path.startsWith(DEVICE + "/")) { const root = path.split("/").slice(0, 3).join("/"); outs.set(root, [...(outs.get(root) ?? []), path]); continue; }
+    if (!(path.startsWith(CLOUD + "/") || path.startsWith(LOCAL + "/") || path.startsWith(`${DATA}/roots/`))) continue;
+    const gen = vers.get(path) ?? 0;
+    if (isDir(path)) { edits.push({ path, gen, dir: true, bytes: new Uint8Array() }); continue; }
+    const key = Library.backingKey(path);
+    if (key && key !== path) { edits.push({ path, gen, bytes: null, from: key }); continue; }
+    if (key) continue; // a picture left in OPFS, unchanged
+    const b = Library.read(path);
+    if (b) transfer.push(b.buffer as ArrayBuffer);
+    edits.push({ path, gen, bytes: b });
+  }
+  if (edits.length) toSync({ t: "edits", files: edits }, transfer);
+  for (const [root, paths] of outs) void writeBack(root, paths);
+}
+
+// ---- the folders
+
+function refreshFolders() {
+  const want = new Map<string, Omit<Folder, "lib" | "seen">>();
+  for (const o of opened) if (listed.includes(o.id)) want.set(o.path, { path: o.path, name: o.name, kind: "cloud", key: o.id });
+  for (const n of Library.readDir(LOCAL)) if (n.endsWith("/")) { const name = n.slice(0, -1); want.set(`${LOCAL}/${name}`, { path: `${LOCAL}/${name}`, name, kind: "local", key: `local-${name}` }); }
+  for (const [p] of devices) want.set(p, { path: p, name: basename(p), kind: "device", key: `device-${basename(p)}` });
+  let moved = false;
+  for (const [p, f] of folders) if (!want.has(p)) { f.lib?.dispose(); folders.delete(p); moved = true; }
+  for (const [p, f] of want) if (!folders.has(p)) { folders.set(p, { ...f, lib: null, seen: new Map() }); moved = true; }
+  if (moved) emit({ ev: "roots" });
+}
+
+function folder(root: string): Folder {
+  const f = folders.get(root);
+  if (!f) throw new Error(`no folder ${root}`);
+  if (!f.lib) {
+    if (!Library.readDir(dirname(root)).includes(basename(root) + "/")) seedDir(root);
+    f.lib = Library.open(root, "/settings");
+    for (const e of f.lib.list()) f.seen.set(e.id, e.modified);
+  }
+  return f;
+}
+const libOf = (root: string) => folder(root).lib!;
+
+/** Files the sync worker (or this computer) changed: the pages among them, to the page. */
+function changed(files: Set<string>) {
+  const paths: string[] = [];
+  for (const [root, f] of folders) {
+    if (![...files].some((p) => p.startsWith(root + "/"))) continue;
+    if (!f.lib) { paths.push(root); continue; }
+    const now = f.lib.list();
+    for (const e of now) { if (f.seen.get(e.id) !== e.modified) paths.push(pathOf(root, e.id)); f.seen.set(e.id, e.modified); }
+    paths.push(root);
+  }
+  refreshFolders();
+  if (paths.length) emit({ ev: "change", paths });
+}
+
+function kindOf(e: LibEntry): Entry["kind"] { return e.folder ? "folder" : e.kind === "doc" ? (e.markdown ? "md" : "doc") : e.kind; }
+function entry(root: string, e: LibEntry): Entry {
+  return { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, icon: e.icon, gen: e.modified };
+}
+function find(root: string, id: string): LibEntry {
+  const e = libOf(root).list().find((x) => x.id === id);
+  if (!e) throw new Error(`no page ${id} in ${root}`);
+  return e;
+}
+
+// ---- the guides: a first visit, signed out, with nothing here, opens on them (/Local/<name>, kept by the sync worker)
+
+const guideName = () => (lang.startsWith("zh") ? "Quiet 指南" : "Quiet Guide");
+const mark = (name: string) => `${LOCAL}/.whole-${name}`;
+
+async function guides() {
+  if (signedIn === true) {
+    // Signed in: the guides (only welcome filler) leave this browser.
+    const gone = ["Quiet Guide", "Quiet 指南"].filter((n) => Library.readDir(LOCAL).includes(n + "/") || Library.read(mark(n)));
+    if (gone.length) { for (const n of gone) { Library.remove(`${LOCAL}/${n}`); Library.remove(mark(n)); } pump(); refreshFolders(); }
+    return;
+  }
+  if (seeding || !guidesUrl || signedIn === null && !device) return;
+  const name = guideName();
+  // A copy without its mark: the last visit closed before all of it was kept. Put in again.
+  for (const n of ["Quiet Guide", "Quiet 指南"]) if (Library.readDir(LOCAL).includes(n + "/") && !Library.read(mark(n))) { Library.remove(`${LOCAL}/${n}`); pump(); }
+  const here = opened.length || Library.readDir(LOCAL).some((n) => n.endsWith("/"));
+  if (here || Library.read(mark(name))) return;
+  seeding = true;
+  try {
+    const r = await fetch(guidesUrl.replace("{lang}", lang.startsWith("zh") ? "zh" : "en"));
+    if (!r.ok) throw new Error(`guides: ${r.status}`);
+    for (const [rel, bytes] of unpack(new Uint8Array(await r.arrayBuffer()))) Library.write(`${LOCAL}/${name}/${rel}`, bytes);
+    pump();
+    Library.write(mark(name), new Uint8Array());
+    pump();
+    refreshFolders();
+  } catch (e) { console.warn("guides", e); }
+  finally { seeding = false; }
+}
+
+/** The guides' bundle (scripts/build-guides.mjs): u32 LE header length, JSON [[path, size]…], then the bytes in order. */
+export function unpack(b: Uint8Array): [string, Uint8Array][] {
+  const n = new DataView(b.buffer, b.byteOffset).getUint32(0, true);
+  const list = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + n))) as [string, number][];
+  let o = 4 + n;
+  return list.map(([p, s]) => { const v = b.subarray(o, o + s); o += s; return [p, v]; });
+}
+
+// ---- a folder on this computer (File System Access): read in whole, written back, looked at again when the tab comes forward
+
+async function walk(dir: FileSystemDirectoryHandle, prefix: string, out: Map<string, File>) {
+  for await (const [name, h] of (dir as any).entries() as AsyncIterable<[string, FileSystemHandle]>) {
+    if (SKIP.has(name)) continue;
+    const p = `${prefix}/${name}`;
+    if (h.kind === "directory") { out.set(p + "/", null as unknown as File); await walk(h as FileSystemDirectoryHandle, p, out); }
+    else out.set(p, await (h as FileSystemFileHandle).getFile());
+  }
+}
+const stamp = (f: File) => `${f.size}:${f.lastModified}`;
+
+async function mount(handle: FileSystemDirectoryHandle, name: string): Promise<string> {
+  let root = `${DEVICE}/${name}`;
+  for (let i = 2; devices.has(root) && devices.get(root)!.handle !== handle; i++) root = `${DEVICE}/${name} (${i})`;
+  const found = new Map<string, File>();
+  await walk(handle, root, found);
+  const d: Device = { handle, stamps: new Map() };
+  quietly(() => {
+    seedDir(root);
+    for (const [p, f] of found) if (p.endsWith("/")) seedDir(p.slice(0, -1));
+  });
+  for (const [p, f] of found) {
+    if (p.endsWith("/")) continue;
+    d.stamps.set(p, stamp(f));
+    if (isPicture(p) || f.size >= 256 * 1024) { kept.set(p, f); quietly(() => Library.seedBacked(p, f.size, f.lastModified)); }
+    else { const b = new Uint8Array(await f.arrayBuffer()); quietly(() => Library.seed(p, b)); }
+  }
+  devices.set(root, d);
+  refreshFolders();
+  return root;
+}
+
+/** Looked at again: what changed on disk since (another app, Finder) comes in as the sync worker's files do. */
+async function rescan(root: string) {
+  const d = devices.get(root);
+  if (!d) return;
+  try { if ((await (d.handle as any).queryPermission({ mode: "readwrite" })) !== "granted") return; } catch { return; }
+  const found = new Map<string, File>();
+  await walk(d.handle, root, found);
+  const touched = new Set<string>();
+  for (const [p, f] of found) {
+    if (p.endsWith("/")) { if (!isDir(p.slice(0, -1))) { quietly(() => seedDir(p.slice(0, -1))); touched.add(p); } continue; }
+    if (d.stamps.get(p) === stamp(f)) continue;
+    d.stamps.set(p, stamp(f)); touched.add(p);
+    if (isPicture(p) || f.size >= 256 * 1024) { kept.set(p, f); quietly(() => Library.seedBacked(p, f.size, f.lastModified)); }
+    else { const b = new Uint8Array(await f.arrayBuffer()); quietly(() => Library.seed(p, b)); }
+  }
+  for (const p of [...d.stamps.keys()]) if (!found.has(p)) { d.stamps.delete(p); touched.add(p); quietly(() => Library.remove(p)); }
+  if (touched.size) changed(touched);
+}
+
+async function writeBack(root: string, paths: string[]) {
+  const d = devices.get(root);
+  if (!d) return;
+  for (const p of paths) {
+    const parts = p.slice(root.length + 1).split("/").filter(Boolean);
+    if (!parts.length) continue;
+    const name = parts.pop()!;
+    try {
+      let dir = d.handle;
+      for (const s of parts) dir = await dir.getDirectoryHandle(s, { create: true });
+      if (isDir(p)) { await dir.getDirectoryHandle(name, { create: true }); continue; }
+      const b = Library.read(p);
+      if (!b) { await dir.removeEntry(name, { recursive: true }).catch(() => {}); d.stamps.delete(p); continue; }
+      const fh = await dir.getFileHandle(name, { create: true });
+      const out = await (fh as any).createWritable();
+      await out.write(b); await out.close();
+      d.stamps.set(p, stamp(await fh.getFile()));
+    } catch (e) { emit({ ev: "warn", text: `${p}: ${(e as Error).message}` }); }
+  }
+}
+
+// ---- the calls
+
+const api: Record<string, (...a: any[]) => unknown> = {
+  async init(o: { lang?: string; guides?: string | null }) { lang = o.lang ?? lang; guidesUrl = o.guides ?? null; await loadLibrary(); Library.setLoader(); Library.record(true); },
+  port(p: MessagePort) { sync = p; p.onmessage = (e: MessageEvent<ToLib>) => void later(() => fromSync(e.data)); },
+  async ready() { await ready; },
+  roots(): Root[] { return [...folders.values()].map((f) => ({ path: f.path, name: f.name, kind: f.kind })); },
+  list(root: string): Entry[] { return libOf(root).list().map((e) => entry(root, e)); },
+  open(path: string) {
+    const { root, id } = split(path);
+    const d = libOf(root).openDoc(id!);
+    return { bytes: new TextEncoder().encode(d.docxml), gen: find(root, id!).modified, kind: "xml" as const, title: d.title, markdown: d.markdown, docKind: d.kind };
+  },
+  save(path: string, bytes: Uint8Array, _gen: number) {
+    const { root, id } = split(path);
+    const s = libOf(root).saveDoc(id!, new TextDecoder().decode(bytes));
+    pump();
+    folder(root).seen.set(id!, s.modified);
+    return { gen: s.modified, merged: s.merged };
+  },
+  close(path: string) { const { root, id } = split(path); libOf(root).closeDoc(id!); },
+  create(at: string, title: string, kind: Entry["kind"]) {
+    const { root, id } = split(at);
+    const lib = libOf(root);
+    const made = lib.create(kind === "file" ? "doc" : kind, title, id);
+    pump();
+    return entry(root, lib.list().find((e) => e.id === made)!);
+  },
+  rename(path: string, title: string) {
+    const { root, id } = split(path);
+    const lib = libOf(root), was = find(root, id!);
+    lib.rename(id!, title);
+    pump();
+    // A page whose id is its path (found on disk) has a new one: the page that took its place.
+    const now = lib.list();
+    const same = now.find((e) => e.id === id) ?? now.find((e) => e.title === title && e.parent === was.parent && e.created === was.created) ?? now.find((e) => e.title === title && e.parent === was.parent);
+    return pathOf(root, (same ?? was).id);
+  },
+  move(paths: string[], to: string) {
+    const t = split(to);
+    for (const p of paths) {
+      const { root, id } = split(p);
+      if (root !== t.root) throw new Error("moving between folders isn't supported yet");
+      libOf(root).move(id!, t.id);
+    }
+    pump();
+  },
+  trash(paths: string[]) { for (const p of paths) { const { root, id } = split(p); libOf(root).trash(id!); } pump(); },
+  listTrash(root: string) { return libOf(root).listTrash().map((t) => ({ ...t, path: pathOf(root, t.id), parent: t.parent ? pathOf(root, t.parent) : null })); },
+  restore(path: string) { const { root, id } = split(path); const r = libOf(root).restore(id!); pump(); return r; },
+  purge(path: string) { const { root, id } = split(path); libOf(root).purge(id!); pump(); },
+  pin(path: string, on: boolean) { const { root, id } = split(path); libOf(root).pin(id!, on); pump(); },
+  asset(doc: string, src: string): { bytes: Uint8Array; type: string } | null {
+    const { root, id } = split(doc);
+    const base = id ? dirname(`${root}/${find(root, id).path}`) : root;
+    // The engine gives a picture's place resolved (load_for_edit): the vfs path; a link as written is relative to the page.
+    const p = src.startsWith(root + "/") ? normalize(src) : src.startsWith("/") ? normalize(`${root}${src}`) : normalize(`${base}/${decodeURI(src)}`);
+    if (!p.startsWith(root + "/")) return null;
+    const b = Library.read(p);
+    return b ? { bytes: b, type: mime(p) } : null;
+  },
+  putAsset(doc: string, name: string, bytes: Uint8Array) {
+    const { root, id } = split(doc);
+    const base = id ? dirname(`${root}/${find(root, id).path}`) : root;
+    const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+    let n = name;
+    for (let i = 2; Library.read(`${base}/.assets/${n}`) || Library.backingKey(`${base}/.assets/${n}`); i++) n = `${stem} ${i}${ext}`;
+    Library.write(`${base}/.assets/${n}`, bytes);
+    pump();
+    return `.assets/${encodeURI(n)}`;
+  },
+  search(q: string, limit = 50) {
+    const out: { path: string; title: string; snippet: string; in: string }[] = [];
+    for (const f of folders.values()) for (const h of libOf(f.path).search(q, limit)) out.push({ path: pathOf(f.path, h.id), title: h.title, snippet: h.snippet, in: h.in });
+    out.sort((a, b) => (a.in === b.in ? 0 : a.in === "title" ? -1 : 1));
+    return out.slice(0, limit);
+  },
+  versions(path: string) { const { root, id } = split(path); return libOf(root).versions(id!).map((v) => ({ id: v.name, at: v.ms, device: v.label ?? "", size: v.size })); },
+  version(path: string, name: string) { const { root, id } = split(path); return { bytes: new TextEncoder().encode(libOf(root).version(id!, name)), gen: 0, kind: "xml" as const }; },
+  restoreVersion(path: string, name: string) { const { root, id } = split(path); const x = libOf(root).restoreVersion(id!, name); pump(); return { bytes: new TextEncoder().encode(x), gen: find(root, id!).modified, kind: "xml" as const }; },
+  newLocalFolder(name: string) { const p = `${LOCAL}/${name}`; Library.write(`${p}/.quiet-new`, new Uint8Array()); Library.remove(`${p}/.quiet-new`); pump(); refreshFolders(); return p; },
+  removeLocalFolder(root: string) { if (!root.startsWith(LOCAL + "/")) throw new Error("not a folder of this browser"); folders.get(root)?.lib?.dispose(); folders.delete(root); Library.remove(root); pump(); refreshFolders(); },
+  mount(handle: FileSystemDirectoryHandle, name: string) { return mount(handle, name); },
+  unmount(root: string) { devices.delete(root); folders.get(root)?.lib?.dispose(); folders.delete(root); quietly(() => Library.remove(root)); for (const k of [...kept.keys()]) if (k.startsWith(root + "/")) kept.delete(k); refreshFolders(); },
+  async rescan() { for (const r of devices.keys()) await rescan(r); },
+  warnings() { return [...folders.values()].flatMap((f) => f.lib?.warnings() ?? []); },
+  /** The library's raw files, for tests: what the vfs holds at `path`. */
+  read(path: string) { return Library.read(path); },
+  files(dir: string) { return filesUnder(dir); },
+};
+
+async function answer({ id, m, a }: Call) {
+  let r: Reply;
+  try {
+    const f = api[m];
+    if (!f) throw new Error(`no such call ${m}`);
+    r = { id, ok: true, v: await f(...a) };
+  } catch (err) { r = { id, ok: false, e: String((err as Error)?.message ?? err) }; }
+  const v = r.v as any, t: Transferable[] = [];
+  if (v instanceof Uint8Array) t.push(v.buffer); else if (v?.bytes instanceof Uint8Array) t.push(v.bytes.buffer);
+  try { self.postMessage(r, t); } catch { self.postMessage(r); }
+}
+
+// Calls keep their order and wait for the sync worker's first word (the folders, this browser's
+// device), and for files it sent before them; `init`, `port` and `ready` don't wait.
+self.onmessage = (e: MessageEvent<Call>) => {
+  const c = e.data;
+  if (c.m === "init" || c.m === "port") void later(() => answer(c));
+  else if (c.m === "ready") void ready.then(() => answer(c));
+  else void ready.then(() => later(() => answer(c)));
+};
