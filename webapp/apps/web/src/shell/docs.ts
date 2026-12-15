@@ -26,7 +26,11 @@ export class Docs {
   private refs = new Map<Path, number>();
   private listeners = new Set<(path: Path, from: unknown) => void>();
 
-  constructor(private backend: ShellBackend, private engine: Engine | null) {
+  /** The engine once loaded (it loads beside the shell: the sidebar and folder pages don't wait for it). */
+  engineNow: Engine | null = null;
+  readonly engine: Promise<Engine>;
+  constructor(private backend: ShellBackend, engine: Engine | Promise<Engine>) {
+    this.engine = Promise.resolve(engine).then((e) => (this.engineNow = e));
     backend.onChange((paths) => { for (const p of paths) void this.outside(p); });
   }
 
@@ -37,9 +41,7 @@ export class Docs {
     if (have) return Promise.resolve(have);
     let p = this.loading.get(path);
     if (!p) {
-      if (!this.engine) return Promise.reject(new Error("no engine"));
-      const engine = this.engine;
-      p = this.backend.open(path).then((o) => {
+      p = Promise.all([this.backend.open(path), this.engine]).then(([o, engine]) => {
         const doc: OpenDoc = { path, session: engine.open(o.bytes, o.kind, title), gen: o.gen, status: "saved", rev: 0 };
         this.docs.set(path, doc);
         this.loading.delete(path);
@@ -68,6 +70,8 @@ export class Docs {
     clearTimeout(this.timers.get(path));
     this.timers.set(path, setTimeout(() => void this.save(path), SAVE_AFTER) as unknown as number);
   }
+  /** The title line as it is now (unsaved edits too). */
+  titleOf(path: Path): string | null { const d = this.docs.get(path); return d ? d.session.title().map((x) => x.text).join("") : null; }
   onEdit(l: (path: Path, from: unknown) => void) { this.listeners.add(l); return () => void this.listeners.delete(l); }
 
   async save(path: Path) {

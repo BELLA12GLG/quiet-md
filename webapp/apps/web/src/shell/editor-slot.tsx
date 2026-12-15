@@ -1,7 +1,7 @@
 // The editor in a page (task item 8): L2's `<Editor>` with L3's blocks installed, given the shell's
 // hooks — page links open in the shell, titles and glyphs come from its entries, toasts are its own.
 // The app passes `Editor={EditorSlot}` to `<Shell>`.
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Editor, registerBlock, registerFormatTool, registerHighlighter, registerInline, registerKeyHandler, registerMarkClass, type EditorHooks } from "@quiet/editor";
 import { install } from "@quiet/blocks";
 import { install as installBoard } from "@quiet/board";
@@ -25,16 +25,19 @@ function once(engine: Engine | null) {
   installTable(slots);
 }
 
-export function EditorSlot({ session, path, dark, look, onChange }: EditorSlotProps) {
+export function EditorSlot({ session, path, dark, look, onChange, rev }: EditorSlotProps) {
   const c = useCtx();
-  once(c.engine);
+  once(c.engine ?? c.docs.engineNow);
   const s = c.store;
   const root = rootOf(path);
+  // the latest context by ref: it is made afresh on every store change, and new hooks would redraw the
+  // editor under the caret (a title typed changes the store on each key)
+  const cur = useRef(c); cur.current = c;
   const hooks: EditorHooks = useMemo(() => ({
     openDoc: (id) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}` }),
     docTitle: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.title ?? null,
     docIcon: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.icon ?? null,
-    duplicatePage: () => void duplicate(c, path),
+    duplicatePage: () => void duplicate(cur.current, path),
     openLink: (href) => {
       const u = new URL(href, location.href);
       const inside = u.origin === location.origin ? fromUrl(u.pathname + u.search, s.roots) : null;
@@ -43,6 +46,13 @@ export function EditorSlot({ session, path, dark, look, onChange }: EditorSlotPr
     subPages: () => s.children(path).map((e) => ({ id: e.path, title: e.title, icon: e.icon })),
     user: s.prefs.name || undefined,
     toast: (m, kind = "info", action) => toast(m, action ? { action: { label: action.label, onClick: action.run } } : {}, kind),
-  }), [c, path, root, s.prefs.name]);
-  return <Editor session={session} backend={c.backend} docPath={path} dark={dark} look={look} lang={getLang() === "zh" ? "zh-CN" : getLang()} hooks={hooks} onChange={onChange} />;
+  }), [s, path, root, s.prefs.name]);
+  const lang = getLang() === "zh" ? "zh-CN" : getLang();
+  // The same element while nothing it shows changed: the shell renders afresh on every store change
+  // (a title typed changes the store on each key), and a render of the editor from above writes its
+  // text nodes again, the caret going back to the line's start.
+  return useMemo(() => <Editor session={session} backend={c.backend} docPath={path} dark={dark} look={look} lang={lang} hooks={hooks} onChange={onChange} />,
+    // rev: another pane changed this page, drawn afresh here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session, c.backend, path, dark, look, lang, hooks, onChange, rev]);
 }

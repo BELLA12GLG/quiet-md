@@ -31,6 +31,8 @@ let sync: MessagePort | null = null;
 let guidesUrl: string | null = null;
 let lang = "en";
 let device: { id: string; name: string } | null = null;
+/** The sync worker has sent every file kept in this browser: before, a folder missing here may just not be read yet (a refresh seeded the guides again over a renamed page). */
+let loaded = false;
 let opened: OpenedLib[] = [], listed: string[] = [], signedIn: boolean | null = null;
 const vers = new Map<string, number>();
 const folders = new Map<string, Folder>();
@@ -85,7 +87,7 @@ async function fromSync(m: ToLib) {
       // fdl_core `meta::device()`: this browser as the sync worker knows it, before any folder opens.
       Library.seed(`${DATA}/device.json`, new TextEncoder().encode(JSON.stringify({ id: device.id, name: device.name, platform: "web" })));
     }
-    opened = m.opened; listed = m.listed; signedIn = m.signedIn;
+    opened = m.opened; listed = m.listed; signedIn = m.signedIn; loaded ||= !!m.loaded;
     refreshFolders();
     started();
     return guides();
@@ -201,6 +203,14 @@ function find(root: string, id: string): LibEntry {
 // ---- the guides: a first visit, signed out, with nothing here, opens on them (/Local/<name>, kept by the sync worker)
 
 const guideName = () => (lang.startsWith("zh") ? "Quiet 指南" : "Quiet Guide");
+const guideUrl = () => guidesUrl!.replace("{lang}", lang.startsWith("zh") ? "zh" : "en");
+/** The guides fetched while the library starts, on a first visit (nothing of this browser's kept
+ *  yet): they come with the rest instead of after the sync worker has answered. */
+let early: Promise<Response | null> | null = null;
+async function firstVisit() {
+  try { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle(OPFS_ROOT); for await (const _ of (d as any).keys()) return false; return true; }
+  catch { return true; }
+}
 const mark = (name: string) => `${LOCAL}/.whole-${name}`;
 
 async function guides() {
@@ -210,7 +220,7 @@ async function guides() {
     if (gone.length) { for (const n of gone) { Library.remove(`${LOCAL}/${n}`); Library.remove(mark(n)); } pump(); refreshFolders(); }
     return;
   }
-  if (seeding || !guidesUrl || signedIn === null && !device) return;
+  if (seeding || !guidesUrl || !loaded || signedIn === null && !device) return;
   const name = guideName();
   // A copy without its mark: the last visit closed before all of it was kept. Put in again.
   for (const n of ["Quiet Guide", "Quiet 指南"]) if (Library.readDir(LOCAL).includes(n + "/") && !Library.read(mark(n))) { Library.remove(`${LOCAL}/${n}`); pump(); }
@@ -218,7 +228,8 @@ async function guides() {
   if (here || Library.read(mark(name))) return;
   seeding = true;
   try {
-    const r = await fetch(guidesUrl.replace("{lang}", lang.startsWith("zh") ? "zh" : "en"));
+    const r = (early && await early) || await fetch(guideUrl());
+    early = null;
     if (!r.ok) throw new Error(`guides: ${r.status}`);
     for (const [rel, bytes] of unpack(new Uint8Array(await r.arrayBuffer()))) Library.write(`${LOCAL}/${name}/${rel}`, bytes);
     pump();
@@ -326,7 +337,9 @@ const api: Record<string, (...a: any[]) => unknown> = {
     return r;
   },
   async init(o: { lang?: string; guides?: string | null; untitled?: string }) {
-    lang = o.lang ?? lang; guidesUrl = o.guides ?? null; await loadLibrary(); Library.setLoader(); Library.record(true);
+    lang = o.lang ?? lang; guidesUrl = o.guides ?? null;
+    void firstVisit().then((yes) => { if (yes && guidesUrl) early = fetch(guideUrl()).catch(() => null); });
+    await loadLibrary(); Library.setLoader(); Library.record(true);
     // a new page's file name before it has a title, in the interface's language (未命名文档)
     if (o.untitled) Library.setUntitled(o.untitled);
   },

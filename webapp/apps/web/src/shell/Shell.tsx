@@ -38,22 +38,33 @@ export interface ShellProps {
 const NARROW = 768;
 
 export function Shell({ backend, engine: given, Editor, FileView, syncPanel }: ShellProps) {
+  // The shell shows at once; the engine (its wasm) loads beside it, for the pages that read documents.
+  const loading = useMemo(() => given ? Promise.resolve(given) : import("@quiet/core/engine").then((m) => m.loadEngine({ l10n: strings })), [given]);
   const [engine, setEngine] = useState<Engine | null>(given ?? null);
   useEffect(() => {
-    if (given !== undefined) { setEngine(given); return; }
     let live = true;
-    void import("@quiet/core/engine").then((m) => m.loadEngine({ l10n: strings })).then((e) => live && setEngine(e), (e) => console.error("engine", e));
+    loading.then((e) => live && setEngine(e), (e) => console.error("engine", e));
     return () => { live = false; };
-  }, [given]);
-  if (!engine) return <div className="q-shell h-dvh" />;
-  return <Ready backend={backend} engine={engine} Editor={Editor} FileView={FileView} syncPanel={syncPanel} />;
+  }, [loading]);
+  return <Ready backend={backend} engine={engine} loading={loading} Editor={Editor} FileView={FileView} syncPanel={syncPanel} />;
 }
 
-function Ready({ backend, engine, Editor, FileView, syncPanel }: Required<Pick<ShellProps, "backend">> & { engine: Engine } & Pick<ShellProps, "Editor" | "FileView" | "syncPanel">) {
+function Ready({ backend, engine, loading, Editor, FileView, syncPanel }: Required<Pick<ShellProps, "backend">> & { engine: Engine | null; loading: Promise<Engine> } & Pick<ShellProps, "Editor" | "FileView" | "syncPanel">) {
   useT();
   const store = useMemo(() => new ShellStore(backend), [backend]);
-  const docs = useMemo(() => new Docs(backend, engine), [backend, engine]);
+  const docs = useMemo(() => new Docs(backend, loading), [backend, loading]);
   const s = useShell(store);
+  // the sidebar, tabs and breadcrumbs follow the title as it is typed
+  // (after the key's handling: the editor reports a change before it has put the caret back, and a
+  // render then would take the caret to the line's start)
+  useEffect(() => {
+    const due = new Set<Path>(); let frame = 0;
+    const off = docs.onEdit((p) => {
+      due.add(p);
+      frame ||= requestAnimationFrame(() => { frame = 0; for (const q of due) { const t = docs.titleOf(q); if (t !== null) store.retitle(q, t); } due.clear(); });
+    });
+    return () => { off(); cancelAnimationFrame(frame); };
+  }, [docs, store]);
   const [narrow, setNarrow] = useState(() => innerWidth < NARROW);
   const [search, setSearch] = useState<{ open: boolean; q?: string }>({ open: false });
   const [drawer, setDrawer] = useState(false);

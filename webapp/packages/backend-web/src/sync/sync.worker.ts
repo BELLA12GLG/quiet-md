@@ -167,7 +167,7 @@ function sendFiles(files: WireFile[]) {
   }
 }
 
-const folders = (): ToLib => ({ t: "folders", opened: JSON.parse(w.opened()) as OpenedLib[], listed: JSON.parse(w.listed()) as string[], signedIn: signedOut ? false : account ? true : null });
+const folders = (): ToLib => ({ t: "folders", opened: JSON.parse(w.opened()) as OpenedLib[], listed: JSON.parse(w.listed()) as string[], signedIn: signedOut ? false : account ? true : null, loaded: ready });
 
 function status(extra: Partial<Extract<SyncToPage, { t: "status" }>> = {}) {
   toLib(folders());
@@ -357,6 +357,8 @@ function openWindow(early: boolean) {
   sendFiles(w.all(!!opfs));
   toPage({ t: "ready", early, signed_out: signedOut, user: account ? JSON.stringify(account.user) : null, usage: account ? JSON.stringify(account.usage) : null, libraries: account ? JSON.stringify(account.libraries) : null, opened: w.opened(), listed: w.listed(), states: w.states(), device: JSON.stringify(device), server: server() });
   ready = true;
+  // the files kept here are all with the library now: it may decide what is missing (the guides on a first visit)
+  toLib(folders());
 }
 
 const server = () => (w.own ? JSON.stringify({ base: w.base, token: w.token ?? "" }) : null);

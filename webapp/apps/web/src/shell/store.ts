@@ -93,6 +93,16 @@ export class ShellStore {
   }
 
   entry(p: Path | null | undefined) { return p ? this.byPath.get(p) ?? null : null; }
+  /** A page's title as typed (the desktop's sidebar follows the title line as it is edited, before the save): the row, the tab and the breadcrumbs show it at once. */
+  retitle(p: Path, title: string) {
+    const e = this.byPath.get(p);
+    if (!e || e.title === title) return;
+    const now = { ...e, title };
+    this.byPath.set(p, now);
+    const list = this.entries.get(rootOf(p));
+    if (list) this.entries.set(rootOf(p), list.map((x) => (x.path === p ? now : x)));
+    this.emit();
+  }
   root(p: Path) { return this.roots.find((r) => r.path === rootOf(p)) ?? null; }
   /** A folder's or a page's children, in its manual order (the host's list order where it keeps none). */
   children(parent: Path): ShellEntry[] {
