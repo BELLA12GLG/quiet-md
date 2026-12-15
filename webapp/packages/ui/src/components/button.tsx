@@ -2,9 +2,16 @@
 // six variants, five heights, a glyph and / or a label. A ghost button is a toolbar's (28) unless
 // sized otherwise; a button with only a glyph is square. `selected` is a pressed or open state
 // (`aria-pressed` / an open menu's trigger), not a restyled hover.
+//
+// On Base UI's Button (upstream/base-vega/button.tsx): `render` gives it another element (a link:
+// `render={<a href…/>}`, with `nativeButton={false}`). Differences from shadcn's, and why: the
+// colours are ours (Nova on the desktop's tokens: `primary-hover`, `ghost-hover`, `ghost-on`, …,
+// where shadcn mixes `/80`, `/50`); no `font-medium` (the desktop draws regular weight); sizes
+// `tool` (28, the toolbar's) and its square `icon-tool`; `selected` as well as `aria-expanded`
+// (shadcn's open-menu fill) lights the ghost and the outline.
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Slot } from "radix-ui";
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cn } from "../lib/utils";
 
 export const buttonVariants = cva(
@@ -18,10 +25,10 @@ export const buttonVariants = cva(
       variant: {
         primary: "bg-primary text-primary-foreground hover:bg-primary-hover",
         outline:
-          "border border-border bg-background text-foreground shadow-xs hover:bg-muted focus-visible:border-ring data-[selected=true]:bg-muted " +
+          "border border-border bg-background text-foreground shadow-xs hover:bg-muted focus-visible:border-ring data-[selected=true]:bg-muted aria-expanded:bg-muted " +
           "dark:border-input dark:bg-field dark:hover:bg-field-hover dark:data-[selected=true]:bg-muted",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary-hover",
-        ghost: "text-foreground hover:bg-ghost-hover data-[selected=true]:bg-ghost-on",
+        ghost: "text-foreground hover:bg-ghost-hover data-[selected=true]:bg-ghost-on aria-expanded:bg-ghost-on",
         destructive: "bg-destructive-soft text-destructive hover:bg-destructive-hover",
         link: "text-primary underline-offset-4 hover:underline",
       },
@@ -46,20 +53,18 @@ export const buttonVariants = cva(
 export type ButtonVariant = NonNullable<VariantProps<typeof buttonVariants>["variant"]>;
 export type ButtonSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>;
 
-export interface ButtonProps extends React.ComponentProps<"button"> {
+export interface ButtonProps extends Omit<ButtonPrimitive.Props, "className"> {
+  className?: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
   /** Pressed or in use (a tool with a filter on, an open menu's trigger): the ghost's `muted`. */
   selected?: boolean;
-  /** Render the child element with the button's look (Radix Slot), e.g. a link. */
-  asChild?: boolean;
 }
 
-export function Button({ className, variant = "primary", size, selected, asChild = false, ...props }: ButtonProps) {
-  const Comp = asChild ? Slot.Root : "button";
+export function Button({ className, variant = "primary", size, selected, ...props }: ButtonProps) {
   const s = size ?? (variant === "ghost" ? "tool" : "default");
   return (
-    <Comp data-slot="button" data-variant={variant} data-size={s} data-selected={selected || undefined}
-      type={asChild ? undefined : (props.type ?? "button")} className={cn(buttonVariants({ variant, size: s }), className)} {...props} />
+    <ButtonPrimitive data-slot="button" data-variant={variant} data-size={s} data-selected={selected || undefined}
+      className={cn(buttonVariants({ variant, size: s }), className)} {...props} />
   );
 }
