@@ -35,7 +35,7 @@ test.describe('版本历史 (VH)', () => {
     await waitForSave(page, 1200);
     await openHistoryDrawer(page);
     const saveBtn = page.getByRole('button', { name: /保存.*版本/ }).first();
-    if (await saveBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+    if (await saveBtn.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) {
       await saveBtn.click();
       await page.waitForTimeout(400);
     }
@@ -49,7 +49,7 @@ test.describe('版本历史 (VH)', () => {
     await waitForSave(page, 1200);
     await openHistoryDrawer(page);
     const saveBtn = page.getByRole('button', { name: /保存.*版本/ }).first();
-    if (await saveBtn.isVisible({ timeout: 2000 }).catch(() => false)) await saveBtn.click();
+    if (await saveBtn.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await saveBtn.click();
     await page.locator('[data-testid="history-row"], .q-history-row').first().click();
     await page.waitForTimeout(300);
     await expect(page.getByRole('button', { name: /恢复此版本|恢复/ }).first()).toBeVisible();
@@ -78,7 +78,7 @@ test.describe('版本历史 (VH)', () => {
     await waitForSave(page, 1200);
     await openHistoryDrawer(page);
     const saveBtn = page.getByRole('button', { name: /保存.*版本/ }).first();
-    if (await saveBtn.isVisible({ timeout: 2000 }).catch(() => false)) await saveBtn.click();
+    if (await saveBtn.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await saveBtn.click();
     await page.locator('[data-testid="history-row"], .q-history-row').first().click();
     await page.getByRole('button', { name: /恢复此版本|恢复/ }).first().click();
     await page.waitForTimeout(400);
@@ -129,7 +129,7 @@ test.describe('版本历史 (VH)', () => {
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: '删除' }).click();
     const ok = page.getByTestId('confirm-ok');
-    if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
+    if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await ok.click();
     await page.waitForTimeout(500);
     await openSettings(page);
     await settingsPage(page, 'trash');

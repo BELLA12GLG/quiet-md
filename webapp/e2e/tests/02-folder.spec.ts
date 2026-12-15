@@ -200,7 +200,7 @@ test.describe('文件夹页 (FL)', () => {
     await expect(page.getByRole('menuitem', { name: '重命名' })).toBeVisible();
     await page.getByRole('menuitem', { name: '删除' }).click();
     const ok = page.getByTestId('confirm-ok');
-    if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
+    if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await ok.click();
     await page.waitForTimeout(600);
     await expect(page.getByTestId('doc-card').filter({ hasText: '卡片菜单测试' })).toHaveCount(0);
   });
@@ -219,7 +219,7 @@ test.describe('文件夹页 (FL)', () => {
     await page.getByTestId('doc-card').filter({ hasText: '批量二' }).first().click();
     await page.getByTestId('batch-delete').click();
     const ok = page.getByTestId('confirm-ok');
-    if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
+    if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await ok.click();
     await page.waitForTimeout(600);
     await expect(page.getByTestId('doc-card').filter({ hasText: '批量一' })).toHaveCount(0);
     await expect(page.getByTestId('doc-card').filter({ hasText: '批量二' })).toHaveCount(0);

@@ -18,7 +18,7 @@ async function deleteDocByName(page: import('@playwright/test').Page, name: stri
   await openRowMenu(page, row);
   await page.getByRole('menuitem', { name: '删除' }).click();
   const ok = page.getByTestId('confirm-ok');
-  if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
+  if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await ok.click();
   await page.waitForTimeout(600);
 }
 
@@ -63,7 +63,7 @@ test.describe('回收站 (TR)', () => {
     await newBlankDoc(page, '孤儿恢复文档');
     await waitForSave(page, 500);
     await deleteDocByName(page, '孤儿恢复文档');
-    await deleteDocByName(page, folder);
+    await deleteDocByName(page, '临时父夹');
     await openTrash(page);
     const trashed = page.getByTestId('trash-row').filter({ hasText: '孤儿恢复文档' }).first();
     await trashed.click({ button: 'right' });
@@ -84,7 +84,7 @@ test.describe('回收站 (TR)', () => {
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: /彻底删除|永久删除/ }).click();
     const ok = page.getByTestId('confirm-ok');
-    if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
+    if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await ok.click();
     await page.waitForTimeout(600);
     await expect(page.getByTestId('trash-row').filter({ hasText: '彻底删除测试' })).toHaveCount(0);
   });
@@ -100,7 +100,7 @@ test.describe('回收站 (TR)', () => {
     await openTrash(page);
     await page.getByRole('button', { name: /清空回收站|全部清空/ }).first().click();
     const ok = page.getByTestId('confirm-ok');
-    if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
+    if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await ok.click();
     await page.waitForTimeout(600);
     await expect(page.getByTestId('trash-row')).toHaveCount(0);
   });
@@ -110,14 +110,14 @@ test.describe('回收站 (TR)', () => {
     await newFolder(page, '待删整夹');
     await deleteDocByName(page, '待删整夹');
     await openTrash(page);
-    const trashed = page.getByTestId('trash-row').filter({ hasText: folder }).first();
+    const trashed = page.getByTestId('trash-row').filter({ hasText: '待删整夹' }).first();
     await expect(trashed).toBeVisible();
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
     await page.waitForTimeout(600);
     await leaveSettings(page);
     await ensureSidebar(page);
-    await expect(page.getByTestId('tree')).toContainText(folder);
+    await expect(page.getByTestId('tree')).toContainText('待删整夹');
   });
 
   test('TR-007 回收站自动清理保留天数设置（默认 30 天，可自定义 1–30 天）', async ({ page }) => {

@@ -155,7 +155,7 @@ test.describe('导入导出 (IE)', () => {
   async function boardMore(page: Page) {
     for (let i = 0; i < 4; i++) {
       await openDocMore(page);
-      if (await page.getByRole('menuitem', { name: /^导出$/ }).first().isVisible({ timeout: 1500 }).catch(() => false)) return;
+      if (await page.getByRole('menuitem', { name: /^导出$/ }).first().waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) return;
       await page.keyboard.press('Escape').catch(() => {});
     }
   }

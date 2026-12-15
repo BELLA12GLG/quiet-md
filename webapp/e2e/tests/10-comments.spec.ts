@@ -23,7 +23,7 @@ async function addInlineComment(page: import('@playwright/test').Page, body = '�
   await input.press(`${MOD}+Enter`).catch(() => {});
   // ⌘↩ 已发出（comments.rs 同）；只在草稿还开着时点「发送」——/评论/ 会点到格式条的评论按钮，另开一条草稿
   const sendBtn = page.getByRole('button', { name: /^(发送|提交)$/ }).last();
-  if (await sendBtn.isVisible({ timeout: 500 }).catch(() => false)) {
+  if (await sendBtn.waitFor({ state: 'visible', timeout: 500 }).then(() => true, () => false)) {
     await sendBtn.click();
   }
   await page.waitForTimeout(350);
