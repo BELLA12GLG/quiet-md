@@ -54,6 +54,10 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
   let compBlock: BlockId | null = null;
   /** The core's text of the composing block when the composition began. */
   let compBase = "";
+  /** What the composition replaces in that block (the selection it began on). */
+  let compRange: [number, number] | null = null;
+  /** The text element whose placeholder is hidden while it composes. */
+  let compText: HTMLElement | null = null;
   /** Blocks whose DOM text the browser changed that the core has not seen. */
   const dirty = new Set<BlockId>();
   /** The DOM changed shape (blocks added, removed or split) outside our own redraws. */
@@ -114,7 +118,11 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
         if (touches(m.removedNodes) || touches(m.addedNodes) || id === null) {
           // An element the browser made at the root (Android's Enter mid-composition makes a <div>)
           // or a block or text element gone: the shape changed.
-          if (id === null || touches(m.removedNodes) || [...m.addedNodes].some(n => n instanceof HTMLElement && n.dataset.block === undefined)) structural = true;
+          if (id === null || touches(m.removedNodes) || [...m.addedNodes].some(n => n instanceof HTMLElement && n.dataset.block === undefined)) {
+            structural = true;
+            const desc = (ns: NodeList) => [...ns].map(n => n instanceof HTMLElement ? `<${n.tagName.toLowerCase()}${Object.keys(n.dataset).map(k => ` data-${k}`).join("")}>` : JSON.stringify(n.textContent)).join(",");
+            trace(`structural: in ${m.target instanceof HTMLElement ? m.target.tagName.toLowerCase() + Object.keys(m.target.dataset).map(k => ` data-${k}`).join("") : "#text"} block=${id} -[${desc(m.removedNodes)}] +[${desc(m.addedNodes)}]`);
+          }
         }
       }
       if (id !== null) dirty.add(id);
@@ -341,11 +349,42 @@ export function attachInput(host: InputHost, opts: InputOptions = {}): InputCont
     const s = domSelection();
     compBlock = s ? s.head.block : null;
     compBase = compBlock !== null ? plainText(host, compBlock) : "";
+    compRange = s && s.anchor.block === s.head.block ? [Math.min(s.anchor.offset, s.head.offset), Math.max(s.anchor.offset, s.head.offset)] : null;
+    // An empty block's placeholder would sit under the marked text.
+    const el = compBlock !== null ? host.blockEl(compBlock) : null;
+    compText = el ? textElOf(el) : null;
+    compText?.setAttribute("data-composing", "");
   }
 
   function onCompositionEnd(e: CompositionEvent) {
     trace(`compositionend data=${JSON.stringify(e.data)}`);
     composing = false;
+    compText?.removeAttribute("data-composing");
+    compText = null;
+    record(observer.takeRecords());
+    // Safari on iOS commits a candidate as deleteCompositionText + insertFromComposition, and in an
+    // empty block the delete takes the block's element with it: the text lands at the root, where
+    // no block holds it. The composition's text is known: the blocks are drawn again from the core
+    // and the text goes in through it, over what the composition began on.
+    if (structural && compBlock !== null && compRange && session.block(compBlock) && plainText(host, compBlock) === compBase) {
+      const block = compBlock, [from, to] = compRange, text = e.data ?? "";
+      trace(`composition broke the blocks' shape: committing ${JSON.stringify(text)} through the core`);
+      const ids = [...dirty, block];
+      dirty.clear(); structural = false; intent = null; compBlock = null; compBase = ""; compRange = null;
+      const ops: Op[] = [{ op: "select", selection: { anchor: { block, offset: from }, head: { block, offset: to } } }];
+      if (text) ops.push({ op: "insertText", text });
+      let ch: Change | null = null;
+      for (const op of ops) { trace(`op ${JSON.stringify(op)}`); ch = merge(ch, session.exec(op)) }
+      const all = merge({ blocks: ids, removed: [], structure: true, title: false, selection: session.selection(), extra: null, generation: session.generation() }, ch!);
+      all.structure = true;
+      applying = true;
+      try { host.apply(all) } finally { observer.takeRecords(); applying = false }
+      emit(all);
+      const sel = session.selection();
+      committed = text && samePos(sel.anchor, sel.head) && sel.head.block === block ? { block, offset: sel.head.offset, text, at: performance.now() } : null;
+      return;
+    }
+    compRange = null;
     if (compBlock !== null) dirty.add(compBlock);
     // Commit now: Korean ends one syllable and starts the next in the same keystroke, so waiting
     // for `input` would read the next syllable's first jamo too. Events Safari sends after this

@@ -164,6 +164,7 @@
 .q-title[data-empty]::after { content: attr(data-ph); color: var(--q-placeholder); pointer-events: none; position: absolute; }
 .q-title { position: relative; }
 .q-root.q-only-empty .q-text[data-empty]::after { color: var(--q-placeholder); left: 2px; }
+.q-text[data-empty][data-composing]::after, .q-title[data-empty][data-composing]::after { content: none; }
 
 .q-line { display: flex; align-items: flex-start; position: relative; }
 .q-line > .q-text { flex: 1; min-width: 0; }

@@ -1,6 +1,7 @@
 // The editor playground: ?doc=all-blocks|extra|writing|writing-zh|tables-zh|long|empty, ?dark=1, ?look=craft (default feishu), ?unfold=1,
 // ?keybar=1 (the phone key bar without a keyboard), ?engine=mock (the mock DocSession in ./mock instead of fdl_core in wasm, L1),
-// ?blocks=0 (without L3's rich blocks, @quiet/blocks: the editor's own fallbacks).
+// ?blocks=0 (without L3's rich blocks, @quiet/blocks: the editor's own fallbacks), ?trace=1 (the input layer's events
+// and ops on the page, for a real phone or tablet with no inspector).
 import * as React from "react";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -13,11 +14,20 @@ import { attachInput, type InputController, type InputHost, type InputOptions } 
 // What L12's harness tests read (window.__q): the view as the input layer's host, its controller and trace.
 const probe: { view: InputHost | null; controller: InputController | null; trace: string[] } = { view: null, controller: null, trace: [] };
 const input = (host: InputHost, opts: InputOptions) => {
-  const c = attachInput(host, { ...opts, trace: l => { probe.trace.push(l); opts.trace?.(l) } });
+  const c = attachInput(host, { ...opts, trace: l => { probe.trace.push(l); opts.trace?.(l); traceOut?.(l) } });
   probe.view = host; probe.controller = c;
   return c;
 };
 import "../src/styles.css";
+
+let traceOut: ((l: string) => void) | null = null;
+if (new URLSearchParams(location.search).has("trace")) {
+  const pre = document.createElement("pre");
+  pre.style.cssText = "position:fixed;left:0;right:0;top:32vh;max-height:30vh;overflow:auto;margin:0;padding:4px 8px;font:10px/1.35 ui-monospace,monospace;background:rgba(255,255,220,.95);color:#333;z-index:9999;pointer-events:none;white-space:pre-wrap";
+  document.body.append(pre);
+  const t0 = performance.now();
+  traceOut = l => { pre.textContent = `${((performance.now() - t0) / 1000).toFixed(2)} ${l}\n` + (pre.textContent ?? "").slice(0, 6000) };
+}
 import { mockEngine } from "./mock/session";
 import { loadEngine } from "@quiet/core/engine";
 import { install } from "@quiet/blocks";

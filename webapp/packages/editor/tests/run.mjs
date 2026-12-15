@@ -296,6 +296,39 @@ await check("IME: pinyin in an empty list item and inside bold, then typing on",
   expect(/<li><b>世界<\/b>!<\/li>/.test(x), x);
 });
 
+await check("IME as iOS Safari commits it: the empty block's element deleted with the composition, the text at the root", async () => {
+  // What WebKit on iPad did (seen with ?trace=1): deleteCompositionText takes the empty block's <div>
+  // with it, insertFromComposition puts the text straight into the root, then compositionend.
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  const ios = (text, commit) => p.evaluate(([text, commit]) => {
+    const root = document.querySelector(".q-root");
+    const blocks = [...root.querySelectorAll("[data-block]")];
+    const el = blocks[blocks.length - 1], tx = el.querySelector("[data-text]");
+    tx.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+    tx.textContent = text;
+    tx.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertCompositionText", data: text, isComposing: true }));
+    const parent = el.parentElement;
+    el.remove(); parent.append(document.createElement("br"));
+    parent.lastChild.remove();
+    const span = document.createElement("span"); span.textContent = commit; parent.append(span);
+    root.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromComposition", data: commit, isComposing: true }));
+    root.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: commit }));
+  }, [text, commit]);
+  await ios("ni hao", "你好");
+  let x = await xml(p);
+  expect(/<p>你好<\/p>/.test(x), x);
+  await p.keyboard.type("a");
+  x = await xml(p);
+  expect(/<p>你好a<\/p>/.test(x), x);
+  // Cancelled (Backspace over the marked text): the block comes back, empty.
+  await p.keyboard.press("Enter");
+  await ios("i", "");
+  x = await xml(p);
+  expect(/<p>你好a<\/p>\s*<p\s*\/>|<p>你好a<\/p>\s*<p><\/p>/.test(x), x);
+  expect(await p.locator(".q-blocks [data-block]").count() === 2, "blocks");
+});
+
 await check("L3 slots: code frame around the editable code, highlighter, format bar tool", async () => {
   const p = await page("empty&blocks=0");
   await p.evaluate(() => {
