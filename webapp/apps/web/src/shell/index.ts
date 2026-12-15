@@ -2,6 +2,7 @@
 export { Shell, type ShellProps } from "./Shell";
 export type { EditorSlotProps, FileViewProps, ShellCtx } from "./ctx";
 export type { ShellBackend, ShellEntry, Trashed } from "./backend";
+export { type ShellStore, routeOf } from "./store";
 export { MemoryBackend, type MemoryFolder } from "./mock/memory-backend";
 export { toUrl, fromUrl, type Route } from "./routes";
 export { EditorSlot } from "./editor-slot";

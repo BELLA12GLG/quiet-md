@@ -49,7 +49,10 @@ function inline(): Plugin {
       page = page.replace(/<script type="module" crossorigin src="\/?([^"]+)"><\/script>\s*/g, (_, name: string) => {
         const f = take(name);
         if (!f || f.type !== "chunk") throw new Error(`script ${name} not in the build`);
-        scripts.push(f.code);
+        // A dynamic import (the blocks' and the board's parts loaded when used) keeps its preload list's placeholder:
+        // Vite fills it in a later step of its own, after this one has taken the code. One file has nothing to preload:
+        // what Vite writes then (left in, `__VITE_PRELOAD__…` is not defined and the page goes blank on such a page).
+        scripts.push(f.code.replace(/__VITE_PRELOAD__[0-9a-f]+/g, "void 0"));
         return "";
       });
       page = page.replace(/<link rel="stylesheet" crossorigin href="\/?([^"]+)">\s*/g, (_, name: string) => {
@@ -61,6 +64,7 @@ function inline(): Plugin {
       page = page.replace(/<link rel="modulepreload"[^>]*>/g, "");
       for (const k of Object.keys(bundle)) delete bundle[k];
       const css = styles.join("\n"), js = scripts.join("\n");
+      if (/__VITE_PRELOAD__|__VITE_IS_MODERN__/.test(js)) throw new Error("a Vite placeholder left in the panel's script");
       let body: string;
       if (process.env.QUIET_PANEL_PLAIN) body = `<style>${css.replace(/<\/style/gi, "<\\/style")}</style><script type="module">${js.replace(/<\/script/gi, "<\\/script")}</script>`;
       else {
@@ -115,6 +119,8 @@ function devMcp(): Plugin {
 export default defineConfig({
   root: here,
   plugins: [react(), tailwind(), wasmText(), devMcp(), inline()],
+  // the web app's shell (L5), the same one the site and the phone run
+  resolve: { alias: { "@quiet/shell": resolve(here, "../web/src/shell") } },
   build: {
     target: "es2022", outDir: "dist", emptyOutDir: true,
     // Fonts and pictures as data: URLs; the wasm the glue would fetch is dropped (the page passes its bytes).
