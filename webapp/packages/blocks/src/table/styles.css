@@ -8,28 +8,40 @@
 .qb-table-scroll { overflow-x: auto; overflow-y: hidden; padding: 16px 12px 12px 16px; -webkit-overflow-scrolling: touch; }
 .qb-table-inner { display: flex; flex-direction: column; }
 /* 表注: one centred line above the table, as wide as the grid. */
-.qb-table-caption { margin-bottom: 6px; cursor: text; text-align: center; font-size: 13px; line-height: 20px; font-weight: 300; color: var(--q-text-caption); overflow-wrap: anywhere; }
+.qb-table-caption { cursor: text; text-align: center; color: var(--q-text-caption); overflow-wrap: anywhere; }
 .qb-table-grid { position: relative; display: grid; }
 .qb-table-grid[data-cellsel] .qb-table-cell { user-select: none; -webkit-user-select: none; }
 
-/* A cell: padding 8 left/right (10), 8 top (9), 9 bottom — table.rs `R::table`, `.px(if feishu() { 8. } else { 10. })`, `.pt(if feishu() { 8. } else { 9. })`, `.pb(9.)`. */
-.qb-table-cell { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 8px 8px 9px; border: 0 solid var(--doc-table-line); border-right-width: 1px; border-bottom-width: 1px; font-size: var(--doc-table-size, 14px); line-height: var(--doc-table-line-height, 20px); }
+/* A cell: the theme's padding (--doc-cell-*: 8/8/9 Feishu, 10/9/9 craft). */
+.qb-table-cell { position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--doc-cell-pt, 8px) var(--doc-cell-px, 8px) var(--doc-cell-pb, 9px); border: 0 solid var(--doc-table-line); border-right-width: 1px; border-bottom-width: 1px; font-size: var(--doc-table-size, 14px); line-height: var(--doc-table-line-height, 20px); }
 .qb-table-body { min-width: 0; }
 .qb-table-body > * { margin-top: 0 !important; margin-bottom: 0 !important; }
 /* 自动换行 off: one line a row, cut with an ellipsis. */
 .qb-table-body[data-nowrap] :is(p, h1, h2, h3, h4, h5, h6, li, div) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qb-table-selbg { position: absolute; inset: 0; background: var(--q-selection); pointer-events: none; }
 .qb-table-filling { position: absolute; inset: 0; border: 0 dashed var(--q-primary); pointer-events: none; }
-.qb-table-whole { position: absolute; left: 10px; top: 10px; right: 0; bottom: 0; background: var(--q-block-hover); pointer-events: none; }
+.qb-table-whole { position: absolute; left: var(--table-bar, 10px); top: var(--table-bar, 10px); right: 0; bottom: 0; background: var(--q-block-hover); pointer-events: none; }
 
 /* Row and column bars: grey while the table is active, blue where selected. */
 .qb-table-seg { position: relative; }
-.qb-table-cseg { height: 10px; }
+/* The pinned header row (`Sticky`): it and the column bar come down by --qb-pin (set as the page
+   scrolls), over the rows going under it, with a band of the page's colour above it from 26.5 over its
+   top (no higher than 10.5 over the table's). */
+.qb-table-grid .qb-pin { transform: translateY(var(--qb-pin, 0px)); }
+.qb-table-grid[data-stuck] .qb-pin { z-index: 5; }
+.qb-table-grid[data-stuck] .qb-table-cseg.qb-pin { z-index: 6; }
+/* (the resizers and the insert line stay over it) */
+.qb-table-grid[data-stuck] .qb-table-resizer, .qb-table-grid[data-stuck] > .qb-table-insline { z-index: 7; }
+.qb-table-band { display: none; position: absolute; left: -16px; right: 0; z-index: 5; pointer-events: none; background: var(--q-bg-body);
+  --qb-band: max(calc(var(--qb-pin, 0px) + var(--table-bar, 10px) - var(--table-sticky-top, 26px) - 0.5px), calc(-0.5px - var(--table-bar, 10px)));
+  top: var(--qb-band); height: calc(var(--table-bar, 10px) + var(--qb-pin, 0px) - var(--qb-band)); }
+.qb-table-grid[data-stuck] .qb-table-band { display: block; }
+.qb-table-cseg { height: var(--table-bar, 10px); }
 .qb-table-seg[data-active] { cursor: default; }
 .qb-table-seg[data-active]:not([data-on]):hover { background: var(--q-table-bar-hover) !important; }
 .qb-table-cseg[data-first] { border-top-left-radius: 4px; } .qb-table-cseg[data-last] { border-top-right-radius: 4px; }
 .qb-table-rseg[data-first] { border-top-left-radius: 4px; } .qb-table-rseg[data-last] { border-bottom-left-radius: 4px; }
-.qb-table-corner { grid-row: 1; grid-column: 1; width: 10px; height: 10px; padding: 0; border: 0; border-radius: 2px; background: transparent; cursor: default; }
+.qb-table-corner { grid-row: 1; grid-column: 1; width: var(--table-bar, 10px); height: var(--table-bar, 10px); padding: 0; border: 0; border-radius: 2px; background: transparent; cursor: default; }
 .qb-table-corner:hover, .qb-table-corner[data-state=open] { background: var(--q-table-bar-hover); }
 
 /* A line's grip: six dots on a small card, shown while its segment is hovered or its line selected. */
@@ -53,7 +65,7 @@
 .qb-table-insline { position: absolute; z-index: 3; background: var(--q-primary-500); pointer-events: none; }
 
 /* Column resizers: 10px zones whose right edge is 3px past each border. */
-.qb-table-resizer { position: absolute; top: 10px; bottom: 0; width: 10px; z-index: 2; cursor: col-resize; touch-action: none; }
+.qb-table-resizer { position: absolute; top: var(--table-bar, 10px); bottom: 0; width: var(--table-bar, 10px); z-index: 2; cursor: col-resize; touch-action: none; }
 .qb-table-resizer > span { display: block; margin-left: 5px; width: 2px; height: 100%; }
 .qb-table-resizer[data-idle]:hover > span, .qb-table-resizer[data-live] > span { background: var(--q-primary-500); }
 .qb-table-dragcover { position: fixed; inset: 0; z-index: 40; cursor: col-resize; }

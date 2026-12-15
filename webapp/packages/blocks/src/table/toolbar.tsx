@@ -11,7 +11,7 @@ import { tr, type BlocksOp } from "../host";
 import { toast } from "../inline/shared";
 import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Popover, PopoverContent, PopoverTrigger, Tooltip } from "../ui";
 import { Icon } from "../ui/icon";
-import { cellsIn, mergedAt } from "./geom";
+import { cellsIn, docBg, mergedAt, TOOLBAR_GAP, TOOLBAR_GAP_TOP, TOOLBAR_MARGIN } from "./geom";
 import type { TableCtl } from "./table";
 
 /** `CELL_BG_COLORS`: no colour, the light tints, then the strong ones (crates/core/src/palette.rs). */
@@ -55,7 +55,7 @@ function remember(t: string | null | undefined, b: string | null | undefined) {
 
 /** An "A" in a text colour on a highlight (`color_glyph`). */
 const Glyph = ({ t, b, size = 20, text = 16 }: { t: string | null; b: string | null; size?: number; text?: number }) => (
-  <span className="qb-table-glyph" style={{ width: size, height: size, fontSize: text, color: t ? `var(--p-text-${t})` : "var(--q-text)", background: b ? `var(--p-highlight-${b})` : undefined }}>A</span>
+  <span className="qb-table-glyph" style={{ width: size, height: size, fontSize: text, color: t ? `var(--doc-text-${t})` : "var(--q-text)", background: b ? `var(--doc-highlight-${b})` : undefined }}>A</span>
 );
 
 export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs: RefObject<(HTMLDivElement | null)[]>; rowSegs: RefObject<(HTMLDivElement | null)[]> }) {
@@ -77,9 +77,9 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
     if (!l || !r || !top || !bot || !head) return;
     const w = bar.current.offsetWidth, h = bar.current.offsetHeight;
     const cx = (l.left + r.right) / 2;
-    const x = Math.max(12, Math.min(cx - w / 2, innerWidth - 12 - w));
-    const bottom = range.top === 0 ? head.bottom - 22 : top.top - 15;
-    const y = bottom - h >= 0 ? bottom - h : bot.bottom + 15;
+    const x = Math.max(TOOLBAR_MARGIN, Math.min(cx - w / 2, innerWidth - TOOLBAR_MARGIN - w));
+    const bottom = range.top === 0 ? head.bottom - TOOLBAR_GAP_TOP : top.top - TOOLBAR_GAP;
+    const y = bottom - h >= 0 ? bottom - h : bot.bottom + TOOLBAR_GAP;
     setPos(p => (p && p.x === x && p.y === y ? p : { x, y }));
   });
   if (!range || !sel) return null;
@@ -129,7 +129,7 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
             {CELL_BG.map(c => (
               <button key={c ?? "none"} type="button" className="qb-table-swatch" data-on={(first?.bg ?? null) === c || undefined} data-swatch={c ?? "none"} aria-label={c ?? tr(e, "无")}
                 onClick={() => ctl.run({ op: "tableCellBg", bg: c })}>
-                {c ? <span style={{ background: `var(--p-swatch-${c})` }} /> : <span className="qb-none"><Icon name="editor/swatch-none" size={20} /></span>}
+                {c ? <span style={{ background: docBg(c) }} /> : <span className="qb-none"><Icon name="editor/swatch-none" size={20} /></span>}
               </button>
             ))}
           </div>
@@ -202,7 +202,7 @@ export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs
                 return (
                   <button key={c ?? "none"} type="button" className="qb-table-swatch" data-on={on || undefined} data-hl={c ?? "none"} aria-label={c ?? tr(e, "无")}
                     onClick={() => color(undefined, on && c ? null : c)}>
-                    {c ? <span style={{ background: `var(--p-highlight-${c})` }} /> : <span className="qb-none"><Icon name="editor/swatch-none" size={20} /></span>}
+                    {c ? <span style={{ background: `var(--doc-highlight-${c})` }} /> : <span className="qb-none"><Icon name="editor/swatch-none" size={20} /></span>}
                   </button>
                 );
               })}

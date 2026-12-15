@@ -6,8 +6,30 @@ export interface TableKind { t: "table"; colWidths: number[]; headerRows: number
 /** Rows `top..=bottom`, columns `left..=right`. */
 export interface Range { top: number; bottom: number; left: number; right: number }
 
-/** `Table::DEFAULT_WIDTH` / `MIN_WIDTH`. */
+/** `Table::DEFAULT_WIDTH` / `MIN_WIDTH` (crates/core/src/model.rs:460-461). */
 export const DEFAULT_WIDTH = 100, MIN_WIDTH = 50;
+
+// ---- The table's geometry with no theme token. (Those with one are read from CSS: --table-bar,
+// --table-cell-edge, --table-sticky-top, --doc-cell-px/-pt/-pb.)
+/** The reach left of the text column for the bars and the row pins, and right for the last column's
+ *  pin (src/editor/table.rs:1065 `(bl.max(26.), br.max(12.))`). */
+export const REACH = 26, REACH_R = 12;
+/** Longer tables draw only the rows near the page (src/editor/table_rows.rs:12 `LONG`). */
+export const LONG = 100;
+/** How far beyond the page rows are still drawn: the web's own (the desktop draws a page's height
+ *  past it, src/editor/table.rs:715). */
+export const OVERSCAN = 800;
+/** A row not measured yet: one line, 22 + the Feishu padding 8 + 9 + its 1px line. */
+export const ROW_GUESS = 40;
+/** The toolbar: 15 over the selection, 22 over the table when the selection starts at its first row,
+ *  15 under it when there is no room (src/editor/overlays.rs:1917-1918), 12 from the window's sides. */
+export const TOOLBAR_GAP = 15, TOOLBAR_GAP_TOP = 22, TOOLBAR_MARGIN = 12;
+/** 表注: 13 / 20, light (src/editor/caption.rs:250), 6 above the table (src/editor/table.rs:1107). */
+export const CAPTION = { size: 13, lineHeight: 20, weight: 300, gap: 6 } as const;
+
+/** The `--doc-bg-*` a cell colour is painted with: the strong hues are stored bare and painted as
+ *  their `medium-` tint (`bg_canon`, crates/core/src/palette.rs:129). */
+export const docBg = (name: string) => `var(--doc-bg-${/^(red|orange|yellow|green|blue|purple)$/.test(name) ? "medium-" + name : name})`;
 
 /** `Table::widths_in`: a table nobody has sized (every column at the default) shares the text column
  *  in whole points, the last taking what is left, never under the default; any other keeps its own. */

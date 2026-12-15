@@ -11,16 +11,35 @@ import { createPortal } from "react-dom";
 import katex from "katex";
 import { CAPTION_EVENT } from "./menus";
 import { Icon } from "../ui/icon";
-import { canDrop, contains, expand, fillRegion, fillTarget, MIN_WIDTH, nowrapAt, origin, span, widthsIn, type Range, type TableKind } from "./geom";
+import { CAPTION, canDrop, contains, docBg, expand, fillRegion, fillTarget, LONG, MIN_WIDTH, nowrapAt, OVERSCAN, REACH, REACH_R, ROW_GUESS, origin, span, widthsIn, type Range, type TableKind } from "./geom";
 import { CellMenu, TableCorner } from "./menus";
 import { TableToolbar } from "./toolbar";
 
-/** Width of the row bar / height of the column bar (`BAR`). */
-const BAR = 10;
-/** A press this far into a cell from its left border selects the cell (`CELL_EDGE`). */
-const CELL_EDGE = 8;
-/** The reach left of the text column for the bars and the row pins (`reach`), and right for the last column's pin. */
-const REACH = 26, REACH_R = 12;
+/** A length the theme gives (`--table-bar` …), in px; `fallback` before there is an element to ask. */
+const cssPx = (el: Element | null, name: string, fallback: number) => (el && parseFloat(getComputedStyle(el).getPropertyValue(name))) || fallback;
+
+/** What the page scrolls in: the nearest ancestor that scrolls vertically, else the window. */
+function scrollRoot(el: Element | null): Element | null {
+  for (let p = el?.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === "auto" || o === "scroll" || o === "overlay") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
+}
+/** The rows merged cells hold together (`groups`): each row's first and last of its group. */
+function groupsOf(t: TableKind): [number[], number[]] {
+  const reach = t.rows.map((row, r) => row.reduce((m, c) => (c.colspan === 0 ? m : Math.max(m, r + Math.max(c.rowspan, 1) - 1)), r));
+  const first: number[] = [], last: number[] = [];
+  for (let r = 0; r < reach.length;) {
+    let e = reach[r]!;
+    for (let i = r + 1; i <= e && i < reach.length; i++) e = Math.max(e, reach[i]!);
+    e = Math.min(e, reach.length - 1);
+    for (let i = r; i <= e; i++) { first[i] = r; last[i] = e }
+    r = e + 1;
+  }
+  return [first, last];
+}
+const rowKey = (t: TableKind, r: number) => t.rows[r]!.map(c => c.blocks.join(",")).join("|");
 
 export type SelKind = "range" | "rows" | "cols";
 /** The engine's cell selection, as `select` takes it: anchor and head slots. */
@@ -120,12 +139,20 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
   const [edges, setEdges] = useState({ l: false, r: false, top: 0, h: 0 });
   const selRef = useRef(sel); selRef.current = sel;
   const tRef = useRef(t); tRef.current = t;
+  // The bars' width (`BAR`) and the cell's left edge that selects it (`CELL_EDGE`), from the theme.
+  const [geo, setGeo] = useState({ bar: 10, edge: 8 });
+  const BAR = geo.bar, CELL_EDGE = geo.edge;
+  // A long table: the rows drawn ([first, last], whole merge groups), and how tall the others were.
+  const [win, setWin] = useState<[number, number]>([0, 30]);
+  const heights = useRef(new Map<string, number>());
 
   // The text column's width: an unsized table fills it (`widths_in`), a resize commits against it.
   useLayoutEffect(() => {
     const el = root.current; if (!el) return;
     const ro = new ResizeObserver(() => setAvail(el.clientWidth));
     ro.observe(el); setAvail(el.clientWidth);
+    const g = { bar: cssPx(el, "--table-bar", 10), edge: cssPx(el, "--table-cell-edge", 8) };
+    setGeo(p => (p.bar === g.bar && p.edge === g.edge ? p : g));
     return () => ro.disconnect();
   }, []);
 
@@ -302,6 +329,78 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
   };
   useLayoutEffect(measureEdges);
 
+  // ---- a long table, and its pinned header row
+  const long = nrows > LONG;
+  const [gFirst, gLast] = useMemo(() => groupsOf(t), [t]);
+  // A header row whose cells all end in it stays in view while the page scrolls under it (`sticky`).
+  const sticky = t.headerRows > 0 && t.rows[0]!.every(c => c.colspan === 0 || c.rowspan <= 1);
+  const caretRow = useMemo(() => {
+    if (!long) return -1;
+    try {
+      const b = editor.session.selection().head.block;
+      return t.rows.findIndex(row => cellBlockIds(editor, { ...t, rows: [row] }).has(b));
+    } catch { return -1 }
+  }, [editor, t, long, sel, focus]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drawn = useMemo(() => {
+    if (!long) return null;
+    const on = new Uint8Array(nrows);
+    const mark = (a: number, b: number) => { if (a > b || a >= nrows || b < 0) return; for (let r = gFirst[Math.max(a, 0)]!; r <= gLast[Math.min(b, nrows - 1)]!; r++) on[r] = 1 };
+    mark(0, Math.max(t.headerRows, 1) - 1);
+    mark(win[0], win[1]);
+    // (the rows typed in and the selection's ends are drawn wherever they are)
+    if (caretRow >= 0) mark(caretRow, caretRow);
+    if (range) { mark(range.top, range.top); mark(range.bottom, range.bottom) }
+    return on;
+  }, [long, nrows, gFirst, gLast, win, caretRow, range?.top, range?.bottom, t.headerRows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const isDrawn = (r: number) => !drawn || drawn[r] === 1;
+  // (the median of the rows measured: a few tall ones don't stretch every row not drawn yet)
+  const known = () => { const hs = [...heights.current.values()].sort((x, y) => x - y); return hs.length ? hs[hs.length >> 1]! : ROW_GUESS };
+  const guess = long ? known() : ROW_GUESS;
+
+  /** Follows the page: which rows are near it, and how far the header row has to come down. */
+  const follow = useCallback(() => {
+    const g = gridRef.current, el = root.current; if (!g || !el) return;
+    const sr = scrollRoot(el);
+    const vb = sr ? sr.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+    const rows = rowSegs.current, N = tRef.current.rows.length;
+    if (N > LONG) {
+      const lo = vb.top - OVERSCAN, hi = vb.bottom + OVERSCAN;
+      const at = (i: number) => rows[i]?.getBoundingClientRect();
+      // (binary searches over the row bar's segments, which every row keeps)
+      let a = 0, b = N - 1;
+      while (a < b) { const m = (a + b) >> 1; const r = at(m); if (r && r.bottom < lo) a = m + 1; else b = m }
+      let c = a, d = N - 1;
+      while (c < d) { const m = (c + d + 1) >> 1; const r = at(m); if (r && r.top > hi) d = m - 1; else c = m }
+      const next: [number, number] = (at(a)?.top ?? 0) > hi || (at(N - 1)?.bottom ?? 0) < lo ? [0, -1] : [a, c];
+      setWin(p => (p[0] === next[0] && p[1] === next[1] ? p : next));
+    }
+    const s0 = rows[0];
+    const pin = sticky && s0 ? (() => {
+      // (the host's own offset, then the theme's `STICKY_TOP` below it)
+      const off = cssPx(el, "--qb-sticky-top", 0) + cssPx(el, "--table-sticky-top", 26);
+      const h = s0.getBoundingClientRect(), gb = g.getBoundingClientRect();
+      return Math.min(Math.max(vb.top + off - h.top, 0), Math.max(gb.bottom - h.bottom, 0));
+    })() : 0;
+    g.style.setProperty("--qb-pin", `${pin}px`);
+    if (pin > 0) g.dataset.stuck = ""; else delete g.dataset.stuck;
+  }, [sticky]);
+  useLayoutEffect(() => {
+    if (long && drawn) {
+      const rows = rowSegs.current;
+      for (let r = 0; r < nrows; r++) if (drawn[r]) {
+        const h = rows[r]?.getBoundingClientRect().height;
+        if (h) heights.current.set(rowKey(t, r), h);
+      }
+    }
+    follow();
+  });
+  useEffect(() => {
+    let raf = 0;
+    const on = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; follow() }) };
+    addEventListener("scroll", on, true); addEventListener("resize", on);
+    return () => { cancelAnimationFrame(raf); removeEventListener("scroll", on, true); removeEventListener("resize", on) };
+  }, [follow]);
+
   // ---- pieces
   const bars = (cols: boolean, i: number, on: boolean) => {
     const bg = whole ? "var(--q-table-bar-selected)" : on && isDanger ? "var(--q-danger-bar)" : on ? "var(--q-primary)" : "var(--q-handle-active)";
@@ -369,7 +468,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
   for (let c = 0; c < n; c++) {
     const on = barSel === "cols" && !!range && c >= range.left && c <= range.right;
     colBar.push(
-      <div key={`cb${c}`} ref={el => { colSegs.current[c] = el }} className="qb-table-seg qb-table-cseg" data-active={active || undefined} data-on={on || undefined}
+      <div key={`cb${c}`} ref={el => { colSegs.current[c] = el }} className={`qb-table-seg qb-table-cseg${sticky ? " qb-pin" : ""}`} data-active={active || undefined} data-on={on || undefined}
         data-first={c === 0 || undefined} data-last={c + 1 === n || undefined}
         style={{ gridRow: 1, gridColumn: c + 2, ...bars(true, c, on) }} onPointerDown={active ? barDown(true, c) : undefined} data-bar={`c${c}`}>
         {active && grip(true, c, on)}
@@ -386,9 +485,9 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
       <div key={`rb${r}`} ref={el => { rowSegs.current[r] = el }} className="qb-table-seg qb-table-rseg" data-active={active || undefined} data-on={on || undefined}
         data-first={r === 0 || undefined} data-last={r + 1 === nrows || undefined}
         style={{ gridColumn: 1, gridRow: r + 2, ...bars(false, r, on) }} onPointerDown={active ? barDown(false, r) : undefined} data-bar={`r${r}`}>
-        {active && grip(false, r, on)}
-        {active && zone(false, r, 0, false)}
-        {active && r + 1 === nrows && zone(false, nrows, 0, true)}
+        {active && isDrawn(r) && grip(false, r, on)}
+        {active && isDrawn(r) && zone(false, r, 0, false)}
+        {active && isDrawn(r) && r + 1 === nrows && zone(false, nrows, 0, true)}
         {insert && !insert.cols && (insert.k === r || (r + 1 === nrows && insert.k === nrows)) && (
           <div className="qb-table-insline" style={{ left: BAR + 1, width: total - 1, height: 2, ...(insert.k > r ? { bottom: -1 } : { top: -1 }) }} />
         )}
@@ -400,18 +499,19 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
   const cells: ReactNode[] = [];
   const radius = "var(--doc-table-radius)";
   t.rows.forEach((row, r) => row.forEach((cell, c) => {
-    if (cell.colspan === 0) return;
+    if (cell.colspan === 0 || !isDrawn(r)) return;
     const rs = Math.max(cell.rowspan, 1), cs = Math.max(cell.colspan, 1);
     const header = r < t.headerRows || (t.headerCol && c === 0);
     const inSel = !!range && contains(range, r, c);
-    const bg = inSel && isDanger ? "var(--q-danger-cell)" : cell.bg ? `var(--p-block-${cell.bg})` : header ? "var(--doc-th-bg)" : undefined;
+    const bg = inSel && isDanger ? "var(--q-danger-cell)" : cell.bg ? docBg(cell.bg) : header ? "var(--doc-th-bg)" : undefined;
     const nowrap = cs === 1 && nowrapAt(t, c);
     const carried = lift && (lift.cols ? c >= lift.a && c + cs - 1 <= lift.b : r >= lift.a && r + rs - 1 <= lift.b);
     const last = r + rs >= nrows, right = c + cs >= n;
     const style: CSSProperties = {
       gridRow: `${r + 2} / ${r + rs + 2}`, gridColumn: `${c + 2} / ${c + cs + 2}`,
       justifyContent: cell.valign === "middle" ? "center" : cell.valign === "bottom" ? "flex-end" : undefined,
-      background: carried ? bg ?? "var(--q-bg-body)" : bg,
+      // (a pinned header cell is opaque: a translucent colour goes over the page's, as the rows pass under it)
+      ...(sticky && r === 0 && bg && !carried ? { backgroundColor: "var(--q-bg-body)", backgroundImage: `linear-gradient(${bg}, ${bg})` } : { background: carried ? bg ?? "var(--q-bg-body)" : bg }),
       borderTopWidth: r === 0 ? 1 : 0, borderLeftWidth: c === 0 ? 1 : 0,
       borderTopLeftRadius: r === 0 && c === 0 ? radius : undefined, borderTopRightRadius: r === 0 && right ? radius : undefined,
       borderBottomLeftRadius: last && c === 0 ? radius : undefined, borderBottomRightRadius: last && right ? radius : undefined,
@@ -421,7 +521,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     };
     const fillHere = filling && contains(filling, r, c) ? filling : null;
     cells.push(
-      <div key={`c${r}-${c}`} className="qb-table-cell" data-r={r} data-c={c} data-header={header || undefined} style={style}
+      <div key={`c${r}-${c}`} className={`qb-table-cell${sticky && r === 0 && !carried ? " qb-pin" : ""}`} data-r={r} data-c={c} data-header={header || undefined} style={style}
         title={nowrap ? cellText(editor, cell.blocks) || undefined : undefined}
         onPointerDown={e => cellDown(e, r, c)}>
         <div className="qb-table-body" data-nowrap={nowrap || undefined}>{renderBlocks(cell.blocks)}</div>
@@ -476,8 +576,9 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
           <div className="qb-table-inner" style={{ width: BAR + total }}>
             {(caption || captionOpen) && <Caption text={caption} open={captionOpen} placeholder={tr(editor, "输入表格标题")} onOpen={() => { if (sel) select(null); setCaptionOpen(true) }} onDone={setCaption} onCancel={() => setCaptionOpen(false)} />}
             <CellMenu ctl={ctl}>
-              <div ref={gridRef} className="qb-table-grid" data-cellsel={drag?.t === "range" || !!sel || undefined}
-                style={{ gridTemplateColumns: `${BAR}px ${widths.map(w => `${w}px`).join(" ")}`, gridTemplateRows: `${BAR}px repeat(${nrows}, auto)`, width: BAR + total }}>
+              <div ref={gridRef} className="qb-table-grid" data-long={long || undefined} data-cellsel={drag?.t === "range" || !!sel || undefined}
+                style={{ gridTemplateColumns: `${BAR}px ${widths.map(w => `${w}px`).join(" ")}`, gridTemplateRows: drawn ? `${BAR}px ${t.rows.map((_, r) => (drawn[r] ? "auto" : `${heights.current.get(rowKey(t, r)) ?? guess}px`)).join(" ")}` : `${BAR}px repeat(${nrows}, auto)`, width: BAR + total }}>
+                {sticky && <div className="qb-table-band" />}
                 {active && <TableCorner ctl={ctl} />}
                 {cells}
                 {rowBar}
@@ -511,7 +612,7 @@ function Caption({ text, open, placeholder, onOpen, onDone, onCancel }: { text: 
   const done = useRef(false);
   useEffect(() => { if (open) { done.current = false; input.current?.focus(); input.current?.select() } }, [open]);
   if (open) return (
-    <div className="qb-table-caption" onPointerDown={e => e.stopPropagation()}>
+    <div className="qb-table-caption" style={capStyle} onPointerDown={e => e.stopPropagation()}>
       <input ref={input} className="qb-table-capfield" defaultValue={text} placeholder={placeholder} data-caption
         onKeyDown={e => {
           if (e.key === "Enter" && !e.nativeEvent.isComposing) { done.current = true; onDone(e.currentTarget.value) }
@@ -522,11 +623,12 @@ function Caption({ text, open, placeholder, onOpen, onDone, onCancel }: { text: 
   );
   const parts = text.split(/\$([^$]+)\$/);
   return (
-    <div className="qb-table-caption" data-caption-text onClick={onOpen}>
+    <div className="qb-table-caption" style={capStyle} data-caption-text onClick={onOpen}>
       {parts.map((p, i) => i % 2 ? <span key={i} className="qb-table-capmath" dangerouslySetInnerHTML={{ __html: tex(p) }} /> : p)}
     </div>
   );
 }
+const capStyle = { fontSize: CAPTION.size, lineHeight: `${CAPTION.lineHeight}px`, fontWeight: CAPTION.weight, marginBottom: CAPTION.gap };
 const escape = (x: string) => x.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`);
 const tex = (src: string) => { try { return katex.renderToString(src, { throwOnError: true }) } catch { return "$" + escape(src) + "$" } };
 
