@@ -153,7 +153,7 @@ function AddBelow({ api, ids, onClose }: { api: EditorApi; ids: BlockId[]; onClo
         <MenuItem key={a.id} icon={a.icon} iconColor={a.color} label={t(a.label)} onSelect={() => {
           const last = ids[ids.length - 1]!;
           api.group(() => {
-            api.exec({ op: "select", selection: { anchor: { block: last, offset: 0 }, head: { block: last, offset: 0 } } });
+            api.exec({ op: "select", selection: { anchor: { block: last, offset: 0 }, head: { block: last, offset: 0 } } , extra: null });
             api.exec({ op: "insertBlocks", docxml: "<p></p><p></p>" });
             a.run(api);
           });
@@ -267,7 +267,7 @@ export function LinkField({ api, anchor, initial, onClose }: { api: EditorApi; a
         const sel = api.session.selection();
         api.exec({ op: "setLink", href: v.trim() ? (/^[a-z]+:|^#|^\//i.test(v.trim()) ? v.trim() : `https://${v.trim()}`) : null });
         // the caret after the link (link.rs: Selection::caret at its end), so the format bar doesn't cover it
-        if (sel.anchor.block === sel.head.block) { const end = { block: sel.head.block, offset: Math.max(sel.anchor.offset, sel.head.offset) }; api.exec({ op: "select", selection: { anchor: end, head: end } }) }
+        if (sel.anchor.block === sel.head.block) { const end = { block: sel.head.block, offset: Math.max(sel.anchor.offset, sel.head.offset) }; api.exec({ op: "select", selection: { anchor: end, head: end } , extra: null }) }
         onClose(); api.focus();
       }}>
         <Icon name="link" size={16} />

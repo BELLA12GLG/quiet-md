@@ -77,7 +77,7 @@ export function formatJsonSelection(api: EditorApi, pretty: boolean): boolean {
     api.exec({ op: "breakCoalescing" });
     api.exec({ op: "replaceInBlock", block: b.id, from, to, text: r });
     const start = { block: b.id, offset: from }, end = { block: b.id, offset: from + r.length };
-    api.exec({ op: "select", selection: whole ? { anchor: start, head: start } : backward ? { anchor: end, head: start } : { anchor: start, head: end } });
+    api.exec({ op: "select", selection: whole ? { anchor: start, head: start } : backward ? { anchor: end, head: start } : { anchor: start, head: end } , extra: null });
   });
   return true;
 }

@@ -77,7 +77,7 @@ export function LinkCard({ api, busy, openLink }: { api: EditorApi; busy: boolea
   const hang = useHang(anchor, { placement: "top", offset: 7, fallback: ["bottom"] });
   if (!card) return null;
 
-  const select = () => api.exec({ op: "select", selection: { anchor: { block: card.block, offset: card.from }, head: { block: card.block, offset: card.to } } });
+  const select = () => api.exec({ op: "select", selection: { anchor: { block: card.block, offset: card.from }, head: { block: card.block, offset: card.to } } , extra: null });
   const edit = () => { setCard(null); select(); openLink() };
   const remove = () => {
     setCard(null);
@@ -86,7 +86,7 @@ export function LinkCard({ api, busy, openLink }: { api: EditorApi; busy: boolea
     api.group(() => {
       api.session.exec({ op: "select", selection: { anchor: { block: card.block, offset: card.from }, head: { block: card.block, offset: card.to } } });
       api.session.exec({ op: "setLink", href: null });
-      api.exec({ op: "select", selection: caret });
+      api.exec({ op: "select", selection: caret , extra: null });
     });
     api.redraw([card.block]);
   };

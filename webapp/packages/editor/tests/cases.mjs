@@ -435,7 +435,34 @@ await check("KM-001", "⌘⌥H 上次用的颜色（初始黄色高亮）", asyn
 });
 await check("KM-002", "⌘⌥A 插入 3×3 表格", async P => {
   const p = P(await page()); await key(p, `${mod}+Alt+a`); await p.waitForTimeout(150);
-  const x = await body(p); expect((x.match(/<tr>/g) ?? []).length === 3 && (x.match(/<col /g) ?? []).length === 3, x);
+  const x = await body(p); expect((x.match(/<tr>/g) ?? []).length === 3 && (x.match(/<col width="100"\/>/g) ?? []).length === 3, x);
+  // view.rs insert_table: the caret in the first cell, a line after the table
+  await type(p, "A1"); expect(/<tr><td><p>A1<\/p><\/td>/.test(await body(p)) && /<\/table>\n<p><\/p>$/.test(await body(p)), await body(p));
+});
+await check("KM-006", "⌘A 先选中本块文字（core.rs select_all），选区画到页面上", async P => {
+  const p = P(await page()); await type(p, "abc"); await key(p, `${mod}+a`);
+  const s = await sel(p); expect(s.anchor.offset === 0 && s.head.offset === 3, JSON.stringify(s));
+  expect(await p.evaluate(() => getSelection().toString()) === "abc", "DOM selection not drawn");
+});
+await check("TB-002", "单元格：Tab / Shift+Tab 换格，↑↓ 同列跨行，末格 Tab 加一行（core.rs cell_step）", async P => {
+  const p = P(await page()); await key(p, `${mod}+Alt+a`); await p.waitForTimeout(150);
+  await type(p, "A1"); await key(p, "Tab"); await type(p, "B1"); await key(p, "Shift+Tab"); await type(p, "x");
+  await key(p, "Tab", "ArrowDown"); await type(p, "B2"); await key(p, "ArrowDown"); await type(p, "B3"); await key(p, "Tab"); await type(p, "C3"); await key(p, "Tab"); await type(p, "A4");
+  const x = await body(p);
+  expect(x.includes("<tr><td><p>A1x</p></td><td><p>B1</p></td>") && x.includes("<td><p>B2</p></td>") && x.includes("<td><p>B3</p></td><td><p>C3</p></td>") && x.includes("<tr><td><p>A4</p></td>"), x);
+});
+await check("TB-023", "单元格：⌘A 选格内文字、⌘C、Tab、⌘V 贴到下一格", async P => {
+  const p = P(await page()); await key(p, `${mod}+Alt+a`); await p.waitForTimeout(150);
+  await type(p, "源格"); await key(p, `${mod}+a`, `${mod}+c`, "Tab", `${mod}+v`); await p.waitForTimeout(80);
+  const x = await body(p); expect(x.includes("<tr><td><p>源格</p></td><td><p>源格</p></td>"), x);
+});
+await check("TB-020", "单元格：Esc 选中本格、出填充柄，再 Esc 放掉（view.rs on_escape）", async P => {
+  const p = P(await page()); await key(p, `${mod}+Alt+a`); await p.waitForTimeout(150);
+  await type(p, "1"); await key(p, "Escape"); await p.waitForTimeout(60);
+  const x = await p.evaluate(() => JSON.stringify(window.__q.session.extra?.() ?? null));
+  expect(/"cells"/.test(x) && await p.locator(".qb-table-knob").count() === 1, x);
+  await key(p, "Escape"); await p.waitForTimeout(60);
+  expect(await p.locator(".qb-table-knob").count() === 0 && (await p.locator(".q-blocksel").count()) === 0, "second Esc");
 });
 await check("KM-003", "⌘↑ / ⌘↓ 到文首文末", async P => {
   const p = P(await page("writing")); await p.locator(".q-blocks [data-text]").nth(3).click();

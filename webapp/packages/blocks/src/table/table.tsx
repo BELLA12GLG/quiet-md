@@ -202,7 +202,18 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
       setFocus(false);
       if (selRef.current) select(null);
     };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && selRef.current && !document.querySelector(".qb-pop")) select(null) };
+    // Esc: gives the cell selection up; with a caret in one of this table's cells, selects that cell
+    // (view.rs on_escape, as 飞书: the cell outlined, its 填充柄 at the corner).
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || document.querySelector(".qb-pop, .q-slash, [data-base-ui-popup], [data-radix-popper-content-wrapper], [role=dialog]")) return;
+      if (selRef.current) return select(null);
+      const s = editor.session.selection();
+      if (editor.readOnly || s.anchor.block !== s.head.block || s.anchor.offset !== s.head.offset) return;
+      const cell = root.current?.querySelector(`[data-text="${s.head.block}"]`)?.closest<HTMLElement>(".qb-table-cell");
+      if (!cell || cell.closest(".qb-table") !== root.current) return;
+      const r = +cell.dataset.r!, c = +cell.dataset.c!;
+      select({ anchor: [r, c], head: [r, c], kind: "range" } as Sel);
+    };
     addEventListener("pointerdown", down, true); addEventListener("keydown", key, true);
     return () => { removeEventListener("pointerdown", down, true); removeEventListener("keydown", key, true) };
   }, [select]);
@@ -525,7 +536,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     };
     const fillHere = filling && contains(filling, r, c) ? filling : null;
     cells.push(
-      <div key={`c${r}-${c}`} className={`qb-table-cell${sticky && r === 0 && !carried ? " qb-pin" : ""}`} data-r={r} data-c={c} data-header={header || undefined} style={style}
+      <div key={`c${r}-${c}`} className={`qb-table-cell${sticky && r === 0 && !carried ? " qb-pin" : ""}`} data-r={r} data-c={c} data-rs={rs > 1 ? rs : undefined} data-cs={cs > 1 ? cs : undefined} data-header={header || undefined} style={style}
         title={nowrap ? cellText(editor, cell.blocks) || undefined : undefined}
         onPointerDown={e => cellDown(e, r, c)}>
         <div className="qb-table-body" data-nowrap={nowrap || undefined}>{renderBlocks(cell.blocks)}</div>

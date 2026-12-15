@@ -46,7 +46,7 @@ export interface EditorHooks extends OutlineHooks {
   readonly user?: string;
   focusComment?(id: string | null): void;
   readonly readOnly?: boolean;
-  toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }): void;
+  toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }, description?: string): void;
   /** 我的配色 (设置 › 编辑): ⌃⌥1–8 apply them in order; none set, the keys do nothing. */
   colorPresets?(): { text: string | null; bg: string | null }[];
   /** The colours last applied, kept with the preferences (⌘⌥H); without it this browser keeps them. */

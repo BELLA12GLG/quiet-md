@@ -335,7 +335,9 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden, body }: { 
     }
     default: {
       const C = registry.block(k.t);
-      const render = (ids: BlockId[]) => <BlockList ids={ids} depth={0} />;
+      // the blocks a block's own UI holds (a table's cells) are the document's again: editable inside the
+      // object's non-editable chrome, the input layer reading them as any other
+      const render = (ids: BlockId[]) => <div className="q-slot-blocks" contentEditable={!api.readOnly} suppressContentEditableWarning><BlockList ids={ids} depth={0} /></div>;
       return (
         <div {...common} className={cls.join(" ")} contentEditable={false}>
           {C ? <C block={b} editor={api} renderBlocks={render} selected={false} /> : k.t === "table" ? <BasicTable b={b} /> : <SlotPlaceholder b={b} />}

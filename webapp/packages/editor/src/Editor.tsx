@@ -583,7 +583,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     if (!files.length) return;
     e.preventDefault();
     const pos = caretAt(e.clientX, e.clientY);
-    if (pos) exec({ op: "select", selection: { anchor: pos, head: pos } });
+    if (pos) exec({ op: "select", selection: { anchor: pos, head: pos } , extra: null });
     void insertFiles(api, files);
   };
   const caretAt = (x: number, y: number): Pos | null => {

@@ -83,30 +83,25 @@ function moveBy(api: EditorApi, dir: -1 | 1) {
   api.exec({ op: "moveBlocks", ids: top, target, place: dir < 0 ? "before" : "after" });
 }
 
-/** The table cell (td) around a block, and the cell above / below / next. */
-function cellOf(api: EditorApi, id: BlockId) { return textEl(api.root()!, id)?.closest<HTMLTableCellElement>("td,th") ?? null }
-function cellCaret(cell: HTMLTableCellElement, end: boolean): Pos | null {
+/** The table cell around a block (L3's grid cell, or the plain table's td), and the cell next to it,
+ *  above or below. */
+const CELL = "td,th,.qb-table-cell";
+type Cell = HTMLElement;
+function cellOf(api: EditorApi, id: BlockId) { return textEl(api.root()!, id)?.closest<Cell>(CELL) ?? null }
+function cellsOf(cell: Cell): Cell[] {
+  const t = cell.closest(".qb-table, table")!;
+  return Array.from(t.querySelectorAll<Cell>(CELL)).filter(c => c.closest(".qb-table, table") === t);
+}
+function cellCaret(cell: Cell, end: boolean): Pos | null {
   const texts = cell.querySelectorAll<HTMLElement>("[data-text]");
   const t = end ? texts[texts.length - 1] : texts[0];
   if (!t) return null;
   return { block: +t.dataset.text!, offset: end ? (t.textContent ?? "").length : 0 };
 }
-function cellStep(api: EditorApi, cell: HTMLTableCellElement, forward: boolean): boolean {
-  const cells = Array.from(cell.closest("table")!.querySelectorAll<HTMLTableCellElement>("td,th"));
-  const n = cells[cells.indexOf(cell) + (forward ? 1 : -1)];
-  if (!n) return forward; // the last cell: the core will append a row once the contract has a table op
-  const p = cellCaret(n, true);
-  if (p) api.caretTo(p);
-  return true;
-}
-function cellVertical(api: EditorApi, cell: HTMLTableCellElement, down: boolean): boolean {
-  const row = cell.parentElement as HTMLTableRowElement, table = cell.closest("table")!;
-  const rows = Array.from(table.rows), r = rows.indexOf(row) + (down ? cell.rowSpan : -1);
-  const target = rows[r];
-  if (!target) return false;
-  // the cell under the same x
-  const x = cell.getBoundingClientRect().left + 4;
-  const c = Array.from(target.cells).find(c => { const b = c.getBoundingClientRect(); return b.left <= x && x < b.right }) ?? target.cells[0];
+function cellVertical(api: EditorApi, cell: Cell, down: boolean): boolean {
+  // the cell under (over) the same x, just past this one's edge: merged cells and both tables alike
+  const b = cell.getBoundingClientRect(), x = b.left + 4, y = down ? b.bottom + 3 : b.top - 3;
+  const c = cellsOf(cell).find(c => { const r = c.getBoundingClientRect(); return r.left <= x && x < r.right && r.top <= y && y < r.bottom });
   if (!c) return false;
   const p = cellCaret(c, !down);
   if (p) api.caretTo(down ? { block: p.block, offset: 0 } : p);
@@ -210,7 +205,7 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
         api.selectBlocks(api.session.roots());
         return true;
       }
-      return ex({ op: "select", selection: { anchor: { block: head, offset: 0 }, head: { block: head, offset: t.length } } });
+      return ex({ op: "select", selection: { anchor: { block: head, offset: 0 }, head: { block: head, offset: t.length } } , extra: null });
     }
     // in a code block the core's enter is a new line keeping the line's indentation (view.rs on_enter)
     case "Enter": return ex({ op: "enter" });
@@ -227,11 +222,12 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
     case "Tab":
       // a code block: the core's indent unit (设置 › 代码缩进: 2, 4 or a tab), as the desktop
       if (inCode) return ex({ op: "indent" });
-      if (cell) return cellStep(api, cell, true);
+      // in a cell the core's indent steps to the next cell, a new row after the last (core.rs cell_step)
+      if (cell) return ex({ op: "indent" });
       return head === TITLE ? true : ex({ op: "indent" });
     case "Shift-Tab":
       if (inCode) return ex({ op: "outdent" });
-      if (cell) return cellStep(api, cell, false);
+      if (cell) return ex({ op: "outdent" });
       return head === TITLE ? true : ex({ op: "outdent" });
     case "ArrowUp": case "ArrowDown":
       if (cell && onEdgeLine(textEl(api.root()!, head)!, k === "ArrowDown")) {

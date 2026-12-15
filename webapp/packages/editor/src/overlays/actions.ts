@@ -58,8 +58,8 @@ export const SLASH_GROUPS: { title: string; items: Action[] }[] = [
     { id: "todo2", label: "任务", icon: "list-todo", color: LIST, keywords: "todo task renwu", run: turn("todo") },
     { id: "image", label: "图片", icon: "image", color: "#ffc60a", keywords: "image picture tupian", run: pickFiles("image/*") },
     { id: "file", label: "视频或文件", icon: "paperclip", color: "#1295ca", keywords: "file video attachment wenjian", run: pickFiles("*/*") },
-    { id: "table", label: "表格", icon: "table", color: "#2dbeab", keywords: "table biaoge", run: api => insert(tableXml(3, 3))(api),
-      sized: { rows: 9, cols: 9, def: [0, 0], title: "插入支持富文本的表格", run: (api, r, c) => insert(tableXml(r, c))(api) } },
+    { id: "table", label: "表格", icon: "table", color: "#2dbeab", keywords: "table biaoge", run: api => insertTableOf(api, 3, 3),
+      sized: { rows: 9, cols: 9, def: [0, 0], title: "插入支持富文本的表格", run: (api, r, c) => insertTableOf(api, r, c) } },
     { id: "grid", label: "分栏", icon: "columns-2", color: LIST, keywords: "columns grid fenlan", run: api => insert(gridXml(2))(api),
       sized: { rows: 1, cols: 5, def: [1, 1], title: "选择栏数", run: (api, _r, c) => insert(gridXml(c))(api) } },
     { id: "callout2", label: "高亮块", icon: "callout", color: ORANGE, keywords: "callout gaoliang", run: turn("callout") },
@@ -110,8 +110,22 @@ function openObjectBeforeCaret(api: EditorApi) {
   });
 }
 
-const tableXml = (r: number, c: number) => `<table><colgroup>${'<col width="160"/>'.repeat(c)}</colgroup><tbody>${`<tr>${"<td><p></p></td>".repeat(c)}</tr>`.repeat(r)}</tbody></table>`;
+const tableXml = (r: number, c: number) => `<table><colgroup>${'<col width="100"/>'.repeat(c)}</colgroup><tbody>${`<tr>${"<td><p></p></td>".repeat(c)}</tr>`.repeat(r)}</tbody></table>`;
 const gridXml = (n: number) => `<grid>${`<column width-ratio="${+(1 / n).toFixed(4)}"><p></p></column>`.repeat(n)}</grid>`;
 
 /** ⌘⌥A (view.rs on_insert_table): the 表格 the slash menu inserts, 3 × 3. */
-export const insertTable = (api: EditorApi) => insert(tableXml(3, 3))(api);
+export const insertTable = (api: EditorApi) => insertTableOf(api, 3, 3);
+
+/** view.rs insert_table: columns 100 wide, a text line after it (ensure_paragraph_after), the caret in
+ *  its first cell. */
+function insertTableOf(api: EditorApi, rows: number, cols: number) {
+  const before = new Set(api.session.units());
+  api.group(() => {
+    // the table and a line after it; that line goes again when a text line already follows
+    api.exec({ op: "insertBlocks", docxml: `${tableXml(rows, cols)}<p></p>` });
+    const us = api.session.units(), fresh = us.filter(u => !before.has(u));
+    const after = fresh.at(-1), next = after == null ? undefined : us[us.indexOf(after) + 1];
+    if (after != null && next != null && TEXT_KINDS.has(api.session.block(next).kind.t) && api.parentOf(next) === api.parentOf(after)) api.exec({ op: "deleteBlock", block: after });
+    if (fresh[0] != null) api.caretTo({ block: fresh[0], offset: 0 });
+  });
+}
