@@ -2667,4 +2667,5 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("点击文件夹名时展开", "Al hacer clic en el nombre de una carpeta, se despliega"),
     ("关闭后，点文件夹名只打开文件夹页，点左侧箭头才展开或收起。", "Desactivado, el nombre solo abre la página de la carpeta; su flecha la despliega y la pliega."),
     ("全部文件夹", "Todas las carpetas"),
+    ("同步到其他位置…", "Sincronizar en otra ubicación…"),
 ];
