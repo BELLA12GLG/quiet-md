@@ -118,10 +118,12 @@ fn document(st: &'static crate::themes::Style) -> (Vec<(String, String)>, Vec<Pa
         }
         let g = &crate::editor::CODE_FRAME[st.feishu as usize];
         for (n, v) in [("head-h", g.head_h), ("head-pad", g.head_pt), ("folded-h", g.folded_h), ("pad-top", g.pt), ("pad-bottom", g.pb), ("pad-right", g.pr),
-            ("pad-left", g.pl), ("pad-left-short", g.pl_no_lines), ("gutter-w", g.gutter_w), ("number-pad", g.number_pr), ("number-gap", g.number_mr), ("number-size", g.number_size)] {
+            ("pad-left", g.pl), ("pad-left-short", g.pl_no_lines), ("gutter-w", g.gutter_w), ("number-pad", g.number_pr), ("number-gap", g.number_mr), ("number-size", g.number_size), ("fold-x", g.fold_x), ("tool-icon", g.tool_icon)] {
             lens.push((format!("doc-code-{n}"), len(v)));
         }
         lens.push(("doc-code-gutter-fill".into(), (if g.gutter_fill { "1" } else { "0" }).into()));
+        let hover = g.hover;
+        cols.push(both("doc-pre-hover", move || css(hover())));
         cols.extend(theme_colours().into_iter().map(|(n, l, d)| (format!("q-{n}"), l, d)));
     });
     (lens, cols)

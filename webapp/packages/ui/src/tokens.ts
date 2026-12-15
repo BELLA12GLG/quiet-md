@@ -249,6 +249,7 @@ export const docColor = {
   "doc-syntax-type": { light: "#3878b1", dark: "#4c8cc6" },
   "doc-syntax-attr": { light: "#3878b1", dark: "#4c8cc6" },
   "doc-syntax-function": { light: "#5f7e43", dark: "#749458" },
+  "doc-pre-hover": { light: "#336df4", dark: "#3f7bff" },
   "q-text": { light: "#1f2329", dark: "#dbe0e9" },
   "q-text-caption": { light: "#646a73", dark: "#8d949d" },
   "q-text-placeholder": { light: "#8f959e", dark: "#676d75" },
@@ -578,6 +579,8 @@ export const doc = {
   "doc-code-number-pad": "0",
   "doc-code-number-gap": "24px",
   "doc-code-number-size": "14px",
+  "doc-code-fold-x": "3px",
+  "doc-code-tool-icon": "16px",
   "doc-code-gutter-fill": "0",
 } as const;
 

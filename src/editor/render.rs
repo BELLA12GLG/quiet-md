@@ -948,7 +948,7 @@ impl R<'_> {
         let fold_btn = div()
             .id(("code-fold", id.0))
             .absolute()
-            .left(px(6.))
+            .left(px(k.fold_x))
             .top(px(7.))
             .size(px(24.))
             .flex()
@@ -1012,7 +1012,7 @@ impl R<'_> {
                 )
             })
             // Pointer over the block: the rim darkens a step.
-            .when(!folded && !menu_on && !selected, |d| d.hover(|s| s.border_color(theme::c(craft::N400))))
+            .when(!folded && !menu_on && !selected, |d| d.hover(|s| s.border_color((k.hover)())))
             .child(
                 div()
                     .absolute()
@@ -1037,7 +1037,7 @@ impl R<'_> {
                             .when(!folded, |d| {
                                 d.child(
                                     header_btn("code-wrap")
-                                        .child(icon("wrap-text", 14., Theme::icon()))
+                                        .child(icon("wrap-text", k.tool_icon, Theme::icon()))
                                         .child(if wrap { crate::settings::text("取消换行") } else { crate::settings::text("自动换行") })
                                         .child(sep(-3.))
                                         .on_mouse_down(
@@ -1058,7 +1058,7 @@ impl R<'_> {
                             .when(mermaid, |d| {
                                 d.child(
                                     header_btn("code-view")
-                                        .child(icon(if show_code { "view-preview" } else { "code" }, 14., Theme::icon()))
+                                        .child(icon(if show_code { "view-preview" } else { "code" }, k.tool_icon, Theme::icon()))
                                         .child(if show_code { crate::settings::tr("显示图表", "Show diagram") } else { crate::settings::tr("隐藏图表", "Hide diagram") })
                                         .child(sep(-3.))
                                         .on_mouse_down(MouseButton::Left, cx.listener(move |e, _, window, cx| {
@@ -1069,7 +1069,7 @@ impl R<'_> {
                             })
                             .child(
                                 header_btn("code-copy")
-                                    .child(icon("copy", 14., Theme::icon()))
+                                    .child(icon("copy", k.tool_icon, Theme::icon()))
                                     .child(crate::settings::tr("复制", "Copy"))
                                     .on_mouse_down(
                                         MouseButton::Left,
@@ -1139,11 +1139,15 @@ pub(crate) struct CodeGeo {
     pub gutter_w: f32, pub number_pr: f32, pub number_mr: f32, pub number_size: f32,
     /// Whether the numbers sit on a tinted gutter split off by a hairline (craft) or on the block (feishu).
     pub gutter_fill: bool,
+    /// The fold triangle's left edge, and the toolbar's icon size.
+    pub fold_x: f32, pub tool_icon: f32,
+    /// The rim under the pointer: a step darker (craft) or the primary blue (feishu).
+    pub hover: fn() -> Hsla,
 }
 /// Craft: SF Mono 13 / 20, a 36pt line-number gutter. Feishu: 14 / 22, the numbers on the block, the code at 60.
 pub(crate) const CODE: [CodeGeo; 2] = [
-    CodeGeo { head_h: 32., head_pt: 6., folded_h: 36., pt: 36., pb: 12., pr: 16., pl: 16., pl_no_lines: 34., gutter_w: 36., number_pr: 9., number_mr: 10., number_size: 12., gutter_fill: true },
-    CodeGeo { head_h: 32., head_pt: 8., folded_h: 38., pt: 40., pb: 26., pr: 20., pl: 20., pl_no_lines: 28., gutter_w: 36., number_pr: 0., number_mr: 24., number_size: 14., gutter_fill: false },
+    CodeGeo { head_h: 32., head_pt: 6., folded_h: 36., pt: 36., pb: 12., pr: 16., pl: 16., pl_no_lines: 34., gutter_w: 36., number_pr: 9., number_mr: 10., number_size: 12., gutter_fill: true, fold_x: 6., tool_icon: 14., hover: || theme::c(craft::N400) },
+    CodeGeo { head_h: 32., head_pt: 8., folded_h: 38., pt: 40., pb: 26., pr: 20., pl: 20., pl_no_lines: 28., gutter_w: 36., number_pr: 0., number_mr: 24., number_size: 14., gutter_fill: false, fold_x: 3., tool_icon: 16., hover: Theme::primary_500 },
 ];
 
 /// A code block's 显示行号 (on unless turned off in its menu).
@@ -2845,7 +2849,7 @@ fn code_block_feishu(&self, b: &Block, lang: &str, wrap: bool, cx: &mut Context<
         let fold_btn = div()
             .id(("code-fold", id.0))
             .absolute()
-            .left(px(3.))
+            .left(px(k.fold_x))
             .top(px(7.))
             .size(px(24.))
             .flex()
@@ -2893,7 +2897,7 @@ fn code_block_feishu(&self, b: &Block, lang: &str, wrap: bool, cx: &mut Context<
             })
             // Pointer over the block: the 1px primary outline of the resizable box.
             // (A group can't group-hover itself; its own hover is the same thing.)
-            .when(!folded && !menu_on && !selected, |d| d.hover(|s| s.border_color(Theme::primary_500())))
+            .when(!folded && !menu_on && !selected, |d| d.hover(|s| s.border_color((k.hover)())))
             .child(
                 div()
                     .absolute()
@@ -2918,7 +2922,7 @@ fn code_block_feishu(&self, b: &Block, lang: &str, wrap: bool, cx: &mut Context<
                             .when(!folded, |d| {
                                 d.child(
                                     header_btn("code-wrap")
-                                        .child(icon("wrap-text", 16., Theme::icon()))
+                                        .child(icon("wrap-text", k.tool_icon, Theme::icon()))
                                         .child(if wrap { crate::settings::text("取消换行") } else { crate::settings::text("自动换行") })
                                         .child(sep(-9.))
                                         .on_mouse_down(
@@ -2939,7 +2943,7 @@ fn code_block_feishu(&self, b: &Block, lang: &str, wrap: bool, cx: &mut Context<
                             .when(mermaid, |d| {
                                 d.child(
                                     header_btn("code-view")
-                                        .child(icon(if show_code { "view-preview" } else { "code" }, 16., Theme::icon()))
+                                        .child(icon(if show_code { "view-preview" } else { "code" }, k.tool_icon, Theme::icon()))
                                         .child(if show_code { crate::settings::tr("显示图表", "Show diagram") } else { crate::settings::tr("隐藏图表", "Hide diagram") })
                                         .child(sep(-9.))
                                         .on_mouse_down(MouseButton::Left, cx.listener(move |e, _, window, cx| {
@@ -2950,7 +2954,7 @@ fn code_block_feishu(&self, b: &Block, lang: &str, wrap: bool, cx: &mut Context<
                             })
                             .child(
                                 header_btn("code-copy")
-                                    .child(icon("copy", 16., Theme::icon()))
+                                    .child(icon("copy", k.tool_icon, Theme::icon()))
                                     .child(crate::settings::tr("复制", "Copy"))
                                     .on_mouse_down(
                                         MouseButton::Left,
