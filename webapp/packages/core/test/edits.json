@@ -663,5 +663,103 @@
     "op": "backspace"
    }
   ]
+ },
+ {
+  "name": "cover set, moved, removed and undone; the icon outside the history",
+  "doc": "<title>标题</title><p>正文</p>",
+  "ops": [
+   {
+    "op": "setCover",
+    "cover": {
+     "src": ".assets/a.jpg"
+    }
+   },
+   {
+    "op": "setCover",
+    "cover": {
+     "src": ".assets/a.jpg",
+     "x": 0,
+     "y": 0.3
+    }
+   },
+   {
+    "op": "setCover",
+    "cover": null
+   },
+   {
+    "op": "undo"
+   },
+   {
+    "op": "setIcon",
+    "icon": "🐱"
+   },
+   {
+    "op": "setIcon",
+    "icon": "🐶"
+   },
+   {
+    "op": "undo"
+   }
+  ]
+ },
+ {
+  "name": "json formatted across paragraphs, then compacted",
+  "doc": "<title>T</title><p>{\"a\":1,</p><p>\"b\":[2, 3]}</p>",
+  "ops": [
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 0
+     },
+     "head": {
+      "block": "u2",
+      "offset": 11
+     }
+    }
+   },
+   {
+    "op": "formatJson",
+    "format": "pretty"
+   },
+   {
+    "op": "selectAll"
+   },
+   {
+    "op": "formatJson",
+    "format": "compact"
+   }
+  ]
+ },
+ {
+  "name": "json in a code block from the caret alone, undone once",
+  "doc": "<title>T</title><pre lang=\"json\"><code>{\"k\": [1,2], \"s\": \"x y\"}</code></pre>",
+  "ops": [
+   {
+    "op": "select",
+    "selection": {
+     "anchor": {
+      "block": "u1",
+      "offset": 3
+     },
+     "head": {
+      "block": "u1",
+      "offset": 3
+     }
+    }
+   },
+   {
+    "op": "formatJson",
+    "format": "pretty"
+   },
+   {
+    "op": "formatJson",
+    "format": "compact"
+   },
+   {
+    "op": "undo"
+   }
+  ]
  }
 ]
