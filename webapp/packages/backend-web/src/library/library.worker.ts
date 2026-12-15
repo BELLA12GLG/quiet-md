@@ -15,7 +15,7 @@
 import { Library, loadLibrary } from "@quiet/core/library";
 import * as LibWasm from "@quiet/core/library";
 import { answerTable, type RawTableCall } from "@quiet/table/worker";
-import type { LibEntry } from "@quiet/core/library";
+import type { LibEntry, SiyuanLabels } from "@quiet/core/library";
 import type { Call, FromLib, LibEvent, OpenedLib, Reply, ToLib, WireFile } from "../protocol";
 import { CLOUD, DATA, DEVICE, LOCAL, OPFS_ROOT, deviceName } from "../protocol";
 import { basename, dirname, isPicture, mime, normalize, pathOf, split } from "./paths";
@@ -444,6 +444,13 @@ const api: Record<string, (...a: any[]) => unknown> = {
     const e = libOf(root).list().find((x) => `${root}/${x.path}` === file);
     if (!e) throw new Error(`not in the library: ${file}`);
     return pathOf(root, e.id);
+  },
+  /** 导入思源笔记: the export under `at` (a top-level folder or a folder page); the folder to show and the report. */
+  importSiyuan(at: string, name: string, zip: Uint8Array, labels: SiyuanLabels, wrap: string) {
+    const { root, id } = split(at);
+    const r = libOf(root).importSiyuan(zip, name, id ?? null, labels, wrap);
+    pump();
+    return { ...r, top: r.top ? pathOf(root, r.top) : null };
   },
   /** A page's file written as it is (导入 Markdown 文件: transfer.rs copies the file, its lines and
    *  spelling kept, where `save` would write the page's DocxXML back as Markdown). */

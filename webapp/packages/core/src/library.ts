@@ -52,6 +52,16 @@ export async function loadLibrary(wasm?: URL | string | BufferSource | WebAssemb
   return w;
 }
 
+/** The words 导入思源笔记 writes into the pages (fdl_core `siyuan::Labels`). */
+export interface SiyuanLabels { attributes: string; block: string; name: string; value: string; document: string; query: string; note: string; end: string; links: string }
+/** What 导入思源笔记 did (fdl_core `siyuan::Report`): `top`, the folder to show. */
+export interface SiyuanReport {
+  top: DocId | null; docs: number; failed: string[]; degraded: Record<string, number>;
+  block_refs: { doc: string; page: string; text: string }[]; broken_refs: { doc: string; page: string; text: string }[];
+  embeds: number; queries: number; databases: string[]; tables: [string, string[]][]; table_losses: Record<string, number>;
+  missing_assets: string[]; attributes: number; flashcards: number;
+}
+
 export class Library {
   private lib: w.Library;
   private constructor(lib: w.Library) { this.lib = lib }
@@ -67,6 +77,8 @@ export class Library {
   saveDoc(id: DocId, docxml: string): Saved { return JSON.parse(this.lib.saveDoc(id, docxml)) }
   closeDoc(id: DocId): void { this.lib.closeDoc(id) }
   create(kind: "doc" | "md" | "board" | "table" | "folder", title: string, parent?: DocId | null): DocId { return this.lib.create(kind, title, parent ?? "") }
+  /** 导入思源笔记: a `.sy.zip` export under `parent`; `wrap` names the folder several notebooks go in. */
+  importSiyuan(zip: Uint8Array, name: string, parent: DocId | null, labels: SiyuanLabels, wrap: string): SiyuanReport { return JSON.parse(this.lib.importSiyuan(zip, name, parent ?? "", JSON.stringify(labels), wrap)) }
   rename(id: DocId, title: string): void { this.lib.rename(id, title) }
   /** A drop: into folder `parent` (null: the top), before `before` (one of its children; left out:
    *  last); the siblings are numbered by hand, as the desktop's sidebar does. */

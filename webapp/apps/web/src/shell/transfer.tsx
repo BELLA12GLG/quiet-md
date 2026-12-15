@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Label, RadioGroup, RadioGroupItem, toast } from "@quiet/ui";
 import { t } from "@quiet/ui/i18n";
-import type { Entry, Path } from "@quiet/backend";
+import type { Entry, Path, SiyuanImport } from "@quiet/backend";
 import type { ShellCtx } from "./ctx";
 import { rootOf } from "./routes";
 
@@ -176,6 +176,140 @@ async function done(c: ShellCtx, parent: Path, open: Path | null, folder = false
   if (open) c.store.open(folder ? { t: "folder", path: open } : { t: "doc", path: open });
 }
 const failed = (err: unknown) => toast(t("无法导入", "Couldn't import it"), { description: String((err as Error)?.message ?? err) }, "error");
+
+// ---- 导入思源笔记 (siyuan.rs)
+
+/** The words the import writes into the pages (siyuan.rs `labels`). */
+const siyuanLabels = () => ({
+  attributes: t("思源笔记属性", "SiYuan attributes"), block: t("块", "Block"), name: t("属性", "Attribute"), value: t("值", "Value"),
+  document: t("文档", "Document"), query: t("思源笔记嵌入块（查询结果没有导入）：", "SiYuan embed (its query results were not imported):"),
+  note: t("文档", "Document"), end: t("（结束）", " (end)"), links: t("（链接）", " (links)"),
+});
+
+/** 导入 › 思源笔记…: a `.sy.zip` export into `parent`, one notebook a folder (several in a 思源笔记 folder);
+ *  then the toast (siyuan.rs `summary`) and, when something changed form, the 导入报告 page there. */
+export async function importSiyuan(c: ShellCtx, parent: Path) {
+  const [f] = await pick(".zip,application/zip");
+  if (!f || !c.backend.importSiyuan) return;
+  if (!f.name.toLowerCase().endsWith(".sy.zip")) return toast(t("这不是思源笔记的导出包（.sy.zip）", "That isn’t a SiYuan export (.sy.zip)"), {}, "error");
+  const id = toast(t("正在导入…", "Importing…"), { lasting: true });
+  try {
+    const r = await c.backend.importSiyuan(parent, f.name, new Uint8Array(await f.arrayBuffer()), siyuanLabels(), t("思源笔记", "SiYuan"));
+    let show = r.top;
+    if (r.top && noteworthy(r)) {
+      const made = await c.backend.create(r.top, t("思源笔记导入报告", "SiYuan Import Report"), "doc");
+      await c.backend.save(made.path, new TextEncoder().encode(reportXml(r)), made.gen);
+      show = made.path;
+    }
+    toast.dismiss(id);
+    const text = t("已复制 {n} 篇思源笔记文档，原文件保持原样", "{n|one:Copied # SiYuan document|other:Copied # SiYuan documents}; the originals stay as they were", { n: r.docs })
+      + (r.failed.length ? t("，{n} 篇导入失败", "{n|one:, # failed|other:, # failed}", { n: r.failed.length }) : "");
+    toast(text, {}, r.failed.length ? "error" : "success");
+    await c.store.refresh();
+    if (show) c.store.open(show === r.top ? { t: "folder", path: show } : { t: "doc", path: show });
+  } catch (e) { toast.dismiss(id); failed(e); }
+}
+
+const noteworthy = (r: SiyuanImport) => Object.keys(r.degraded).length > 0 || r.block_refs.length > 0 || r.broken_refs.length > 0 || r.databases.length > 0 || r.tables.length > 0
+  || r.queries > 0 || r.missing_assets.length > 0 || r.failed.length > 0 || r.flashcards > 0;
+
+/** What a degraded 思源 type became (siyuan.rs `degraded_name`). */
+function degradedName(key: string): string {
+  const fixed: Record<string, [string, string]> = {
+    "kbd": ["键盘按键（kbd）→ 行内代码", "Keyboard keys (kbd) → inline code"], "sup / sub": ["上标、下标 → 普通文字", "Superscript, subscript → plain text"],
+    "inline-memo": ["行内备注 → 文字后的灰色括注", "Inline memos → gray note after the text"], "file-annotation-ref": ["PDF 标注引用 → 普通文字", "PDF annotation references → plain text"],
+    "NodeTabs": ["标签页 → 加粗的页名和缩进的内容", "Tabs → bold tab name with its content indented"], "NodeMindmap": ["思维导图 → 无序列表", "Mind maps → bulleted list"],
+    "NodeHTMLBlock": ["HTML 块 → HTML 代码块", "HTML blocks → HTML code blocks"], "NodeIFrame": ["iframe → 链接", "iframes → links"], "NodeWidget": ["挂件 → 链接", "Widgets → links"],
+    "NodeVideo": ["没有找到文件的视频、音频 → 链接", "Video and audio without their file → links"], "NodeAudio": ["没有找到文件的视频、音频 → 链接", "Video and audio without their file → links"],
+    "NodeSuperBlock col": ["分栏里的分栏 → 依次排列", "Columns inside columns → one after another"], "NodeAttributeView": ["没有找到数据的数据库 → 数据库 ID", "Databases without their data → database ID"],
+    "NodeFootnotesDef": ["脚注 → [^n] 文字", "Footnotes → [^n] text"], "NodeFootnotesRef": ["脚注 → [^n] 文字", "Footnotes → [^n] text"],
+    "NodeInlineHTML": ["行内 HTML → 文字", "Inline HTML → text"], "NodeEmojiImg": ["自定义表情 → 文字", "Custom emoji → text"],
+  };
+  if (fixed[key]) return t(...fixed[key]);
+  if (key.startsWith("NodeCodeBlock ")) return t("{a} 图表 → 代码块", "{a} charts → code blocks", { a: key.slice(14) });
+  return t("{a} → 文字或其中的块", "{a} → its text or blocks", { a: key });
+}
+
+/** What of a database became the nearest 数据表 setting (siyuan.rs `table_loss_name`). */
+function tableLossName(key: string): string {
+  const fixed: Record<string, [string, string]> = {
+    "template": ["模板列 → 导入时算出的文字", "Template fields → the text they showed at import"], "location": ["位置列 → 文字", "Location fields → text"],
+    "date-range": ["带结束时间的日期 → 日期列和后面的「（结束）」列", "Dates with an end → the date and an “(end)” field after it"],
+    "asset-link": ["资源列里的网址 → 后面的「（链接）」列", "Web links in asset fields → a “(links)” field after it"],
+    "bound-block": ["绑定到普通块的行 → 只保留行的文字", "Rows bound to a block that is not a document → their text only"],
+    "relation-missing": ["关联到没有导入的数据库 → 文字", "Relations to a database not imported → text"], "rollup-missing": ["经由这种关联的汇总 → 文字", "Rollups through such a relation → text"],
+    "filter:group": ["混用「且」「或」的筛选组 → 只保留外层", "Filter groups mixing and/or → the outer group only"], "group-method": ["按区间或日期分组 → 按值分组", "Grouping by range or date → by value"],
+    "conditional-colors": ["条件着色 → 未保留", "Conditional colors → not kept"], "view:gallery": ["画廊视图 → 高行表格视图", "Gallery views → grid views with tall rows"],
+    "view:list": ["列表视图 → 表格视图", "List views → grid views"], "view:kanban": ["没有按单选分组的看板 → 表格视图", "Kanban views not grouped by a single select → grid views"],
+    "view:calendar": ["没有日期列的日历 → 表格视图", "Calendar views without a date field → grid views"],
+  };
+  if (fixed[key]) return t(...fixed[key]);
+  const pre = (p: string) => key.startsWith(p) ? key.slice(p.length) : null;
+  if (pre("rollup:") !== null) return t("汇总「{a}」→ 列出所有值", "Rollup “{a}” → listing every value", { a: pre("rollup:")! });
+  if (pre("calc:") !== null) return t("列底统计「{a}」→ 未保留", "Column calculation “{a}” → not kept", { a: pre("calc:")! });
+  if (pre("filter:") !== null) return t("筛选条件「{a}」→ 去掉了", "Filter condition “{a}” → removed", { a: pre("filter:")! });
+  if (pre("view:") !== null) return t("{a} 视图 → 表格视图", "{a} views → grid views", { a: pre("view:")! });
+  return key;
+}
+
+/** 思源笔记导入报告 as DocxXML (siyuan.rs `report_page`). */
+function reportXml(r: SiyuanImport): string {
+  const x = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const out: string[] = [`<title>${x(t("思源笔记导入报告", "SiYuan Import Report"))}</title>`];
+  const p = (s: string) => out.push(`<p>${x(s)}</p>`), h2 = (s: string) => out.push(`<h2>${x(s)}</h2>`);
+  const list = (items: string[]) => out.push(`<ul>${items.map((s) => `<li>${s}</li>`).join("")}</ul>`);
+  const plain = (items: string[]) => list(items.map(x));
+  const refs = (v: SiyuanImport["block_refs"]) => list(v.map((r) => `<cite type="doc" doc-id="${x(r.page)}" file-type="docx">${x(r.doc)}</cite>${x(t("：", ": ") + r.text)}`));
+  const n = (o: Record<string, number>, name: (k: string) => string) => plain(Object.entries(o).map(([k, v]) => t("{a}：{n} 处", "{a}: {n}", { a: name(k), n: v })));
+  p(t("从思源笔记导入了 {n} 篇文档。", "{n|one:Imported # document from SiYuan.|other:Imported # documents from SiYuan.}", { n: r.docs }));
+  if (Object.keys(r.degraded).length) {
+    h2(t("换成相近格式的内容", "Content in the nearest form"));
+    p(t("这些内容 Quiet 没有对应的格式，换成了最接近的写法，文字都还在。", "Quiet has no form for these, so they use the nearest one; their text is all there."));
+    n(r.degraded, degradedName);
+  }
+  if (r.block_refs.length) {
+    h2(t("改为链接到标题或文档的块引用", "Block references now linking to a heading or document"));
+    p(t("这些引用指向文档里的某一块。Quiet 只能链接到文档或标题，所以改为链接到块上方最近的标题，没有标题时链接到块所在的文档，引用的文字不变；同一文档里又没有标题可链的保留为文字。", "These referenced one block in a document. Quiet links to documents and headings only, so they link to the nearest heading above the block, or to its document when there is none, and keep their text; those within the same document with no heading to link to stay text."));
+    refs(r.block_refs);
+  }
+  if (r.broken_refs.length) {
+    h2(t("找不到目标的引用", "References without a target"));
+    p(t("引用的块不在这次导入的内容里，保留了引用的文字。", "The block they referenced was not in what was imported; their text stays."));
+    refs(r.broken_refs);
+  }
+  if (r.tables.length) {
+    h2(t("导入成数据表的数据库", "Databases now data tables"));
+    p(t("数据库成了数据表文件，放在所在笔记本的文件夹里；原来的位置嵌入了对应的表和视图。字段、选项、关联、汇总、视图的筛选排序分组都已带过来。", "Each database is now a data table file in its notebook’s folder, embedded where it was with its table and view. Fields, options, relations, rollups and each view’s filters, sorts and groups came along."));
+    plain(r.tables.map(([, names]) => names.join(t("、", ", "))));
+    if (Object.keys(r.table_losses).length) {
+      p(t("这些设置数据表没有对应的做法，换成了最接近的：", "Data tables have no counterpart for these, so they use the nearest one:"));
+      n(r.table_losses, tableLossName);
+    }
+  }
+  if (r.databases.length) {
+    h2(t("转成静态表格的数据库", "Databases turned into static tables"));
+    p(t("这些数据库没能做成数据表文件，在原来的位置成了普通表格，内容是导入时视图里显示的样子，不会再随数据更新。", "These databases could not become data table files, so each is an ordinary table where it was, showing what its view showed at import; it no longer updates."));
+    plain(r.databases);
+  }
+  if (r.embeds + r.queries > 0) {
+    h2(t("嵌入块", "Embeds"));
+    const items: string[] = [];
+    if (r.embeds) items.push(t("{n} 个按块 ID 嵌入的块复制了一份内容", "{n|one:# embed by block ID is now a copy of its content|other:# embeds by block ID are now copies of their content}", { n: r.embeds }));
+    if (r.queries) items.push(t("{n} 个查询嵌入块保留了查询语句，没有导入查询结果", "{n|one:# query embed keeps its query; its results were not imported|other:# query embeds keep their queries; their results were not imported}", { n: r.queries }));
+    plain(items);
+  }
+  if (r.missing_assets.length) { h2(t("没有找到的图片和附件", "Images and files not found")); plain(r.missing_assets); }
+  if (r.failed.length) { h2(t("未能导入的文档", "Documents not imported")); plain(r.failed); }
+  if (r.flashcards) {
+    h2(t("闪卡", "Flashcards"));
+    p(t("{n} 个块在思源里是闪卡。内容照常导入了，卡包和复习记录没有导入，Quiet 没有闪卡。", "{n|one:# block was a flashcard in SiYuan. Its content is here; its deck and reviews were not imported, as Quiet has no flashcards.|other:# blocks were flashcards in SiYuan. Their content is here; their decks and reviews were not imported, as Quiet has no flashcards.}", { n: r.flashcards }));
+  }
+  if (r.attributes) {
+    h2(t("属性", "Attributes"));
+    p(t("{n} 个属性（命名、别名、备注、书签、标签和自定义属性）列在各自文档末尾折叠的「思源笔记属性」标题下。", "{n|one:# attribute (name, alias, memo, bookmark, tags and custom attributes) is listed under the folded “SiYuan attributes” heading at the end of its document.|other:# attributes (names, aliases, memos, bookmarks, tags and custom attributes) are listed under the folded “SiYuan attributes” heading at the end of their documents.}", { n: r.attributes }));
+  }
+  return out.join("\n") + "\n";
+}
 
 /** 导入 Markdown 文件… (and 导入 DocxXML…): the files picked, each a new page in `parent`; the last opens. */
 export async function importFiles(c: ShellCtx, parent: Path, kind: "md" | "xml") {

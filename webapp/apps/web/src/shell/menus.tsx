@@ -10,7 +10,7 @@ import { Glyph } from "./glyph";
 import type { ShellCtx } from "./ctx";
 import { askDelete, copyLink, fromCsv, download, duplicate, fromTemplate, make, pin, routeFor, saveTemplate, templatesFolder, templatesOf, KIND_GLYPH, type Make } from "./actions";
 import { rootOf } from "./routes";
-import { importFiles, importFolder } from "./transfer";
+import { importFiles, importFolder, importSiyuan } from "./transfer";
 import { ownSortRow } from "./viewmenu";
 import { useState } from "react";
 import { useCtx } from "./ctx";
@@ -27,8 +27,12 @@ export function MenuRows({ rows, kind, width = "sm", align = "start", side }: { 
   const D = kind === "dropdown";
   const Content = D ? DropdownMenuContent : ContextMenuContent;
   const body = rows.map((r, i) => <Row key={i} r={r} D={D} />);
-  return D ? <DropdownMenuContent width={width} align={align} side={side}>{body}</DropdownMenuContent> : <Content width={width}>{body}</Content>;
+  return D ? <DropdownMenuContent width={width} align={align} side={side} onCloseAutoFocus={keepField}>{body}</DropdownMenuContent> : <Content width={width} onCloseAutoFocus={keepField}>{body}</Content>;
 }
+
+/** A row that put the caret in a field (新建文件夹's name, 重命名) keeps it there: the menu, closing
+ *  after it, would hand the focus back to its trigger and the field, blurred, would take its first name. */
+const keepField = (e: Event) => { if (document.activeElement?.matches("input:not([type=file]), textarea, [contenteditable=true]")) e.preventDefault(); };
 
 /** A phone's submenu: no room beside its menu on either side, so it opens in place, its rows
  *  below its own, indented (the row says which way with its chevron). */
@@ -84,10 +88,13 @@ export function createRows(c: ShellCtx, parent: Path, opts: { newTab?: boolean }
     { label: t("从模板新建", "From Template"), icon: "template", subWidth: "md", sub: tpl.length
       ? [...tpl.map((x) => ({ label: x.title || t("未命名", "Untitled"), icon: KIND_GLYPH[x.kind], run: () => void fromTemplate(c, x.path, parent) })), "sep" as const, openFolder]
       : [{ ...openFolder, label: t("还没有模板，先把文档存为模板", "No templates yet"), disabled: true }] },
-    // 导入's submenu (transfer.rs `import_list`, into the same place): 从其他应用导入… needs the disk
+    // 导入's submenu (transfer.rs `import_list`, into the same place)
     { label: t("导入", "Import"), icon: "import", subWidth: "md", sub: [
       { label: t("导入 Markdown 文件…", "Import Markdown Files…"), icon: "doc-md", run: () => void importFiles(c, parent, "md") },
       { label: t("导入文件夹…", "Import Folder…"), icon: "folder", run: () => void importFolder(c, parent) },
+      // where 从其他应用导入… is: the web can't look for apps on the disk, so of its sources (import_sources.rs) 思源笔记's
+      // .sy.zip, picked (Obsidian, Typora: 导入文件夹…)
+      ...(c.backend.importSiyuan ? [{ label: t("导入思源笔记…", "Import from SiYuan…"), icon: "folder", run: () => void importSiyuan(c, parent) }] : []),
       { label: t("导入 DocxXML…", "Import DocxXML…"), icon: "doc", run: () => void importFiles(c, parent, "xml") },
       ...(c.backend.tableFile ? [{ label: t("从 CSV 新建数据库…", "New Database from CSV…"), icon: "table-import", run: () => void fromCsv(c, parent) }] : []),
     ] },

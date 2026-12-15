@@ -1,6 +1,6 @@
-import { test } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
 import { expect, openApp } from './helpers';
-import { afterSignOut, confirmAsk, freshEmail, needsSignIn, newCloudFolder, openSyncSettings, secondDevice, signIn } from './platform';
+import { afterSignOut, confirmAsk, devMailCode, devMailDir, freshEmail, mailTurn, needsSignIn, newCloudFolder, openSyncSettings, secondDevice, signIn, signedIn } from './platform';
 
 test.describe('登录 (AU)', () => {
   test('AU-001 未登录状态打开登录入口展示 Google / Apple / 邮箱登录方式 @smoke', async ({ page }) => {
@@ -24,16 +24,75 @@ test.describe('登录 (AU)', () => {
     await expect(page.getByTestId('email-error')).toContainText('这不像是一个邮箱地址');
   });
 
-  test.fixme('AU-003 邮箱 OTP 6 位验证码登录流程', async () => {
-    // 需要真实收信邮箱获取动态 6 位 OTP 验证码
+  test('AU-003 邮箱 OTP 6 位验证码登录流程', async ({ page }) => {
+    test.setTimeout(60_000);
+    await openApp(page);
+    // the code is read where a local cloud leaves its mail (miniflare); staging sends real email
+    const mail = devMailDir(page);
+    test.skip(!mail, '只在本地 cloud 上能读到验证码邮件');
+    const email = freshEmail('au3');
+    await openSyncSettings(page);
+    await page.getByTestId('sync-sign-in-email').click();
+    await page.getByTestId('email-address').fill(email);
+    const field = page.getByTestId('email-code');
+    const code = await mailTurn(async () => {
+      const sent = Date.now();
+      await page.getByTestId('email-send').click();
+      const limited = page.getByText('发送得太频繁了');
+      await expect(field.or(limited)).toBeVisible({ timeout: 15_000 });
+      // cloud/api email.ts: 每个 IP 每小时 10 封（本地所有测试同一个 IP）
+      test.skip(await limited.isVisible(), '本地云每个 IP 每小时只发 10 封验证码，这一小时已经发满');
+      return devMailCode(mail!, sent);
+    });
+    // a wrong code is said, the form stays (cloud-sync.md §4.6)
+    await field.fill('000000');
+    await page.getByTestId('email-verify').click();
+    await expect(page.getByTestId('email-code-error')).toBeVisible({ timeout: 15_000 });
+    await field.fill(code);
+    await page.getByTestId('email-verify').click();
+    await page.waitForURL((u) => u.pathname === '/', { timeout: 30_000 });
+    await signedIn(page);
+    await openSyncSettings(page);
+    await expect(page.getByTestId('sync-account')).toContainText(email, { timeout: 30_000 });
   });
 
-  test.fixme('AU-004 Google OAuth 登录流程', async () => {
-    // 需要真实 Google 账号与 OAuth 交互，无法在无凭证 CI/headless 中自动完成
+  /** 用 Google / Apple 登录 sends the browser to the provider's page with what the cloud's callback
+   *  checks (cloud/web `googleStart` / `appleStart`); the provider's own page is not ours to drive. */
+  async function startsOAuth(page: Page, name: RegExp, provider: string, host: string, check: (q: URLSearchParams) => void) {
+    await openApp(page);
+    // the cloud's answer to /auth/<provider> is read, not followed (a redirect isn't routed on)
+    let to: URL | null = null;
+    await page.route(`**/auth/${provider}?*`, async (r) => {
+      const res = await r.fetch({ maxRedirects: 0 });
+      to = new URL(res.headers()['location'] ?? '/', r.request().url());
+      await r.fulfill({ status: 200, contentType: 'text/html', body: '<p>provider</p>' });
+    });
+    await openSyncSettings(page);
+    await page.getByTestId('sync-signed-out').getByRole('button', { name }).click();
+    await expect.poll(() => to !== null, { timeout: 20_000 }).toBe(true);
+    const at = to as unknown as URL;
+    test.skip(at.searchParams.get('error') === 'not_configured', '这个 cloud 没配这家登录');
+    expect(at.host).toBe(host);
+    const q = at.searchParams;
+    expect(q.get('state')).toBeTruthy();
+    check(q);
+  }
+
+  test('AU-004 Google OAuth 登录流程', async ({ page }) => {
+    await startsOAuth(page, /Google/, 'google', 'accounts.google.com', (q) => {
+      expect(q.get('client_id')).toBeTruthy();
+      expect(q.get('redirect_uri')).toMatch(/\/auth\/google\/callback$/);
+      expect(q.get('code_challenge_method')).toBe('S256');
+      expect(q.get('scope')).toContain('email');
+    });
   });
 
-  test.fixme('AU-005 Apple Sign-In 登录流程', async () => {
-    // 需要真实 Apple ID 与 OAuth 交互
+  test('AU-005 Apple Sign-In 登录流程', async ({ page }) => {
+    await startsOAuth(page, /Apple/, 'apple', 'appleid.apple.com', (q) => {
+      expect(q.get('client_id')).toBeTruthy();
+      expect(q.get('redirect_uri')).toMatch(/\/auth\/apple\/callback$/);
+      expect(q.get('scope') ?? '').toContain('email');
+    });
   });
 
   test('AU-006 退出登录清理云会话并提示未同步的本地改动', async ({ page }) => {

@@ -7,7 +7,9 @@ import {
   openDoc,
   openDocMore,
   openRowMenu,
+  leaveSettings,
   openSettings,
+  settingsPage,
   treeRow,
   waitForSave,
 } from './helpers';
@@ -136,12 +138,12 @@ test.describe('版本历史 (VH)', () => {
     if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
     await page.waitForTimeout(500);
     await openSettings(page);
-    await page.getByTestId('settings-trash').click();
+    await settingsPage(page, 'trash');
     await page.waitForTimeout(600);
     const trashed = page.getByTestId('trash-row').filter({ hasText: '回收站历史保留' }).first();
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
-    await page.getByTestId('settings-back').click();
+    await leaveSettings(page);
     await openDoc(page, '回收站历史保留');
     await openHistoryDrawer(page);
     await expect(page.getByText(/版本历史/).first()).toBeVisible();

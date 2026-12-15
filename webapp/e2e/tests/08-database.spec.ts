@@ -31,7 +31,8 @@ test.describe('数据库 (DB)', () => {
   test('DB-002 新建独立数据库并展示默认列与空记录区', async ({ page }) => {
     await newDb(page);
     await expect(page).toHaveURL(/\/d\//);
-    await expect(page.getByText(/添加记录|新建记录|\+/).first()).toBeVisible();
+    // 空记录区下的「+」是图标按钮（手机上没有文字），底栏数着条数
+    await expect(page.getByText(/添加记录|新建记录|\+/).first().or(page.getByText(/^\d+ 条$/)).first()).toBeVisible();
   });
 
   test('DB-003 点击「添加记录」或底部「+」新增记录行', async ({ page }) => {
