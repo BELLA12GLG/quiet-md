@@ -42,8 +42,8 @@ export function style(el: Element) {
   const caption = x(captionC);
   // Fills: the callout borders; gray's all but vanishes, so half the caption gray; the eighth blue
   // and green mixed. Lines in those pastels vanish too: each mixed with its swatch.
-  const hue = (h: string) => v(`--p-callout-border-${h}`);
-  const swatch = (h: string) => v(`--p-border-swatch-${h}`);
+  const hue = (h: string) => v(`--doc-callout-border-${h}`);
+  const swatch = (h: string) => v(`--doc-callout-border-swatch-${h}`);
   const strong = (h: string) => mix(hue(h), swatch(h));
   const series = [hue("blue"), hue("green"), hue("orange"), hue("purple"), hue("red"), hue("yellow"), op(captionC, 0.5), mix(hue("blue"), hue("green"))];
   const lines = [strong("blue"), strong("green"), strong("orange"), strong("purple"), strong("red"), strong("yellow"), captionC, mix(strong("blue"), strong("green"))].map(x);

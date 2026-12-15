@@ -39,12 +39,8 @@ function previewOf(name: string): Kind | null {
 }
 export const previewable = (name: string) => previewOf(name) != null;
 
-/** The type's colour (file.rs `kind_color`: the content palette, Tailwind v4 500 shades; PDF and
- *  slides craft::R400 #fb2c36 and O400 #ff6900), in either look as on the desktop. */
-const COLOR: Record<Kind, string> = {
-  pdf: "#fb2c36", word: "#2b7fff", code: "#2b7fff", excel: "#00bc7d", ppt: "#ff6900", video: "#8e51ff",
-  audio: "#00b8db", image: "#00bba7", zip: "#fe9a00", text: "#9ea4aa", other: "#9ea4aa",
-};
+/** The type's colour (file.rs `kind_color`, L4's --file-<kind>), in either look as on the desktop. */
+const COLOR = Object.fromEntries((["pdf","word","code","excel","ppt","video","audio","image","zip","text","other"] as Kind[]).map(k => [k, `var(--file-${k})`])) as Record<Kind, string>;
 const GLYPH: Record<Kind, string> = { pdf: "pdf", word: "word", excel: "excel", ppt: "ppt", video: "video", audio: "audio", image: "image", zip: "zip", code: "code", text: "text", other: "text" };
 
 /** The type icon: a page in the type's colour, its folded corner and a white glyph. */

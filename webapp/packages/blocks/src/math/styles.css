@@ -18,7 +18,7 @@
 .qb-math-ph { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; line-height: 20px; color: var(--q-text-caption); white-space: nowrap; }
 .qb-math[data-state=error] .qb-math-ph { color: var(--q-text); }
 /* text.rs paints equation-error.svg in #FF9200 (the orange swatch). */
-.qb-math-warn { color: var(--p-border-swatch-orange); }
+.qb-math-warn { color: var(--doc-callout-border-swatch-orange); }
 .qb-math-warn svg * { fill: currentColor; }
 
 /* The LaTeX editor (overlays.rs equation_editor): 400 wide, 16 / 16 / 8 padding, a Textarea up to 500

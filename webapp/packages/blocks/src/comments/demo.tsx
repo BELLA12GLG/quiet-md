@@ -136,7 +136,7 @@ function Words({ editor, b }: { editor: BlockHost; b: RenderBlock }) {
       const inDraft = draft && x >= draft[0] && y <= draft[1];
       const cls = [commentMarkClass(editor, s.marks.comments, st), inDraft && "qb-comments-mark qb-comments-draft-mark", s.marks.bold && "qb-comments-demo-b", s.marks.code && "qb-comments-demo-c"].filter(Boolean).join(" ");
       out.push(<span key={`${i}-${j}`} data-off={x} className={cls || undefined} data-comments={s.marks.comments?.join(" ")}
-        style={{ color: s.marks.color ? `var(--p-text-${s.marks.color})` : undefined }}>{s.text.slice(x - from, y - from)}</span>);
+        style={{ color: s.marks.color ? `var(--doc-text-${s.marks.color})` : undefined }}>{s.text.slice(x - from, y - from)}</span>);
     }
   });
   if (!b.spans.length) out.push(<br key="br" />);

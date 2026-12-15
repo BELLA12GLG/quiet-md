@@ -1,9 +1,7 @@
 /* misc: 倒计时 (src/editor/countdown.rs), 子页面列表 (subpages.rs), raw blocks (render.rs `Raw`). */
 
-/* the hues' callout border swatches the tiles start from (`callout_border_swatch`): 飞书, the desktop's
-   default document theme (crates/core palette.rs), and Craft's (the other themes share `theme::callout_border_swatch`) (src/theme.rs `hue::of`, the 6th value). No per-theme token for these yet: the snapshot's --p-border-swatch-* is Craft's only. */
-.qb-misc-cd { --qb-misc-cd-gray: #dee0e3; --qb-misc-cd-red: #f98e8b; --qb-misc-cd-orange: #ffba6b; --qb-misc-cd-yellow: #fff67a; --qb-misc-cd-green: #8ee085; --qb-misc-cd-blue: #82a7fc; --qb-misc-cd-purple: #ad82f7; }
-:is([data-doc-theme=craft], [data-doc-theme=notion], [data-doc-theme=obsidian]) .qb-misc-cd { --qb-misc-cd-gray: #9ea4aa; --qb-misc-cd-red: #ef052a; --qb-misc-cd-orange: #ff9200; --qb-misc-cd-yellow: #f9bd00; --qb-misc-cd-green: #009e68; --qb-misc-cd-blue: #004abd; --qb-misc-cd-purple: #5700ff; }
+/* the hues' callout border swatches the tiles start from (`callout_border_swatch`, per document theme: L4's --doc-callout-border-swatch-*). */
+.qb-misc-cd { --qb-misc-cd-gray: var(--doc-callout-border-swatch-gray); --qb-misc-cd-red: var(--doc-callout-border-swatch-red); --qb-misc-cd-orange: var(--doc-callout-border-swatch-orange); --qb-misc-cd-yellow: var(--doc-callout-border-swatch-yellow); --qb-misc-cd-green: var(--doc-callout-border-swatch-green); --qb-misc-cd-blue: var(--doc-callout-border-swatch-blue); --qb-misc-cd-purple: var(--doc-callout-border-swatch-purple); }
 
 /* 倒计时: a crisp card (hairline, radius 5), pt 20 pb 16, the 256×74 row of tiles centred */
 .qb-misc-cd { position: relative; display: flex; justify-content: center; padding: 20px 0 16px; border: 1px solid var(--q-button-border); border-radius: 5px; user-select: none; overflow: hidden; }
