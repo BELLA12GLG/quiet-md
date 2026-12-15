@@ -3,7 +3,7 @@
 // each engine's own order where it does not (WebKit, Firefox). Every test checks the core's text
 // and that the DOM shows the same (no doubled syllables, nothing lost).
 import { test, expect } from "@playwright/test";
-import { open, caret, texts, domTexts, cdpCompose, fakeCompose, iosKoreanReplace, mod, type Order } from "./helpers";
+import { open, caret, replaced, external, texts, domTexts, cdpCompose, fakeCompose, iosKoreanReplace, mod, type Order } from "./helpers";
 
 const orderOf = (name: string): Order => name === "webkit" ? "safari" : name === "firefox" ? "firefox" : "chrome";
 
@@ -21,8 +21,7 @@ test("typing, Enter, Backspace inside and at a block's start", async ({ page }) 
   expect(await texts(page)).toEqual(["hello world", "second"]);
   await page.keyboard.press("Backspace");
   expect(await texts(page)).toEqual(["hello world", "secon"]);
-  const second = (await page.evaluate(() => window.__q.session.roots()))[1]!;
-  await caret(page, second, 0);
+  await caret(page, 2, 0);
   await page.keyboard.press("Backspace");
   expect(await texts(page)).toEqual(["hello worldsecon"]);
   await same(page);
@@ -45,8 +44,7 @@ test("a selection across blocks replaced by typing", async ({ page }) => {
   await page.keyboard.type("abc");
   await page.keyboard.press("Enter");
   await page.keyboard.type("def");
-  const ids = await page.evaluate(() => window.__q.session.roots());
-  await caret(page, ids[0]!, 1, ids[1]!, 2);
+  await caret(page, 1, 1, 2, 2);
   await page.keyboard.type("X");
   expect(await texts(page)).toEqual(["aXf"]);
   await same(page);
@@ -69,7 +67,7 @@ test("bold at a caret: the next typed text is bold", async ({ page }) => {
   await page.keyboard.type("a");
   await page.keyboard.press(`${m}+b`);
   await page.keyboard.type("bc");
-  const spans = await page.evaluate(() => window.__q.session.block(1).spans);
+  const spans = await page.evaluate(() => window.__q.session.block(window.__q.session.roots()[0]!).spans);
   expect(spans).toEqual([{ text: "a", marks: {} }, { text: "bc", marks: { bold: true } }]);
   await same(page);
 });
@@ -85,6 +83,7 @@ test("paste of several lines makes blocks", async ({ page, browserName }) => {
 });
 
 test("a list item: Enter continues, Enter on empty turns it into text, Backspace at start turns it into text", async ({ page }) => {
+  test.skip(external, "the bench's doc=list");
   await open(page, "doc=list");
   await caret(page, 2, 1);
   await page.keyboard.press("Enter");
@@ -93,14 +92,16 @@ test("a list item: Enter continues, Enter on empty turns it into text, Backspace
   expect(kinds).toEqual(["bullet", "bullet", "text"]);
   await caret(page, 1, 0);
   await page.keyboard.press("Backspace");
-  expect(await page.evaluate(() => window.__q.session.block(1).kind.t)).toBe("text");
+  expect(await page.evaluate(() => window.__q.session.block(window.__q.session.roots()[0]!).kind.t)).toBe("text");
 });
 
 test("autocorrect (insertReplacementText) replaces the word in place", async ({ page }) => {
   await caret(page, 1, 0);
   await page.keyboard.type("teh cat");
   await page.evaluate(() => {
-    const t = window.__q.view.root.querySelector("[data-text]")!.firstChild as Text;
+    // The first block's first text node (an editor may wrap it, and number its title 0).
+    const el = window.__q.view.root.querySelector('[data-text]:not([data-text="0"])')!;
+    const t = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode() as Text;
     const r = new StaticRange({ startContainer: t, startOffset: 0, endContainer: t, endOffset: 3 });
     const root = window.__q.view.root;
     if (root.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertReplacementText", data: "the", targetRanges: [r] }))) {
@@ -127,7 +128,7 @@ test("Chinese pinyin: compose and pick a word", async ({ page, browserName }) =>
   expect(await texts(page)).toEqual(["你好世界"]);
   await same(page);
   // One undo step per committed word at most, never a half-composed pinyin in the core.
-  const log = await page.evaluate(() => window.__q.session.log.filter(o => o.op === "replaceInBlock").map(o => (o as { text: string }).text));
+  const log = await replaced(page);
   expect(log.every(t => !/[a-z]/.test(t))).toBe(true);
 });
 
@@ -138,7 +139,7 @@ test("iOS 26 order: the pick deleted and inserted before compositionend, Return 
   await fakeCompose(page, ["を"], "を", "ios26");
   expect(await texts(page)).toEqual(["你好感じを"]);
   await same(page);
-  const log = await page.evaluate(() => window.__q.session.log.filter(o => o.op === "replaceInBlock").map(o => (o as { text: string }).text));
+  const log = await replaced(page);
   expect(log.every(t => !/[a-zぁ-ん]{2}/.test(t) || t === "を")).toBe(true);
 });
 
@@ -188,7 +189,7 @@ test("composition inside bold text keeps the mark", async ({ page, browserName }
   if (browserName === "chromium") { const cdp = await page.context().newCDPSession(page); await cdpCompose(cdp, ["z", "zh", "zhong"], "中") }
   else await fakeCompose(page, ["z", "zhong"], "中", orderOf(browserName));
   expect(await texts(page)).toEqual(["a中b"]);
-  expect(await page.evaluate(() => window.__q.session.block(1).spans)).toEqual([{ text: "a中b", marks: { bold: true } }]);
+  expect(await page.evaluate(() => window.__q.session.block(window.__q.session.roots()[0]!).spans)).toEqual([{ text: "a中b", marks: { bold: true } }]);
   await same(page);
 });
 
@@ -197,8 +198,7 @@ test("composition over a selection across blocks deletes it through the core fir
   await page.keyboard.type("abc");
   await page.keyboard.press("Enter");
   await page.keyboard.type("def");
-  const ids = await page.evaluate(() => window.__q.session.roots());
-  await caret(page, ids[0]!, 1, ids[1]!, 2);
+  await caret(page, 1, 1, 2, 2);
   if (browserName === "chromium") { const cdp = await page.context().newCDPSession(page); await cdpCompose(cdp, ["h", "hao"], "好") }
   else await fakeCompose(page, ["h", "hao"], "好", orderOf(browserName));
   expect(await texts(page)).toEqual(["a好f"]);
@@ -206,6 +206,7 @@ test("composition over a selection across blocks deletes it through the core fir
 });
 
 test("another device's edit arriving mid-composition is kept and the composed text rebased", async ({ page, browserName }) => {
+  test.skip(external, "receive() here takes the bench mock's JSON");
   await caret(page, 1, 0);
   await page.keyboard.type("xy");
   await caret(page, 1, 2);
