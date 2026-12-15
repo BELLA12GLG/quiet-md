@@ -1,0 +1,27 @@
+{
+  "name": "@quiet/input-harness",
+  "private": true,
+  "type": "module",
+  "description": "L12's own playground and IME test bench for the input layer (not a workspace member: the editor package belongs to L2). Once L2's playground mounts attachInput, the tests here point at it.",
+  "scripts": {
+    "dev": "vite --port 5191 --host",
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@radix-ui/react-popover": "^1.1.15",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@tailwindcss/vite": "^4.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "tailwindcss": "^4.3.0",
+    "typescript": "~5.9.3",
+    "vite": "^8.0.0"
+  }
+}

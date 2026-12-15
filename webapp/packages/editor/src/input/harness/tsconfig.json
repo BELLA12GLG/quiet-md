@@ -1,0 +1,6 @@
+{
+  "extends": "../../../../../tsconfig.base.json",
+  "compilerOptions": { "composite": false, "declaration": false, "emitDeclarationOnly": false, "noEmit": true, "types": ["vite/client", "node"],
+    "paths": { "@quiet/core": ["../../../../core/src/index.ts"], "react": ["./node_modules/@types/react"], "react/*": ["./node_modules/@types/react/*"], "@radix-ui/react-popover": ["./node_modules/@radix-ui/react-popover"] } },
+  "include": ["src", "tests", "*.ts", "../*.ts", "../*.tsx"]
+}
