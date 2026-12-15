@@ -124,6 +124,8 @@ export interface Registry {
   registerFormatTool?(C: ComponentType<{ editor: any }>): void;
   /** The class of commented words (L2 `registerMarkClass`); call `redraw` when it changes. */
   registerMarkClass?(f: (editor: any, comments: string[]) => string | null): void;
+  /** A key handler run before the editor's own shortcuts (L2 `registerKeyHandler`); true = handled. */
+  registerKeyHandler?(f: (editor: any, e: KeyboardEvent) => boolean): void;
 }
 
 /** A UI string in the interface language (Chinese is the key). */

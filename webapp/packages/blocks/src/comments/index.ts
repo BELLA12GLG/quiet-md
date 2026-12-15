@@ -2,11 +2,12 @@
 // draw commented words. No block of its own: comments ride on text marks and blocks' `comments`.
 import type { BlockHost, Registry } from "../host";
 import { commentMarkClass } from "./state";
-import { CommentTool } from "./button";
+import { CommentTool, commentShortcut } from "./button";
 
 export function register(r: Registry) {
   r.registerFormatTool?.(CommentTool);
   r.registerMarkClass?.((e: BlockHost, ids: string[]) => commentMarkClass(e, ids));
+  r.registerKeyHandler?.((e: BlockHost, k: KeyboardEvent) => commentShortcut(e, k));
 }
 export { CommentsPanel, CommentHistory, PageComments, UnfoldTab, useOpenCount, COLUMN, COLUMN_MIN_PANE } from "./panel";
 export { CommentButton, CommentTool, commentShortcut, isCommentShortcut } from "./button";
