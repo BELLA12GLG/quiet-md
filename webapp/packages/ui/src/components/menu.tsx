@@ -13,12 +13,16 @@
 //   window, above a phone's keyboard) rather than Base UI's 5;
 // - a submenu sits 4 off its menu's edge with its first row level with the trigger (`design::beside`):
 //   sideOffset 8 (the 4 gap plus the menu's p-1), alignOffset −4; shadcn's touches it (0, −3);
-// - a label works outside a group (a heading over rows), where Base UI's GroupLabel needs one.
+// - a label works outside a group (a heading over rows), where Base UI's GroupLabel needs one;
+// - 原位钻入 (ours, `design::beside`): a submenu with room on neither side of its menu (a phone)
+//   opens in the menu's place, under a 「‹ 返回」 row, rather than overlapping it.
 import * as React from "react";
 import { Menu as M } from "@base-ui/react/menu";
 import { ContextMenu as CM } from "@base-ui/react/context-menu";
 import { cn } from "../lib/utils";
-import { useRoom } from "./hang";
+import { useRoom, GAP, EDGE } from "./hang";
+import ChevronLeftIcon from "../icons/shell/chevron-left";
+import { t } from "../i18n";
 import { usePortalBox } from "./theme";
 import { menuSurface, row, label, separator, MenuShortcut, MenuText, Check, ChevronRight, Dot } from "./menu-parts";
 
@@ -66,9 +70,49 @@ function Floating({ P, slot, width = "sm", className, side, align, sideOffset, a
     <M.Portal container={usePortalBox()}>
       <P className="isolate z-50 outline-none" side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset}
         collisionPadding={collisionPadding ?? room} collisionAvoidance={collisionAvoidance} anchor={anchor} positionMethod={positionMethod} sticky={sticky}>
-        <M.Popup data-slot={slot} data-raised="" className={cn(menuSurface, widths[width], className as string)} {...props} />
+        <M.Popup data-slot={slot} data-raised="" className={cn(menuSurface, widths[width], className as string)} {...props}>
+          <Drill>{props.children as React.ReactNode}</Drill>
+        </M.Popup>
       </P>
     </M.Portal>
+  );
+}
+
+// ---- 原位钻入 (design::beside): beside the menu, else in its place
+
+const SUB_W: Record<MenuWidth, number> = { sm: 224, md: 256, lg: 288, auto: 224 };
+interface Drilled { label: React.ReactNode; rows: React.ReactNode }
+interface DrillApi { fits(w: MenuWidth): boolean; open(d: Drilled): void }
+const DrillCtx = React.createContext<DrillApi | null>(null);
+
+/** A popup's rows, or the submenu opened in its place with a 「‹ 返回」 row over it. Where it stands is
+ *  read once Base UI has placed it (the next frame); the drilled rows go when the menu closes. */
+function Drill({ children }: { children: React.ReactNode }) {
+  const at = React.useRef<HTMLSpanElement>(null);
+  const [rect, setRect] = React.useState<DOMRect | null>(null);
+  const [stack, setStack] = React.useState<Drilled[]>([]);
+  React.useLayoutEffect(() => {
+    const f = requestAnimationFrame(() => { const pop = at.current?.parentElement; if (pop) setRect(pop.getBoundingClientRect()); });
+    return () => cancelAnimationFrame(f);
+  }, []);
+  const api = React.useMemo<DrillApi>(() => ({
+    // beside on the right, else on the left, each GAP off the menu and EDGE from the window
+    fits: (w) => !rect || rect.right + GAP + SUB_W[w] + EDGE <= innerWidth || rect.left - GAP - SUB_W[w] - EDGE >= 0,
+    open: (d) => setStack((s) => [...s, d]),
+  }), [rect]);
+  const top = stack[stack.length - 1];
+  return (
+    <DrillCtx.Provider value={api}>
+      <span ref={at} hidden />
+      {top ? <>
+        <M.Item data-slot="menu-back" data-testid="menu-back" closeOnClick={false} label={t("返回", "Back")} className={row} onClick={() => setStack((s) => s.slice(0, -1))}>
+          <ChevronLeftIcon className="size-4" /><span className="min-w-0 flex-1 truncate">{t("返回", "Back")}</span>
+          <span className="max-w-[50%] truncate text-muted-foreground">{top.label}</span>
+        </M.Item>
+        <div role="separator" className={separator} />
+        {top.rows}
+      </> : children}
+    </DrillCtx.Provider>
   );
 }
 
@@ -110,7 +154,24 @@ export function MenuLabel({ className, inset, ...props }: React.ComponentProps<"
 export function MenuSeparator({ className, ...props }: React.ComponentProps<typeof M.Separator>) {
   return <M.Separator data-slot="menu-separator" className={cn(separator, className as string)} {...props} />;
 }
-export const MenuSub = (props: M.SubmenuRoot.Props) => <M.SubmenuRoot data-slot="menu-sub" {...props} />;
+/** A submenu: beside its menu, or (no room on either side) a row that opens it in the menu's place. */
+export function MenuSub({ children, ...props }: M.SubmenuRoot.Props) {
+  const d = React.useContext(DrillCtx);
+  const parts = React.Children.toArray(children) as React.ReactElement<Record<string, unknown>>[];
+  const trig = parts.find((x) => x.type === MenuSubTrigger);
+  const content = parts.find((x) => x.type === MenuSubContent);
+  if (d && trig && content && !d.fits((content.props.width as MenuWidth | undefined) ?? "sm")) {
+    const { className, inset, icon, label: l, description, children: tc, disabled, ...rest } = trig.props as RowBits & { className?: string; inset?: boolean; children?: React.ReactNode; disabled?: boolean };
+    return (
+      <M.Item data-slot="menu-sub-trigger" data-drill="" data-inset={inset || undefined} label={typeahead(l)} disabled={disabled} closeOnClick={false}
+        className={cn(row, className)} {...rest} onClick={() => d.open({ label: l ?? tc, rows: content.props.children as React.ReactNode })}>
+        {bits({ icon, label: l, description, inset, children: tc })}
+        <ChevronRight />
+      </M.Item>
+    );
+  }
+  return <M.SubmenuRoot data-slot="menu-sub" {...props}>{children}</M.SubmenuRoot>;
+}
 export function MenuSubTrigger({ className, inset, icon, label: l, description, children, ...props }: Omit<M.SubmenuTrigger.Props, Omitted> & RowBits & { children?: React.ReactNode }) {
   return (
     <M.SubmenuTrigger data-slot="menu-sub-trigger" data-inset={inset || undefined} label={typeahead(l)} className={cn(row, className as string)} {...props}>
