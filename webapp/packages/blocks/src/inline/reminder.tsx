@@ -64,24 +64,22 @@ export function ReminderObject({ object, block, offset, editor, selected }: Inli
 
   return (
     <Popover open={open !== null} onOpenChange={o => { if (!o) { over.current = { chip: false, card: false }; setOpen(null) } }}>
-      <PopoverAnchor asChild>
-        <span className="qb-inline-reminder" role="button" tabIndex={-1} data-selected={selected || undefined} data-open={open === "edit" || undefined}
+      <PopoverAnchor render={<span className="qb-inline-reminder" role="button" tabIndex={-1} data-selected={selected || undefined} data-open={open === "edit" || undefined}
           style={{ "--qb-inline-rm-fg": fg, "--qb-inline-rm-clock": clock } as CSSProperties}
           onPointerDown={e => { touch.current = e.pointerType !== "mouse" }}
           onClick={e => { e.preventDefault(); e.stopPropagation(); edit() }}
           onMouseEnter={() => hover("chip", true)} onMouseLeave={() => hover("chip", false)}>
           <Icon name={r.shouldNotify ? "editor/reminder-filled" : "editor/reminder"} className="qb-inline-reminder-clock" size={14} />
           {timeString(r.expire, !r.wholeDay, now, t)}
-        </span>
-      </PopoverAnchor>
+        </span>} />
       {open === "card" && (
-        <PopoverContent side="bottom" align="center" className="qb-inline-rm-card" onOpenAutoFocus={e => e.preventDefault()}
+        <PopoverContent side="bottom" align="center" className="qb-inline-rm-card" initialFocus={false}
           onMouseEnter={() => hover("card", true)} onMouseLeave={() => hover("card", false)}>
           {label(r, t("，"), t)}
         </PopoverContent>
       )}
       {open === "edit" && (
-        <PopoverContent side="bottom" align="center" className="qb-inline-rm-pop" onOpenAutoFocus={e => e.preventDefault()}>
+        <PopoverContent side="bottom" align="center" className="qb-inline-rm-pop" initialFocus={false}>
           <Editor editor={editor} r={r} apply={apply} />
         </PopoverContent>
       )}
@@ -118,11 +116,9 @@ function Editor({ editor, r, apply }: { editor: InlineProps["editor"]; r: Remind
           <Check on={r.shouldNotify} label={t("提醒")} onToggle={() => apply(x => toggle(x, x.wholeDay, !x.shouldNotify, Date.now()))} />
           {r.shouldNotify && (
             <Menu modal={false}>
-              <MenuTrigger asChild>
-                <button type="button" className="qb-inline-field qb-inline-select qb-inline-rm-select"><span>{jetLabel(r.wholeDay, jet, t)}</span><Icon name="chevron-down" /></button>
-              </MenuTrigger>
-              <MenuContent className="qb-inline-rm-list" onCloseAutoFocus={e => e.preventDefault()}>
-                {jetLags(r.wholeDay, jet).map(([l, v]) => <MenuItem key={v} selected={v === jet} onSelect={() => apply(x => withJet(x, v))}>{t(l)}</MenuItem>)}
+              <MenuTrigger render={<button type="button" className="qb-inline-field qb-inline-select qb-inline-rm-select"><span>{jetLabel(r.wholeDay, jet, t)}</span><Icon name="chevron-down" /></button>} />
+              <MenuContent className="qb-inline-rm-list" finalFocus={false}>
+                {jetLags(r.wholeDay, jet).map(([l, v]) => <MenuItem key={v} selected={v === jet} onClick={() => apply(x => withJet(x, v))}>{t(l)}</MenuItem>)}
               </MenuContent>
             </Menu>
           )}
@@ -151,9 +147,8 @@ function TimeSelect({ editor, r, apply }: { editor: InlineProps["editor"]; r: Re
     requestAnimationFrame(() => { const el = listRef.current?.querySelector<HTMLElement>("[data-current]"); if (el && listRef.current) listRef.current.scrollTop = el.offsetTop - listRef.current.clientHeight / 2 + el.offsetHeight });
   }, [list]);
   return (
-    <Popover open={list} onOpenChange={setList}>
-      <PopoverAnchor asChild>
-        <label className="qb-inline-field qb-inline-select qb-inline-rm-select" data-open={list || undefined}>
+    <Popover open={list} onOpenChange={(o, d) => { if (!o && d.reason === "outside-press" && input.current?.contains(d.event.target as Node)) return; setList(o) }}>
+      <PopoverAnchor render={<label className="qb-inline-field qb-inline-select qb-inline-rm-select" data-open={list || undefined}>
           <input ref={input} value={text} aria-label={tr(editor, "设置时间")}
             onFocus={e => { e.target.select(); setList(true) }} onClick={() => setList(true)}
             onChange={e => { setText(e.target.value); setList(true) }}
@@ -163,10 +158,8 @@ function TimeSelect({ editor, r, apply }: { editor: InlineProps["editor"]; r: Re
               if (e.key === "Escape" && list) { e.stopPropagation(); setText(slotLabel(tod)); setList(false) }
             }} />
           <Icon name="chevron-down" />
-        </label>
-      </PopoverAnchor>
-      <PopoverContent side="bottom" align="start" className="qb-inline-rm-list qb-inline-rm-times" onOpenAutoFocus={e => e.preventDefault()} onCloseAutoFocus={e => e.preventDefault()}
-        onInteractOutside={e => { if (input.current?.contains(e.target as Node)) e.preventDefault() }}>
+        </label>} />
+      <PopoverContent side="bottom" align="start" className="qb-inline-rm-list qb-inline-rm-times" initialFocus={false} finalFocus={false}>
         <div ref={listRef} className="qb-inline-rm-scroll">
           {timeSlots(tod).map(v => (
             <div key={v} role="option" aria-selected={v === tod} className="qb-row qb-inline-rm-slot" data-current={v === tod || undefined}

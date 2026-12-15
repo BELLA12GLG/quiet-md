@@ -102,9 +102,9 @@ export function TextMenu({ api, openLink, sync, children }: { api: EditorApi; op
   }
 
   return (
-    // Base UI (@quiet/ui): `disabled` on the root, `render` for asChild, finalFocus for onCloseAutoFocus, rows onClick
-    <ContextMenu disabled={off} onOpenChange={o => { if (!o) setKind(null) }}>
-      <ContextMenuTrigger render={children as ReactElement}
+    // Base UI (@quiet/ui): `disabled` on the root, `render` for asChild, the keys back on close (back), rows onClick
+    <ContextMenu disabled={off} onOpenChange={o => { if (!o) { setKind(null); back() } }}>
+      <ContextMenuTrigger render={children}
         onPointerDownCapture={e => {
           if (e.button !== 2) return;
           const field = !!(e.target as Element).closest?.("input, textarea");
@@ -112,7 +112,7 @@ export function TextMenu({ api, openLink, sync, children }: { api: EditorApi; op
         }}
         // the selection as the right-click left it (a click inside it keeps it), then the menu for it
         onContextMenu={() => { sync(); setKind(kindOf(api)) }} />
-      {kind && <ContextMenuContent className="q-text-menu" finalFocus={() => { back() }}>{rows}</ContextMenuContent>}
+      {kind && <ContextMenuContent className="q-text-menu" finalFocus={false}>{rows}</ContextMenuContent>}
     </ContextMenu>
   );
 }

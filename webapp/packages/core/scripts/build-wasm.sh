@@ -24,6 +24,8 @@ if [ -z "$AR_wasm32_unknown_unknown" ]; then
   export AR_wasm32_unknown_unknown=$ar
 fi
 mkdir -p "$out"
+# the emoji pickers' data, beside the wasm and not in it (fetched when a picker opens: src/emoji.ts)
+node "$here/build-emoji.mjs" "$out/emoji.json"
 # name, cargo features: the page's engine, and the Worker's with the library.
 for name features in quiet_core "" quiet_library library; do
   nice -n 10 cargo build --profile $profile --target wasm32-unknown-unknown -p quiet_web_core --lib ${features:+--features=$features}

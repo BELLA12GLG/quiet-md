@@ -189,6 +189,7 @@ export default function ExcalidrawView(p: ExcalidrawViewProps) {
     const sx = cx / s.zoom.value - s.scrollX, sy = cy / s.zoom.value - s.scrollY;
     api.updateScene({ appState: { zoom: { value: z as any }, scrollX: cx / z - sx, scrollY: cy / z - sy }, captureUpdate: CaptureUpdateAction.NEVER });
   }, [api]);
+  // into Excalidraw's own footer (its chrome, not one of ours: no popover, no @quiet/ui)
   const zoomBar = slot && createPortal(
     <div className="qb-zoom">
       <button type="button" aria-label={t(p.lang, "缩小", "Zoom out")} title={t(p.lang, "缩小", "Zoom out")} disabled={zoom <= 0.1} onClick={() => zoomTo(zoom - 0.1)}><span className="qb-icon" style={{ ["--qb-i" as any]: "var(--qbi-minus)" }} /></button>

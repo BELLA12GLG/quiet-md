@@ -102,15 +102,13 @@ export function CommentsPanel(p: CommentsPanelProps) {
 function Head({ editor, count, onFold, onClose }: { editor: BlockHost; count: number; onFold?(): void; onClose?(): void }) {
   const [history, setHistory] = useState(false);
   return <Popover open={history} onOpenChange={setHistory}>
-    <PopoverAnchor asChild>
-      <div className="qb-comments-panel-head">
+    <PopoverAnchor render={<div className="qb-comments-panel-head">
         <span className="qb-comments-title">{tr(editor, "评论")}（{count}）</span>
         <HeadTool label={tr(editor, "历史评论")} icon="editor/history" on={history} onClick={() => setHistory(h => !h)} />
         {onFold && <HeadTool label={tr(editor, "收起评论")} icon="chevrons-right" onClick={onFold} />}
         {onClose && <HeadTool label={tr(editor, "关闭")} icon="x" onClick={onClose} />}
-      </div>
-    </PopoverAnchor>
-    <PopoverContent align="end" className="qb-comments-history-pop" onOpenAutoFocus={e => e.preventDefault()}>
+      </div>} />
+    <PopoverContent align="end" className="qb-comments-history-pop" initialFocus={false}>
       <CommentHistory editor={editor} />
     </PopoverContent>
   </Popover>;

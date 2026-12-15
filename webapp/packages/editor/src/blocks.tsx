@@ -295,7 +295,9 @@ const BlockView = memo(function BlockView({ id, depth, label, hidden, body }: { 
       return <div {...common} className={cls.join(" ")}><BlockList ids={b.children} depth={0} /></div>;
     case "callout": {
       const cs = { ...style, "--q-cbg": blockBg(k.bg) ?? undefined, "--q-cb": borderColor(k.border) ?? undefined, color: textColor(k.textColor ?? undefined) } as CSSProperties;
-      return <div {...common} style={cs} className={cls.join(" ")}><span className="q-emoji" contentEditable={false}>{k.emoji}</span><BlockList ids={b.children} depth={0} /></div>;
+      return <div {...common} style={cs} className={cls.join(" ")}><span className="q-emoji" contentEditable={false} data-open={api.readOnly ? undefined : ""}
+        onMouseDown={e => { if (!api.readOnly) { e.preventDefault(); e.stopPropagation() } }}
+        onClick={e => { if (!api.readOnly) api.openEmoji(b.id, e.currentTarget) }}>{k.emoji}</span><BlockList ids={b.children} depth={0} /></div>;
     }
     case "grid":
       return <div {...common} className={cls.join(" ")}>{b.children.map((c, i) => <Column key={c} id={c} last={i === b.children.length - 1} grid={id} />)}</div>;

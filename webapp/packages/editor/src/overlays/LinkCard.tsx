@@ -6,7 +6,8 @@ import type { BlockId } from "@quiet/core";
 import { TITLE } from "@quiet/core";
 import type { EditorApi } from "../api";
 import { domToPos } from "../positions";
-import { Icon, MenuItem, useHang, type HangOn } from "../ui";
+import { AnchoredPopover } from "@quiet/ui";
+import { Icon, lookOf, MenuItem, useAnchor, type HangOn } from "../ui";
 import { t } from "../strings";
 
 const CARD_DELAY = 1000, MORE_CLOSE = 200;
@@ -74,7 +75,7 @@ export function LinkCard({ api, busy, openLink }: { api: EditorApi; busy: boolea
     const rs = rectsOf(api, card); if (!rs.length) return null;
     return { left: Math.min(...rs.map(r => r.left)), right: Math.max(...rs.map(r => r.right)), top: rs[0]!.top, bottom: Math.max(...rs.map(r => r.bottom)) };
   }, { context: card.el }) : null, [api, card]);
-  const hang = useHang(anchor, { placement: "top", offset: 7, fallback: ["bottom"] });
+  const { rect, within } = useAnchor(anchor);
   if (!card) return null;
 
   const select = () => api.exec({ op: "select", selection: { anchor: { block: card.block, offset: card.from }, head: { block: card.block, offset: card.to } } , extra: null });
@@ -103,9 +104,9 @@ export function LinkCard({ api, busy, openLink }: { api: EditorApi; busy: boolea
   };
   const shown = card.href.startsWith("file://") ? decodeURI(card.href.slice(7)) : card.href;
   return (
-    <div ref={hang.ref} className={`q-editor-portal q-look-${api.look}${api.dark ? " q-dark" : ""}`} data-theme={api.dark ? "dark" : "light"} style={{ ...hang.style, zIndex: 55 }}
-      onPointerEnter={() => { over.current.card = true; sync() }} onPointerLeave={() => { over.current.card = false; sync() }}
-      onMouseDown={e => e.preventDefault()}>
+    <AnchoredPopover open={!!rect} rect={rect} within={within} side="top" align="center" sideOffset={7} padded={false} {...lookOf(api.dark, api.look)}
+      className={`${lookOf(api.dark, api.look).className} w-auto p-0 bg-transparent shadow-none overflow-visible`}
+      onPointerEnter={() => { over.current.card = true; sync() }} onPointerLeave={() => { over.current.card = false; sync() }}>
       <div className="q-pop q-link-card" role="dialog" aria-label={t("链接")}>
         <span className="q-link-card-url" title={shown}>{shown}</span>
         <button type="button" className="q-tb q-tb-xs" title={t("编辑链接")} aria-label={t("编辑链接")} onClick={edit}><Icon name="pen-line" size={18} /></button>
@@ -119,6 +120,6 @@ export function LinkCard({ api, busy, openLink }: { api: EditorApi; busy: boolea
           </div>
         )}
       </div>
-    </div>
+    </AnchoredPopover>
   );
 }

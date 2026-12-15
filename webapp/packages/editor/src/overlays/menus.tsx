@@ -53,7 +53,7 @@ function Sub({ label, icon, children }: { label: string; icon: string; children:
     <div onPointerEnter={e => { if (e.pointerType === "mouse") beside(e.currentTarget) }} onPointerLeave={e => { if (e.pointerType === "mouse") leave() }}
       onClick={e => { if (!beside(e.currentTarget)) drill?.({ label: t(label), body: children }) }}>
       <MenuItem icon={icon} label={t(label)} sub active={!!open} />
-      {open && <Popover anchor={open} side="right" align="start" offset={4} fallback={["left-start"]} width={SUB_W} className="q-sub-pop" onPointerEnter={stay} onPointerLeave={leave} dark={open.dark} look={open.look}>{children}</Popover>}
+      {open && <Popover anchor={open} side="right" align="start" offset={4} width={SUB_W} className="q-sub-pop" onClose={() => setOpen(null)} onPointerEnter={stay} onPointerLeave={leave} dark={open.dark} look={open.look}>{children}</Popover>}
     </div>
   );
 }
@@ -236,7 +236,7 @@ function SizePicker({ api, a, index, onPick }: { api: EditorApi; a: Action; inde
   const cellH = z.rows === 1 ? 80 : 24;
   const width = Math.min(312, 12 + z.cols * 24 + (z.cols - 1) * 6 + 12);
   return (
-    <Popover anchor={at} side="right" align="center" offset={4} fallback={["left"]} width={width} className="q-sub-pop q-size-picker" dark={api.dark} look={api.look}>
+    <Popover anchor={at} side="right" align="center" offset={4} width={width} className="q-sub-pop q-size-picker" dark={api.dark} look={api.look}>
       <div className="q-size-head"><span>{t(z.title)}</span><span className="q-size-count" style={{ opacity: off ? 0 : 1 }}>{z.rows > 1 ? `${c} x ${r}` : c}</span></div>
       <div className="q-size-grid" role="grid" onPointerLeave={() => setPick([0, 0])} onClick={e => {
         // the cell clicked, not the last pick drawn (a pointer move may not have rendered yet)

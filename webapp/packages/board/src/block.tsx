@@ -7,7 +7,7 @@
 // the block taller or shorter (its `height`). Read-only pages show the picture and open the board
 // in Excalidraw's view mode.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Dialog, DialogContent, DialogTitle } from "@quiet/ui";
 import type { BlockId, Op, RenderBlock, Span } from "@quiet/core";
 import type { Backend } from "@quiet/backend";
 import { BoardEditor, preloadBoard } from "./editor";
@@ -84,23 +84,22 @@ export function BoardBlock({ block, editor }: BoardSlotProps) {
   );
 }
 
-/** The board over the window: a header with the way back, Excalidraw under it. */
+/** The board over the window: a header with the way back, Excalidraw under it. @quiet/ui's Dialog
+ *  (the page under it inert and kept from scrolling, focus inside) without its card; Esc is
+ *  Excalidraw's first (a selection, a menu) and the board's own after (BoardEditor, which saves first). */
 export function BoardOverlay({ scene, editor, readOnly, onScene, onClose }: { scene: string; editor: BoardHost; readOnly?: boolean; onScene(s: string): void; onClose(): void }) {
   const title = editor.session?.title().map(s => s.text).join("").trim() || label(editor, "无标题文档", "Untitled");
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev };
-  }, []);
-  return createPortal(
-    <div className="qb-overlay" data-theme={editor.dark ? "dark" : "light"} role="dialog" aria-label={label(editor, "画板", "Board")}>
+  return (
+    <Dialog open onOpenChange={(o, d) => { if (!o && d.reason !== "escape-key") onClose() }}>
+    <DialogContent closable={false} initialFocus={false} finalFocus={false} className="qb-overlay" data-theme={editor.dark ? "dark" : "light"} aria-label={label(editor, "画板", "Board")}>
+      <DialogTitle className="sr-only">{label(editor, "画板", "Board")}</DialogTitle>
       <header className="qb-header">
         <button type="button" className="qb-back" onClick={onClose} aria-label={label(editor, "返回", "Back")}><span className="qb-icon" style={{ ["--qb-i" as string]: ICON["arrow-left"] }} /></button>
         <nav className="qb-crumbs"><button type="button" onClick={onClose}>{title}</button><span className="qb-icon qb-sep" style={{ ["--qb-i" as string]: ICON["chevron-right"] }} /><span>{label(editor, "画板", "Board")}</span></nav>
       </header>
       <BoardEditor scene={scene} standin={scene} host={{ backend: editor.backend, docPath: editor.docPath }} dark={editor.dark} lang={editor.lang} readOnly={readOnly} onScene={onScene} onClose={onClose} />
-    </div>,
-    document.body,
+    </DialogContent>
+    </Dialog>
   );
 }
 

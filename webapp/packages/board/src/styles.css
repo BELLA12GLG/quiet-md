@@ -25,7 +25,8 @@
 @media (hover: none) { .qb-resize { height: 20px; } .qb-resize::after { opacity: 1; } }
 
 /* the open board: the whole window, a header (the app header's 48) with the way back */
-.qb-overlay { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--q-bg-body, #fff); color: var(--foreground, #0a0a0a); }
+/* the whole window (@quiet/ui's Dialog, its card undone: no centring, padding, radius, edge or zoom-in) */
+.qb-overlay { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; gap: 0; width: auto; max-width: none; max-height: none; translate: none; transform: none; padding: 0; border-radius: 0; box-shadow: none; overflow: hidden; animation: none; background: var(--q-bg-body, #fff); color: var(--foreground, #0a0a0a); }
 .qb-header { flex: none; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px; padding-top: env(safe-area-inset-top); font: 400 var(--text-sm, 14px)/1 var(--font-sans, system-ui, sans-serif); }
 .qb-back { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-md, 10px); background: transparent; color: inherit; cursor: pointer; }
 .qb-back:hover, .qb-crumbs button:hover { background: var(--accent-hover, var(--accent, #f5f5f5)); }

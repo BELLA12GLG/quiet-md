@@ -192,6 +192,14 @@ test.describe('Markdown 快捷输入 (MD)', () => {
 
   test('MD-022 括号与引号自动配对（设置开启时）', async ({ page }) => {
     await openApp(page);
+    // off by default, as the desktop's (crates/core/src/editor/core.rs Typing::default: auto_pair false): on first
+    await openSettings(page);
+    await page.getByText('编辑').first().click();
+    await page.waitForTimeout(300);
+    const sw = page.getByRole('switch', { name: /配对/ }).first();
+    await expect(sw).toBeVisible();
+    if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
+    await page.getByTestId('settings-back').click();
     await newBlankDoc(page, '自动配对');
     await page.keyboard.type('(内容');
     await expect(page.locator('.q-root > .q-blocks').first()).toContainText('(内容)');

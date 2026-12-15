@@ -30,7 +30,14 @@ export const PopoverClose = (props: P.Close.Props) => <P.Close data-slot="popove
 /** What the popover hangs from instead of its trigger: `render` gives the element (a cell's outline, a point). */
 export function PopoverAnchor({ render }: { render: React.ReactElement<{ ref?: React.Ref<Element> }> }) {
   const ctx = React.useContext(AnchorCtx);
-  return React.cloneElement(render, { ref: ctx?.set, "data-slot": "popover-anchor" } as object);
+  // the element's own ref too (a block measures its anchor): both get it
+  const own = render.props.ref;
+  const set = ctx?.set;
+  const ref = React.useCallback((el: Element | null) => {
+    set?.(el);
+    if (typeof own === "function") own(el); else if (own) (own as React.RefObject<Element | null>).current = el;
+  }, [own, set]);
+  return React.cloneElement(render, { ref, "data-slot": "popover-anchor" } as object);
 }
 
 type PositionerProps = Pick<P.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding" | "collisionAvoidance" | "anchor" | "sticky" | "positionMethod">;

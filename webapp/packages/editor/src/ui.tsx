@@ -1,11 +1,10 @@
-// Small stand-ins for @quiet/ui (L4) the editor's overlays need: Icon, a Popover hung on an anchor
-// rect by floating-ui (Radix's side / align / sideOffset 4, flip, shift 8: useHang), menu rows and toolbar
-// toggles in the desktop's design-system metrics (src/design: popover radius 10 padding 4, rows 32
-// radius 8, toolbar 40 / toggles 36×32). Swap for L4's components when they land; the call sites
-// keep their props.
-import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { autoUpdate, flip, offset as gap, shift, size, useFloating, type VirtualElement } from "@floating-ui/react-dom";
-import { createPortal } from "react-dom";
+// The editor's overlay pieces on @quiet/ui (L4): Icon; a Popover hung on a rectangle (@quiet/ui's
+// AnchoredPopover: Base UI's positioner, side / align / sideOffset 4, flipping when it doesn't fit, 8
+// from the window and above a phone's keyboard and key bar, its height capped to the room there, the
+// keys left in the text); menu rows and toolbar toggles in the desktop's design-system metrics
+// (src/design: rows 32 radius 8, toolbar 40 / toggles 36×32).
+import { createContext, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { AnchoredPopover } from "@quiet/ui";
 import { ICONS } from "./icons";
 
 export function Icon({ name, size = 16, color, style }: { name: string; size?: number; color?: string; style?: CSSProperties }) {
@@ -15,10 +14,8 @@ export function Icon({ name, size = 16, color, style }: { name: string; size?: n
 export type Side = "top" | "bottom" | "left" | "right";
 export interface Anchor { left: number; top: number; right: number; bottom: number }
 
-/** A placement: a side, and along it the start / end (left / top) or the middle. */
-export type Placement = Side | `${Side}-start` | `${Side}-end`;
 /** What a floating piece hangs on: a rect (viewport coordinates), or a function read again on every
- *  scroll and resize (a selection, cells), with the element whose scrolling moves it. */
+ *  render (a selection, cells), with the element whose scrolling moves it. */
 export type HangOn = Anchor | ((() => Anchor | null) & { context?: Element | null });
 
 /** `r` (taken now) moving with `el`: the page or a pane scrolls, the menu stays on its block. */
@@ -33,77 +30,44 @@ export function follow(r: Anchor, el: Element | null | undefined): HangOn {
   return Object.assign(f, { context: el });
 }
 
-/** The window less what covers its bottom on a phone (the key bar, the keyboard): `pad` inside that. */
-export function room(pad: number) {
-  const vv = typeof visualViewport !== "undefined" ? visualViewport : null;
-  const bar = document.querySelector("[data-keybar]")?.getBoundingClientRect().top ?? innerHeight;
-  const bottom = Math.min(bar, vv ? vv.offsetTop + vv.height : innerHeight);
-  return { top: pad + (vv?.offsetTop ?? 0), left: pad, right: pad, bottom: pad + Math.max(0, innerHeight - bottom) };
+/** `on` as @quiet/ui's AnchoredPopover takes it: the rectangle now, and the element it moves with
+ *  (the positioner follows that one's scrolling between renders). */
+export function useAnchor(on: HangOn | null): { rect: DOMRect | null; within: Element | null } {
+  const a = on == null ? null : typeof on === "function" ? on() : on;
+  const key = a ? `${a.left},${a.top},${a.right},${a.bottom}` : "";
+  const rect = useMemo(() => (a ? new DOMRect(a.left, a.top, a.right - a.left, a.bottom - a.top) : null), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { rect, within: typeof on === "function" ? on.context ?? null : null };
 }
 
-/** design::hang through floating-ui: `offset` off the anchor's side, flipped to the other side when
- *  it doesn't fit (or to `fallback`), kept `pad` inside the window, its height capped to the room
- *  there (`--q-avail-h`; the piece scrolls the rest). Never on the pointer, never over its anchor. */
-export function useHang(on: HangOn | null, { placement = "bottom-start", offset = 4, fallback, pad = 8, context }: {
-  placement?: Placement; offset?: number; fallback?: Placement[]; pad?: number; context?: Element | null;
-} = {}) {
-  const cur = useRef(on); cur.current = on;
-  const last = useRef<Anchor>({ left: 0, top: 0, right: 0, bottom: 0 });
-  const key = on == null ? "" : typeof on === "function" ? on : `${on.left},${on.top},${on.right},${on.bottom}`;
-  const reference: VirtualElement | null = useMemo(() => on == null ? null : {
-    getBoundingClientRect() {
-      const a = cur.current, r = (typeof a === "function" ? a() : a) ?? last.current;
-      last.current = r;
-      return DOMRect.fromRect({ x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top });
-    },
-    contextElement: context ?? (typeof on === "function" ? on.context : null) ?? undefined,
-  }, [key, context]); // eslint-disable-line react-hooks/exhaustive-deps
-  const f = useFloating({
-    strategy: "fixed", placement,
-    elements: { reference },
-    middleware: [
-      gap(offset),
-      flip(() => ({ padding: room(pad), fallbackPlacements: fallback })),
-      shift(() => ({ padding: room(pad), crossAxis: true })),
-      size(() => ({ padding: room(pad), apply({ availableHeight, elements }) { elements.floating.style.setProperty("--q-avail-h", `${Math.max(0, Math.floor(availableHeight))}px`) } })),
-    ],
-    whileElementsMounted: autoUpdate,
-  });
-  // unseen until placed, but not visibility: hidden, which would keep a field's autoFocus from taking
-  return { ref: f.refs.setFloating, style: { ...f.floatingStyles, opacity: f.isPositioned ? undefined : 0 } as CSSProperties, placement: f.placement, update: f.update };
-}
+/** The editor's look on a piece drawn outside it (popups go to the body): its theme's variables,
+ *  and light or dark for @quiet/ui's tokens. */
+export const lookOf = (dark?: boolean, look?: string) => ({
+  className: `q-editor-portal q-look-${look ?? "feishu"}${dark ? " q-dark" : ""}`,
+  "data-theme": dark ? "dark" : "light", "data-doc-theme": look ?? "feishu",
+});
 
 /** A submenu shown in its menu's place, where neither side has room for it beside the menu (a phone):
  *  the Popover a Sub is in gives the way to (null: back). */
 export const DrillIn = createContext<((d: { label: string; body: ReactNode } | null) => void) | null>(null);
 
-export function Popover({ anchor, side = "bottom", align = "start", offset = 4, fallback, onClose, children, width, className, dark, look, style, onPointerEnter, onPointerLeave }: {
-  anchor: HangOn; side?: Side; align?: "start" | "center" | "end"; offset?: number; fallback?: Placement[]; onClose?: () => void; children: ReactNode; width?: number; className?: string; dark?: boolean; look?: string; style?: CSSProperties;
+/** A menu or panel on `anchor`: @quiet/ui's face (surface, edge, radius), the editor's rows inside. */
+export function Popover({ anchor, side = "bottom", align = "start", offset = 4, onClose, children, width, className, dark, look, style, onPointerEnter, onPointerLeave }: {
+  anchor: HangOn; side?: Side; align?: "start" | "center" | "end"; offset?: number; onClose?: () => void; children: ReactNode; width?: number; className?: string; dark?: boolean; look?: string; style?: CSSProperties;
   onPointerEnter?: () => void; onPointerLeave?: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const hang = useHang(anchor, { placement: align === "center" ? side : `${side}-${align}`, offset, fallback });
-  useLayoutEffect(() => {
-    if (!onClose) return;
-    const down = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.(".q-sub-pop")) onClose() };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose() } };
-    const t = setTimeout(() => window.addEventListener("pointerdown", down, true));
-    window.addEventListener("keydown", key, true);
-    return () => { clearTimeout(t); window.removeEventListener("pointerdown", down, true); window.removeEventListener("keydown", key, true) };
-  }, [onClose]);
-  const setRef = useCallback((el: HTMLDivElement | null) => { ref.current = el; hang.ref(el) }, [hang.ref]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { rect, within } = useAnchor(anchor);
   const [drill, setDrill] = useState<{ label: string; body: ReactNode } | null>(null);
-  return createPortal(
-    <div ref={setRef} className={`q-editor-portal q-look-${look ?? "feishu"}${dark ? " q-dark" : ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look ?? "feishu"} data-side={hang.placement} style={{ ...hang.style, zIndex: 60 }} onMouseDown={e => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault() }} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
-      <div className={`q-pop ${className ?? ""}`} style={{ width, ...style }}>
-        <DrillIn.Provider value={setDrill}>
-          {drill
-            ? <><div role="menuitem" className="q-mi q-mi-back" onMouseDown={e => e.preventDefault()} onClick={() => setDrill(null)}><Icon name="chevron-left" size={16} /><span className="q-mi-label">{drill.label}</span></div><div className="q-msep" />{drill.body}</>
-            : children}
-        </DrillIn.Provider>
-      </div>
-    </div>,
-    document.body,
+  const lk = lookOf(dark, look);
+  return (
+    <AnchoredPopover open rect={rect} within={within} side={side} align={align} sideOffset={offset} padded={false}
+      onOpenChange={o => { if (!o) onClose?.() }} {...lk} className={`${lk.className} q-pop${width == null ? " w-auto" : ""} ${className ?? ""}`}
+      style={{ width, ...style }} onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}>
+      <DrillIn.Provider value={setDrill}>
+        {drill
+          ? <><div role="menuitem" className="q-mi q-mi-back" onMouseDown={e => e.preventDefault()} onClick={() => setDrill(null)}><Icon name="chevron-left" size={16} /><span className="q-mi-label">{drill.label}</span></div><div className="q-msep" />{drill.body}</>
+          : children}
+      </DrillIn.Provider>
+    </AnchoredPopover>
   );
 }
 

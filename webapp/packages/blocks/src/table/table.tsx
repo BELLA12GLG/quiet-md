@@ -3,12 +3,10 @@
 // (a drag across cells, a press in a cell's left padding, a bar) that the toolbar (toolbar.tsx) and the
 // cell menu (menus.tsx) act on. The view keeps no table state of its own beyond a gesture: every edit
 // is an op, and the cell selection is the engine's (`select` with `extra.cells`, read back from `extra`).
-import { useHang } from "../ui/hang";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPE, type ReactNode } from "react";
 import type { BlockId } from "@quiet/core";
 import { tr, type BlockHost, type BlockProps, type BlocksOp } from "../host";
-import { Menu, MenuContent, MenuItem, MenuTrigger, Tooltip } from "../ui";
-import { createPortal } from "react-dom";
+import { AnchoredPopover, Menu, MenuContent, MenuItem, MenuTrigger, Tooltip, useRect } from "../ui";
 import { useKatex } from "../math/katex";
 import { CAPTION_EVENT } from "./menus";
 import { Icon } from "../ui/icon";
@@ -198,14 +196,14 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const el = e.target as Element | null;
-      if (root.current?.contains(el) || el?.closest?.(".qb-pop, .qb-table-toolbar, .qb-table-fillopts, .qb-tip")) return;
+      if (root.current?.contains(el) || el?.closest?.("[data-raised], [data-slot=tooltip-content]")) return;
       setFocus(false);
       if (selRef.current) select(null);
     };
     // Esc: gives the cell selection up; with a caret in one of this table's cells, selects that cell
     // (view.rs on_escape, as 飞书: the cell outlined, its 填充柄 at the corner).
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || document.querySelector(".qb-pop, .q-slash, [data-base-ui-popup], [data-radix-popper-content-wrapper], [role=dialog]")) return;
+      if (e.key !== "Escape" || e.isComposing || document.querySelector("[data-raised]:not([data-bar]), .q-slash")) return;
       if (selRef.current) return select(null);
       const s = editor.session.selection();
       if (editor.readOnly || s.anchor.block !== s.head.block || s.anchor.offset !== s.head.offset) return;
@@ -656,11 +654,10 @@ function FillOptions({ ctl, filled, done }: { ctl: { current: TableCtl }; filled
   const anchor = useRef<HTMLSpanElement>(null);
   // off the corner cell's bottom-right (8 across, 6 down); on its left when the right has no room, so
   // it never covers the cells; kept 8 inside the window and following the page's scrolling
-  const hang = useHang(() => {
+  const rect = useRect(() => {
     const r = anchor.current?.parentElement?.getBoundingClientRect();
     return r ? { left: r.left, right: r.right, top: r.bottom + 6, bottom: r.bottom + 6 } : null;
-  }, { placement: "right-start", offset: 8, fallback: ["left-start"], context: anchor.current?.parentElement });
-  useLayoutEffect(() => { hang.update() });
+  });
   const refill = (copy: boolean) => {
     const c = ctl.current;
     c.editor.exec({ op: "undo" });
@@ -672,18 +669,18 @@ function FillOptions({ ctl, filled, done }: { ctl: { current: TableCtl }; filled
   const copy = filled.copy;
   return (
     <span ref={anchor} className="qb-table-fillanchor">
-      {createPortal(
-        <div ref={hang.ref} className="qb-table-fillopts" style={hang.style} onPointerDown={ev => ev.stopPropagation()}>
+      <AnchoredPopover open={!!rect} rect={rect} within={anchor.current?.parentElement} side="right" align="start" sideOffset={8} sticky collisionAvoidance={{ side: "flip", align: "shift" }}
+        padded={false} data-bar="" className="qb-table-fillopts" onPointerDown={ev => ev.stopPropagation()}>
           <Menu modal={false}>
             <Tooltip label={tr(e, "填充选项")}>
-              <MenuTrigger asChild><button type="button" className="qb-table-fillbtn" data-fillopts><Icon name="copy" size={13} /></button></MenuTrigger>
+              <MenuTrigger render={<button type="button" className="qb-table-fillbtn" data-fillopts><Icon name="copy" size={13} /></button>} />
             </Tooltip>
             <MenuContent>
-              <MenuItem icon={<Icon name="copy" />} selected={copy} onSelect={() => { if (!copy) refill(true) }}>{tr(e, "复制单元格")}</MenuItem>
-              <MenuItem icon={<Icon name="list-ordered" />} selected={!copy} onSelect={() => { if (copy) refill(false) }}>{tr(e, "填充序列")}</MenuItem>
+              <MenuItem icon={<Icon name="copy" />} selected={copy} onClick={() => { if (!copy) refill(true) }}>{tr(e, "复制单元格")}</MenuItem>
+              <MenuItem icon={<Icon name="list-ordered" />} selected={!copy} onClick={() => { if (copy) refill(false) }}>{tr(e, "填充序列")}</MenuItem>
             </MenuContent>
           </Menu>
-        </div>, document.body)}
+      </AnchoredPopover>
     </span>
   );
 }

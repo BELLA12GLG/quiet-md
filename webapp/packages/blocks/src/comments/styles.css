@@ -74,7 +74,7 @@
 .qb-comments-chip { height: 22px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 11px; border: 1px solid transparent; background: var(--muted); color: var(--muted-foreground); font: inherit; font-size: 12px; line-height: 20px; cursor: pointer; }
 .qb-comments-chip:hover { background: var(--accent); }
 .qb-comments-chip[data-mine] { border-color: var(--q-comment-line); background: var(--q-comment-bg); color: var(--foreground); }
-.qb-comments-picker.qb-popover { padding: 6px; display: grid; grid-template-columns: repeat(5, 32px); gap: 2px; }
+.qb-comments-picker { padding: 6px; display: grid; grid-template-columns: repeat(5, 32px); gap: 2px; }
 .qb-comments-pick { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; font-size: 18px; cursor: pointer; }
 .qb-comments-pick:hover { background: var(--accent); }
 .qb-comments-pick[data-mine] { background: var(--q-comment-bg); } .qb-comments-pick[data-mine]:hover { background: var(--q-comment-bg-active); }
@@ -87,7 +87,7 @@
 .qb-comments-send { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* 历史评论: 360 wide, hanging off the pane's head */
-.qb-comments-history-pop.qb-popover { width: min(360px, calc(100vw - 16px)); padding: 0; overflow: hidden; }
+.qb-comments-history-pop { width: min(360px, calc(100vw - 16px)); padding: 0; overflow: hidden; }
 .qb-comments-history-head { height: 48px; display: flex; align-items: center; padding: 0 16px; border-bottom: 1px solid var(--border); font-size: 15px; font-weight: 500; }
 .qb-comments-history-list { max-height: min(560px, calc(100vh - 120px)); overflow-y: auto; }
 .qb-comments-history-empty { height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--border); }

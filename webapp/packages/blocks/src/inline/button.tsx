@@ -135,19 +135,17 @@ export function ButtonObject({ object, block, offset, editor, selected }: Inline
 
   return (
     <Popover open={card || !!panel} onOpenChange={o => { if (!o) { setCard(false); setPanel(null) } }}>
-      <PopoverAnchor asChild>
-        <span className="qb-inline-anchor">
+      <PopoverAnchor render={<span className="qb-inline-anchor">
           <Face b={panel ?? b} lifted={!!panel} selected={selected}
             onPointerDown={e => { touch.current = e.pointerType !== "mouse" }}
             onClick={click} onEnter={() => hover("btn", true)} onLeave={() => hover("btn", false)} />
-        </span>
-      </PopoverAnchor>
+        </span>} />
       {panel
-        ? <PopoverContent side="bottom" align="start" className="qb-inline-bp" onOpenAutoFocus={e => e.preventDefault()}>
+        ? <PopoverContent side="bottom" align="start" className="qb-inline-bp" initialFocus={false}>
             <Panel editor={editor} value={panel} onChange={setPanel} onClose={() => setPanel(null)}
               onSubmit={nb => { setPanel(null); if (nb.text !== b.text || nb.src !== b.src || nb.color !== b.color || nb.action !== b.action) replaceObject(editor, block, offset, nb) }} />
           </PopoverContent>
-        : <PopoverContent side="top" align="center" className="qb-inline-bcard" onOpenAutoFocus={e => e.preventDefault()}
+        : <PopoverContent side="top" align="center" className="qb-inline-bcard" initialFocus={false}
             onMouseEnter={() => hover("card", true)} onMouseLeave={() => hover("card", false)}>
             {touch.current && b.action !== "FollowPage" && (
               <Tooltip label={tr(editor, LABEL[b.action])}><Button size="icon" aria-label={tr(editor, LABEL[b.action])} onClick={() => { setCard(false); run() }}><Icon name={ICON[b.action]} /></Button></Tooltip>
@@ -208,11 +206,9 @@ function Panel({ editor, value, onChange, onClose, onSubmit }: { editor: InlineP
         <div className="qb-inline-bp-item" data-last={!isLink || undefined}>
           <div className="qb-inline-bp-label">{tr(editor, "执行操作")}</div>
           <Menu modal={false}>
-            <MenuTrigger asChild>
-              <button type="button" className="qb-inline-field qb-inline-select"><span>{tr(editor, LABEL[value.action])}</span><Icon name="chevron-down" size={16} /></button>
-            </MenuTrigger>
-            <MenuContent className="qb-inline-bp-actions" onCloseAutoFocus={e => e.preventDefault()}>
-              {ACTIONS.map(a => <MenuItem key={a} selected={a === value.action} onSelect={() => setAction(a)}>{tr(editor, LABEL[a])}</MenuItem>)}
+            <MenuTrigger render={<button type="button" className="qb-inline-field qb-inline-select"><span>{tr(editor, LABEL[value.action])}</span><Icon name="chevron-down" size={16} /></button>} />
+            <MenuContent className="qb-inline-bp-actions" finalFocus={false}>
+              {ACTIONS.map(a => <MenuItem key={a} selected={a === value.action} onClick={() => setAction(a)}>{tr(editor, LABEL[a])}</MenuItem>)}
             </MenuContent>
           </Menu>
         </div>
