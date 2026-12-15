@@ -21,6 +21,24 @@ export const appsCsp = ({ wasm = true } = {}) => [
   "connect-src 'none'",
 ].join("; ");
 
+/** What Claude desktop's MCP Apps sandbox (m<hash>.claudemcpcontent.com/mcp_apps, the app's document
+ *  written into a same-origin frame, so under the same policy) sent on 2026-12-15 for a resource declaring
+ *  no domains; frame-ancestors and upgrade-insecure-requests left out (a <meta> CSP can't carry them). */
+export const claudeCsp = () => [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' blob: data:",
+  "font-src 'self' data:",
+  "media-src 'self' blob: data:",
+  "worker-src 'self' blob:",
+  "frame-src",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "form-action 'self'",
+].join("; ");
+
 export async function startHost({ bin, library, web, csp = appsCsp(), theme = "light", port = 0, hostName = "quiet-test-host" }) {
   const report = join(mkdtempSync(join(tmpdir(), "quiet-panel-")), "csp.json");
   const q = spawn(bin, ["mcp", "--app", "--library", library, "--web", web], { env: { ...process.env, QUIET_PANEL_REPORT: report } });

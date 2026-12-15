@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { startHost, appsCsp } from "./host.mjs";
+import { startHost, appsCsp, claudeCsp } from "./host.mjs";
 
 const here = import.meta.dirname, repo = resolve(here, "../../../..");
 const BIN = process.env.QUIET_BIN ?? join(repo, "target/quick/quiet");
@@ -26,7 +26,7 @@ const ok = (c, what) => { console.log(`${c ? "✓" : "✗"} ${what}`); if (!c) f
 const until = async (f, ms = 20000, step = 200) => { const end = Date.now() + ms; for (;;) { try { const v = await f(); if (v) return v; } catch {} if (Date.now() > end) return null; await new Promise((r) => setTimeout(r, step)); } };
 
 const b = await chromium.launch();
-for (const [name, csp] of [["apps-default-no-wasm", appsCsp({ wasm: false })], ["apps-default-wasm", appsCsp()]]) {
+for (const [name, csp] of [["apps-default-no-wasm", appsCsp({ wasm: false })], ["claude-desktop", claudeCsp()], ["apps-default-wasm", appsCsp()]]) {
   const h = await startHost({ bin: BIN, library: lib, web: join(here, "../dist"), csp });
   const ctx = await b.newContext({ viewport: { width: 1100, height: 760 }, deviceScaleFactor: 2 });
   const p = await ctx.newPage();
@@ -43,7 +43,11 @@ for (const [name, csp] of [["apps-default-no-wasm", appsCsp({ wasm: false })], [
     await p.screenshot({ path: `${SHOTS}/00-no-wasm.png` });
     await ctx.close(); h.close(); continue;
   }
-  ok(rep?.tries?.wasm === "ok", "the CSP lets WebAssembly run");
+  ok(rep?.tries?.wasm === "ok", `${name}: the CSP lets WebAssembly run`);
+  if (name === "claude-desktop") {
+    ok(listed >= 3 && !rep?.violations?.length, `claude-desktop: the panel loads with no violation (${rep?.violations?.map((v) => v.directive).join(", ") || "none"})`);
+    await ctx.close(); h.close(); continue;
+  }
   ok(listed >= 3, `the library's pages listed (${listed})`);
   ok(h.calls.includes("boot") && h.calls.includes("list"), `data through tools/call only (${[...new Set(h.calls)].join(", ")})`);
   await p.screenshot({ path: `${SHOTS}/01-list-light.png` });
