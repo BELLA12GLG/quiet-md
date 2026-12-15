@@ -39,7 +39,7 @@ export function TopBar({ crumbs, actions, paneFirst, heading }: { crumbs: Crumb[
         {shown.map((cr, i) => {
           const last = i === shown.length - 1;
           const fold = (cr as Crumb & { fold?: Crumb[] }).fold;
-          const body = <span className={cn("flex min-w-0 items-center rounded px-1", last ? "text-[var(--q-text)]" : "text-[var(--q-text-caption)]", cr.route && !last && "cursor-pointer hover:text-[var(--q-text)]", i > 0 && !last && "max-w-[200px]")}>
+          const body = <span className={cn("flex min-w-0 items-center rounded", !last && "px-1", last ? "text-[var(--q-text)]" : "text-[var(--q-text-caption)]", cr.route && !last && "cursor-pointer hover:text-[var(--q-text)]", i > 0 && !last && "max-w-[200px]")}>
             {cr.icon && <span className="mr-1 flex size-5 flex-none items-center justify-center text-[16px]">{cr.icon}</span>}
             <span className="truncate">{cr.label}</span>
           </span>;

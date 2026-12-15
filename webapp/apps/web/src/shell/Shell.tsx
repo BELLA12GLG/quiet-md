@@ -18,7 +18,7 @@ import { PaneTree } from "./pane";
 import { Search } from "./search";
 import { ConfirmDialog, HistoryView, InfoDialog, MoveToDialog, type Confirm } from "./overlays";
 import { SHORTCUTS, match, type Action } from "./keys";
-import { make } from "./actions";
+import { copyMarkdown, make } from "./actions";
 import { useCarry } from "./drag";
 import { Glyph } from "./glyph";
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_MIN_CONTENT } from "./prefs";
@@ -195,6 +195,7 @@ function useKeys(c: ShellCtx) {
       splitRight: () => ref.current.store.split("right"),
       splitDown: () => ref.current.store.split("down"),
       fullWidth: () => {},
+      copyMd: () => { const r = ref.current.store.current(); if (r?.t === "doc") void copyMarkdown(ref.current, r.path); },
     };
     const down = (e: KeyboardEvent) => {
       const c = ref.current;
@@ -205,7 +206,9 @@ function useKeys(c: ShellCtx) {
         if (sc.id === "tab1") continue;
         if (!match(e, c.store.prefs.keys[sc.id] ?? sc.keys)) continue;
         // in a field only the ones that can't be typing
-        if (field && !["search", "sidebar", "newTab", "closeTab", "reopen", "nextTab", "prevTab", "splitRight", "settings"].includes(sc.id)) return;
+        if (field && !["search", "sidebar", "newTab", "closeTab", "reopen", "nextTab", "prevTab", "splitRight", "settings", "copyMd"].includes(sc.id)) return;
+        // the editor took it (⇧Ctrl C marks code off a Mac)
+        if (e.defaultPrevented) return;
         e.preventDefault();
         run[sc.id]();
         return;

@@ -10,7 +10,7 @@ import { useCtx } from "./ctx";
 import { useShell } from "./store";
 import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
 import { createRows, type MenuRow } from "./menus";
-import { askDelete, copyLink, download, duplicate, link, make, pin, saveTemplate } from "./actions";
+import { askDelete, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate } from "./actions";
 import type { OpenDoc } from "./docs";
 import { ThumbBlockView } from "./readonly";
 import { isDarkNow } from "./theme";
@@ -66,12 +66,19 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
     setErr(null);
     c.docs.retain(path);
     c.docs.open(path, e?.title ?? "").then((d) => { if (live) { setDoc(d); setRev(d.rev); } }, (x) => live && setErr(String((x as Error).message ?? x)));
-    const off = c.docs.onEdit((p, from) => { if (p === path && from !== paneId) setRev((r) => r + 1); });
+    // another pane's edits reach the editor as Changes (`remote` below); a page changed from outside redraws afresh
+    const off = c.docs.onEdit((p, from, ch) => { if (p === path && from !== paneId && !ch) setRev((r) => r + 1); });
     return () => { live = false; off(); c.docs.release(path); };
     // c.docs, not c: the context is made afresh on every store change (a title typed changes it each key)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c.docs, path, paneId]);
   const edited = useCallback((ch: Change) => c.docs.edited(path, ch, paneId), [c.docs, path, paneId]);
+  // the same page in another pane: each Change it made to the shared session, for this editor to redraw (Editor.remote)
+  const remote = useCallback((apply: (ch: Change) => void) => c.docs.onEdit((p, from, ch) => { if (p === path && from !== paneId && ch) apply(ch); }), [c.docs, path, paneId]);
+  // a phone's 目录: a drawer from the top bar's button, which shows while the page has headings
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [hasOutline, setHasOutline] = useState(false);
+  useEffect(() => { setOutlineOpen(false); }, [path]);
   const width = s.prefs.pageWidth;
   const rows: MenuRow[] = [
     { label: t("页面设置", "Page Setup"), icon: "page-width", sub: [
@@ -82,12 +89,14 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
     { label: e?.pinned ? t("从“置顶”移除", "Remove from Pinned") : t("添加到“置顶”", "Add to Pinned"), icon: e?.pinned ? "pin-off" : "pin", run: () => void pin(c, path, !e?.pinned) },
     { label: t("新建子文档", "New child page"), icon: "plus", run: () => void make(c, "doc", path) },
     "sep",
-    { label: t("在新窗口中打开", "Open in New Window"), icon: "copy", run: () => window.open(link(c, { t: "doc", path }), "_blank") },
+    // no 在新窗口中打开: docmenu.rs leaves it out on the web and a phone (one window)
     { label: t("创建副本", "Duplicate"), icon: "copy", run: () => void duplicate(c, path) },
     { label: t("存为模板", "Save as Template"), icon: "template", run: () => void saveTemplate(c, path) },
     "sep",
+    // 复制 › as docmenu.rs's (复制为 Markdown; no file paths on the web), and the web's own link
     { label: t("复制", "Copy"), icon: "copy", sub: [
-      { label: t("复制链接", "Copy Link"), run: () => void copyLink(c, { t: "doc", path }) },
+      { label: t("复制为 Markdown", "Copy as Markdown"), icon: "doc-md", shortcut: "⌘ ⇧ C", run: () => void copyMarkdown(c, path) },
+      { label: t("复制链接", "Copy Link"), icon: "link", run: () => void copyLink(c, { t: "doc", path }) },
     ] },
     { label: t("导出", "Export"), icon: "export", sub: [
       { label: t("下载", "Download"), run: () => void download(c, path) },
@@ -101,6 +110,7 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
     { label: t("删除", "Delete"), icon: "bin", destructive: true, run: () => askDelete(c, [path]) },
   ];
   const actions = <>
+    {c.ui.narrow && hasOutline && <Act icon="catalogue-list" label={t("目录", "Outline")} onClick={() => setOutlineOpen((o) => !o)} selected={outlineOpen} testid="open-outline" />}
     <ActMenu icon="plus" label={t("新建", "New")} rows={createRows(c, e?.parent ?? s.root(path)?.path ?? path, { newTab: !c.ui.narrow })} testid="doc-new" />
     <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} testid="open-search" />
     <ActMenu icon="ellipsis" label={t("更多", "More")} rows={rows} testid="doc-more" width="lg" />
@@ -113,7 +123,8 @@ function PageView({ path, paneFirst, paneId }: { path: Path; paneFirst: boolean;
       <div className={cn("q-scroll relative min-h-0 flex-1 overflow-y-auto", `q-width-${width}`)} data-testid="doc-scroll">
         {err ? <div className="p-10 text-[14px] text-[var(--q-text-caption)]">{t("无法打开这篇文档", "Couldn't open this document")}: {err}</div>
           : !doc ? <div className="flex h-40 items-center justify-center"><Spinner /></div>
-          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited} />
+          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited} remote={remote}
+              outlineOpen={outlineOpen} onOutlineOpen={setOutlineOpen} onOutlineAvailable={setHasOutline} />
           : <ThumbBlockView session={doc.session} path={path} />}
       </div>
     </div>

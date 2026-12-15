@@ -16,7 +16,8 @@ const tree = () => p.getByTestId("tree-row").allInnerTexts();
 const row = (text) => p.getByTestId("tree-row").filter({ hasText: text }).first();
 
 await p.goto(`${URL}/?fresh=1&lang=zh`);
-await p.getByTestId("tree").waitFor(); await wait(1500);
+// the guides come over the network on a deployed site: wait for them, not a fixed time
+await p.getByTestId("tree").waitFor(); await row("欢迎使用 Quiet").waitFor({ timeout: 60000 }).catch(() => {}); await wait(500);
 ok("sidebar lists the top level", (await tree()).join("|").includes("欢迎使用 Quiet"), (await tree()).join(" | "));
 
 // URL routing: a folder, a document, settings, back and forward.

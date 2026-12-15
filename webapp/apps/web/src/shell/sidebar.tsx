@@ -89,7 +89,7 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <div data-row-path={path} data-row-heading="1" data-testid="root-heading"
-            className={cn("group relative flex cursor-default items-center pl-2", ROW, selected || lit ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
+            className={cn("group relative flex cursor-default items-center pl-1.5", ROW, selected || lit ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
             onClick={(e) => s.open({ t: "folder", path }, { newTab: e.metaKey || e.ctrlKey })} onAuxClick={(e) => e.button === 1 && s.open({ t: "folder", path }, { newTab: true, background: true })}>
             {c.ui.renaming === path ? <RenameField path={path} title={root.name} heading /> : <>
               <span className="min-w-0 shrink truncate pl-0.5 text-[length:var(--ui-font)] leading-[30px] font-semibold text-[var(--q-sidebar-section)]">{root.name}</span>
@@ -207,7 +207,7 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
           {renaming ? <RenameField path={e.path} title={e.title} /> :
             <span className={cn("min-w-0 flex-1 truncate pl-[9px] text-[length:var(--ui-font)] leading-[30px] transition-[margin]", selected ? "text-[var(--q-sidebar-text-on)]" : "text-[var(--q-sidebar-text)]",
               menu ? (folder ? "mr-[52px]" : "mr-7") : folder ? "group-hover:mr-[52px]" : "group-hover:mr-7", selected && !folder && "mr-7")}>{e.title || t("未命名", "Untitled")}</span>}
-          {!renaming && <RowButtons path={e.path} folder={folder} menuOpen={menu} setMenu={setMenu} visible={selected && !folder} />}
+          {!renaming && <RowButtons path={e.path} folder={folder} menuOpen={menu} setMenu={setMenu} />}
         </div>
       </ContextMenuTrigger>
       <MenuRows kind="context" rows={rowRows(c, e.path)} />

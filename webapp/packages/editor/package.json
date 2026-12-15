@@ -12,6 +12,7 @@
     "test:e2e": "node tests/run.mjs"
   },
   "dependencies": {
+    "@floating-ui/react-dom": "^2.1.9",
     "@quiet/core": "*",
     "@quiet/backend": "*",
     "@quiet/blocks": "*",

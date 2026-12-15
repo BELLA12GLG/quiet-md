@@ -23,7 +23,7 @@ function once(engine: Engine | null) {
   installLater(slots);
 }
 
-export function EditorSlot({ session, path, dark, look, onChange, rev }: EditorSlotProps) {
+export function EditorSlot({ session, path, dark, look, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable }: EditorSlotProps) {
   const c = useCtx();
   once(c.engine ?? c.docs.engineNow);
   const s = c.store;
@@ -31,6 +31,7 @@ export function EditorSlot({ session, path, dark, look, onChange, rev }: EditorS
   // the latest context by ref: it is made afresh on every store change, and new hooks would redraw the
   // editor under the caret (a title typed changes the store on each key)
   const cur = useRef(c); cur.current = c;
+  const pinned = s.prefs.outlinePinned.includes(path);
   const hooks: EditorHooks = useMemo(() => ({
     openDoc: (id) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}` }),
     docTitle: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.title ?? null,
@@ -44,13 +45,18 @@ export function EditorSlot({ session, path, dark, look, onChange, rev }: EditorS
     subPages: () => s.children(path).map((e) => ({ id: e.path, title: e.title, icon: e.icon })),
     user: s.prefs.name || undefined,
     toast: (m, kind = "info", action) => toast(m, action ? { action: { label: action.label, onClick: action.run } } : {}, kind),
-  }), [s, path, root, s.prefs.name]);
+    // 目录: on the left, as the desktop's (it has no setting for the side); folded to its button unless pinned
+    outline: "left",
+    outlinePinned: pinned,
+    onOutlinePinned: (p) => s.setPrefs((x) => { x.outlinePinned = [...x.outlinePinned.filter((q) => q !== path), ...(p ? [path] : [])]; }),
+    outlineOpen, onOutlineOpen, onOutlineAvailable,
+  }), [s, path, root, s.prefs.name, pinned, outlineOpen, onOutlineOpen, onOutlineAvailable]);
   const lang = getLang() === "zh" ? "zh-CN" : getLang();
   // The same element while nothing it shows changed: the shell renders afresh on every store change
   // (a title typed changes the store on each key), and a render of the editor from above writes its
   // text nodes again, the caret going back to the line's start.
-  return useMemo(() => <Editor session={session} backend={c.backend} docPath={path} dark={dark} look={look} lang={lang} hooks={hooks} onChange={onChange} />,
+  return useMemo(() => <Editor session={session} backend={c.backend} docPath={path} dark={dark} look={look} lang={lang} hooks={hooks} onChange={onChange} remote={remote} />,
     // rev: another pane changed this page, drawn afresh here
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [session, c.backend, path, dark, look, lang, hooks, onChange, rev]);
+    [session, c.backend, path, dark, look, lang, hooks, onChange, remote, rev]);
 }

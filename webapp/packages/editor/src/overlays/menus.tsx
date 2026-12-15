@@ -1,8 +1,8 @@
 // The handle's block menu, the slash menu, the colour panel and the link field.
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { BlockId, Op, RenderBlock } from "@quiet/core";
 import type { EditorApi } from "../api";
-import { Icon, MenuItem, MenuLabel, MenuSep, Popover, type Anchor } from "../ui";
+import { DrillIn, Icon, MenuItem, MenuLabel, MenuSep, Popover, type Anchor, type HangOn } from "../ui";
 import { t } from "../strings";
 import { ALIGNS, HUES, SLASH_BASIC, SLASH_GROUPS, TURN_INTO, type Action } from "./actions";
 import { kindIcon } from "../blocks";
@@ -25,12 +25,34 @@ function TurnGrid({ api, current, onDone }: { api: EditorApi; current?: RenderBl
   );
 }
 
+/** A row's submenu (design::beside): off the whole menu's right edge by 4, its first row level with the
+ *  row, on the left when the right has no room, so it never covers the menu. The pointer crossing
+ *  the gap keeps it open a moment. */
+/** A row's submenu (design::beside): off the whole menu's right edge by 4, its first row level with the
+ *  row, on the left when the right has no room, so it never covers the menu; the pointer crossing
+ *  the gap keeps it open a moment. Where neither side has room (a phone) a tap shows it in the
+ *  menu's place, with a row back (DrillIn). */
+const SUB_W = 200;
 function Sub({ label, icon, children }: { label: string; icon: string; children: ReactNode }) {
-  const [open, setOpen] = useState<Anchor | null>(null);
+  const [open, setOpen] = useState<(Anchor & { dark: boolean; look?: string }) | null>(null);
+  const drill = useContext(DrillIn);
+  const timer = useRef(0);
+  const stay = () => clearTimeout(timer.current);
+  const leave = () => { stay(); timer.current = window.setTimeout(() => setOpen(null), 200) };
+  useEffect(() => stay, []);
+  const beside = (row: HTMLElement) => {
+    const menu = (row.closest(".q-pop") ?? row).getBoundingClientRect();
+    if (menu.right + 4 + SUB_W > innerWidth - 8 && menu.left - 4 - SUB_W < 8) return false;
+    const r = row.getBoundingClientRect(), theme = row.closest<HTMLElement>(".q-editor-portal")?.dataset;
+    stay();
+    setOpen({ left: menu.left, right: menu.right, top: r.top - 4, bottom: r.top - 4, dark: theme?.theme === "dark", look: theme?.docTheme });
+    return true;
+  };
   return (
-    <div onMouseEnter={e => { const r = e.currentTarget.getBoundingClientRect(); setOpen({ left: r.left, right: r.right, top: r.top - 4, bottom: r.bottom }) }} onMouseLeave={() => setOpen(null)}>
+    <div onPointerEnter={e => { if (e.pointerType === "mouse") beside(e.currentTarget) }} onPointerLeave={e => { if (e.pointerType === "mouse") leave() }}
+      onClick={e => { if (!beside(e.currentTarget)) drill?.({ label: t(label), body: children }) }}>
       <MenuItem icon={icon} label={t(label)} sub active={!!open} />
-      {open && <Popover anchor={open} side="right" offset={0} width={200} dark={undefined}>{children}</Popover>}
+      {open && <Popover anchor={open} side="right" align="start" offset={4} fallback={["left-start"]} width={SUB_W} className="q-sub-pop" onPointerEnter={stay} onPointerLeave={leave} dark={open.dark} look={open.look}>{children}</Popover>}
     </div>
   );
 }
@@ -59,7 +81,7 @@ export function ColorPanel({ api, onDone }: { api: EditorApi; onDone: () => void
 }
 
 /** The menu a block's handle opens (overlays.rs:898-1045). */
-export function BlockMenu({ api, ids, anchor, onClose }: { api: EditorApi; ids: BlockId[]; anchor: Anchor; onClose: () => void }) {
+export function BlockMenu({ api, ids, anchor, onClose }: { api: EditorApi; ids: BlockId[]; anchor: HangOn; onClose: () => void }) {
   // drawn again when its block changes (a switch flipped with the menu open)
   useSyncExternalStore(l => api.subscribe(ids[0]!, l), () => api.store.version(ids[0]!));
   const b = api.session.block(ids[0]!);
@@ -159,7 +181,7 @@ export function slashItems(query: string) {
   return { q, basic, groups, flat: [...basic, ...groups.flatMap(g => g.items)] };
 }
 
-export function SlashMenu({ api, anchor, query, onPick, onClose, index, setIndex }: { api: EditorApi; anchor: Anchor; query: string; onPick: (a: Action) => void; onClose: () => void; index: number; setIndex: (i: number) => void }) {
+export function SlashMenu({ api, anchor, query, onPick, onClose, index, setIndex }: { api: EditorApi; anchor: HangOn; query: string; onPick: (a: Action) => void; onClose: () => void; index: number; setIndex: (i: number) => void }) {
   const { q, basic, groups, flat } = useMemo(() => slashItems(query), [query]);
   useEffect(() => { if (!flat.length) onClose() }, [flat.length]);
   if (!flat.length) return null;
@@ -192,7 +214,7 @@ function Row({ a, on, pick, hover }: { a: Action; on: boolean; pick: (a: Action)
   return <div onMouseEnter={hover}><MenuItem icon={a.icon} iconColor={a.color} label={t(a.label)} active={on} onSelect={() => pick(a)} /></div>;
 }
 
-export function LinkField({ api, anchor, initial, onClose }: { api: EditorApi; anchor: Anchor; initial: string; onClose: () => void }) {
+export function LinkField({ api, anchor, initial, onClose }: { api: EditorApi; anchor: HangOn; initial: string; onClose: () => void }) {
   const [v, setV] = useState(initial);
   return (
     <Popover anchor={anchor} side="bottom" align="start" width={320} onClose={onClose} dark={api.dark} look={api.look}>

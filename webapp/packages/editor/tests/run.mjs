@@ -16,7 +16,7 @@ async function page(doc, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 1440, height: 900 }, deviceScaleFactor: 2, permissions: ["clipboard-read", "clipboard-write"] });
   const p = await ctx.newPage();
   p.on("pageerror", e => { console.log("  pageerror:", e.message); failed++ });
-  await p.goto(`${base}?doc=${doc}${opts.dark ? "&dark=1" : ""}`);
+  await p.goto(`${base}?doc=${doc}${opts.dark ? "&dark=1" : ""}${opts.q ? "&" + opts.q : ""}`);
   await p.waitForSelector(".q-root");
   return p;
 }
@@ -25,8 +25,15 @@ const sel = p => p.evaluate(() => window.__q.session.selection());
 /** Click at the end of the text of the block whose text contains `text`. */
 async function clickEnd(p, text) {
   const el = p.locator("[data-text]", { hasText: text }).last();
-  await el.scrollIntoViewIfNeeded();
-  const box = await el.boundingBox();
+  // a long document's blocks lay out as they come into view (content-visibility), the target moving
+  // under the scroll: again until it stays put
+  let box = null;
+  for (let i = 0; i < 10; i++) {
+    await el.scrollIntoViewIfNeeded(); await p.waitForTimeout(50);
+    const b = await el.boundingBox();
+    if (box && b && Math.abs(b.y - box.y) < 1 && b.y >= 0 && b.y + b.height <= (p.viewportSize()?.height ?? 900)) { box = b; break }
+    box = b;
+  }
   await p.mouse.click(box.x + box.width - 1, box.y + box.height / 2);
   await p.keyboard.press("End");
 }
@@ -45,6 +52,184 @@ await check("typing into an empty document", async () => {
   const s = await sel(p);
   expect(s.head.offset === 8, JSON.stringify(s));
   if (shots) await p.screenshot({ path: `${shots}/type.png` });
+});
+
+await check("a parent re-rendering on every key (fresh hooks and onChange): caret, selection and composition hold", async () => {
+  const p = await page("empty", { q: "rerender=1" });
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("Hello world", { delay: 15 });
+  let x = await xml(p), s = await sel(p);
+  expect(x.includes("<p>Hello world</p>"), x);
+  expect(s.head.offset === 11, "caret after English " + JSON.stringify(s));
+  // Chinese through the browser's own composition (CDP: compositionstart/update/end, as an IME)
+  const cdp = await p.context().newCDPSession(p);
+  for (const [steps, word] of [[["n", "ni", "ni h", "ni ha", "ni hao"], "你好"], [["s", "shi", "shi j", "shi jie"], "世界"]]) {
+    for (const t of steps) { await cdp.send("Input.imeSetComposition", { text: t, selectionStart: t.length, selectionEnd: t.length }); await p.waitForTimeout(15) }
+    await cdp.send("Input.insertText", { text: word });
+    await p.waitForTimeout(30);
+  }
+  await p.keyboard.type("abc", { delay: 15 });
+  x = await xml(p); s = await sel(p);
+  expect(x.includes("<p>Hello world你好世界abc</p>"), x);
+  expect(s.head.offset === 18 && s.anchor.offset === 18, "caret after Chinese " + JSON.stringify(s));
+  // the DOM caret agrees with the core's
+  expect(await p.evaluate(() => { const r = getSelection().getRangeAt(0); const pre = document.createRange(); pre.selectNodeContents(r.startContainer.parentElement.closest("[data-text]")); pre.setEnd(r.startContainer, r.startOffset); return pre.toString().length }) === 18, "DOM caret");
+  // a selection survives the re-renders and typing replaces it
+  for (let i = 0; i < 3; i++) { await p.keyboard.press("Shift+ArrowLeft"); await p.waitForTimeout(40) }
+  s = await sel(p);
+  expect(s.anchor.offset === 18 && s.head.offset === 15, "selection " + JSON.stringify(s));
+  await p.keyboard.type("!", { delay: 15 });
+  x = await xml(p);
+  expect(x.includes("<p>Hello world你好世界!</p>"), x);
+  // composing over the middle of a line
+  for (let i = 0; i < 5; i++) { await p.keyboard.press("ArrowLeft"); await p.waitForTimeout(40) }
+  for (const t of ["z", "zh", "zho", "zhon", "zhong"]) { await cdp.send("Input.imeSetComposition", { text: t, selectionStart: t.length, selectionEnd: t.length }); await p.waitForTimeout(15) }
+  await cdp.send("Input.insertText", { text: "中" });
+  await p.keyboard.type("x", { delay: 15 });
+  x = await xml(p); s = await sel(p);
+  expect(x.includes("<p>Hello world中x你好世界!</p>"), x);
+  expect(s.head.offset === 13, "caret mid-line " + JSON.stringify(s));
+  const renders = await p.evaluate(() => window.__renders);
+  expect(renders > 30, "the parent re-rendered only " + renders + " times");
+});
+
+await check("the outline (文档目录): rows, jump, scroll-spy, fold, pin, float, drawer, a section dragged", async () => {
+  const p = await page("welcome-zh");
+  const rows = () => p.locator(".q-cat-row .q-cat-label").allTextContents();
+  // folded to its button by default (meta catalogue_closed defaults to true), the button where the desktop has it
+  expect(await p.locator(".q-cat-row").count() === 0, "open by default");
+  const pinAt = await p.evaluate(() => { const e = document.querySelector(".q-editor").getBoundingClientRect(), s = document.querySelector(".q-cat-pin svg").getBoundingClientRect(); return s.left - e.left });
+  expect(pinAt === 18, "icon at " + pinAt);
+  await p.click(".q-cat-pin"); await p.waitForTimeout(100);
+  let r = await rows();
+  expect(r[0] === "欢迎使用 Quiet" && r.includes("认识界面") && r.includes("斜杠命令"), JSON.stringify(r));
+  // pinned: the column moves over, clear of the outline
+  const catR = await p.evaluate(() => document.querySelector(".q-cat-list").getBoundingClientRect().right);
+  const textL = await p.evaluate(() => document.querySelector(".q-title").getBoundingClientRect().left);
+  expect(textL >= catR + 40, `column ${textL} beside outline ${catR}`);
+  // jump: the heading at the top, its row current
+  await p.locator(".q-cat-row", { hasText: "值得记住的快捷键" }).click();
+  await p.waitForTimeout(500);
+  const top = await p.evaluate(() => [...document.querySelectorAll(".q-heading")].find(h => h.textContent.includes("值得记住的快捷键")).getBoundingClientRect().top);
+  expect(top >= 0 && top < 60, "heading at " + top);
+  expect(await p.locator(".q-cat-row.q-on").textContent() === "值得记住的快捷键", "current row " + await p.locator(".q-cat-row.q-on").textContent());
+  // scroll-spy: back at the top the title is current
+  await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(300);
+  expect((await p.locator(".q-cat-row.q-on").textContent()).includes("欢迎使用"), "spy");
+  // fold a row of the outline: its subheadings go, the page keeps them
+  await p.locator(".q-cat-row", { hasText: "三种书写方式" }).hover();
+  await p.locator(".q-cat-row", { hasText: "三种书写方式" }).locator(".q-cat-fold").click();
+  r = await rows();
+  expect(!r.includes("斜杠命令") && r.includes("浏览指南"), JSON.stringify(r));
+  // the pin: folded to its button, the column centred again
+  await p.click(".q-cat-pin"); await p.waitForTimeout(100);
+  expect(await p.locator(".q-cat-row").count() === 0, "rows after unpinning");
+  const centred = await p.evaluate(() => { const e = document.querySelector(".q-editor").getBoundingClientRect(), t = document.querySelector(".q-root").getBoundingClientRect(); return Math.abs((t.left - e.left) - (e.right - t.right)) < 2 });
+  expect(centred, "column centred");
+  await p.click(".q-cat-pin");
+  // too narrow beside it: it floats over the text
+  await p.setViewportSize({ width: 760, height: 800 }); await p.waitForTimeout(200);
+  expect(await p.locator(".q-cat.q-cat-float").count() === 1, "floating");
+  // a phone: no button in the page; the drawer opens from the shell (hooks.outlineOpen)
+  await p.setViewportSize({ width: 390, height: 800 }); await p.waitForTimeout(200);
+  expect(await p.locator(".q-cat-pin").count() === 0 && await p.locator(".q-cat-drawer").count() === 0, "phone: nothing in the page");
+  await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(200);
+  // drag 笔记完全属于你 before 认识界面: its section moves, one undo puts it back
+  const order = () => p.evaluate(() => [...document.querySelectorAll(".q-root > .q-blocks > .q-heading")].map(h => h.textContent.trim()));
+  const before = await order();
+  const from = await p.locator(".q-cat-row", { hasText: "笔记完全属于你" }).boundingBox();
+  const to = await p.locator(".q-cat-row", { hasText: "认识界面" }).boundingBox();
+  await p.mouse.move(from.x + 30, from.y + 10); await p.mouse.down();
+  await p.mouse.move(from.x + 30, from.y - 20, { steps: 4 });
+  await p.mouse.move(to.x + 30, to.y + 3, { steps: 6 });
+  expect(await p.locator(".q-cat-drop").count() === 1, "drop line");
+  await p.mouse.up(); await p.waitForTimeout(200);
+  const after = await order();
+  expect(after.indexOf("笔记完全属于你") === after.indexOf("认识界面") - 1 && after.length === before.length, JSON.stringify(after));
+  await p.click(".q-root .q-text >> nth=1");
+  await p.keyboard.press(`${mod}+z`); await p.waitForTimeout(200);
+  expect(JSON.stringify(await order()) === JSON.stringify(before), "undo " + JSON.stringify(await order()));
+  if (shots) await p.screenshot({ path: `${shots}/outline.png` });
+});
+
+await check("full-width punctuation after a Latin letter: 1/8 em before it (CoreText), the caret and typing across it", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("Quiet。好", { delay: 20 });
+  for (const key of ["ArrowLeft", "ArrowRight", "Enter", "ArrowUp"]) { await p.keyboard.press(key); await p.waitForTimeout(50) }
+  const k = p.locator(".q-blocks .q-kern").first();
+  expect(await k.count() === 1 && (await k.textContent()).startsWith("。"), "no .q-kern");
+  const ml = await k.evaluate(e => getComputedStyle(e).marginLeft);
+  expect(ml === "2px", "margin " + ml);
+  // the caret across it: End, two left (between 。 and 好 then between t and 。), type
+  await p.keyboard.press("End"); await p.waitForTimeout(30);
+  for (let i = 0; i < 2; i++) { await p.keyboard.press("ArrowLeft"); await p.waitForTimeout(30) }
+  await p.keyboard.type("s", { delay: 20 });
+  let x = await xml(p);
+  expect(x.includes("<p>Quiets。好</p>"), x);
+  let s = await sel(p);
+  expect(s.head.offset === 6, JSON.stringify(s));
+  await p.keyboard.press("ArrowRight"); await p.waitForTimeout(30); await p.keyboard.type("x", { delay: 20 });
+  x = await xml(p);
+  expect(x.includes("<p>Quiets。x好</p>"), x);
+  // a selection over it
+  await p.keyboard.press("Shift+ArrowLeft"); await p.keyboard.press("Shift+ArrowLeft"); await p.waitForTimeout(30);
+  s = await sel(p);
+  expect(s.anchor.offset === 8 && s.head.offset === 6, JSON.stringify(s));
+});
+
+await check("Home / End: the line's start / end in the title and the body, Shift extends, a wrapped line's own", async () => {
+  const p = await page("empty");
+  await p.click(".q-title-row"); await p.keyboard.type("Title text", { delay: 10 });
+  await p.keyboard.press(`${mod}+ArrowUp`); await p.keyboard.press("End"); await p.waitForTimeout(50);
+  let s = await sel(p);
+  expect(s.head.block === 0 && s.head.offset === 10, "title End " + JSON.stringify(s));
+  await p.keyboard.type("!"); await p.keyboard.press("Home"); await p.waitForTimeout(50);
+  s = await sel(p);
+  expect(s.head.offset === 0, "title Home " + JSON.stringify(s));
+  await p.keyboard.press("Shift+End"); await p.waitForTimeout(50);
+  s = await sel(p);
+  expect(s.anchor.offset === 0 && s.head.offset === 11, "title Shift+End " + JSON.stringify(s));
+  // the body: a paragraph that wraps; End stops at the end of the caret's visual line
+  await p.keyboard.press("End"); await p.keyboard.press("ArrowDown"); await p.waitForTimeout(50);
+  await p.keyboard.type("word ".repeat(60).trim(), { delay: 0 });
+  await p.keyboard.press("ArrowUp"); await p.waitForTimeout(30); // the line above the last
+  await p.keyboard.press("End"); await p.waitForTimeout(50);
+  s = await sel(p);
+  const len = "word ".repeat(60).trim().length;
+  expect(s.head.block !== 0 && s.head.offset > 20 && s.head.offset < len, "body End " + JSON.stringify(s));
+  const end1 = s.head.offset;
+  await p.keyboard.press("Shift+Home"); await p.waitForTimeout(50);
+  s = await sel(p);
+  expect(s.anchor.offset === end1 && s.head.offset > 0 && s.head.offset < end1, "body Shift+Home (this line's start) " + JSON.stringify(s));
+  expect((await xml(p)).includes("<title>Title text!</title>"), await xml(p));
+});
+
+await check("a second pane on the same session (remote): it shows the other's edits, keeps its own caret, tells no onChange back", async () => {
+  const p = await page("empty", { q: "split=1" });
+  const pane = i => p.locator(`[data-pane="${i}"]`);
+  await pane(0).locator(".q-blocks [data-text]").first().click();
+  await p.keyboard.type("Hello ZZ", { delay: 20 });
+  await p.keyboard.press("Enter"); await p.keyboard.type("second", { delay: 20 });
+  await p.waitForTimeout(100);
+  let b = await pane(1).locator(".q-blocks [data-text]").allTextContents();
+  expect(b[0] === "Hello ZZ" && b[1] === "second", JSON.stringify(b));
+  // the title, then B types: A shows it, and A's text stays
+  await pane(0).locator(".q-title-row").click(); await p.keyboard.type("T", { delay: 20 });
+  expect((await pane(1).locator(".q-title").textContent()) === "T", "title in B");
+  await pane(1).locator(".q-blocks [data-text]").nth(1).click();
+  await p.keyboard.press("End"); await p.keyboard.type("!", { delay: 20 }); await p.waitForTimeout(100);
+  const a = await pane(0).locator(".q-blocks [data-text]").allTextContents();
+  expect(a[1] === "second!", JSON.stringify(a));
+  // a block split and merged in A: B's list follows
+  await pane(0).locator(".q-blocks [data-text]").first().click(); await p.keyboard.press("End");
+  await p.keyboard.press("Enter"); await p.keyboard.type("mid", { delay: 20 }); await p.waitForTimeout(100);
+  b = await pane(1).locator(".q-blocks [data-text]").allTextContents();
+  expect(JSON.stringify(b) === JSON.stringify(["Hello ZZ", "mid", "second!"]), JSON.stringify(b));
+  // undo in A: B too
+  await p.keyboard.press(`${mod}+z`); await p.waitForTimeout(100);
+  b = await pane(1).locator(".q-blocks [data-text]").allTextContents();
+  expect(!b.includes("mid"), "undo in B " + JSON.stringify(b));
 });
 
 await check("Enter splits, Backspace merges", async () => {
@@ -446,7 +631,7 @@ await check("long document: typing stays fast", async () => {
     return (performance.now() - t0) / 50;
   });
   const x = await xml(p);
-  expect(x.includes("x".repeat(50)), "typed text missing");
+  expect(x.includes("x".repeat(50)), "typed text missing " + (x.match(/dog 200\.[^<]{0,80}/)?.[0] ?? "") + " " + JSON.stringify(await sel(p)));
   console.log(`      ${t.toFixed(2)} ms per keystroke over ${await p.locator("[data-kind]").count()} blocks`);
   expect(t < 16, `${t} ms per key`);
 });
