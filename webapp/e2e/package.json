@@ -1,0 +1,13 @@
+{
+  "name": "quiet-web-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test; node report.mjs",
+    "e2e:raw": "playwright test",
+    "report": "node report.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}
