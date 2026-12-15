@@ -72,9 +72,9 @@ assert.equal(await text(page, 1, 1), "唐纳德·诺曼（改）");
 ok("F2 / double click edit, Esc drops, Tab writes");
 
 // ⌘Z / ⇧⌘Z
-await page.keyboard.press("Meta+z");
+await page.keyboard.press("ControlOrMeta+z");
 assert.equal(await text(page, 1, 1), "唐纳德·诺曼");
-await page.keyboard.press("Meta+Shift+z");
+await page.keyboard.press("ControlOrMeta+Shift+z");
 assert.equal(await text(page, 1, 1), "唐纳德·诺曼（改）");
 ok("undo / redo");
 
