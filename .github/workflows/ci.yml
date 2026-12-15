@@ -17,6 +17,11 @@ on:
     # 07:00 UTC, 03:00 in UTC-4. The agent loop on the maintainer's machine reads it at 10:00.
     - cron: '0 7 * * *'
   workflow_dispatch:
+    inputs:
+      quick:
+        description: Only the quick job (as a push to main runs it), e.g. to try a branch
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,7 +36,7 @@ jobs:
   quick:
     # GitHub appends the matrix values: "quick (Linux clippy, …)"; a skipped run shows just "quick".
     name: quick
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.quick
     runs-on: ${{ matrix.os || 'ubuntu-22.04' }}
     timeout-minutes: 30
     # The iOS entry needs a macOS runner, which GitHub sometimes can't give ("not acquired by Runner … capacity",
@@ -49,6 +54,8 @@ jobs:
             target: x86_64-pc-windows-gnu
           # The website's demo builds the app for wasm32 (web/README.md). No -D warnings: code the web build
           # leaves unused would warn; clippy.toml's panicking std calls are denied in source for wasm32.
+          # Then the web app's engine (crates/web-core), the page's build and the library Worker's (with
+          # SQLite, whose C needs the toolchain's llvm-ar), both with -D warnings.
           - name: Web wasm32 clippy
             target: wasm32-unknown-unknown
           # The Android app (packaging/android): the cfg(target_os = "android") code and vendor/gpui_android.
@@ -66,7 +73,7 @@ jobs:
         run: |
           if [ "${{ matrix.target }}" = aarch64-apple-ios-sim ]; then rustup target add aarch64-apple-ios-sim; exit; fi
           sudo apt-get update
-          if [ "${{ matrix.target }}" = wasm32-unknown-unknown ]; then :
+          if [ "${{ matrix.target }}" = wasm32-unknown-unknown ]; then rustup component add llvm-tools
           elif [ "${{ matrix.target }}" = aarch64-linux-android ]; then sudo apt-get install -y zsh
           elif [ "${{ matrix.target }}" = x86_64-pc-windows-gnu ]; then sudo apt-get install -y gcc-mingw-w64-x86-64
           else sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libfreetype6-dev libwayland-dev libx11-xcb-dev libvulkan-dev libssl-dev; fi
@@ -84,7 +91,13 @@ jobs:
           # mingw on 22.04 targets an old Windows by default; sqlite needs Vista+ APIs (GetTickCount64).
           CFLAGS_x86_64_pc_windows_gnu: -D_WIN32_WINNT=0x0A00
         run: |
-          if [ "${{ matrix.target }}" = wasm32-unknown-unknown ]; then cargo clippy --locked --target wasm32-unknown-unknown --bin quiet_md; exit; fi
+          if [ "${{ matrix.target }}" = wasm32-unknown-unknown ]; then
+            cargo clippy --locked --target wasm32-unknown-unknown --bin quiet_md
+            export AR_wasm32_unknown_unknown="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/llvm-ar"
+            cargo clippy --locked --target wasm32-unknown-unknown -p quiet_web_core -- -D warnings
+            cargo clippy --locked --target wasm32-unknown-unknown -p quiet_web_core --features library -- -D warnings
+            exit
+          fi
           if [ "${{ matrix.target }}" = aarch64-apple-ios-sim ]; then
             IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo clippy --locked --target aarch64-apple-ios-sim -p quiet_md -p fdl_core -- -D warnings; exit
           fi
@@ -98,7 +111,7 @@ jobs:
   # skips when main has not moved since the last nightly that finished.
   gate:
     name: full run gate
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && !inputs.quick
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -367,7 +380,7 @@ jobs:
       - name: Install clippy
         if: steps.filter.outputs.skip != 'true'
         # check.py lints the website's wasm32 build (web/README.md) when the target is installed.
-        run: rustup component add clippy && rustup target add wasm32-unknown-unknown
+        run: rustup component add clippy llvm-tools && rustup target add wasm32-unknown-unknown
 
       - name: Tests, bundled guides and clippy
         if: steps.filter.outputs.skip != 'true'
