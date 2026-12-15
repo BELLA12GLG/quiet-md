@@ -1,0 +1,164 @@
+// The handle's block menu, the slash menu, the colour panel and the link field.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { BlockId, RenderBlock } from "@quiet/core";
+import type { EditorApi } from "../api";
+import { Icon, MenuItem, MenuLabel, MenuSep, Popover, type Anchor } from "../ui";
+import { t } from "../strings";
+import { ALIGNS, HUES, SLASH_BASIC, SLASH_GROUPS, TURN_INTO, type Action } from "./actions";
+import { kindIcon } from "../blocks";
+
+const TEXTUAL = new Set(["text", "heading", "bullet", "ordered", "todo"]);
+
+function TurnGrid({ api, current, onDone }: { api: EditorApi; current?: RenderBlock; onDone: () => void }) {
+  return (
+    <div className="q-turn-grid">
+      {TURN_INTO.map(a => {
+        const on = current && (a.id === current.kind.t || (current.kind.t === "heading" && a.id === `h${current.kind.level}`));
+        return (
+          <button key={a.id} type="button" className={`q-turn${on ? " q-turn-on" : ""}`} title={t(a.label)} aria-label={t(a.label)} onMouseDown={e => e.preventDefault()} onClick={() => { a.run(api); onDone() }}>
+            <Icon name={a.icon} size={16} color={a.color} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Sub({ label, icon, children }: { label: string; icon: string; children: ReactNode }) {
+  const [open, setOpen] = useState<Anchor | null>(null);
+  return (
+    <div onMouseEnter={e => { const r = e.currentTarget.getBoundingClientRect(); setOpen({ left: r.left, right: r.right, top: r.top - 4, bottom: r.bottom }) }} onMouseLeave={() => setOpen(null)}>
+      <MenuItem icon={icon} label={t(label)} sub active={!!open} />
+      {open && <Popover anchor={open} side="right" offset={0} width={200} dark={undefined}>{children}</Popover>}
+    </div>
+  );
+}
+
+export function ColorPanel({ api, onDone }: { api: EditorApi; onDone: () => void }) {
+  const sw = (key: string, style: React.CSSProperties, run: () => void, title: string) => (
+    <button key={key} type="button" className="q-swatch" title={title} style={style} onMouseDown={e => e.preventDefault()} onClick={() => { run(); onDone() }}>A</button>
+  );
+  return (
+    <div className="q-colors">
+      <MenuLabel>{t("字体颜色")}</MenuLabel>
+      <div className="q-swatches">
+        {sw("c-none", { color: "var(--q-text)" }, () => api.exec({ op: "setColor", color: null, bg: undefined as unknown as null }), t("默认"))}
+        {HUES.map(h => sw(`c-${h}`, { color: `var(--q-c-${h})` }, () => api.exec({ op: "setColor", color: h, bg: undefined as unknown as null }), h))}
+      </div>
+      <MenuLabel>{t("背景颜色")}</MenuLabel>
+      <div className="q-swatches">
+        {sw("b-none", { background: "transparent", boxShadow: "inset 0 0 0 1px var(--q-line-border)" }, () => api.exec({ op: "setColor", color: undefined as unknown as null, bg: null }), t("默认"))}
+        {HUES.map(h => sw(`b-${h}`, { background: `var(--q-h-${h})`, color: "transparent" }, () => api.exec({ op: "setColor", color: undefined as unknown as null, bg: `light-${h}` }), h))}
+        <span />
+        {HUES.map(h => sw(`B-${h}`, { background: `var(--q-H-${h})`, color: "transparent" }, () => api.exec({ op: "setColor", color: undefined as unknown as null, bg: h }), h))}
+      </div>
+      <button type="button" className="q-reset" onMouseDown={e => e.preventDefault()} onClick={() => { api.exec({ op: "setColor", color: null, bg: null }); onDone() }}>{t("恢复默认")}</button>
+    </div>
+  );
+}
+
+/** The menu a block's handle opens (overlays.rs:898-1045). */
+export function BlockMenu({ api, ids, anchor, onClose }: { api: EditorApi; ids: BlockId[]; anchor: Anchor; onClose: () => void }) {
+  const b = api.session.block(ids[0]!);
+  const textual = TEXTUAL.has(b.kind.t);
+  const copy = (cut: boolean) => {
+    api.selectBlocks(ids);
+    const c = api.session.copy();
+    if (c) {
+      const item = new ClipboardItem({ "text/plain": new Blob([c.text], { type: "text/plain" }), "text/html": new Blob([`<!--quiet-docxml:${btoa(String.fromCharCode(...new TextEncoder().encode(c.docxml)))}-->${c.html}`], { type: "text/html" }) });
+      void navigator.clipboard?.write([item]).catch(() => navigator.clipboard?.writeText(c.text));
+    }
+    if (cut) api.exec({ op: "backspace" });
+    onClose();
+  };
+  return (
+    <Popover anchor={anchor} side="bottom" align="start" onClose={onClose} width={256} dark={api.dark}>
+      {(textual || b.kind.t === "code" || b.kind.t === "quote" || b.kind.t === "callout") && <><TurnGrid api={api} current={b} onDone={onClose} /><MenuSep /></>}
+      <Sub label={textual ? "缩进和对齐" : "缩进"} icon="indent-increase">
+        {textual && ALIGNS.map(a => <MenuItem key={a.id} icon={a.icon} label={t(a.label)} selected={b.align === a.id} onSelect={() => { api.exec({ op: "setAlign", align: a.id }); onClose() }} />)}
+        {textual && <MenuSep />}
+        <MenuItem icon="indent-increase" label={t("增加缩进")} onSelect={() => { api.exec({ op: "indent" }); onClose() }} />
+        <MenuItem icon="indent-decrease" label={t("减少缩进")} onSelect={() => { api.exec({ op: "outdent" }); onClose() }} />
+      </Sub>
+      {b.kind.t === "code" && <MenuItem icon="list-ordered" label={t("显示行号")} selected={b.kind.lines} onSelect={() => { api.exec({ op: "setBlock", block: b.id, kind: { ...b.kind, lines: !(b.kind as { lines: boolean }).lines } as typeof b.kind }); onClose() }} />}
+      {textual && <Sub label="颜色" icon="palette"><ColorPanel api={api} onDone={onClose} /></Sub>}
+      <MenuSep />
+      <MenuItem icon="scissors" label={t("剪切")} onSelect={() => copy(true)} />
+      <MenuItem icon="copy" label={t("复制")} onSelect={() => copy(false)} />
+      <MenuItem icon="comment" label={t("评论")} onSelect={() => { api.root()?.dispatchEvent(new CustomEvent("q-comment", { detail: { blocks: ids }, bubbles: true })); onClose() }} />
+      <MenuItem icon="trash-2" label={t("删除")} destructive onSelect={() => { api.selectBlocks(ids); api.exec({ op: "backspace" }); onClose() }} />
+      <MenuSep />
+      <Sub label="在下方添加" icon="plus">
+        {[...TURN_INTO.slice(0, 4), ...TURN_INTO.slice(6), ...SLASH_GROUPS[0]!.items.slice(1, 5)].map(a => (
+          <MenuItem key={a.id} icon={a.icon} iconColor={a.color} label={t(a.label)} onSelect={() => {
+            const last = ids[ids.length - 1]!;
+            api.group(() => {
+              api.exec({ op: "select", selection: { anchor: { block: last, offset: 0 }, head: { block: last, offset: 0 } } });
+              api.exec({ op: "insertBlocks", docxml: "<p></p><p></p>" });
+              a.run(api);
+            });
+            onClose();
+          }} />
+        ))}
+      </Sub>
+    </Popover>
+  );
+}
+
+/** "/" menu: a 6-column grid of the basic kinds, then the groups; typing after "/" filters. */
+/** The slash menu's items for a query, in the order ↑ / ↓ walk them. */
+export function slashItems(query: string) {
+  const q = query.trim().toLowerCase();
+  const match = (a: Action) => !q || t(a.label).toLowerCase().includes(q) || a.label.includes(q) || (a.keywords ?? "").includes(q);
+  const basic = SLASH_BASIC.filter(match);
+  const groups = SLASH_GROUPS.map(g => ({ ...g, items: g.items.filter(match) })).filter(g => g.items.length);
+  return { q, basic, groups, flat: [...basic, ...groups.flatMap(g => g.items)] };
+}
+
+export function SlashMenu({ api, anchor, query, onPick, onClose, index, setIndex }: { api: EditorApi; anchor: Anchor; query: string; onPick: (a: Action) => void; onClose: () => void; index: number; setIndex: (i: number) => void }) {
+  const { q, basic, groups, flat } = useMemo(() => slashItems(query), [query]);
+  useEffect(() => { if (!flat.length) onClose() }, [flat.length]);
+  if (!flat.length) return null;
+  let n = basic.length;
+  return (
+    <Popover anchor={anchor} side="bottom" align="start" width={256} onClose={onClose} className="q-slash" dark={api.dark}>
+      {basic.length > 0 && <>
+        <MenuLabel>{t("基础")}</MenuLabel>
+        {q ? basic.map((a, i) => <Row key={a.id} a={a} on={index === i} pick={onPick} hover={() => setIndex(i)} />) : (
+          <div className="q-slash-grid">
+            {basic.map((a, i) => (
+              <button key={a.id} type="button" className={`q-turn${index === i ? " q-turn-on" : ""}`} title={t(a.label)} aria-label={t(a.label)} onMouseEnter={() => setIndex(i)} onMouseDown={e => e.preventDefault()} onClick={() => onPick(a)}>
+                <Icon name={a.icon} size={16} color={a.color} />
+              </button>
+            ))}
+          </div>
+        )}
+      </>}
+      {groups.map(g => (
+        <div key={g.title}>
+          <MenuSep />
+          <MenuLabel>{t(g.title)}</MenuLabel>
+          {g.items.map(a => { const i = n++; return <Row key={a.id} a={a} on={index === i} pick={onPick} hover={() => setIndex(i)} /> })}
+        </div>
+      ))}
+    </Popover>
+  );
+}
+function Row({ a, on, pick, hover }: { a: Action; on: boolean; pick: (a: Action) => void; hover: () => void }) {
+  return <div onMouseEnter={hover}><MenuItem icon={a.icon} iconColor={a.color} label={t(a.label)} active={on} onSelect={() => pick(a)} /></div>;
+}
+
+export function LinkField({ api, anchor, initial, onClose }: { api: EditorApi; anchor: Anchor; initial: string; onClose: () => void }) {
+  const [v, setV] = useState(initial);
+  return (
+    <Popover anchor={anchor} side="bottom" align="start" width={320} onClose={onClose} dark={api.dark}>
+      <form className="q-link-form" onSubmit={e => { e.preventDefault(); api.exec({ op: "setLink", href: v.trim() ? (/^[a-z]+:|^#|^\//i.test(v.trim()) ? v.trim() : `https://${v.trim()}`) : null }); onClose(); api.focus() }}>
+        <Icon name="link" size={16} />
+        <input autoFocus className="q-link-input" placeholder={t("粘贴或输入链接")} value={v} onChange={e => setV(e.target.value)} onKeyDown={e => { if (e.key === "Escape") { onClose(); api.focus() } }} />
+        {initial && <button type="button" className="q-tb" aria-label={t("取消链接")} title={t("取消链接")} onClick={() => { api.exec({ op: "setLink", href: null }); onClose(); api.focus() }}><Icon name="x" size={16} /></button>}
+      </form>
+    </Popover>
+  );
+}
+
+export function handleIcon(b: RenderBlock) { return kindIcon(b.kind) }

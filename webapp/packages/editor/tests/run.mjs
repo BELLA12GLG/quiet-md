@@ -1,0 +1,275 @@
+// Interaction checks on the playground, headless and serial: node tests/run.mjs [baseUrl] [shotsDir]
+// Each case starts from a fresh page, drives the keyboard / pointer and checks the document the
+// session serializes (DocxXML) plus the DOM; failures print and set the exit code.
+import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const base = process.argv[2] ?? "http://localhost:5193/";
+const shots = process.argv[3] ?? null;
+if (shots) mkdirSync(shots, { recursive: true });
+const mod = process.platform === "darwin" ? "Meta" : "Control";
+const browser = await chromium.launch();
+let failed = 0;
+
+async function page(doc, opts = {}) {
+  const ctx = await browser.newContext({ viewport: opts.viewport ?? { width: 1440, height: 900 }, deviceScaleFactor: 2, permissions: ["clipboard-read", "clipboard-write"] });
+  const p = await ctx.newPage();
+  p.on("pageerror", e => { console.log("  pageerror:", e.message); failed++ });
+  await p.goto(`${base}?doc=${doc}${opts.dark ? "&dark=1" : ""}`);
+  await p.waitForSelector(".q-root");
+  return p;
+}
+const xml = p => p.evaluate(() => window.__q.serialize());
+const sel = p => p.evaluate(() => window.__q.session.selection());
+/** Click at the end of the text of the block whose text contains `text`. */
+async function clickEnd(p, text) {
+  const el = p.locator("[data-text]", { hasText: text }).last();
+  const box = await el.boundingBox();
+  await p.mouse.click(box.x + box.width - 1, box.y + box.height / 2);
+  await p.keyboard.press("End");
+}
+async function check(name, f) {
+  try { await f(); console.log("ok  ", name) } catch (e) { failed++; console.log("FAIL", name, "\n     ", e.message) }
+}
+function expect(cond, msg) { if (!cond) throw new Error(msg) }
+
+await check("typing into an empty document", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("Hello 世界");
+  const x = await xml(p);
+  expect(x.includes("<p>Hello 世界</p>"), x);
+  const s = await sel(p);
+  expect(s.head.offset === 8, JSON.stringify(s));
+  if (shots) await p.screenshot({ path: `${shots}/type.png` });
+});
+
+await check("Enter splits, Backspace merges", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("abcdef");
+  for (let i = 0; i < 3; i++) await p.keyboard.press("ArrowLeft");
+  await p.keyboard.press("Enter");
+  let x = await xml(p);
+  expect(x.includes("<p>abc</p>") && x.includes("<p>def</p>"), x);
+  await p.keyboard.type("X");
+  x = await xml(p);
+  expect(x.includes("<p>Xdef</p>"), "caret after Enter: " + x);
+  await p.keyboard.press("ArrowLeft");
+  await p.keyboard.press("Backspace");
+  x = await xml(p);
+  expect(x.includes("<p>abcXdef</p>"), x);
+});
+
+await check("Markdown shortcuts: # , - , [] , 1. ", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("# Title one");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("- item");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("next");
+  await p.keyboard.press("Enter");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("[] task");
+  await p.keyboard.press("Enter");
+  await p.keyboard.press("Backspace");
+  await p.keyboard.type("1. one");
+  const x = await xml(p);
+  expect(x.includes("<h1>Title one</h1>"), x);
+  expect(/<ul>\s*<li>item<\/li>\s*<li>next<\/li>\s*<\/ul>/.test(x), x);
+  expect(x.includes(`<checkbox done="false">task</checkbox>`), x);
+  expect(/<ol>\s*<li>one<\/li>/.test(x), x);
+  if (shots) await p.screenshot({ path: `${shots}/markdown.png` });
+});
+
+await check("select across blocks and delete", async () => {
+  const p = await page("writing-zh");
+  const a = p.locator("[data-text]", { hasText: "Quiet 支持九级标题" }).first();
+  const b = p.locator("[data-text]", { hasText: "下面是几个示例" }).first();
+  const ba = await a.boundingBox(), bb = await b.boundingBox();
+  await p.mouse.move(ba.x + 40, ba.y + 8);
+  await p.mouse.down();
+  await p.mouse.move(bb.x + 30, bb.y + 8, { steps: 8 });
+  await p.mouse.up();
+  const s = await sel(p);
+  expect(s.anchor.block !== s.head.block, "selection should span blocks: " + JSON.stringify(s));
+  await p.keyboard.press("Backspace");
+  const x = await xml(p);
+  expect(!x.includes("<h2>标题层级</h2>"), "the heading between should be gone");
+  expect(!x.includes("Quiet 支持九级标题。一般"), "start of first block cut: " + x.slice(0, 400));
+  if (shots) await p.screenshot({ path: `${shots}/cross-delete.png` });
+});
+
+await check("bold with ⌘B, undo, redo", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("make bold");
+  await p.keyboard.down("Shift");
+  for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowLeft");
+  await p.keyboard.up("Shift");
+  await p.keyboard.press(`${mod}+b`);
+  let x = await xml(p);
+  expect(x.includes("<p>make <b>bold</b></p>"), x);
+  expect(await p.locator(".q-toolbar").count() === 1, "format bar should show over a selection");
+  if (shots) await p.screenshot({ path: `${shots}/bold-toolbar.png` });
+  await p.keyboard.press(`${mod}+z`);
+  x = await xml(p);
+  expect(x.includes("<p>make bold</p>"), "undo: " + x);
+  await p.keyboard.press(`${mod}+Shift+z`);
+  x = await xml(p);
+  expect(x.includes("<b>bold</b>"), "redo: " + x);
+  // typing after bold text continues bold
+  await p.keyboard.press("End");
+  await p.keyboard.type("er");
+  x = await xml(p);
+  expect(x.includes("<b>bolder</b>"), x);
+});
+
+await check("headings and lists by keyboard", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("heading");
+  await p.keyboard.press(`${mod}+Alt+2`);
+  let x = await xml(p);
+  expect(x.includes("<h2>heading</h2>"), x);
+  await p.keyboard.press(`${mod}+Alt+2`);
+  x = await xml(p);
+  expect(x.includes("<p>heading</p>"), "toggle back: " + x);
+  await p.keyboard.press(`${mod}+Shift+8`);
+  x = await xml(p);
+  expect(x.includes("<li>heading</li>"), x);
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("child");
+  await p.keyboard.press("Tab");
+  x = await xml(p);
+  expect(/<li>heading\s*<ul>\s*<li>child<\/li>/.test(x), "indent: " + x);
+  await p.keyboard.press("Shift+Tab");
+  x = await xml(p);
+  expect(/<li>heading<\/li>\s*<li>child<\/li>/.test(x), "outdent: " + x);
+});
+
+await check("Esc selects the block, arrows move it, ⌃⇧↑ moves blocks", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("one");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("two");
+  await p.keyboard.press("Escape");
+  expect(await p.locator(".q-block.q-selected").count() === 1, "one block selected");
+  await p.keyboard.press("ArrowUp");
+  const t = await p.locator(".q-block.q-selected [data-text]").textContent();
+  expect(t === "one", "block selection moved up: " + t);
+  if (shots) await p.screenshot({ path: `${shots}/block-select.png` });
+  await p.keyboard.press("Enter");
+  await p.keyboard.press("Control+Shift+ArrowDown");
+  const x = await xml(p);
+  expect(/<p>two<\/p>\s*<p>one<\/p>/.test(x), "moved down: " + x);
+});
+
+await check("drag a block by its handle below another", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  for (const w of ["alpha", "beta", "gamma"]) { await p.keyboard.type(w); await p.keyboard.press("Enter") }
+  const alpha = p.locator("[data-text]", { hasText: "alpha" });
+  const ab = await alpha.boundingBox();
+  await p.mouse.move(ab.x + 10, ab.y + 10);
+  await p.waitForSelector(".q-handle");
+  const hb = await p.locator(".q-handle").boundingBox();
+  const gb = await p.locator("[data-text]", { hasText: "gamma" }).boundingBox();
+  await p.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(gb.x + 100, gb.y + gb.height - 3, { steps: 12 });
+  if (shots) await p.screenshot({ path: `${shots}/drag.png` });
+  await p.mouse.up();
+  await p.waitForTimeout(100);
+  const x = await xml(p);
+  expect(/<p>beta<\/p>\s*<p>gamma<\/p>\s*<p>alpha<\/p>/.test(x), x);
+});
+
+await check("drag a block beside another makes columns", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  for (const w of ["left text here", "right text here"]) { await p.keyboard.type(w); await p.keyboard.press("Enter") }
+  const r = p.locator("[data-text]", { hasText: "right text" });
+  const rb = await r.boundingBox();
+  await p.mouse.move(rb.x + 10, rb.y + 10);
+  const hb = await p.locator(".q-handle").boundingBox();
+  const lb = await p.locator(".q-block", { hasText: "left text" }).first().boundingBox();
+  await p.mouse.move(hb.x + 20, hb.y + 13);
+  await p.mouse.down();
+  await p.mouse.move(lb.x + lb.width - 10, lb.y + 10, { steps: 12 });
+  if (shots) await p.screenshot({ path: `${shots}/drag-column.png` });
+  await p.mouse.up();
+  await p.waitForTimeout(100);
+  const x = await xml(p);
+  expect(/<grid>[\s\S]*left text here[\s\S]*<\/column>[\s\S]*<column[\s\S]*right text here[\s\S]*<\/grid>/.test(x), x);
+  if (shots) await p.screenshot({ path: `${shots}/columns.png` });
+});
+
+await check("copy and paste blocks keep their kinds", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("- a");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("b");
+  await p.keyboard.press("Escape");
+  await p.keyboard.down("Shift"); await p.keyboard.press("ArrowUp"); await p.keyboard.up("Shift");
+  await p.keyboard.press(`${mod}+c`);
+  await p.keyboard.press("Enter");
+  await p.keyboard.press("Enter");
+  await p.keyboard.press("Enter");
+  await p.keyboard.press(`${mod}+v`);
+  const x = await xml(p);
+  expect((x.match(/<li>a<\/li>/g) ?? []).length === 2 && (x.match(/<li>b<\/li>/g) ?? []).length === 2, x);
+});
+
+await check("paste HTML and plain text", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData("text/html", "<h2>Pasted</h2><p>with <b>bold</b></p><ul><li>x</li></ul>");
+    dt.setData("text/plain", "Pasted\nwith bold\nx");
+    document.querySelector(".q-root").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  const x = await xml(p);
+  expect(x.includes("<h2>Pasted</h2>") && x.includes("<b>bold</b>") && x.includes("<li>x</li>"), x);
+});
+
+await check("slash menu inserts a divider", async () => {
+  const p = await page("empty");
+  await p.click(".q-blocks [data-text]");
+  await p.keyboard.type("/");
+  await p.waitForSelector(".q-slash");
+  if (shots) await p.screenshot({ path: `${shots}/slash.png` });
+  await p.keyboard.type("fenge");
+  await p.keyboard.press("Enter");
+  const x = await xml(p);
+  expect(x.includes("<hr/>") && !x.includes("/fenge"), x);
+});
+
+await check("to-do click toggles", async () => {
+  const p = await page("all-blocks&unfold=1");
+  const box = p.locator(".q-todo .q-check").nth(1);
+  await box.click();
+  const x = await xml(p);
+  expect(x.includes(`<checkbox done="true">未完成`), x.slice(x.indexOf("<checkbox"), x.indexOf("<checkbox") + 200));
+});
+
+await check("long document: typing stays fast", async () => {
+  const p = await page("long");
+  await clickEnd(p, "The quick brown fox jumps over the lazy dog 200.");
+  const t = await p.evaluate(async () => {
+    const root = document.querySelector(".q-root");
+    const t0 = performance.now();
+    for (let i = 0; i < 50; i++) root.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: "x", bubbles: true, cancelable: true }));
+    return (performance.now() - t0) / 50;
+  });
+  console.log(`      ${t.toFixed(2)} ms per keystroke over ${await p.locator("[data-block]").count()} blocks`);
+  expect(t < 16, `${t} ms per key`);
+});
+
+await browser.close();
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);
