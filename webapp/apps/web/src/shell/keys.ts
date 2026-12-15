@@ -5,7 +5,7 @@ import { t } from "@quiet/ui/i18n";
 import type { Prefs } from "./prefs";
 
 export type Action = "new" | "settings" | "sidebar" | "reveal" | "search" | "look" | "newTab" | "closeTab" | "reopen" | "nextTab" | "prevTab"
-  | "back" | "forward" | "splitRight" | "splitDown" | "tab1" | "tabLast" | "fullWidth";
+  | "back" | "forward" | "splitRight" | "splitDown" | "tab1" | "tabLast" | "fullWidth" | "copyMd";
 
 export interface Shortcut { id: Action; label: string; keys: string }
 
@@ -18,6 +18,8 @@ export function SHORTCUTS(): { title: string; rows: Shortcut[] }[] {
       { id: "reveal", label: t("在侧栏中显示", "Reveal in Sidebar"), keys: "shift-cmd-b" },
       { id: "search", label: t("搜索文档", "Search"), keys: "cmd-j" },
       { id: "look", label: t("切换深色 / 浅色", "Toggle Dark / Light"), keys: "ctrl-cmd-d" },
+      // editor::CopyMarkdown (docmenu.rs 复制 › 复制为 Markdown)
+      { id: "copyMd", label: t("复制为 Markdown", "Copy as Markdown"), keys: "shift-cmd-c" },
     ] },
     { title: t("标签页与分屏", "Tabs & Splits"), rows: [
       { id: "newTab", label: t("新标签页", "New Tab"), keys: "alt-t" },
