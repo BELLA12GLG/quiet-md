@@ -2515,8 +2515,10 @@ pub(crate) fn math_at(prev: Option<char>, rest: &str) -> Option<(usize, usize)> 
     None
 }
 
+/// (Chinese and the like run on without spaces: `标题$x^2$` is an equation, as Pandoc and
+/// Obsidian read it, #752; only an ASCII letter or digit next to a `$` makes it words)
 pub(crate) fn math_boundary(c: Option<char>) -> bool {
-    c.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation() || "，。；：！？、（）【】《》“”‘’".contains(c))
+    c.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation() || !c.is_ascii())
 }
 
 pub fn markdown_equation_source(src: &str) -> String {

@@ -1997,7 +1997,8 @@ fn inline(t: &RichText, files: &mut impl FnMut(&InlineKind) -> Option<String>) -
             }
             // (an empty one has no Markdown: `$$` is words, or opens one that takes in what follows)
             Some(src) if src.trim().is_empty() => String::new(),
-            Some(src) => t.text[r].chars().map(|_| format!("${src}$")).collect(),
+            // (spaces just inside the `$`s would make it words: `$ x $` reads as text, #752)
+            Some(src) => t.text[r].chars().map(|_| format!("${}$", src.trim())).collect(),
             None => match &m.inline {
                 Some(Inline { kind: InlineKind::Footnote(id), .. }) => t.text[r].chars().map(|_| format!("[^{id}]")).collect(),
                 Some(Inline { kind: InlineKind::File(f), .. }) => t.text[r].chars().map(|_| f.name.clone()).collect(),
@@ -2768,6 +2769,20 @@ mod tests {
         let base = Path::new(if cfg!(windows) { "C:/notes" } else { "/notes" });
         let doc = parse_file(src, "page", Some(base));
         assert_eq!(write_file(&doc, front_matter(src).0, Some(base)), src);
+    }
+
+    /// #752: an equation in a heading, after Chinese with no space or with spaces inside its
+    /// `$`s, came back from a .md file as `$…$` words.
+    #[test]
+    fn inline_math_after_cjk_round_trips() {
+        let xml = "<title>T</title><h1>这是一号标题 <latex> 4^3 </latex></h1><h2>这是<latex>3^2</latex>标题</h2><p>价格$5和$6</p>";
+        let doc = crate::docxml::parse(xml).unwrap();
+        let md = write_file(&doc, "", None);
+        let back = crate::docxml::serialize(&parse_file(&md, "T", None));
+        assert!(back.contains("<h1>这是一号标题 <latex>4^3</latex></h1>"), "{md}\n{back}");
+        assert!(back.contains("<h2>这是<latex>3^2</latex>标题</h2>"), "{md}\n{back}");
+        assert!(back.contains("<p>价格$5和$6</p>"), "{md}\n{back}");
+        assert_eq!(write_file(&parse_file(&md, "T", None), "", None), md);
     }
 
     #[test]
