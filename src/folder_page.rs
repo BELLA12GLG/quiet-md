@@ -470,7 +470,7 @@ pub(crate) enum SortDir { Asc, Desc }
 impl SortDir {
     fn key(self) -> &'static str { match self { Self::Asc => "asc", Self::Desc => "desc" } }
     fn of(key: &str) -> Self { if key == "asc" { Self::Asc } else { Self::Desc } }
-    fn flip(self) -> Self { match self { Self::Asc => Self::Desc, Self::Desc => Self::Asc } }
+    pub(crate) fn flip(self) -> Self { match self { Self::Asc => Self::Desc, Self::Desc => Self::Asc } }
     fn label(self) -> &'static str { crate::settings::tr(if self == Self::Asc { "升序" } else { "降序" }, if self == Self::Asc { "Ascending" } else { "Descending" }) }
 }
 
@@ -494,7 +494,7 @@ impl PageSort {
         }
     }
     /// The direction a column sorts by the first time it is picked.
-    fn default_dir(self) -> SortDir { if matches!(self, Self::Title | Self::Kind) { SortDir::Asc } else { SortDir::Desc } }
+    pub(crate) fn default_dir(self) -> SortDir { if matches!(self, Self::Title | Self::Kind) { SortDir::Asc } else { SortDir::Desc } }
     /// 手动排序 has no direction; the others do.
     fn directional(self) -> bool { self != Self::Manual }
     /// A folder's own sort as saved (`Settings::folder_sorts`): `None` for a key this

@@ -2672,4 +2672,5 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("关闭后，点文件夹名只打开文件夹页，点左侧箭头才展开或收起。", "Désactivé, le nom ouvre seulement la page du dossier ; sa flèche le déplie et le replie."),
     ("全部文件夹", "Tous les dossiers"),
     ("同步到其他位置…", "Synchroniser à un autre emplacement…"),
+    ("跟随上级排序", "Comme le dossier parent"),
 ];

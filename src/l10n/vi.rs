@@ -2723,4 +2723,5 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("关闭后，点文件夹名只打开文件夹页，点左侧箭头才展开或收起。", "Khi tắt, bấm tên chỉ mở trang thư mục; mũi tên bên trái mới mở rộng hoặc thu gọn."),
     ("全部文件夹", "Tất cả thư mục"),
     ("同步到其他位置…", "Đồng bộ đến vị trí khác…"),
+    ("跟随上级排序", "Giống thư mục cấp trên"),
 ];
