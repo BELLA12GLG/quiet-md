@@ -8,7 +8,7 @@ import { t } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { Glyph } from "./glyph";
 import type { ShellCtx } from "./ctx";
-import { askDelete, copyLink, fromCsv, download, duplicate, fromTemplate, make, pin, routeFor, saveTemplate, templatesFolder, templatesOf, KIND_GLYPH, type Make } from "./actions";
+import { askConvert, askDelete, copyLink, fromCsv, download, duplicate, fromTemplate, make, pin, routeFor, saveTemplate, templatesFolder, templatesOf, KIND_GLYPH, type Make } from "./actions";
 import { rootOf } from "./routes";
 import { importFiles, importFolder, importSiyuan } from "./transfer";
 import { ownSortRow } from "./viewmenu";
@@ -136,6 +136,10 @@ export function rowRows(c: ShellCtx, path: Path, opts: { dots?: boolean; page?: 
     ...open, dup, ...(e.kind === "doc" || e.kind === "md" ? [tpl] : []), moveRow, linkRow, pinRow,
     "sep",
     { label: t("下载", "Download"), icon: "export", run: () => void download(c, path) },
+    // sidebar.rs: documents only, not a 画板, a 数据表, a folder's 正文 or a page that can't be written
+    ...(c.backend.convert && (e.kind === "doc" || e.kind === "md") && !c.store.isNote(e) && !c.store.root(path)?.locked && !/\.html?$/i.test(e.file ?? "") ? [e.kind === "md"
+      ? { label: t("转换为 Quiet 文档", "Convert to Quiet Document"), icon: "doc", run: () => void askConvert(c, path, false) }
+      : { label: t("转换为 Markdown", "Convert to Markdown"), icon: "doc-md", run: () => void askConvert(c, path, true) }] : []),
     renameRow,
     "sep",
     del,

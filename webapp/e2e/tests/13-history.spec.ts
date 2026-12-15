@@ -112,8 +112,20 @@ test.describe('版本历史 (VH)', () => {
     await expect(page.getByTestId('tree')).toContainText(/另存副本历史（\d\d:\d\d）/);
   });
 
-  test('VH-009 删除单条历史快照', async () => {
-    test.skip(true, '等核心：wasm Library 没有 deleteVersion（桌面 history.rs 选中版本后的「删除」）');
+  test('VH-009 删除单条历史快照', async ({ page }) => {
+    // history.rs: 删除 beside 另存副本, over the version being looked at; the page itself stays
+    await openApp(page);
+    await newBlankDoc(page, '删除快照历史');
+    await page.keyboard.type('快照内容');
+    await waitForSave(page, 1200);
+    await openHistoryDrawer(page);
+    await page.getByTestId('history-save').click();
+    await page.waitForTimeout(800);
+    const rows = page.getByTestId('history-row');
+    const before = await rows.count();
+    await rows.nth(1).click(); // the first is 当前版本
+    await page.getByTestId('history-delete').click();
+    await expect(rows).toHaveCount(before - 1, { timeout: 5000 });
   });
 
   test('VH-010 顶层文件夹「…」›「版本历史」查看文件夹级改动', async () => {

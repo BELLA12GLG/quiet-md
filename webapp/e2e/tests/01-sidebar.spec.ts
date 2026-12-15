@@ -202,7 +202,6 @@ test.describe('侧栏 (SB)', () => {
   });
 
   test('SB-016 文档行右键「转换为 Markdown」与「转换为 Quiet 文档」', async ({ page }) => {
-    test.skip(true, '等核心：wasm Library 没有 convert（桌面 store.convert 保留 id 和历史）');
     await openApp(page);
     await newBlankDoc(page, '格式转换测试');
     await waitForSave(page, 600);

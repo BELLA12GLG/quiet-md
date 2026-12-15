@@ -116,6 +116,15 @@ export class Docs {
     } catch { /* gone: the shell closes its tabs */ }
   }
 
+  /** The page's file changed format under the same path (转换为 Markdown / Quiet 文档): read again, in its new kind. */
+  async reload(path: Path) {
+    const d = this.docs.get(path);
+    if (!d) return;
+    const o = await this.backend.open(path);
+    d.kind = o.kind;
+    this.replace(path, o.bytes, o.gen);
+  }
+
   /** 恢复 put another version in place: the session starts again from it (`receive` would merge the
    *  version into what is there, keeping the edits made since; the views remount on the new `rev`). */
   replace(path: Path, bytes: Uint8Array, gen: number) {

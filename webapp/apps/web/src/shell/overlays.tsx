@@ -185,6 +185,11 @@ export function HistoryView({ path, close }: { path: Path; close(): void }) {
   };
   // 另存副本 (history.rs `version_as_copy`): the picked version as a page of its own beside this one,
   // named after which version it is (「标题（14:05）」), opened in the history's place
+  const drop = async () => {
+    if (!pick) return;
+    try { await c.backend.deleteVersion!(path, pick); setPick(null); reload((x) => x + 1); }
+    catch (e) { toast(String((e as Error)?.message ?? e), {}, "error"); }
+  };
   const asCopy = async () => {
     const v = list?.find((x) => x.id === pick);
     if (!v || !e || !c.engine) return;
@@ -219,6 +224,8 @@ export function HistoryView({ path, close }: { path: Path; close(): void }) {
             <label className="flex items-center gap-2 text-[13px] text-[var(--q-text)]"><Switch checked={changes} onCheckedChange={setChanges} />{t("显示改动", "Show changes")}</label>
             <Button variant="outline" size="sm" onClick={() => setPick(latest ?? null)} data-testid="history-back">{t("返回当前", "Back to now")}</Button>
             <Button variant="outline" size="sm" onClick={() => void asCopy()} data-testid="history-copy">{t("另存副本", "Save as copy")}</Button>
+            {/* history.rs: 删除 beside 另存副本, the version looked at gone at once (the page itself unchanged) */}
+            {c.backend.deleteVersion && <Button variant="destructive" size="sm" onClick={() => void drop()} data-testid="history-delete">{t("删除", "Delete")}</Button>}
             {c.backend.restoreVersion && <Button size="sm" onClick={() => c.ui.confirm({ title: t("恢复到此版本？", "Restore this version?"), body: t("当前内容会先存成一个版本，之后仍可在历史里找回。", "What's there now is kept as a version first, so it can be found again."), action: t("恢复到此版本", "Restore this version"), run: () => void restore() })} data-testid="history-restore">{t("恢复到此版本", "Restore this version")}</Button>}
           </div>
           <div className="q-scroll min-h-0 flex-1 overflow-y-auto">

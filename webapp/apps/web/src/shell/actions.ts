@@ -113,6 +113,39 @@ export async function del(c: ShellCtx, paths: Path[]) {
   toast(t("已移到回收站", "Moved to the trash"), { action: undo }, "success");
 }
 
+/** 转换为 Markdown / 转换为 Quiet 文档 (docmenu.rs `ask_convert`): the page saved first; what the other
+ *  format would drop asked about, listed (none: at once). */
+export async function askConvert(c: ShellCtx, path: Path, markdown: boolean) {
+  if (!c.backend.convert) return;
+  await c.docs.save(path);
+  let losses: string[] = [];
+  try { losses = markdown ? await c.backend.convertLosses?.(path, markdown) ?? [] : []; }
+  catch (e) { toast(t("转换失败：{}", "Couldn’t convert: {}", [String((e as Error)?.message ?? e)]), {}, "error"); return; }
+  if (!losses.length) return void convert(c, path, markdown);
+  // the words for them, in the library's chunk (loaded only when there is something to list)
+  const { CONVERT_LOSSES } = await import("@quiet/core/library");
+  const zh = t("中", "en") === "中";
+  const names = losses.map((k) => { const w = (CONVERT_LOSSES as Record<string, readonly [string, string]>)[k]; return w ? w[zh ? 0 : 1] : k; });
+  c.ui.confirm({
+    title: markdown ? t("转换为 Markdown？", "Convert to Markdown?") : t("转换为 Quiet 文档？", "Convert to a Quiet document?"),
+    body: t("转换后会丢失：{}。原文件会移到回收站，可以从那里恢复。", "Converting drops {}. The original goes to the trash, where you can restore it.", [names.join(zh ? "、" : ", ")]),
+    action: t("转换", "Convert"),
+    run: () => void convert(c, path, markdown),
+  });
+}
+
+/** The conversion itself (docmenu.rs `convert_doc`): same path, so the open page is read again in its new format. */
+async function convert(c: ShellCtx, path: Path, markdown: boolean) {
+  try {
+    await c.docs.save(path);
+    const { warnings } = await c.backend.convert!(path, markdown);
+    await c.store.refresh();
+    await c.docs.reload(path);
+    if (warnings.length) for (const w of warnings) toast(w, {}, "error");
+    else toast(markdown ? t("已转换为 Markdown", "Converted to Markdown") : t("已转换为 Quiet 文档", "Converted to a Quiet document"), {}, "success");
+  } catch (e) { toast(t("转换失败：{}", "Couldn’t convert: {}", [String((e as Error)?.message ?? e)]), {}, "error"); }
+}
+
 export async function duplicate(c: ShellCtx, path: Path) {
   const e = c.store.entry(path);
   if (!e || !c.engine) return;
