@@ -178,6 +178,7 @@ mod tests {
     /// The text system of Linux, Android and the web gives a right-to-left line's glyphs from left to right as the
     /// others do, so a wrapped paragraph's rows each start at their left end (#721: on Android every row but the last
     /// stood its own width too far left). The font here has no Arabic: its empty boxes are laid out the same.
+    #[cfg(any(target_os = "macos", target_os = "linux"))] // gpui_wgpu is a dev-dependency there only
     #[test]
     fn wrapped_rtl_rows_start_at_their_left_end() {
         use gpui::{FontRun, PlatformTextSystem};
