@@ -20,8 +20,9 @@ async function addInlineComment(page: import('@playwright/test').Page, body = '�
   await expect(input).toBeVisible();
   await input.fill(comment);
   await input.press(`${MOD}+Enter`).catch(() => {});
-  const sendBtn = page.getByRole('button', { name: /发送|提交|评论/ }).last();
-  if (await sendBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
+  // ⌘↩ 已发出（comments.rs 同）；只在草稿还开着时点「发送」——/评论/ 会点到格式条的评论按钮，另开一条草稿
+  const sendBtn = page.getByRole('button', { name: /^(发送|提交)$/ }).last();
+  if (await sendBtn.isVisible({ timeout: 500 }).catch(() => false)) {
     await sendBtn.click();
   }
   await page.waitForTimeout(350);
@@ -61,6 +62,8 @@ test.describe('评论 (CM)', () => {
 
   test('CM-004 对已有评论进行回复（多条回复串）', async ({ page }) => {
     await addInlineComment(page);
+    // 回复框在卡片激活后出现（blocks/comments/card.tsx，comments.rs 同）：先点卡片
+    await page.locator('.qb-comments-card').first().click();
     const replyInput = page.locator('textarea[placeholder*="回复"], input[placeholder*="回复"]').first();
     await expect(replyInput).toBeVisible();
     await replyInput.fill('收到，已修改');
@@ -70,17 +73,19 @@ test.describe('评论 (CM)', () => {
 
   test('CM-005 编辑已有评论/回复内容', async ({ page }) => {
     await addInlineComment(page);
-    const card = page.locator('[data-testid="comment-card"], .q-comment-card').first();
+    const card = page.locator('.qb-comments-card').first();
     await card.hover();
     await card.getByRole('button', { name: /更多|…/ }).first().click();
     await page.getByRole('menuitem', { name: /编辑/ }).first().click();
     await page.keyboard.type('（已修改）');
-    await page.getByRole('button', { name: /保存|确定/ }).first().click();
+    await page.getByRole('button', { name: /保存|确定|确认/ }).first().click();
     await expect(page.locator('body')).toContainText('已修改');
   });
 
   test('CM-006 解决评论（✓）使其隐藏并进入「历史评论」', async ({ page }) => {
     await addInlineComment(page);
+    // 卡片工具（解决并隐藏）在指针悬停时出现
+    await page.locator('.qb-comments-card').first().hover();
     await page.getByRole('button', { name: /解决/ }).first().click();
     await page.waitForTimeout(300);
     await openDocMore(page);
@@ -89,6 +94,8 @@ test.describe('评论 (CM)', () => {
 
   test('CM-007 在「历史评论」中重新打开已解决的评论', async ({ page }) => {
     await addInlineComment(page);
+    // 卡片工具（解决并隐藏）在指针悬停时出现
+    await page.locator('.qb-comments-card').first().hover();
     await page.getByRole('button', { name: /解决/ }).first().click();
     await page.waitForTimeout(300);
     await openDocMore(page);
@@ -100,22 +107,23 @@ test.describe('评论 (CM)', () => {
 
   test('CM-008 删除评论并支持通过 Toast 或 ⌘Z 撤销', async ({ page }) => {
     await addInlineComment(page);
-    const card = page.locator('[data-testid="comment-card"], .q-comment-card').first();
+    const card = page.locator('.qb-comments-card').first();
     await card.hover();
     await card.getByRole('button', { name: /更多|…/ }).first().click();
     await page.getByRole('menuitem', { name: /删除/ }).first().click();
     await page.waitForTimeout(300);
-    await expect(page.locator('[data-testid="comment-card"], .q-comment-card')).toHaveCount(0);
+    await expect(page.locator('.qb-comments-card')).toHaveCount(0);
   });
 
   test('CM-009 对回复添加 👍 表情回应', async ({ page }) => {
     await addInlineComment(page);
-    const card = page.locator('[data-testid="comment-card"], .q-comment-card').first();
+    const card = page.locator('.qb-comments-card').first();
     await card.hover();
     const reactBtn = card.getByRole('button', { name: /👍|赞|回应/ }).first();
     await expect(reactBtn).toBeVisible();
     await reactBtn.click();
-    await expect(card).toContainText('1');
+    // 回应 chip：三人以内列名字，多了才显示人数（card.tsx ReplyRow，comments.rs 同）
+    await expect(card.locator('.qb-comments-chip').first()).toContainText('👍');
   });
 
   test('CM-010 收起与展开右侧评论栏（» 按钮与边缘悬浮计数标）', async ({ page }) => {
@@ -149,7 +157,7 @@ test.describe('评论 (CM)', () => {
     await page.waitForTimeout(300);
     await page.locator('.q-title').first().click();
     await page.waitForTimeout(300);
-    await expect(page.locator('[data-testid="comment-card"], .q-comment-card')).toHaveCount(0);
+    await expect(page.locator('.qb-comments-card')).toHaveCount(0);
   });
 
   test('CM-014 删除被评论正文后评论标记「原文已删除」不崩溃', async ({ page }) => {
@@ -159,7 +167,11 @@ test.describe('评论 (CM)', () => {
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(400);
     await expect(page.locator('.q-root')).toBeVisible();
-    await expect(page.locator('body')).toContainText(/原文已删除|锚点评论/);
+    // 原文删掉后评论不在评论栏（comments.rs pane_threads 只列还锚在正文上的），「原文已删除」在评论列表页；⌘Z 带回原文和评论
+    await expect(page.locator('.qb-comments-card')).toHaveCount(0);
+    await expect(page.locator('body')).toContainText('评论的原文已删除');
+    await page.keyboard.press(`${MOD}+z`);
+    await expect(page.locator('.qb-comments-card').first()).toContainText('锚点评论');
   });
 
   test('CM-015 对整块对象（代码块/图片）通过块菜单或右键添加评论', async ({ page }) => {
@@ -189,7 +201,7 @@ test.describe('评论 (CM)', () => {
 
   test('CM-018 评论回复内可划选复制文字不触发卡片拖拽', async ({ page }) => {
     await addInlineComment(page, '复制评论文字', '可选中的回复文本');
-    const card = page.locator('[data-testid="comment-card"], .q-comment-card').first();
+    const card = page.locator('.qb-comments-card').first();
     await card.dblclick();
     await page.keyboard.press(`${MOD}+c`);
   });

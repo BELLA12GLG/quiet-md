@@ -20,6 +20,20 @@ export function RecordPanel({ session, table, view, meta, records, rec, version,
   exec: (a: Action) => ExecResult; onGo: (r: Id) => void; onClose: () => void;
 }) {
   const [showHidden, setShowHidden] = React.useState(false);
+  // Esc shuts it wherever the keys are (the grid's included, as the desktop's: a popup and 搜索 go
+  // first, then 记录详情, then the selection); inside it, its own handler below
+  const close = React.useRef(onClose); close.current = onClose;
+  React.useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing) return;
+      const at = e.target instanceof Element ? e.target : null;
+      if (at?.closest("[data-testid=record-panel], [data-testid=find-bar]")) return;
+      if ([...document.querySelectorAll("[role=menu], [role=listbox], [role=dialog], [data-slot=popover-content]")].some(e => e.getAttribute("data-state") !== "closed")) return;
+      e.preventDefault(); e.stopPropagation(); close.current();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, []);
   const r = React.useMemo(() => session.records(table.id, [rec])[0], [session, table.id, rec, version]);
   const all = orderedFields(table, view);
   const shown = all.filter(f => !view.opts.hidden.includes(f.id));

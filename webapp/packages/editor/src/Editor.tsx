@@ -19,6 +19,8 @@ import { onCopy, onPaste, insertFiles } from "./clipboard";
 import { dropAt, indicatorFor, type Drop, type Indicator } from "./drag";
 import { BlockMenu, LinkField, SlashMenu, slashItems } from "./overlays/menus";
 import { FormatBar } from "./overlays/FormatBar";
+import { LinkCard } from "./overlays/LinkCard";
+import { TextMenu } from "./overlays/TextMenu";
 import { follow, Icon, type Anchor, type HangOn } from "./ui";
 import { t } from "./strings";
 import { attachInput, KeyBar, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
@@ -171,6 +173,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     for (const id of opts.domCurrent ?? []) {
       if (domMatches(id)) { keep.add(id); domOwned.current.add(id) } else { domOwned.current.delete(id); store.renew(id); remount = true }
     }
+    for (const id of opts.domStale ?? []) { domOwned.current.delete(id); store.renew(id); remount = true }
     const comp = ctl.current?.composingBlock;
     if (comp != null) keep.add(comp);
     for (const id of [...c.blocks, ...(c.title ? [TITLE] : [])]) if (!keep.has(id) && domOwned.current.delete(id)) { store.renew(id); remount = true }
@@ -257,11 +260,12 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       // to keep the keys puts a DOM caret somewhere: that one doesn't count)
       if (store.extra && !pointerSel.current) return;
       pointerSel.current = false;
-      if (same(dom, cur) && !store.extra) { updateBar(); checkSlash(); return }
+      if (same(dom, cur) && !store.extra) { updateBar(); checkSlash(); noteCaret(); return }
       // a selection that runs out of a table cell stays the cell's
       applyChange(session.exec({ op: "select", selection: dom, extra: null }), { keepSelection: true });
       updateBar();
       checkSlash();
+      noteCaret();
     };
     document.addEventListener("selectionchange", onSel);
     return () => document.removeEventListener("selectionchange", onSel);
@@ -296,11 +300,36 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       const sel = session.selection();
       if (sel.head.block !== cur.block || sel.head.offset <= cur.offset || !collapsed(sel)) return null;
       const txt = blockText(api, cur.block);
-      if (txt[cur.offset] !== "/") return null;
+      if (txt[cur.offset] !== "/" && txt[cur.offset] !== "、") return null;
       const q = txt.slice(cur.offset + 1, sel.head.offset);
-      if (/\s{2}|\n/.test(q) || q.length > 20) return null;
+      // view.rs sync_slash: two spaces, a new line or an address typed close it
+      if (/\s{2}$|\n/.test(q) || /^(https?:\/\/|www\.)/i.test(q)) return null;
       return q === (cur.q ?? "") ? cur : { ...cur, q, index: 0 };
     });
+  };
+  // view.rs maybe_open_slash: "/" or "、" just typed at a line's start or after a space, in a text block
+  // other than code (the input layer types it; an IME commits 「、」)
+  const typedAt = useRef<{ block: BlockId; offset: number; len: number } | null>(null);
+  const noteCaret = () => {
+    const sel = session.selection();
+    typedAt.current = sel.head.block === TITLE || !collapsed(sel) ? null : { block: sel.head.block, offset: sel.head.offset, len: blockText(api, sel.head.block).length };
+  };
+  const maybeOpenSlash = () => {
+    const sel = session.selection(), was = typedAt.current;
+    const h = sel.head;
+    if (h.block === TITLE || !collapsed(sel)) { typedAt.current = null; return }
+    const txt = blockText(api, h.block);
+    typedAt.current = { block: h.block, offset: h.offset, len: txt.length };
+    // what this change typed (fast typing reaches the core several characters at a time)
+    // (the caret noted may already be past it: the browser moves it before the text is read back)
+    const n = txt.length - (was?.len ?? 0);
+    if (!was || was.block !== h.block || n <= 0 || h.offset - n < 0) return;
+    let at = -1;
+    for (let k = h.offset - n; k < h.offset; k++) if ((txt[k] === "/" || txt[k] === "、") && (k === 0 || /\s/.test(txt[k - 1]!))) { at = k; break }
+    if (at < 0 || /\s{2}|\n/.test(txt.slice(at + 1, h.offset))) return;
+    const b = session.block(h.block);
+    if (!["text", "heading", "bullet", "ordered", "todo"].includes(b.kind.t)) return;
+    requestAnimationFrame(() => { const r = caretRect(); if (r) setSlash(s => s ?? { block: h.block, offset: at, anchor: follow(rectOf(r), blockEl(h.block)), index: 0, q: txt.slice(at + 1, h.offset) }) });
   };
   const slashQuery = slash?.q ?? "";
   const pickSlash = (a: Action) => {
@@ -332,7 +361,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       posFromDom: (n, o) => domToPos(root, n, o),
       domFromPos: p => posToDom(root, p),
       readText: id => { const el = textEl(root, id); return el ? readText(el) : "" },
-      apply: (c, o) => { applyChange(c, o); if (!o?.keepSelection) scrollCaretIntoView(); updateBar(); checkSlash() },
+      apply: (c, o) => { applyChange(c, o); if (!o?.keepSelection) scrollCaretIntoView(); updateBar(); checkSlash(); maybeOpenSlash() },
       editable: id => !!textEl(root, id),
     };
     // window.__qtrace = console.log before the page loads prints what the input layer sees
@@ -356,6 +385,14 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   // first paint: the caret where the core has it
   useLayoutEffect(() => { decorate(session.selection(), false) }, [decorate]);
 
+  // An Escape that a layer open over the page takes (its own document listener, added when it opens,
+  // runs after this one, added at mount, and closes it before the editor's keys see the event).
+  const panelEscapes = useMemo(() => new WeakSet<Event>(), []);
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => { if (e.key === "Escape" && document.querySelector("[data-radix-popper-content-wrapper], [data-base-ui-popup], [role=dialog]")) panelEscapes.add(e) };
+    document.addEventListener("keydown", f, true);
+    return () => document.removeEventListener("keydown", f, true);
+  }, [panelEscapes]);
   // —— keys ——
   // Keys reach the editor's commands first (a capture listener above the root): one it handles stops
   // there; the rest go on to the input layer's own keys and to the browser.
@@ -365,7 +402,12 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     // the browser puts down when the root takes the focus)
     pointerSel.current = false;
     const done = () => { e.preventDefault(); e.stopPropagation() };
+    // Escape with a block's or an inline object's panel open (a reminder's editor, a picker) is the
+    // panel's: it closes, the selection stays (desktop: close_reminder and the like)
+    if (e.key === "Escape" && panelEscapes.has(e)) return;
     syncFromDom();
+    // where typing starts from, for the slash menu (the core's caret, before what the key types)
+    if (!typedAt.current) noteCaret();
     if (slash) {
       const sel = session.selection();
       const flat = slashItems(sel.head.block === slash.block ? blockText(api, slash.block).slice(slash.offset + 1, sel.head.offset) : "").flat;
@@ -376,17 +418,6 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     }
     for (const h of registry.keyHandlers()) if (h(api, e)) { e.preventDefault(); e.stopPropagation(); updateBar(); return }
     if (handleKey(e, { api, openLink, openSlash: () => {}, plainPaste: () => { plainNext.current = true } })) { done(); updateBar(); return }
-    if (e.key === "/" && !e.metaKey && !e.ctrlKey && !composing()) {
-      // the menu opens after the "/" lands
-      requestAnimationFrame(() => {
-        const sel = session.selection();
-        if (sel.head.block === TITLE || !collapsed(sel)) return;
-        const b = session.block(sel.head.block);
-        if (b.kind.t === "code") return;
-        const r = caretRect();
-        if (r && blockText(api, sel.head.block)[sel.head.offset - 1] === "/") setSlash({ block: sel.head.block, offset: sel.head.offset - 1, anchor: follow(rectOf(r), blockEl(sel.head.block)), index: 0 });
-      });
-    }
   };
   useEffect(() => {
     const wrap = wrapRef.current!, root = rootRef.current!;
@@ -553,7 +584,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     if (!files.length) return;
     e.preventDefault();
     const pos = caretAt(e.clientX, e.clientY);
-    if (pos) exec({ op: "select", selection: { anchor: pos, head: pos } });
+    if (pos) exec({ op: "select", selection: { anchor: pos, head: pos } , extra: null });
     void insertFiles(api, files);
   };
   const caretAt = (x: number, y: number): Pos | null => {
@@ -581,6 +612,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
         {session.cover() && <Cover api={api} src={session.cover()!} />}
         {outline.node}
+        <TextMenu api={api} openLink={openLink} sync={syncFromDom}>
         <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
           role="textbox" aria-multiline aria-label={t("文档")}
           onCopy={onCopyE} onCut={onCutE} onPaste={onPasteE} onPointerDown={onPointerDownRoot}
@@ -595,6 +627,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
           </div>
           <BlockList key={rootKey} ids={roots} depth={0} />
         </div>
+        </TextMenu>
         {hover && !drag && (hover.empty
           ? <button type="button" className="q-plus" style={{ left: hover.left, top: hover.top }} aria-label={t("插入")} onMouseDown={e => e.preventDefault()} onClick={e => {
               api.caretTo({ block: hover.id, offset: 0 });
@@ -614,6 +647,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         {menu && <BlockMenu api={api} ids={menu.ids} anchor={menu.anchor} onClose={() => { setMenu(null); setHover(null) }} />}
         {slash && <SlashMenu api={api} anchor={slash.anchor} query={slashQuery} index={slash.index} setIndex={i => setSlash(s => s && { ...s, index: i })} onPick={pickSlash} onClose={() => setSlash(null)} />}
         {link && <LinkField api={api} anchor={link.anchor} initial={link.initial} onClose={() => setLink(null)} />}
+        <LinkCard api={api} busy={!!link || !!drag || !!menu} openLink={openLink} />
         {showKeyBar && ctlState && rootRef.current && <KeyBar controller={ctlState} session={session} root={rootRef.current} t={t} force={showKeyBar === "force"}
           onInsert={() => {
             const at = session.selection().head;

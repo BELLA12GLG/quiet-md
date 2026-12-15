@@ -10,6 +10,9 @@ export interface ApplyOptions {
    *  composed it): leave their text nodes alone, patch only what differs (marks, inline objects),
    *  so the IME, autocorrect and spellcheck keep their state. A view that cannot tell redraws. */
   domCurrent?: BlockId[];
+  /** These blocks' DOM was written by the browser and is not what the core now holds (a bracket
+   *  paired, a sum answered): mount their text afresh rather than patch what React no longer drew. */
+  domStale?: BlockId[];
   /** Do not move the DOM selection (the browser already put it where the core has it). */
   keepSelection?: boolean;
 }

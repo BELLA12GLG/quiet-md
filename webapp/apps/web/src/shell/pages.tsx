@@ -68,11 +68,12 @@ export function TrashPage({ root, paneFirst }: { root: Path; paneFirst: boolean 
     { label: t("彻底删除", "Delete Permanently"), icon: "bin", destructive: true, run: () => purge([x]) },
   ];
   const actions = <>
-    {list && list.length > 0 && <Button variant="ghost" size="sm" className="mr-1" onClick={() => purge(list)}><Glyph name="bin" size={16} />{t("清空回收站", "Empty Trash")}</Button>}
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="mr-1 text-[14px]">{t("{0} 天后自动删除", "Delete after {0} days", [TRASH_DAYS])}<Glyph name="chevron-down" size={14} /></Button></DropdownMenuTrigger>
       <MenuRows kind="dropdown" align="end" rows={[{ label: t("{0} 天后", "After {0} days", [TRASH_DAYS]), checked: true, run: () => {} }, { label: t("在网页版里由文件夹所在的设备决定", "Set by the folder's own device"), disabled: true }]} />
     </DropdownMenu>
+    {/* trash.rs: 自动删除, then 清空回收站, then 搜索 (the global one: the trash has no search of its own) */}
+    {list && list.length > 0 && <Button variant="ghost" size="sm" className="mr-1" onClick={() => purge(list)} data-testid="trash-empty"><Glyph name="bin" size={16} />{t("清空回收站", "Empty Trash")}</Button>}
     <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} />
   </>;
   return (

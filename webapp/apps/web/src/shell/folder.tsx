@@ -5,7 +5,7 @@
 // There is no separate home: a top-level folder's page is its home.
 import { loc } from "./text";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, ContextMenu, ContextMenuTrigger, DropdownMenu, DropdownMenuTrigger, cn } from "@quiet/ui";
+import { Button, Checkbox, ContextMenu, ContextMenuTrigger, DropdownMenu, DropdownMenuTrigger, cn } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { Glyph } from "./glyph";
@@ -14,66 +14,118 @@ import { useShell } from "./store";
 import { ThumbPage } from "./thumb";
 import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
 import { createRows, MenuRows, rowRows, type MenuRow } from "./menus";
-import { KIND_GLYPH, make, routeFor } from "./actions";
+import { askDelete, duplicate, KIND_GLYPH, make, routeFor } from "./actions";
+import { colLabel, COLS, viewRows } from "./viewmenu";
 import { aimAt, pressToCarry, useCarry } from "./drag";
 import { land } from "./sidebar";
 import { rootOf } from "./routes";
 import type { ShellEntry } from "./backend";
-import type { SortKey } from "./prefs";
-
-export function sortEntries(list: ShellEntry[], sort: SortKey, desc: boolean, foldersFirst: boolean) {
-  const out = [...list];
-  const by: Record<SortKey, (a: ShellEntry, b: ShellEntry) => number> = {
-    manual: () => 0,
-    modified: (a, b) => b.modified - a.modified,
-    created: (a, b) => b.created - a.created,
-    title: (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }),
-  };
-  if (sort !== "manual") out.sort(by[sort]);
-  if (desc && sort !== "manual") out.reverse();
-  if (foldersFirst) out.sort((a, b) => Number(b.kind === "folder" && !b.note) - Number(a.kind === "folder" && !a.note));
-  return out;
-}
+import { defaultDesc, type ListCol, type SortKey } from "./prefs";
 
 export function FolderPage({ path, paneFirst }: { path: Path; paneFirst: boolean }) {
   useT();
   const c = useCtx();
   const s = useShell(c.store);
-  const fp = s.folderPrefs(path);
-  const kids = useMemo(() => sortEntries(s.children(path), fp.sort, fp.desc, fp.sort !== "manual" && fp.foldersFirst), [s.snapshot(), path, fp.sort, fp.desc, fp.foldersFirst]);
+  const view = c.ui.narrow ? (s.folderPrefs(path).view === "list" ? "list" : "card") : s.folderPrefs(path).view ?? "card";
+  const kids = useMemo(() => s.sorted(path), [s.snapshot(), path, s.prefs.pageSort, s.prefs.folders, s.prefs.visited]);
   const e = s.entry(path);
-  const setFp = (f: Partial<typeof fp>) => s.setPrefs((p) => { p.folders[path] = { ...fp, ...f }; });
-  const sortLabel: Record<SortKey, string> = { manual: t("手动排序", "Manual"), modified: t("修改时间", "Date Modified"), created: t("创建时间", "Date Created"), title: t("名称", "Name") };
-  const viewRows: MenuRow[] = [
-    { label: t("卡片", "Cards"), icon: "view-grid", checked: fp.view === "card", run: () => setFp({ view: "card" }) },
-    { label: t("列表", "List"), icon: "view-list", checked: fp.view === "list", run: () => setFp({ view: "list" }) },
-    "sep",
-    { label: t("排序", "Sort"), icon: "sort-down", sub: [
-      ...(Object.keys(sortLabel) as SortKey[]).map((k) => ({ label: sortLabel[k], checked: fp.sort === k, run: () => setFp({ sort: k }) })),
-      "sep" as const,
-      { label: t("倒序", "Reverse"), checked: fp.desc, disabled: fp.sort === "manual", run: () => setFp({ desc: !fp.desc }) },
-      { label: t("文件夹在前", "Folders First"), checked: fp.foldersFirst, disabled: fp.sort === "manual", run: () => setFp({ foldersFirst: !fp.foldersFirst }) },
-    ] },
-  ];
+  const batch = c.ui.batch;
+  const startBatch: MenuRow = { label: t("批量管理", "Select documents"), icon: "batch", run: () => c.ui.setBatch([]), testid: "batch-start" };
   const actions = <>
     <ActMenu icon="plus" label={t("新建", "New")} rows={createRows(c, path)} testid="folder-new" />
-    {!c.ui.narrow && <ActMenu icon={fp.view === "list" ? "view-list" : "view-grid"} label={t("显示", "View")} rows={viewRows} testid="folder-view" />}
+    <ActMenu icon={view === "list" ? "view-list" : view === "table" ? "table" : "view-grid"} label={t("显示", "View")} rows={viewRows(c, path)} testid="folder-view" />
     <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} testid="open-search" />
-    <ActMenu icon="ellipsis" label={t("更多", "More")} testid="folder-more" rows={e ? rowRows(c, path) : [
-      ...viewRows.slice(0, 2), "sep",
-      { label: t("评论", "Comments"), icon: "comment", run: () => s.open({ t: "comments", root: path }) },
-      { label: t("资源", "Assets"), icon: "image", run: () => s.open({ t: "assets", root: path }) },
+    <ActMenu icon="ellipsis" label={t("更多", "More")} testid="folder-more" rows={e ? [startBatch, ...rowRows(c, path, { page: true })] : [
+      startBatch, "sep",
+      { label: t("查看评论", "Comments"), icon: "comment", run: () => s.open({ t: "comments", root: path }) },
+      { label: t("图片与附件", "Pictures & files"), icon: "image", run: () => s.open({ t: "assets", root: path }) },
       { label: t("模板", "Templates"), icon: "template", run: () => s.open({ t: "templates" }) },
       { label: t("回收站", "Trash"), icon: "bin", run: () => s.open({ t: "trash", root: path }) },
     ]} />
   </>;
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="folder-page">
-      <TopBar crumbs={crumbsFor(c, path)} actions={actions} paneFirst={paneFirst} />
-      {kids.length === 0 ? <EmptyFolder path={path} /> : fp.view === "list" && !c.ui.narrow ? <List items={kids} /> : <Grid items={kids} />}
-      {c.ui.narrow && <PhoneNew path={path} />}
+      {batch ? <BatchBar items={kids} /> : <TopBar crumbs={crumbsFor(c, path)} actions={actions} paneFirst={paneFirst} />}
+      {kids.length === 0 ? <EmptyFolder path={path} /> : <Keys items={kids} view={view}>{view === "list" ? <List items={kids} /> : view === "table" ? <Table items={kids} /> : <Grid items={kids} />}</Keys>}
+      {c.ui.narrow && !batch && <PhoneNew path={path} />}
     </div>
   );
+}
+
+/** 批量管理's bar in the header's place (folder_header.rs `batch_bar`): 全选 and 已选 n 项, then 创建副本,
+ *  移动到, 删除 and 完成; Esc leaves it too. */
+function BatchBar({ items }: { items: ShellEntry[] }) {
+  const c = useCtx();
+  const sel = c.ui.batch ?? [];
+  const all = items.length > 0 && items.every((e) => sel.includes(e.path));
+  const n = sel.length;
+  const compact = c.ui.narrow;
+  useEffect(() => {
+    const f = (ev: KeyboardEvent) => { if (ev.key === "Escape" && !document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) c.ui.setBatch(null); };
+    addEventListener("keydown", f); return () => removeEventListener("keydown", f);
+  }, [c.ui]);
+  const act = (icon: string, label: string, run: () => void, testid: string) =>
+    <Button variant="ghost" size={compact ? "icon-sm" : "sm"} disabled={n === 0} onClick={run} aria-label={label} data-testid={testid}><Glyph name={icon} size={16} />{!compact && label}</Button>;
+  return (
+    <header className="flex h-12 flex-none items-center gap-2 pr-2 pl-[22px]" data-testid="batch-bar">
+      <Checkbox checked={all ? true : n > 0 ? "indeterminate" : false} aria-label={t("全选", "Select all")} data-testid="batch-all"
+        onCheckedChange={() => c.ui.setBatch(all ? [] : items.map((e) => e.path))} />
+      <span className="min-w-0 flex-1 truncate text-[15px] leading-6 font-semibold text-[var(--q-text)]" data-testid="batch-count">{t("已选 {0} 项", "Selected: {0}", [n])}</span>
+      {act("copy", t("创建副本", "Duplicate"), () => { for (const p of sel) void duplicate(c, p); c.ui.setBatch([]); }, "batch-copy")}
+      {act("folder-input", t("移动到", "Move To"), () => c.ui.moveTo(sel), "batch-move")}
+      {act("bin", t("删除", "Delete"), () => { askDelete(c, sel); }, "batch-delete")}
+      <Button variant="secondary" size="sm" className="ml-1.5" onClick={() => c.ui.setBatch(null)} data-testid="batch-done">{t("完成", "Done")}</Button>
+    </header>
+  );
+}
+
+/** In 批量管理 a press checks the card or row instead of opening it. */
+function useBatchPick(e: ShellEntry) {
+  const c = useCtx();
+  const sel = c.ui.batch;
+  if (!sel) return null;
+  const on = sel.includes(e.path);
+  return { on, toggle: () => c.ui.setBatch(on ? sel.filter((p) => p !== e.path) : [...sel, e.path]) };
+}
+
+/** The page's keys (page_keys.rs): the arrows move a ring over the cards (by row and column on the
+ *  grid), Enter opens the one it is on, Esc takes it away. */
+function Keys({ items, view, children }: { items: ShellEntry[]; view: string; children: React.ReactNode }) {
+  const c = useCtx();
+  const [at, setAt] = useState<number | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { setAt(null); }, [items, view]);
+  // the page takes the keys when it opens, unless something else has them
+  useEffect(() => { if (document.activeElement === document.body) ref.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    el.querySelectorAll("[data-key-ring]").forEach((x) => x.removeAttribute("data-key-ring"));
+    if (at === null) return;
+    const card = el.querySelectorAll<HTMLElement>("[data-page-item]")[at];
+    card?.setAttribute("data-key-ring", "1");
+    card?.scrollIntoView({ block: "nearest" });
+  });
+  const cols = () => {
+    const xs = [...(ref.current?.querySelectorAll<HTMLElement>("[data-page-item]") ?? [])];
+    const top = xs[0]?.getBoundingClientRect().top;
+    return Math.max(1, xs.filter((x) => Math.abs(x.getBoundingClientRect().top - (top ?? 0)) < 2).length);
+  };
+  const key = (ev: React.KeyboardEvent) => {
+    if ((ev.target as HTMLElement).closest("input, textarea, [contenteditable]")) return;
+    const n = items.length, w = view === "card" ? cols() : 1;
+    const step: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: w, ArrowUp: -w };
+    if (ev.key in step) {
+      ev.preventDefault();
+      setAt((x) => x === null ? 0 : Math.min(n - 1, Math.max(0, x + step[ev.key]!)));
+    } else if (ev.key === "Enter" && at !== null && items[at]) {
+      ev.preventDefault();
+      const e = items[at]!; const pick = c.ui.batch;
+      if (pick) c.ui.setBatch(pick.includes(e.path) ? pick.filter((p) => p !== e.path) : [...pick, e.path]);
+      else c.store.open(routeFor(e), { newTab: ev.metaKey || ev.ctrlKey });
+    } else if (ev.key === "Escape" && at !== null) { setAt(null); }
+  };
+  return <div ref={ref} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none" onKeyDown={key} data-testid="page-keys"
+    onPointerDown={(ev) => { if (!(ev.target as HTMLElement).closest("input, button, [contenteditable]")) ref.current?.focus({ preventScroll: true }); }}>{children}</div>;
 }
 
 function EmptyFolder({ path }: { path: Path }) {
@@ -132,7 +184,10 @@ function Grid({ items }: { items: ShellEntry[] }) {
 function useCardPress(e: ShellEntry) {
   const c = useCtx();
   const folder = e.kind === "folder" && !e.note;
+  const pick = useBatchPick(e);
+  if (pick) return { onClick: pick.toggle, "data-picked": pick.on || undefined, "data-page-item": "1" };
   return {
+    "data-page-item": "1",
     onClick: (ev: React.MouseEvent) => { c.store.open(routeFor(e), { newTab: ev.metaKey || ev.ctrlKey, background: ev.metaKey || ev.ctrlKey }); },
     onAuxClick: (ev: React.MouseEvent) => { if (ev.button === 1) c.store.open(routeFor(e), { newTab: true, background: true }); },
     onPointerDown: (ev: React.PointerEvent) => pressToCarry(ev, () => ({ paths: [e.path], label: e.title, icon: folder ? "folder" : KIND_GLYPH[e.kind] }), (x, y) => aimAt(x, y, [e.path]), (cr) => void land(c, cr)),
@@ -149,7 +204,8 @@ function DocCard({ e, h }: { e: ShellEntry; h: number }) {
           <div className="q-card-shadow" />
           <div className="q-card-face"><ThumbPage e={e} /></div>
           <div className="q-card-ring" />
-          {!c.ui.narrow && <div className={cn("absolute top-2 right-2 transition-opacity", menu ? "opacity-100" : "opacity-0 group-hover:opacity-100")} onClick={(x) => x.stopPropagation()} onPointerDown={(x) => x.stopPropagation()}>
+          <Pick e={e} />
+          {!c.ui.narrow && !c.ui.batch && <div className={cn("absolute top-2 right-2 transition-opacity", menu ? "opacity-100" : "opacity-0 group-hover:opacity-100")} onClick={(x) => x.stopPropagation()} onPointerDown={(x) => x.stopPropagation()}>
             <DropdownMenu onOpenChange={setMenu}><DropdownMenuTrigger asChild>
               <button aria-label={t("更多", "More")} className="flex size-7 items-center justify-center rounded-full bg-[var(--q-bg-overlay)] text-[var(--q-icon)] hover:bg-[var(--q-fill-hover-strong)]"><Glyph name="ellipsis" size={16} /></button>
             </DropdownMenuTrigger><MenuRows kind="dropdown" rows={rowRows(c, e.path)} /></DropdownMenu>
@@ -242,12 +298,13 @@ function FolderCard({ e, w, h }: { e: ShellEntry; w: number; h: number }) {
             <path d={glassPath(w, h, yl, yr, inset)} fill="none" stroke="rgb(var(--l5-ink) / 0.07)" strokeWidth="1" style={{ transition: "d 260ms cubic-bezier(.2,.9,.3,1.1)" }} />
             <path d={glassEdge(w, yl, yr, inset)} fill="none" stroke={dark ? "rgb(255 255 255 / 0.18)" : `rgb(255 255 255 / ${0.85 + 0.15 * o})`} strokeWidth="1.5" style={{ transition: "d 260ms cubic-bezier(.2,.9,.3,1.1)" }} />
           </svg>
+          <Pick e={e} folder top={yr + 12} />
           <div className="q-label absolute right-[14px] left-4 flex items-end gap-2" style={{ bottom: 14 - lift }}>
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-[15px] leading-[22px] font-semibold text-[var(--q-text)]">{e.title || t("未命名", "Untitled")}</span>
               <span className="text-[12px] leading-[18px] text-[var(--q-text-caption)]">{t("{n|one:# 项|other:# 项}", "{n|one:# item|other:# items}", { n: all.length })}</span>
             </div>
-            {!c.ui.narrow && <div className="q-folder-btns flex items-end gap-2" onClick={(x) => x.stopPropagation()} onPointerDown={(x) => x.stopPropagation()}>
+            {!c.ui.narrow && !c.ui.batch && <div className="q-folder-btns flex items-end gap-2" onClick={(x) => x.stopPropagation()} onPointerDown={(x) => x.stopPropagation()}>
               <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon-tool" className="rounded-full" aria-label={t("新建文档", "New document")}><Glyph name="plus" /></Button></DropdownMenuTrigger><MenuRows kind="dropdown" rows={createRows(c, e.path)} /></DropdownMenu>
               <DropdownMenu onOpenChange={setMenu}><DropdownMenuTrigger asChild><Button variant="outline" size="icon-tool" className="rounded-full" aria-label={t("更多", "More")}><Glyph name="ellipsis" /></Button></DropdownMenuTrigger><MenuRows kind="dropdown" rows={rowRows(c, e.path)} /></DropdownMenu>
             </div>}
@@ -261,34 +318,92 @@ function FolderCard({ e, w, h }: { e: ShellEntry; w: number; h: number }) {
 
 const fmt = (at: number) => { const d = new Date(at), now = new Date(); const same = d.toDateString() === now.toDateString(); return same ? d.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(loc(), { year: d.getFullYear() === now.getFullYear() ? undefined : "numeric", month: "short", day: "numeric" }); };
 
+/** 批量管理's box on a card (12 in), or on a folder's body; a row's at its start. */
+function Pick({ e, folder = false, top = 12 }: { e: ShellEntry; folder?: boolean; top?: number }) {
+  const pick = useBatchPick(e);
+  if (!pick) return null;
+  return <span className={cn("pointer-events-none absolute z-10 flex", folder ? "left-3" : "top-3 left-3")} style={folder ? { top } : undefined}>
+    <Checkbox checked={pick.on} tabIndex={-1} aria-label={e.title} className="bg-[var(--q-bg-body)]" data-testid="pick" /></span>;
+}
+
+const COL_W = "w-40";
+
+/** 列表 (folder_page.rs `render_page_list`): 标题, then the time columns 列 leaves showing. */
 function List({ items }: { items: ShellEntry[] }) {
   const c = useCtx();
+  const hidden = c.store.prefs.pageSort.hiddenCols;
+  const cols = c.ui.narrow ? [] : COLS.filter((k) => !hidden.includes(k));
+  const at = (e: ShellEntry, k: ListCol) => { const v = k === "visited" ? c.store.prefs.visited[e.path] : e[k]; return v ? fmt(v) : "—"; };
   return (
     <div className="q-scroll min-h-0 flex-1 overflow-y-auto px-6 pb-12" data-testid="folder-list">
       <div className="sticky top-0 z-10 flex h-9 items-center border-b border-[var(--q-line-divider)] bg-[var(--q-bg-body)] px-3 text-[12px] text-[var(--q-text-caption)]">
-        <span className="flex-1">{t("标题", "Title")}</span><span className="w-40">{t("修改时间", "Date Modified")}</span><span className="w-40">{t("创建时间", "Date Created")}</span>
+        <span className="flex-1">{t("标题", "Title")}</span>{cols.map((k) => <span key={k} className={COL_W} data-testid={`list-col-${k}`}>{colLabel(k)}</span>)}
       </div>
-      {items.map((e) => {
-        const folder = e.kind === "folder" && !e.note;
-        return <ContextMenu key={e.path}><ContextMenuTrigger asChild>
-          <div data-row-path={folder ? e.path : undefined} data-row-folder={folder ? "1" : "0"} data-testid="list-row" className="group flex h-11 cursor-pointer items-center rounded-md border-b border-[var(--q-line-divider)] px-3 text-[14px] hover:bg-[var(--q-fill-hover)]" {...useCardPressNoHook(c, e)}>
-            <span className="mr-2.5 flex size-5 items-center justify-center">{e.icon && !folder ? e.icon : <Glyph name={folder ? "folder" : KIND_GLYPH[e.kind]} size={18} className="text-[var(--q-icon)]" />}</span>
-            <span className="min-w-0 flex-1 truncate">{e.title || t("未命名", "Untitled")}{folder && <span className="ml-2 text-[12px] text-[var(--q-text-caption)]">{c.store.children(e.path).length}</span>}</span>
-            <span className="w-40 text-[13px] text-[var(--q-text-caption)]">{fmt(e.modified)}</span>
-            <span className="w-40 text-[13px] text-[var(--q-text-caption)]">{fmt(e.created)}</span>
-          </div>
-        </ContextMenuTrigger><MenuRows kind="context" rows={rowRows(c, e.path)} /></ContextMenu>;
-      })}
+      {items.map((e) => <ListRow key={e.path} e={e}>{cols.map((k) => <span key={k} className={cn(COL_W, "text-[13px] text-[var(--q-text-caption)]")}>{at(e, k)}</span>)}</ListRow>)}
     </div>
   );
 }
 
-function useCardPressNoHook(c: ReturnType<typeof useCtx>, e: ShellEntry) {
+function ListRow({ e, children }: { e: ShellEntry; children: React.ReactNode }) {
+  const c = useCtx();
   const folder = e.kind === "folder" && !e.note;
-  return {
-    onClick: (ev: React.MouseEvent) => c.store.open(routeFor(e), { newTab: ev.metaKey || ev.ctrlKey }),
-    onPointerDown: (ev: React.PointerEvent) => pressToCarry(ev, () => ({ paths: [e.path], label: e.title, icon: folder ? "folder" : KIND_GLYPH[e.kind] }), (x, y) => aimAt(x, y, [e.path]), (cr) => void land(c, cr)),
-  };
+  const press = useCardPress(e);
+  const pick = useBatchPick(e);
+  return <ContextMenu><ContextMenuTrigger asChild>
+    <div data-row-path={folder ? e.path : undefined} data-row-folder={folder ? "1" : "0"} data-testid="list-row" data-title={e.title} {...press}
+      className="group flex h-11 cursor-pointer items-center rounded-md border-b border-[var(--q-line-divider)] px-3 text-[14px] hover:bg-[var(--q-sidebar-hover)] data-[key-ring]:ring-2 data-[key-ring]:ring-[var(--q-primary)]">
+      {pick && <Checkbox checked={pick.on} tabIndex={-1} aria-label={e.title} className="pointer-events-none mr-3" data-testid="pick" />}
+      <span className="mr-2.5 flex size-5 items-center justify-center">{e.icon && !folder ? e.icon : <Glyph name={folder ? "folder" : KIND_GLYPH[e.kind]} size={18} className="text-[var(--q-icon)]" />}</span>
+      <span className="min-w-0 flex-1 truncate text-[var(--q-text)]">{e.title || t("未命名", "Untitled")}{folder && <span className="ml-2 text-[12px] text-[var(--q-text-caption)]">{c.store.children(e.path).length}</span>}</span>
+      {children}
+    </div>
+  </ContextMenuTrigger><MenuRows kind="context" rows={rowRows(c, e.path)} /></ContextMenu>;
+}
+
+/** 表格 (folder_header.rs `tb-table`): the pages as a table's records — 标题, 类型, 标签, 创建时间, 最近修改时间;
+ *  a heading sorts by its column (the global 排序, as 显示's rows set it; again: the other way). */
+function Table({ items }: { items: ShellEntry[] }) {
+  const c = useCtx();
+  const g = c.store.prefs.pageSort;
+  const kind = (e: ShellEntry) => e.kind === "folder" && !e.note ? t("文件夹", "Folder") : { doc: t("文档", "Document"), md: "Markdown", board: t("画板", "Board"), table: t("数据库", "Database"), folder: t("文档", "Document"), file: t("文件", "File") }[e.kind];
+  const head = (k: SortKey | null, label: string, cls: string) => <button key={label} disabled={!k} data-testid={k ? `table-head-${k}` : undefined}
+    className={cn("flex h-9 items-center gap-1 border-r border-[var(--q-line-divider)] px-2.5 text-left last:border-r-0", cls, k && "hover:bg-[var(--q-sidebar-hover)]")}
+    onClick={() => k && c.store.setPrefs((x) => { x.pageSort.desc = x.pageSort.sort === k ? !x.pageSort.desc : defaultDesc(k); x.pageSort.sort = k; })}>
+    <span className="truncate">{label}</span>{k && g.sort === k && <Glyph name="sort-down" size={12} className={cn("flex-none", !g.desc && "rotate-180")} />}
+  </button>;
+  return (
+    <div className="q-scroll min-h-0 flex-1 overflow-auto px-6 pb-12" data-testid="folder-table">
+      <div className="min-w-[760px] text-[13px]">
+        <div className="sticky top-0 z-10 flex border-y border-[var(--q-line-divider)] bg-[var(--q-bg-body)] text-[12px] text-[var(--q-text-caption)]">
+          {head("title", t("标题", "Title"), "min-w-0 flex-1")}{head("kind", t("类型", "Kind"), "w-28")}{head(null, t("标签", "Tags"), "w-44")}
+          {head("created", t("创建时间", "Date Created"), "w-40")}{head("modified", t("最近修改时间", "Date Modified"), "w-40")}
+        </div>
+        {items.map((e) => <TableRow key={e.path} e={e} kind={kind(e)} />)}
+      </div>
+    </div>
+  );
+}
+
+function TableRow({ e, kind }: { e: ShellEntry; kind: string }) {
+  const c = useCtx();
+  const folder = e.kind === "folder" && !e.note;
+  const press = useCardPress(e);
+  const pick = useBatchPick(e);
+  const cell = "flex h-10 items-center border-r border-[var(--q-line-divider)] px-2.5 last:border-r-0";
+  return <ContextMenu><ContextMenuTrigger asChild>
+    <div data-row-path={folder ? e.path : undefined} data-row-folder={folder ? "1" : "0"} data-testid="table-row" data-title={e.title} {...press}
+      className="flex cursor-pointer border-b border-[var(--q-line-divider)] hover:bg-[var(--q-sidebar-hover)] data-[key-ring]:ring-2 data-[key-ring]:ring-[var(--q-primary)] data-[key-ring]:ring-inset">
+      <span className={cn(cell, "min-w-0 flex-1 gap-2")}>
+        {pick && <Checkbox checked={pick.on} tabIndex={-1} aria-label={e.title} className="pointer-events-none" data-testid="pick" />}
+        <span className="flex size-5 flex-none items-center justify-center">{e.icon && !folder ? e.icon : <Glyph name={folder ? "folder" : KIND_GLYPH[e.kind]} size={16} className="text-[var(--q-icon)]" />}</span>
+        <span className="truncate text-[var(--q-text)]">{e.title || t("未命名", "Untitled")}</span>
+      </span>
+      <span className={cn(cell, "w-28 text-[var(--q-text-caption)]")}>{kind}</span>
+      <span className={cn(cell, "w-44 gap-1 overflow-hidden")}>{e.tags?.slice(0, 3).map((g) => <span key={g} className="max-w-[80px] flex-none truncate rounded bg-[var(--q-sidebar-hover)] px-1 text-[12px]">#{g}</span>)}</span>
+      <span className={cn(cell, "w-40 text-[var(--q-text-caption)]")}>{e.created ? fmt(e.created) : "—"}</span>
+      <span className={cn(cell, "w-40 text-[var(--q-text-caption)]")}>{e.modified ? fmt(e.modified) : "—"}</span>
+    </div>
+  </ContextMenuTrigger><MenuRows kind="context" rows={rowRows(c, e.path)} /></ContextMenu>;
 }
 
 export { rootOf };

@@ -69,7 +69,8 @@ export function useHang(on: HangOn | null, { placement = "bottom-start", offset 
     ],
     whileElementsMounted: autoUpdate,
   });
-  return { ref: f.refs.setFloating, style: { ...f.floatingStyles, visibility: f.isPositioned ? undefined : "hidden" } as CSSProperties, placement: f.placement, update: f.update };
+  // unseen until placed, but not visibility: hidden, which would keep a field's autoFocus from taking
+  return { ref: f.refs.setFloating, style: { ...f.floatingStyles, opacity: f.isPositioned ? undefined : 0 } as CSSProperties, placement: f.placement, update: f.update };
 }
 
 /** A submenu shown in its menu's place, where neither side has room for it beside the menu (a phone):

@@ -19,7 +19,7 @@ import { Search } from "./search";
 import { ExportMdDialog } from "./transfer";
 import { ConfirmDialog, HistoryView, InfoDialog, MoveToDialog, type Confirm } from "./overlays";
 import { SHORTCUTS, match, type Action } from "./keys";
-import { copyMarkdown, make } from "./actions";
+import { copyMarkdown, make, routeFor } from "./actions";
 import { useCarry } from "./drag";
 import { Glyph } from "./glyph";
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_MIN_CONTENT } from "./prefs";
@@ -83,6 +83,7 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded
   const [info, setInfo] = useState<Path | null>(null);
   const [history, setHistory] = useState<Path | null>(null);
   const [exporting, setExporting] = useState<Path | null>(null);
+  const [batch, setBatch] = useState<Path[] | null>(null);
 
   useEffect(() => { void store.start(); return () => store.dispose(); }, [store]);
   useEffect(() => { if (embedded) return; const f = () => setNarrow(innerWidth < NARROW); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [embedded]);
@@ -94,13 +95,13 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded
   useEffect(() => { document.documentElement.style.setProperty("--ui-font", { small: "12px", standard: "13px", large: "14px" }[s.prefs.uiSize]); }, [s.prefs.uiSize]);
   // whatever a tab shows, the drawer closes once it opens
   const cur = s.current();
-  useEffect(() => { setDrawer(false); }, [cur && store.key(cur)]);
+  useEffect(() => { setDrawer(false); setBatch(null); }, [cur && store.key(cur)]);
   // the page's unsaved edits go out before the tab closes
   useEffect(() => { const f = () => void docs.saveAll(); addEventListener("pagehide", f); return () => removeEventListener("pagehide", f); }, [docs]);
 
   const ui: ShellUi = {
     search: (open, q) => setSearch({ open, q }), drawer: setDrawer, rename: setRenaming, renaming,
-    confirm: setConfirm, moveTo: setMoving, info: setInfo, history: setHistory, exportMd: setExporting, narrow,
+    confirm: setConfirm, moveTo: setMoving, info: setInfo, history: setHistory, exportMd: setExporting, batch, setBatch, narrow,
   };
   const ctx: ShellCtx = { store, docs, engine, backend, ui, syncPanel, Editor, FileView };
 
@@ -200,6 +201,7 @@ function useKeys(c: ShellCtx) {
       splitRight: () => ref.current.store.split("right"),
       splitDown: () => ref.current.store.split("down"),
       fullWidth: () => {},
+      up: () => { const s = ref.current.store, r = s.current(); if (r?.t !== "doc" && r?.t !== "folder") return; const up = s.ancestors(r.path).at(-1); if (up) s.open(routeFor(up)); },
       copyMd: () => { const r = ref.current.store.current(); if (r?.t === "doc") void copyMarkdown(ref.current, r.path); },
     };
     const down = (e: KeyboardEvent) => {

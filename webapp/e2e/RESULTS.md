@@ -756,3 +756,55 @@
 | OF-007 | desktop-dark | 离线 | 显示可点击加载的占位符，不自动下载外链图片（`src/settings.rs:2167; shared-mock/guides/src/zh/04-media.xml:9`） | TimeoutError: locator.click: Timeout 8000ms exceeded. | `test-results/19-offline-离线-OF-OF-007-关闭「自动下载网络图片」后外链图片显示占位符而非发网络请求-desktop-dark/test-failed-1.png` |
 | OF-007 | phone-light | 离线 | 显示可点击加载的占位符，不自动下载外链图片（`src/settings.rs:2167; shared-mock/guides/src/zh/04-media.xml:9`） | TimeoutError: locator.click: Timeout 8000ms exceeded. | `test-results/19-offline-离线-OF-OF-007-关闭「自动下载网络图片」后外链图片显示占位符而非发网络请求-phone-light/test-failed-1.png` |
 | OF-007 | phone-dark | 离线 | 显示可点击加载的占位符，不自动下载外链图片（`src/settings.rs:2167; shared-mock/guides/src/zh/04-media.xml:9`） | TimeoutError: locator.click: Timeout 8000ms exceeded. | `test-results/19-offline-离线-OF-OF-007-关闭「自动下载网络图片」后外链图片显示占位符而非发网络请求-phone-dark/test-failed-1.png` |
+
+---
+
+## 弹层几何（`tests/20-geometry.spec.ts`）
+
+- 运行时间：2026-12-15T19:09:57.432Z
+- 目标地址：https://quiet-web-next-staging.sidashu233.workers.dev
+- 用例数：14 条 × 4 个 project = 56 实例（通过 34，失败 18，跳过 4）
+- 边缘截图（浅色 + 深色，靠左/靠右/靠下边缘）：共 56 张，存放在 `webapp/e2e/shots/geometry/`
+
+### 按 Project 汇总（弹层几何）
+
+| Project | 总数 | 通过 | 失败 | 跳过 |
+|---|---:|---:|---:|---:|
+| desktop-light | 14 | 11 | 3 | 0 |
+| desktop-dark | 14 | 11 | 3 | 0 |
+| phone-light | 14 | 6 | 6 | 2 |
+| phone-dark | 14 | 6 | 6 | 2 |
+
+### 文档「…」菜单 ›「复制」子菜单内容逐项对比（桌面版 vs Web 预览站）
+
+桌面版定义位于 `src/docmenu.rs:73-84`（`sub_items`）与 `src/docmenu.rs:450-468`（具体菜单项）：
+
+| 菜单项 | 桌面版原生（`src/docmenu.rs`） | 桌面版 wasm/mobile cfg（`src/docmenu.rs:82`） | Web 预览站实测 | 对比结论 |
+|---|---|---|---|---|
+| 复制为 Markdown（`⌘ ⇧ C`） | 有（`Item::CopyMd`, `src/docmenu.rs:80,450-459`） | 有 | 有（`复制为 Markdown ⌘ ⇧ C`） | 一致 |
+| 复制路径（`⌘ ⌥ ⇧ C`） | 有（`Item::CopyPath`, `src/docmenu.rs:80,461-468`） | 隐藏（`src/docmenu.rs:82`） | 无 | 与桌面 wasm 策略一致（浏览器无磁盘路径） |
+| 复制相对路径（`⌘ ⌥ ⇧ R`） | 有（`Item::CopyRel`, `src/docmenu.rs:80,461-468`） | 隐藏（`src/docmenu.rs:82`） | 无 | 与桌面 wasm 策略一致 |
+| 复制链接 | 无（`src/docmenu.rs:80` 未包含） | 无 | 有（`复制链接`） | Web 端新增项（复制当前文档 URL） |
+
+### 弹层几何失败明细（共 18 条）
+
+| 用例 ID | Project | 标题 | 实际错误首行 | 截图 |
+|---|---|---|---|---|
+| GM-004 | phone-light | GM-004 文件夹页卡片右键菜单（靠左卡片与靠右/靠下卡片） | Error: folder card ctx menu (left) right (421.0) <= 386 | `test-results/20-geometry-弹层几何-GM-GM-004-文件夹页卡片右键菜单（靠左卡片与靠右-靠下卡片）-phone-light/test-failed-1.png` |
+| GM-004 | phone-dark | GM-004 文件夹页卡片右键菜单（靠左卡片与靠右/靠下卡片） | Error: folder card ctx menu (left) right (421.0) <= 386 | `test-results/20-geometry-弹层几何-GM-GM-004-文件夹页卡片右键菜单（靠左卡片与靠右-靠下卡片）-phone-dark/test-failed-1.png` |
+| GM-007 | phone-light | GM-007 编辑器悬浮格式工具栏不遮挡选中文字且在视口内 | Error: floating format toolbar right (539.0) <= 386 | `test-results/20-geometry-弹层几何-GM-GM-007-编辑器悬浮格式工具栏不遮挡选中文字且在视口内-phone-light/test-failed-1.png` |
+| GM-007 | phone-dark | GM-007 编辑器悬浮格式工具栏不遮挡选中文字且在视口内 | Error: floating format toolbar right (539.0) <= 386 | `test-results/20-geometry-弹层几何-GM-GM-007-编辑器悬浮格式工具栏不遮挡选中文字且在视口内-phone-dark/test-failed-1.png` |
+| GM-009 | desktop-light | GM-009 文档内表格的行列菜单 / 单元格菜单几何位置 | TimeoutError: locator.click: Timeout 8000ms exceeded. | `test-results/20-geometry-弹层几何-GM-GM-009-文档内表格的行列菜单-单元格菜单几何位置-desktop-light/test-failed-1.png` |
+| GM-009 | desktop-dark | GM-009 文档内表格的行列菜单 / 单元格菜单几何位置 | TimeoutError: locator.click: Timeout 8000ms exceeded. | `test-results/20-geometry-弹层几何-GM-GM-009-文档内表格的行列菜单-单元格菜单几何位置-desktop-dark/test-failed-1.png` |
+| GM-009 | phone-light | GM-009 文档内表格的行列菜单 / 单元格菜单几何位置 | TimeoutError: locator.click: Timeout 8000ms exceeded. | `test-results/20-geometry-弹层几何-GM-GM-009-文档内表格的行列菜单-单元格菜单几何位置-phone-light/test-failed-1.png` |
+| GM-009 | phone-dark | GM-009 文档内表格的行列菜单 / 单元格菜单几何位置 | TimeoutError: locator.click: Timeout 8000ms exceeded. | `test-results/20-geometry-弹层几何-GM-GM-009-文档内表格的行列菜单-单元格菜单几何位置-phone-dark/test-failed-1.png` |
+| GM-010 | desktop-light | GM-010 数据库列菜单（靠左列头与靠右列头）几何位置 | Error: db left col menu trigger visible | `test-results/20-geometry-弹层几何-GM-GM-010-数据库列菜单（靠左列头与靠右列头）几何位置-desktop-light/test-failed-1.png` |
+| GM-010 | desktop-dark | GM-010 数据库列菜单（靠左列头与靠右列头）几何位置 | Error: db left col menu trigger visible | `test-results/20-geometry-弹层几何-GM-GM-010-数据库列菜单（靠左列头与靠右列头）几何位置-desktop-dark/test-failed-1.png` |
+| GM-010 | phone-light | GM-010 数据库列菜单（靠左列头与靠右列头）几何位置 | Error: db left col menu trigger visible | `test-results/20-geometry-弹层几何-GM-GM-010-数据库列菜单（靠左列头与靠右列头）几何位置-phone-light/test-failed-1.png` |
+| GM-010 | phone-dark | GM-010 数据库列菜单（靠左列头与靠右列头）几何位置 | Error: database column headers found | `test-results/20-geometry-弹层几何-GM-GM-010-数据库列菜单（靠左列头与靠右列头）几何位置-phone-dark/test-failed-1.png` |
+| GM-011 | phone-light | GM-011 数据库筛选 / 排序 / 分组弹层几何位置 | Error: db filter popover right (398.0) <= 386 | `test-results/20-geometry-弹层几何-GM-GM-011-数据库筛选-排序-分组弹层几何位置-phone-light/test-failed-1.png` |
+| GM-011 | phone-dark | GM-011 数据库筛选 / 排序 / 分组弹层几何位置 | Error: db filter popover right (398.0) <= 386 | `test-results/20-geometry-弹层几何-GM-GM-011-数据库筛选-排序-分组弹层几何位置-phone-dark/test-failed-1.png` |
+| GM-013 | phone-light | GM-013 搜索面板（⌘J）在视口内且四周留白 ≥ 4px | Error: search dialog visible | `test-results/20-geometry-弹层几何-GM-GM-013-搜索面板（⌘J）在视口内且四周留白-≥-4px-phone-light/test-failed-1.png` |
+| GM-013 | phone-dark | GM-013 搜索面板（⌘J）在视口内且四周留白 ≥ 4px | Error: search dialog visible | `test-results/20-geometry-弹层几何-GM-GM-013-搜索面板（⌘J）在视口内且四周留白-≥-4px-phone-dark/test-failed-1.png` |
+| GM-014 | desktop-light | GM-014 Tooltip 贴近触发元素、不遮挡触发元素且在视口内 | Error: left tooltip sideOffset gap (10.0px) expected 4±2.5px | `test-results/20-geometry-弹层几何-GM-GM-014-Tooltip-贴近触发元素、不遮挡触发元素且在视口内-desktop-light/test-failed-1.png` |
+| GM-014 | desktop-dark | GM-014 Tooltip 贴近触发元素、不遮挡触发元素且在视口内 | Error: left tooltip sideOffset gap (10.0px) expected 4±2.5px | `test-results/20-geometry-弹层几何-GM-GM-014-Tooltip-贴近触发元素、不遮挡触发元素且在视口内-desktop-dark/test-failed-1.png` |

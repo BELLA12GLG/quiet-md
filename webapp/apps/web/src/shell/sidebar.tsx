@@ -11,7 +11,8 @@ import { Glyph } from "./glyph";
 import { useCtx } from "./ctx";
 import { useShell } from "./store";
 import { KIND_GLYPH, make, move, rename, routeFor } from "./actions";
-import { createRows, MenuRows, rowRows } from "./menus";
+import { createRows, MenuRows, rowRows, type MenuRow } from "./menus";
+import { ownSortRow } from "./viewmenu";
 import { aimAt, pressToCarry, useCarry, type Carry } from "./drag";
 import { rootOf, type SettingsPage } from "./routes";
 import type { ShellEntry } from "./backend";
@@ -24,10 +25,11 @@ export function Sidebar({ drawer = false }: { drawer?: boolean }) {
   const c = useCtx();
   const s = useShell(c.store);
   const cur = s.current();
+  const keys = useTreeKeys();
   if (cur?.t === "settings" || cur?.t === "trash") return <SettingsNav page={cur.t === "trash" ? "trash" : cur.page} drawer={drawer} />;
   const pinned = s.pinned();
   return (
-    <nav className="flex h-full min-h-0 flex-col select-none" aria-label={t("侧栏", "Sidebar")} data-testid="sidebar">
+    <nav ref={keys.ref} tabIndex={-1} onKeyDown={keys.down} onMouseDown={keys.mouse} className="flex h-full min-h-0 flex-col outline-none select-none" aria-label={t("侧栏", "Sidebar")} data-testid="sidebar">
       <Header drawer={drawer} />
       {pinned.length > 0 && (
         <div className="flex flex-none flex-col px-[14px]">
@@ -78,7 +80,6 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
   const s = c.store;
   const root = s.root(path)!;
   const open = !s.prefs.folded.includes(path);
-  const kids = s.children(path);
   const cur = s.current();
   const selected = cur?.t === "folder" && cur.path === path;
   const carry = useCarry();
@@ -88,7 +89,7 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
     <div className={cn("flex flex-col gap-px", !first && "mt-3")}>
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <div data-row-path={path} data-row-heading="1" data-testid="root-heading"
+          <div data-row-path={path} data-row-heading="1" data-row-folder="1" data-row-open={open ? "1" : "0"} data-depth={0} data-testid="root-heading"
             className={cn("group relative flex cursor-default items-center pl-1.5", ROW, selected || lit ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
             onClick={(e) => s.open({ t: "folder", path }, { newTab: e.metaKey || e.ctrlKey })} onAuxClick={(e) => e.button === 1 && s.open({ t: "folder", path }, { newTab: true, background: true })}>
             {c.ui.renaming === path ? <RenameField path={path} title={root.name} heading /> : <>
@@ -107,7 +108,7 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
         </ContextMenuTrigger>
         <MenuRows kind="context" rows={rootRows(c, path)} />
       </ContextMenu>
-      {open && kids.map((e) => <Branch key={e.path} e={e} depth={0} />)}
+      {open && s.sorted(path).map((e) => <Branch key={e.path} e={e} depth={0} />)}
     </div>
   );
 }
@@ -139,25 +140,88 @@ function SyncMark({ path }: { path: Path }) {
   );
 }
 
-function rootRows(c: ReturnType<typeof useCtx>, path: Path) {
+/** A top-level folder's menu (local_folders.rs `root_row_menu`): 新建 (a right-click's), 批量管理 (its page's),
+ *  查看评论, 图片与附件, 重命名, 排序; then the web's own: its 回收站, a tab or the side. */
+function rootRows(c: ReturnType<typeof useCtx>, path: Path): MenuRow[] {
   return [
-    { label: t("新建文档", "New Document"), icon: "doc", run: () => void make(c, "doc", path) },
+    { label: t("新建文档", "New Document"), icon: "doc", run: () => void make(c, c.store.prefs.quickNew === "md" ? "md" : "doc", path) },
     { label: t("新建文件夹", "New Folder"), icon: "folder", run: () => void make(c, "folder", path) },
+    { label: t("批量管理", "Select documents"), icon: "batch", run: () => { c.store.open({ t: "folder", path }); setTimeout(() => c.ui.setBatch([]), 0); } },
+    { label: t("查看评论", "View Comments"), icon: "comment", run: () => c.store.open({ t: "comments", root: path }) },
+    { label: t("图片与附件", "Pictures & files"), icon: "image", run: () => c.store.open({ t: "assets", root: path }) },
+    ...(c.backend.renameRoot ? [{ label: t("重命名", "Rename"), icon: "pen-line", run: () => c.ui.rename(path) }] : []),
+    ownSortRow(c, path, t("排序", "Sort")),
+    "sep",
     { label: t("在新标签页中打开", "Open in New Tab"), icon: "plus", run: () => c.store.open({ t: "folder", path }, { newTab: true }) },
     { label: t("在右侧打开", "Open to the Side"), icon: "page-width", run: () => c.store.open({ t: "folder", path }, { side: "right" }) },
-    "sep" as const,
-    { label: t("评论", "Comments"), icon: "comment", run: () => c.store.open({ t: "comments", root: path }) },
-    { label: t("资源", "Assets"), icon: "image", run: () => c.store.open({ t: "assets", root: path }) },
     { label: t("回收站", "Trash"), icon: "bin", run: () => c.store.open({ t: "trash", root: path }) },
     ...(c.store.root(path)?.kind === "device" && c.backend.forgetFolder ? ["sep" as const,
       { label: t("不再在 Quiet 中打开", "Stop Opening in Quiet"), icon: "x", run: () => void c.backend.forgetFolder!(path).then(() => c.store.refresh()) }] : []),
   ];
 }
 
+/** The tree from the keyboard (tree_keys.rs, WAI-ARIA's tree view): with the keys on the sidebar
+ *  (a click in it, or F6) ↑ ↓ Home End Page Up / Down move a cursor row, → opens a folder or goes
+ *  to its first row, ← shuts it or goes to its parent, ↩ opens the row (the page then has the keys),
+ *  Space opens it and keeps them here, F2 renames. The cursor row shows the focus ring. */
+function useTreeKeys() {
+  const c = useCtx();
+  const ref = useRef<HTMLElement>(null);
+  const [at, setAt] = useState<string | null>(null);
+  const rows = () => [...(ref.current?.querySelectorAll<HTMLElement>("[data-testid=tree] [data-row-path]") ?? [])];
+  useEffect(() => {
+    for (const r of rows()) if (r.dataset.rowPath === at && ref.current?.contains(document.activeElement)) { r.setAttribute("data-key-ring", "1"); r.scrollIntoView({ block: "nearest" }); } else r.removeAttribute("data-key-ring");
+  });
+  // F6: the keys here, the cursor on the open page's row
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => { if (e.key === "F6" && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); ref.current?.focus(); setAt((x) => x ?? (rows().find((r) => r.dataset.selected) ?? rows()[0])?.dataset.rowPath ?? null); } };
+    addEventListener("keydown", f); return () => removeEventListener("keydown", f);
+  }, []);
+  const down = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest("input") || c.ui.renaming || e.metaKey || e.ctrlKey || e.altKey) return;
+    const list = rows();
+    if (!list.length) return;
+    let i = list.findIndex((r) => r.dataset.rowPath === at);
+    if (i < 0) i = list.findIndex((r) => r.dataset.selected);
+    const id = (j: number) => list[j]!.dataset.rowPath!;
+    const depth = (j: number) => Number(list[j]!.dataset.depth ?? 0);
+    const opens = (j: number) => list[j]!.dataset.rowFolder === "1", isOpen = (j: number) => list[j]!.dataset.rowOpen === "1";
+    const toggle = (j: number, open: boolean) => { const p = id(j); if (list[j]!.dataset.rowHeading) c.store.setPrefs((x) => { x.folded = open ? x.folded.filter((y) => y !== p) : [...x.folded, p]; }); else c.store.toggleExpanded(p, open); };
+    const go = (j: number) => { e.preventDefault(); setAt(id(Math.max(0, Math.min(list.length - 1, j)))); };
+    const n = list.length;
+    switch (e.key) {
+      case "ArrowDown": return go(i < 0 ? 0 : i + 1);
+      case "ArrowUp": return go(i < 0 ? n - 1 : i - 1);
+      case "Home": return go(0);
+      case "End": return go(n - 1);
+      case "PageDown": return go(i + 10);
+      case "PageUp": return go(i - 10);
+      case "ArrowRight": if (i < 0) return go(0); e.preventDefault();
+        if (opens(i) && !isOpen(i)) toggle(i, true); else if (opens(i) && i + 1 < n && depth(i + 1) > depth(i)) setAt(id(i + 1)); return;
+      case "ArrowLeft": if (i < 0) return go(0); e.preventDefault();
+        if (opens(i) && isOpen(i)) { toggle(i, false); return; }
+        for (let j = i - 1; j >= 0; j--) if (depth(j) < depth(i)) { setAt(id(j)); return; }
+        return;
+      case "Enter": case " ": case "F2": {
+        if (i < 0) return; e.preventDefault();
+        const p = id(i), heading = list[i]!.dataset.rowHeading;
+        if (e.key === "F2") { if (!heading || c.backend.renameRoot) c.ui.rename(p); return; }
+        const en = c.store.entry(p);
+        c.store.open(heading || !en ? { t: "folder", path: p } : routeFor(en));
+        if (e.key === " ") requestAnimationFrame(() => ref.current?.focus({ preventScroll: true }));
+        return;
+      }
+    }
+  };
+  // a click leaves the keys where they were (a row it opens gives them to its page): only F6 brings them here
+  const mouse = (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("input, textarea, button, [role=menuitem]") && document.activeElement !== ref.current) e.preventDefault(); };
+  return { ref, down, mouse };
+}
+
 function Branch({ e, depth }: { e: ShellEntry; depth: number }) {
   const c = useCtx();
   const open = c.store.prefs.expanded.includes(e.path);
-  const kids = (e.kind === "folder") && open ? c.store.children(e.path) : [];
+  const kids = (e.kind === "folder") && open ? c.store.sorted(e.path) : [];
   return <>
     <TreeRow e={e} depth={depth} />
     {kids.map((k) => <Branch key={k.path} e={k} depth={depth + 1} />)}
@@ -190,7 +254,7 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
   return (
     <ContextMenu onOpenChange={setMenu}>
       <ContextMenuTrigger asChild>
-        <div data-row-path={pinnedRow ? undefined : e.path} data-row-folder={nests ? "1" : "0"} data-testid="tree-row" data-title={e.title} data-selected={selected || undefined}
+        <div data-row-path={pinnedRow ? undefined : e.path} data-row-folder={hasKids ? "1" : "0"} data-row-open={open ? "1" : "0"} data-depth={depth + 1} data-testid="tree-row" data-title={e.title} data-selected={selected || undefined}
           className={cn("group relative flex w-full cursor-default items-center pr-1", ROW,
             selected || drop === "into" || menu ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
           style={{ paddingLeft: 6 + 14 * depth }}
@@ -225,7 +289,7 @@ function RowButtons({ path, folder, menuOpen, setMenu, visible = false, root = f
     <div className={cn("absolute inset-y-0 right-1 flex items-center gap-0.5", show ? "opacity-100" : "opacity-0 group-hover:opacity-100")} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
       <DropdownMenu onOpenChange={setMenu}>
         <DropdownMenuTrigger asChild><button className={btn} aria-label={t("更多", "More")} data-testid="row-more"><Glyph name="ellipsis" size={16} /></button></DropdownMenuTrigger>
-        <MenuRows kind="dropdown" rows={root ? rootRows(c, path) : rowRows(c, path)} />
+        <MenuRows kind="dropdown" rows={root ? rootRows(c, path) : rowRows(c, path, { dots: true })} />
       </DropdownMenu>
       {folder && <DropdownMenu onOpenChange={setAdd}>
         <DropdownMenuTrigger asChild><button className={btn} aria-label={t("新建", "New")} data-testid="row-add"><Glyph name="plus" size={16} /></button></DropdownMenuTrigger>

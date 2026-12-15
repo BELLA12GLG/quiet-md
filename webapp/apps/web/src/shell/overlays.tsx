@@ -183,6 +183,22 @@ export function HistoryView({ path, close }: { path: Path; close(): void }) {
     toast(t("已恢复到所选版本", "Restored that version"), {}, "success");
     close();
   };
+  // 另存副本 (history.rs `version_as_copy`): the picked version as a page of its own beside this one,
+  // named after which version it is (「标题（14:05）」), opened in the history's place
+  const asCopy = async () => {
+    const v = list?.find((x) => x.id === pick);
+    if (!v || !e || !c.engine) return;
+    const o = await c.backend.version(path, v.id);
+    const hhmm = new Date(v.at).toTimeString().slice(0, 5);
+    const title = t("{0}（{1}）", "{0} ({1})", [textOf(c.engine, o.bytes, o.kind).title || e.title || t("未命名", "Untitled"), hhmm]);
+    const made = await c.backend.create(e.parent ?? rootOf(path), title, e.kind === "md" ? "md" : "doc");
+    // the version's file as it was; the new name then given it as a rename does (the title inside too)
+    await c.backend.save(made.path, o.bytes, made.gen);
+    await c.backend.rename(made.path, title).catch(() => made.path);
+    await s.refresh();
+    close();
+    s.open({ t: "doc", path: made.path });
+  };
   const days = useMemo(() => {
     const g = new Map<string, Version[]>();
     for (const v of list ?? []) {
@@ -202,6 +218,7 @@ export function HistoryView({ path, close }: { path: Path; close(): void }) {
             <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--q-text-caption)]">{list && pick ? new Date(list.find((v) => v.id === pick)!.at).toLocaleString(loc(), { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</span>
             <label className="flex items-center gap-2 text-[13px] text-[var(--q-text)]"><Switch checked={changes} onCheckedChange={setChanges} />{t("显示改动", "Show changes")}</label>
             <Button variant="outline" size="sm" onClick={() => setPick(latest ?? null)} data-testid="history-back">{t("返回当前", "Back to now")}</Button>
+            <Button variant="outline" size="sm" onClick={() => void asCopy()} data-testid="history-copy">{t("另存副本", "Save as copy")}</Button>
             {c.backend.restoreVersion && <Button size="sm" onClick={() => c.ui.confirm({ title: t("恢复到此版本？", "Restore this version?"), body: t("当前内容会先存成一个版本，之后仍可在历史里找回。", "What's there now is kept as a version first, so it can be found again."), action: t("恢复到此版本", "Restore this version"), run: () => void restore() })} data-testid="history-restore">{t("恢复到此版本", "Restore this version")}</Button>}
           </div>
           <div className="q-scroll min-h-0 flex-1 overflow-y-auto">
