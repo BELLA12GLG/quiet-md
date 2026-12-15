@@ -65,3 +65,6 @@ a cloud account. Editable collaboration links come later. What the architecture 
   editing machinery;
 - the server side has a place for share records and their permission model (cloud/), designed
   alongside the sync API but not deployed.
+  The design: docs/design/cloud-share.md (D1 `shares` and `share_tickets`, content published by the
+  client into R2 `shares/<id>/…`, owner routes `/v1/shares`, reader routes `/v1/s/:id`, the reading
+  page `app.quiet.md/s/<id>` as its own entry `share.html`).
