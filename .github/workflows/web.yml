@@ -110,6 +110,8 @@ jobs:
           (cd cloud && npm ci --no-audit --no-fund)
           (cd cloud && npm run dev > "$RUNNER_TEMP/api.log" 2>&1 &)
           (cd cloud && npm run dev:web > "$RUNNER_TEMP/web.log" 2>&1 &)
+          # the guides a first visit opens on (not kept in git): the demo's public/guides
+          node webapp/packages/backend-web/scripts/build-guides.mjs
           (cd webapp && npm run demo -w @quiet/backend-web -- --port 5186 --strictPort > "$RUNNER_TEMP/demo.log" 2>&1 &)
           for u in http://localhost:8787/v1/status http://localhost:5186/; do
             for i in $(seq 90); do curl -fsS "$u" > /dev/null && break; sleep 2; done

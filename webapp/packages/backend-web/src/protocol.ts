@@ -86,3 +86,12 @@ export const CLOUD = "/Cloud", LOCAL = "/Local", DEVICE = "/Device";
 export const DATA = "/tmp/quiet-md";
 /** The sync worker's folder in OPFS. */
 export const OPFS_ROOT = "quiet";
+
+/** This browser as a device of the account ("Chrome on macOS"): the sync worker's, and the library
+ *  worker's when it names the device itself on a first visit. */
+export function deviceName() {
+  const ua = navigator.userAgent;
+  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
+  const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
+  return os ? `${browser} on ${os}` : browser;
+}

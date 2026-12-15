@@ -18,7 +18,7 @@
 import init, { QuietSync, seed, seed_backed, seed_dir, evict, keychain_seed } from "#sync";
 import { fetchAll } from "../ahead";
 import type { FromLib, OpenedLib, PageToSync, SyncToPage, ToLib, WireFile } from "../protocol";
-import { OPFS_ROOT } from "../protocol";
+import { OPFS_ROOT, deviceName } from "../protocol";
 
 declare const self: DedicatedWorkerGlobalScope & { quietRead?: (p: string) => Uint8Array | null; quietKeep?: (a: string, v: string | null) => void };
 
@@ -97,13 +97,6 @@ self.addEventListener("online", () => later(() => syncAll()));
 
 const toPage = (m: SyncToPage, transfer: Transferable[] = []) => self.postMessage(m, transfer);
 const toLib = (m: ToLib, transfer: Transferable[] = []) => lib?.postMessage(m, transfer);
-
-function deviceName() {
-  const ua = navigator.userAgent;
-  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
-  const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
-  return os ? `${browser} on ${os}` : browser;
-}
 
 // ---- OPFS: a file per file, at the same path.
 

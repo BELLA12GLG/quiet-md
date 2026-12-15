@@ -87,13 +87,17 @@ export class WebBackend implements Backend {
     this.sync_.onmessage = (e: MessageEvent<SyncToPage>) => this.fromSync(e.data);
     this.sync_.onerror = (e) => { console.error("sync worker", e); this.set({ fatal: e.message || "The sync worker stopped." }); };
     const ch = new MessageChannel();
-    await this.rpc.call("init", { lang: this.o.lang ?? navigator.language, guides: this.o.guides ?? null, untitled: t("未命名文档", "Untitled document") });
+    // the port first: a first visit's guides go into it during `init`, kept there until the sync worker is up
     await this.rpc.call("port", ch.port1);
-    this.post({ t: "hello", library: this.o.library ?? null, lib: ch.port2, wasm: this.o.syncWasm }, [ch.port2]);
+    const first = await this.rpc.call<{ fresh: boolean } | undefined>("init", { lang: this.o.lang ?? navigator.language, guides: this.o.guides ?? null, untitled: t("未命名文档", "Untitled document") });
+    const hello = () => this.post({ t: "hello", library: this.o.library ?? null, lib: ch.port2, wasm: this.o.syncWasm }, [ch.port2]);
+    // A first visit: the library opens on the guides by itself; the sync worker (its wasm, /v1/me) after.
+    if (!first?.fresh) hello();
     addEventListener("online", () => { this.set({ online: true }); this.post({ t: "online" }); });
     addEventListener("offline", () => this.set({ online: false }));
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") this.focus(); });
     await this.rpc.call("ready");
+    if (first?.fresh) hello();
     await this.restoreFolders();
     this.set({ started: true });
   }
