@@ -36,11 +36,11 @@ test.describe('文件夹页 (FL)', () => {
     await openApp(page);
     await openRootFolder(page);
     await page.getByTestId('folder-view').click();
-    await page.getByRole('menuitem', { name: /列表/ }).first().click();
+    await page.getByRole('menuitemcheckbox', { name: /列表/ }).first().click();
     await page.waitForTimeout(400);
     await expect(page.getByTestId('folder-grid')).toHaveCount(0);
     await page.getByTestId('folder-view').click();
-    await page.getByRole('menuitem', { name: /网格/ }).first().click();
+    await page.getByRole('menuitemcheckbox', { name: /宫格/ }).first().click();
     await page.waitForTimeout(400);
     await expect(page.getByTestId('folder-grid')).toBeVisible();
   });
@@ -49,12 +49,13 @@ test.describe('文件夹页 (FL)', () => {
     await openApp(page);
     await openRootFolder(page);
     await page.getByTestId('folder-view').click();
-    await page.getByRole('menuitem', { name: /表格/ }).first().click();
+    await page.getByRole('menuitemcheckbox', { name: /表格/ }).first().click();
     await page.waitForTimeout(600);
     await expect(page.getByTestId('folder-grid')).toHaveCount(0);
   });
 
   test('FL-005 视图切换：瀑布流视图（Masonry）', async ({ page }) => {
+    test.skip(true, '桌面没有瀑布流：显示 › 视图只有宫格、列表、表格（folder_header.rs view_menu）');
     await openApp(page);
     await openRootFolder(page);
     await page.getByTestId('folder-view').click();
@@ -73,7 +74,7 @@ test.describe('文件夹页 (FL)', () => {
     await waitForSave(page, 500);
     await openRootFolder(page);
     await page.getByTestId('folder-view').click();
-    await page.getByRole('menuitem', { name: /标题|名称/ }).first().click();
+    await page.getByRole('menuitemcheckbox', { name: /^标题/ }).first().click();
     await page.waitForTimeout(500);
     const texts = await page.getByTestId('doc-card').allInnerTexts();
     const i1 = texts.findIndex((t) => t.includes('第1章'));
@@ -88,11 +89,12 @@ test.describe('文件夹页 (FL)', () => {
     await openApp(page);
     await openRootFolder(page);
     await page.getByTestId('folder-view').click();
-    await page.getByRole('menuitem', { name: /标题|名称/ }).first().click();
+    await page.getByRole('menuitemcheckbox', { name: /^标题/ }).first().click();
     await page.waitForTimeout(300);
     const asc = await page.getByTestId('doc-card').first().innerText();
     await page.getByTestId('folder-view').click();
-    await page.getByRole('menuitem', { name: /降序/ }).first().click();
+    // the direction: the picked order again (folder_page.rs `SORTS`: a second click turns it round)
+    await page.getByRole('menuitemcheckbox', { name: /^标题/ }).first().click();
     await page.waitForTimeout(300);
     const desc = await page.getByTestId('doc-card').first().innerText();
     expect(desc).not.toBe(asc);
@@ -102,7 +104,10 @@ test.describe('文件夹页 (FL)', () => {
     await openApp(page);
     await openRootFolder(page);
     await page.getByTestId('folder-view').click();
-    const item = page.getByRole('menuitem', { name: /文件夹优先/ }).first();
+    // 文件夹优先 is off under 手动排序 (the hand order has no kinds): an order picked first
+    await page.getByRole('menuitemcheckbox', { name: /^标题/ }).first().click();
+    if (!(await page.getByRole('menuitemcheckbox', { name: /文件夹优先/ }).first().isVisible())) await page.getByTestId('folder-view').click();
+    const item = page.getByRole('menuitemcheckbox', { name: /文件夹优先/ }).first();
     await expect(item).toBeVisible();
     await item.click();
     await page.waitForTimeout(300);
@@ -113,7 +118,7 @@ test.describe('文件夹页 (FL)', () => {
     await openRootFolder(page);
     for (const label of [/修改时间/, /创建时间/, /最近访问/]) {
       await page.getByTestId('folder-view').click();
-      const item = page.getByRole('menuitem', { name: label }).first();
+      const item = page.getByRole('menuitemcheckbox', { name: label }).first();
       await expect(item).toBeVisible();
       await item.click();
       await page.waitForTimeout(250);
@@ -208,7 +213,7 @@ test.describe('文件夹页 (FL)', () => {
     await page.waitForTimeout(300);
     await page.getByTestId('doc-card').filter({ hasText: '批量一' }).first().click();
     await page.getByTestId('doc-card').filter({ hasText: '批量二' }).first().click();
-    await page.getByRole('button', { name: /删除/ }).first().click();
+    await page.getByTestId('batch-delete').click();
     const ok = page.getByTestId('confirm-ok');
     if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
     await page.waitForTimeout(600);
@@ -270,7 +275,8 @@ test.describe('文件夹页 (FL)', () => {
     await page.getByTestId('folder-more').click();
     await page.getByRole('menuitem', { name: /图片与附件/ }).click();
     await page.waitForTimeout(500);
-    await expect(page.getByRole('dialog')).toBeVisible();
+    // a page of its own (assets.rs), not a dialog
+    await expect(page.getByTestId('assets-page').or(page.getByRole('dialog')).first()).toBeVisible();
   });
 
   test('FL-022 卡片缩略图预览文档正文、封面与数据表微缩网格', async ({ page }) => {
