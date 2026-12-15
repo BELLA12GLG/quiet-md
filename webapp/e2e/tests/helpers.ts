@@ -71,6 +71,8 @@ export async function closeDrawer(page: Page): Promise<void> {
 }
 
 export async function newBlankDoc(page: Page, title?: string): Promise<void> {
+  // the new page's address: until it is open, the page in front (and its title line) is the last one
+  const before = page.url();
   if (isPhone(page)) {
     await closeDrawer(page);
     const phoneNew = page.getByTestId('phone-new');
@@ -97,6 +99,7 @@ export async function newBlankDoc(page: Page, title?: string): Promise<void> {
   } else {
     await page.keyboard.press('Alt+n');
   }
+  await page.waitForURL((u) => u.href !== before && u.pathname.startsWith('/d/'), { timeout: 15_000 }).catch(() => {});
   await page.locator('.q-root').first().waitFor({ state: 'visible', timeout: 15_000 });
   await page.waitForTimeout(300);
   if (title) {

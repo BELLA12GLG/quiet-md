@@ -38,16 +38,15 @@ export class Library {
     warnings(): string[];
 }
 
+export function conflicts(key: string, root: string): string;
+
+export function conflictsOf(key: string, path: string): string;
+
+export function settleConflict(root: string, record: string, pick: string): void;
+
 /**
  * A panic says what it was in the console before the module traps.
  */
-/** A cloud folder's conflict records waiting for a pick (`remote::cloud::conflict::pending`), JSON. */
-export function conflicts(key: string, root: string): string;
-/** A document's conflict records, JSON. */
-export function conflictsOf(key: string, path: string): string;
-/** A pick on a record: "mine", "theirs" or "both". */
-export function settleConflict(root: string, record: string, pick: string): void;
-
 export function start(): void;
 
 /**
@@ -103,6 +102,8 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_library_free: (a: number, b: number) => void;
+    readonly conflicts: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly conflictsOf: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_closeDoc: (a: number, b: number, c: number) => void;
     readonly library_create: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly library_list: (a: number, b: number) => void;
@@ -125,6 +126,7 @@ export interface InitOutput {
     readonly library_version: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_versions: (a: number, b: number, c: number, d: number) => void;
     readonly library_warnings: (a: number, b: number) => void;
+    readonly settleConflict: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly start: () => void;
     readonly tableCall: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly takeJournal: (a: number) => void;
@@ -154,9 +156,9 @@ export interface InitOutput {
     readonly sqlite3_os_end: () => number;
     readonly sqlite3_os_init: () => number;
     readonly __wbindgen_export: (a: number) => void;
+    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
     readonly __wbindgen_export2: (a: number, b: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number, d: number) => number;
-    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
     readonly __wbindgen_export4: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }

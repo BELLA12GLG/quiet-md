@@ -528,9 +528,23 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.locator('.q-header, .q-title-row').first().hover();
     const addCover = page.getByRole('button', { name: /添加封面/ }).first();
     await expect(addCover).toBeVisible();
+    // 添加封面 opens 选择图片 (src/editor/cover.rs add_cover); a thumbnail of 官方图库 makes it the cover
     await addCover.click();
-    await page.waitForTimeout(400);
-    await expect(page.locator('.q-cover').first()).toBeVisible();
+    await page.locator('.q-cover-thumb').first().click();
+    const cover = page.locator('.q-cover').first();
+    await expect(cover.locator('.q-cover-img')).toBeVisible();
+    // 编辑封面 › 选择图片 › 随机: another picture (a random series, then one in it)
+    await cover.hover();
+    await page.getByRole('button', { name: '编辑封面' }).click();
+    await page.getByRole('menuitem', { name: '选择图片' }).click();
+    await page.getByRole('button', { name: '随机' }).click();
+    await expect(page.locator('.q-cover-panel')).toHaveCount(0);
+    await expect(cover.locator('.q-cover-img')).toBeVisible();
+    // 移除封面
+    await cover.hover();
+    await page.getByRole('button', { name: '编辑封面' }).click();
+    await page.getByRole('menuitem', { name: '移除封面' }).click();
+    await expect(page.locator('.q-cover')).toHaveCount(0);
   });
 
   test('BK-043 块手柄菜单：转换为、颜色、复制、删除、在下方添加', async ({ page }) => {

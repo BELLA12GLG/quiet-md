@@ -144,6 +144,7 @@ export interface InitOutput {
     readonly docsession_title: (a: number, b: number) => void;
     readonly docsession_units: (a: number, b: number) => void;
     readonly docsession_wordAt: (a: number, b: number, c: number, d: number) => void;
+    readonly exportMarkdown: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly highlight: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly htmlToDocxml: (a: number, b: number, c: number) => void;
     readonly markdownToDocxml: (a: number, b: number, c: number) => void;

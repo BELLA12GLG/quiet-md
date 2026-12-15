@@ -118,5 +118,41 @@
       "unit": 4
     },
     "name": "indent, outdent, tables of the fixture"
+  },
+  {
+    "anchor": {
+      "offset": 0,
+      "unit": 1
+    },
+    "docxml": "<title icon=\"🐶\" cover=\".assets/a.jpg\">标题</title>\n<p>正文</p>\n",
+    "head": {
+      "offset": 0,
+      "unit": 1
+    },
+    "name": "cover set, moved, removed and undone; the icon outside the history"
+  },
+  {
+    "anchor": {
+      "offset": 0,
+      "unit": 1
+    },
+    "docxml": "<title>T</title>\n<p>{\"a\":1,\"b\":[2,3]}</p>\n",
+    "head": {
+      "offset": 17,
+      "unit": 1
+    },
+    "name": "json formatted across paragraphs, then compacted"
+  },
+  {
+    "anchor": {
+      "offset": 0,
+      "unit": 1
+    },
+    "docxml": "<title>T</title>\n<pre lang=\"json\"><code>{\n  \"k\": [\n    1,\n    2\n  ],\n  \"s\": \"x y\"\n}</code></pre>\n",
+    "head": {
+      "offset": 0,
+      "unit": 1
+    },
+    "name": "json in a code block from the caret alone, undone once"
   }
 ]

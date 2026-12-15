@@ -486,3 +486,32 @@ fn a_siyuan_export_comes_in_with_its_report() {
     // the export was a file only while it was read
     { use fdl_core::vfs::PathExt; assert!(!std::path::Path::new("/tmp/quiet-siyuan").fs_exists()); }
 }
+
+/// formatJson says what came of it (the desktop's toasts), and setCover is one undo step each.
+#[test]
+fn format_json_outcomes_and_cover_steps() {
+    let sel = |s: &mut Session, b: u64, from: u64, to: u64| { s.exec(&json!({ "op": "select", "selection": { "anchor": { "block": b, "offset": from }, "head": { "block": b, "offset": to } } })).unwrap(); };
+    let mut s = open(r#"<title>T</title><p>{"a":1,}</p><p>{"a":1}</p><h1>{"b":2}</h1>"#);
+    let u = s.units();
+    sel(&mut s, u[1], 0, 9);
+    assert_eq!(s.exec(&json!({ "op": "formatJson", "format": "pretty" })).unwrap()["json"], json!({ "ok": false, "error": "syntax", "line": 1, "column": 8, "whole": false }));
+    sel(&mut s, u[2], 0, 7);
+    assert_eq!(s.exec(&json!({ "op": "formatJson", "format": "compact" })).unwrap()["json"], json!({ "ok": true, "changed": false }));
+    assert_eq!(s.exec(&json!({ "op": "formatJson", "format": "pretty" })).unwrap()["json"], json!({ "ok": true, "changed": true }));
+    sel(&mut s, u[3], 0, 7);
+    assert_eq!(s.exec(&json!({ "op": "formatJson", "format": "pretty" })).unwrap()["json"], json!({ "ok": false, "error": "selection" }), "a heading isn't body text");
+    // the next change says nothing of it
+    assert!(s.exec(&json!({ "op": "insertText", "text": "x" })).unwrap().get("json").is_none());
+    let mut c = open("<title>T</title><p>x</p>");
+    let ch = c.exec(&json!({ "op": "setCover", "cover": { "src": ".assets/c.jpg", "y": 0.5 } })).unwrap();
+    assert_eq!(ch["title"], true, "the head is drawn again");
+    assert_eq!(c.cover(), json!({ "src": ".assets/c.jpg", "x": 0.0, "y": 0.5 }));
+    assert_eq!(c.exec(&json!({ "op": "setCover", "cover": { "src": ".assets/c.jpg", "y": 0.5 } })).unwrap()["title"], false, "the same cover: nothing");
+    c.exec(&json!({ "op": "setCover", "cover": null })).unwrap();
+    assert_eq!(c.cover(), Value::Null);
+    c.exec(&json!({ "op": "undo" })).unwrap();
+    assert_eq!(c.cover()["src"], ".assets/c.jpg");
+    c.exec(&json!({ "op": "undo" })).unwrap();
+    assert_eq!(c.cover(), Value::Null);
+    assert!(c.exec(&json!({ "op": "setCover", "cover": { "x": 1 } })).is_err());
+}

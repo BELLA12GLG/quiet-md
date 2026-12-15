@@ -19,6 +19,7 @@ class Session implements DocSession {
   title(): Span[] { return JSON.parse(this.s.title()) }
   icon(): string | null { return this.s.icon() ?? null }
   cover(): string | null { const c = JSON.parse(this.s.cover()); return c ? c.src : null }
+  coverAt(): { src: string; x: number; y: number } | null { return JSON.parse(this.s.cover()) }
   props(): string | null { return this.s.props() ?? null }
   roots(): BlockId[] { return Array.from(this.s.roots()) }
   block(id: BlockId): RenderBlock {

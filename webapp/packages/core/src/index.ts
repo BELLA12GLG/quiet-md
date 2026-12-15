@@ -91,6 +91,10 @@ export interface Change {
   generation: number;
   /** A short message from the core to show (当前位置不支持粘贴表格…), in Chinese: look it up in `strings`. */
   notice?: string;
+  /** formatJson's outcome. Errors as the desktop's toasts: selection 「请选中正文或同一代码块中的纯文本 JSON」;
+   *  syntax 「JSON 格式有误（第 {line} 行，第 {column} 列）」, 「（选区内第 … 列）」 when not `whole`; tooLarge
+   *  「格式化后的 JSON 缩进过多」. `changed` false: it was already so. */
+  json?: { ok: true; changed: boolean } | { ok: false; error: "selection" | "tooLarge" } | { ok: false; error: "syntax"; line: number; column: number; whole: boolean };
   /** addComment / addPageComment / replyComment: the new thread's (or reply's) id. */
   comment?: string;
 }
@@ -122,6 +126,11 @@ export type Op =
   | { op: "setBlock"; block: BlockId; kind: BlockKind }
   | { op: "deleteBlock"; block: BlockId }
   | { op: "setTitle"; text: string } | { op: "setIcon"; icon: string | null }
+  /** 封面: set or changed (x, y: its position, 0…1 as the desktop's `Cover`), or removed (null); one undo step. */
+  | { op: "setCover"; cover: { src: string; x?: number; y?: number } | null }
+  /** 格式化 JSON / 压缩 JSON (editor::Core `format_json_selection`): the selection, across paragraphs or table
+   *  cells or in one code block; with only the caret in a code block, the whole block. The outcome: `Change.json`. */
+  | { op: "formatJson"; format: "pretty" | "compact" }
   | { op: "selectAll" }
   | { op: "undo" } | { op: "redo" }
   | { op: "beginGroup" } | { op: "endGroup" } | { op: "breakCoalescing" }
@@ -186,6 +195,8 @@ export interface DocSession {
   title(): Span[];
   icon(): string | null;
   cover(): string | null;
+  /** The cover with its position (`setCover`'s shape). */
+  coverAt?(): { src: string; x: number; y: number } | null;
   roots(): BlockId[];
   block(id: BlockId): RenderBlock;
   selection(): Selection;
