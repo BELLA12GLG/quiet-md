@@ -29,6 +29,32 @@ export async function make(c: ShellCtx, kind: Make, parent: Path, how: { newTab?
   } catch (err) { toast(t("无法新建", "Couldn't create it"), { description: String((err as Error).message ?? err) }, "error"); return null; }
 }
 
+/** 从 CSV 新建数据库: pick a .csv, the table engine turns it into a 数据库 beside the others in `parent` (its first row the columns). */
+export async function fromCsv(c: ShellCtx, parent: Path) {
+  const b = c.backend;
+  if (!b.tableFile || !b.adopt) return;
+  const file = await pickFile(".csv,text/csv");
+  if (!file) return;
+  try {
+    const name = file.name.replace(/\.csv$/i, "");
+    const at = await b.tableFile(parent, name);
+    const { createFromCsv } = await import("@quiet/table");
+    await createFromCsv(b, at, name, await file.text());
+    const path = await b.adopt(at);
+    await c.store.refresh();
+    if (parent !== rootOf(parent)) c.store.toggleExpanded(parent, true);
+    c.store.open({ t: "doc", path });
+  } catch (err) { toast(t("无法导入", "Couldn't import it"), { description: String((err as Error).message ?? err) }, "error"); }
+}
+function pickFile(accept: string) {
+  return new Promise<File | null>((done) => {
+    const i = Object.assign(document.createElement("input"), { type: "file", accept });
+    i.onchange = () => done(i.files?.[0] ?? null);
+    i.addEventListener("cancel", () => done(null));
+    i.click();
+  });
+}
+
 export async function rename(c: ShellCtx, path: Path, title: string) {
   const e = c.store.entry(path);
   if (!e || title.trim() === "" || title === e.title) return;

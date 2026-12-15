@@ -7,6 +7,9 @@ import type { Backend } from "@quiet/backend";
 import { BoardEditor } from "./editor";
 import { fileJson, fileToScene } from "./convert";
 
+/** A page of one board block, as the library opens a board file: what comes before the scene, the scene, what comes after. */
+const PAGE = /^([\s\S]*?<whiteboard\b[^>]*>)([\s\S]*)(<\/whiteboard>\s*)$/;
+
 export interface BoardFileProps {
   /** The file's text. */
   text: string;
@@ -32,25 +35,38 @@ export function BoardFile(p: BoardFileProps) {
 }
 
 /** A board file in the library, opened and saved through the backend (its gen carried, a
- *  conflict taking the other side's version and opening that). */
+ *  conflict taking the other side's version and opening that). The library opens a board as it
+ *  opens every page, DocxXML: a page of one `<whiteboard>` block holding the scene, its pictures
+ *  by path (`.assets/…`); that scene goes to the editor as a board block's does, with the backend
+ *  to resolve the pictures, and comes back in the same wrapper. A backend handing over the file's
+ *  own text (`{"type":"excalidraw"…}`) gets the file view above. */
 export function BoardFileView({ backend, path, dark, lang, readOnly, onClose }: { backend: Backend; path: string; dark: boolean; lang?: string; readOnly?: boolean; onClose?(): void }) {
   const [doc, setDoc] = useState<{ text: string; gen: number; n: number } | null>(null);
   const gen = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const wrap = useRef<[string, string] | null>(null);
   const load = useCallback(async () => {
     const o = await backend.open(path);
     gen.current = o.gen;
-    setDoc(d => ({ text: new TextDecoder().decode(o.bytes), gen: o.gen, n: (d?.n ?? 0) + 1 }));
+    const text = new TextDecoder().decode(o.bytes), m = PAGE.exec(text);
+    wrap.current = m ? [m[1]!, m[3]!] : null;
+    setDoc(d => ({ text: m ? m[2]! : text, gen: o.gen, n: (d?.n ?? 0) + 1 }));
   }, [backend, path]);
   useEffect(() => { void load() }, [load]);
   // another device (or tab) changed it: open what it wrote
   useEffect(() => backend.onChange(paths => { if (paths.includes(path)) void backend.open(path).then(o => { if (o.gen !== gen.current) void load() }) }), [backend, path, load]);
   const onSave = useCallback((text: string) => {
+    const w = wrap.current, out = w ? w[0] + text + w[1] : text;
     queue.current = queue.current.then(async () => {
-      try { gen.current = await backend.save(path, new TextEncoder().encode(text), gen.current) }
+      try { gen.current = await backend.save(path, new TextEncoder().encode(out), gen.current) }
       catch (e) { if ((e as { conflict?: unknown })?.conflict) await load(); else console.error("board file save", e) }
     });
   }, [backend, path, load]);
   if (!doc) return <div className="qb-file" />;
+  if (wrap.current) return (
+    <div className="qb-file" data-theme={dark ? "dark" : "light"}>
+      <BoardEditor key={doc.n} scene={doc.text} standin={doc.text} host={{ backend, docPath: path }} dark={dark} lang={lang} readOnly={readOnly} onScene={onSave} onClose={onClose ?? (() => {})} />
+    </div>
+  );
   return <BoardFile key={doc.n} text={doc.text} dark={dark} lang={lang} readOnly={readOnly} onSave={onSave} onClose={onClose} />;
 }

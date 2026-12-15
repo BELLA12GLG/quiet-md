@@ -28,4 +28,8 @@ export interface ShellBackend extends Backend {
   /** A new top-level folder (the browser: one kept in this browser, L6's `newLocalFolder`). */
   newRoot?(name: string): Promise<Path>;
   renameRoot?(root: Path, name: string): Promise<void>;
+  /** 从 CSV 新建: a free file for a new 数据库 named `name` in `folder`, and the page the table
+   *  engine's file became once written there (L6's browser backend). */
+  tableFile?(folder: Path, name: string): Promise<string>;
+  adopt?(file: string): Promise<Path>;
 }

@@ -8,7 +8,7 @@ import { t } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { Glyph } from "./glyph";
 import type { ShellCtx } from "./ctx";
-import { askDelete, copyLink, link, download, duplicate, fromTemplate, make, pin, routeFor, saveTemplate, templatesFolder, templatesOf, KIND_GLYPH, type Make } from "./actions";
+import { askDelete, copyLink, fromCsv, link, download, duplicate, fromTemplate, make, pin, routeFor, saveTemplate, templatesFolder, templatesOf, KIND_GLYPH, type Make } from "./actions";
 import { rootOf } from "./routes";
 
 export type MenuRow =
@@ -54,6 +54,7 @@ export function createRows(c: ShellCtx, parent: Path, opts: { newTab?: boolean }
   return [
     ...(opts.newTab ? [{ label: t("新标签页", "New Tab"), icon: "plus", run: () => c.store.newTab() }, "sep" as const] : []),
     ...MAKES.map((m) => ({ label: m.label(), icon: m.icon, run: () => void make(c, m.kind, parent) })),
+    ...(c.backend.tableFile ? [{ label: t("从 CSV 导入数据库", "Database from CSV"), icon: "doc-table", run: () => void fromCsv(c, parent) }] : []),
     "sep",
     { label: t("从模板新建", "From Template"), icon: "template", subWidth: "md", sub: tpl.length
       ? [...tpl.map((x) => ({ label: x.title || t("未命名", "Untitled"), icon: KIND_GLYPH[x.kind], run: () => void fromTemplate(c, x.path, parent) })), "sep" as const, openFolder]
