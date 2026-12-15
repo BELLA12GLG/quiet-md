@@ -53,6 +53,14 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
       if (inside) s.open(inside); else window.open(href, "_blank", "noopener");
     },
     subPages: () => s.children(path).map((e) => ({ id: e.path, title: e.title, icon: e.icon })),
+    // 反向引用: the library's link index (Backend.backlinks, every top-level folder searched), its lines'
+    // parts as the list's runs; a page is its path (openDoc and docTitle take one). Opening at the block
+    // (openDocAt) waits for the shell to scroll a page to one.
+    backlinks: async () => {
+      const b = cur.current.backend as { backlinks?(p: string): Promise<{ path: string; title: string; lines: { block: number; parts: { text: string; link: string | null }[] }[] }[]> };
+      const list = await b.backlinks?.(path).catch(() => []) ?? [];
+      return list.map((d) => ({ id: d.path, title: d.title, lines: d.lines.map((l) => ({ block: l.block, line: l.parts.map((x) => [x.text, x.link] as [string, string | null]) })) }));
+    },
     // 「@」's documents (links.rs DocRef): this top-level folder's pages and folders, this page left out;
     // a link keeps the id after 「#」 (the library's own, as the desktop's) and opens through openDoc
     mentionDocs: () => {

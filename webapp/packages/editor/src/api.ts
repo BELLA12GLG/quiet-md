@@ -30,6 +30,8 @@ export interface EditorApi extends EditorHooks {
   redraw(ids?: BlockId[]): void;
   /** The emoji picker on `el`: the page's icon (null) or a callout's emoji (its id). */
   openEmoji(target: BlockId | null, el: Element): void;
+  /** 查找 (⌘F) or 查找和替换 (⌘⇧H): the box at the page's top right (find.rs `open_find`); the 文档 menu's items too. */
+  openFind(replace: boolean): void;
   /** Interface strings, keyed by the Chinese source. */
   t(zh: string): string;
   /** The interface language (BCP 47, "zh-CN" by default): for third-party UI such as Excalidraw's. */
@@ -56,6 +58,16 @@ export interface MentionDoc {
   path?: string;
 }
 
+/** A document linking to this one, with the paragraphs that do (links.rs Backlink). */
+export interface Backlink {
+  id: string;
+  /** Its title when the backlinks were read (`docTitle` gives the live one). */
+  title?: string;
+  /** Each paragraph that links here: its block in that document (for `openDocAt`) and its text as runs,
+   *  a run that is a link carrying the document it names (shown by that document's live title). */
+  lines: { block: number; line: [text: string, link: string | null][] }[];
+}
+
 export interface EditorHooks extends OutlineHooks {
   openDoc?(id: string): void;
   docTitle?(id: string): string | null;
@@ -66,6 +78,14 @@ export interface EditorHooks extends OutlineHooks {
   subPages?(): { id: string; title: string; icon: string | null }[];
   /** The documents 「@」 offers, this page left out (links.rs `set_links`). Without it @ is plain text. */
   mentionDocs?(): MentionDoc[];
+  /** 反向引用: the documents linking to this page (the engine's link index). Not given: none. */
+  backlinks?(): Backlink[] | Promise<Backlink[]>;
+  /** Open a document at one of its blocks (反向引用's paragraphs); without it, `openDoc`. */
+  openDocAt?(id: string, block: number): void;
+  /** 设置 › 编辑 › 显示引用列表 off: the list at the page's end isn't drawn. */
+  readonly refsHidden?: boolean;
+  /** The list's ×: turns 显示引用列表 off. */
+  hideRefs?(): void;
   readonly user?: string;
   focusComment?(id: string | null): void;
   readonly readOnly?: boolean;

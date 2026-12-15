@@ -10,6 +10,10 @@ import type { EditorApi, EditorHooks } from "./api";
 import { useOutline } from "./outline";
 import { BLINK_MAC, BlockList, Ctx, renderSpans } from "./blocks";
 import { DocCover } from "./cover";
+import { RefsList } from "./refs";
+
+// a page read: its links don't change under the list
+const noChanges = new Set<() => void>();
 import { EditorStore } from "./store";
 import { t } from "./strings";
 
@@ -110,7 +114,7 @@ export function ReadView({ doc, backend = null, docPath = null, dark = false, lo
     subscribe: (id, l) => store.subscribeBlock(id, l),
     parentOf: id => store.parents.get(id) ?? null,
     root: () => rootRef.current,
-    exec: op => store.exec(op), openEmoji: () => {},
+    exec: op => store.exec(op), openEmoji: () => {}, openFind: () => {},
     group(f) { f() },
     selectBlocks() {}, caretTo() {}, focus() {},
     redraw(ids) { for (const id of ids ?? store.ids()) store.redraw(id) },
@@ -135,6 +139,7 @@ export function ReadView({ doc, backend = null, docPath = null, dark = false, lo
             </div>
           </div>
           <BlockList ids={session.roots()} depth={0} />
+          <RefsList api={api} changed={noChanges} />
         </div>
       </div>
     </Ctx.Provider>

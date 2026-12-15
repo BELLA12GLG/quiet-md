@@ -14,7 +14,7 @@ import { EditorStore } from "./store";
 import { useOutline } from "./outline";
 import { BLINK_MAC, kernCount, BlockList, Ctx, kindIcon, renderSpans, useStableText } from "./blocks";
 import { BLOCK_SEL, collapsed, domToPos, inTableCell, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
-import { handleKey, blockText } from "./keymap";
+import { handleKey, blockText, isMac, keyName } from "./keymap";
 import { onCopy, onPaste, insertFiles } from "./clipboard";
 import { dropAt, indicatorFor, type Drop, type Indicator } from "./drag";
 import { BlockMenu, LinkField, SlashMenu, slashItems } from "./overlays/menus";
@@ -24,6 +24,8 @@ import { TextMenu } from "./overlays/TextMenu";
 import { EmojiPicker } from "./overlays/EmojiPicker";
 import { MentionPanel, docMatches, mentionQuery, type MentionState } from "./overlays/Mention";
 import { CoverPanel, DocCover, useCover } from "./cover";
+import { RefsList } from "./refs";
+import { FindBar } from "./overlays/Find";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
 import { Button, Tip } from "@quiet/ui";
 import { follow, Icon, type Anchor, type HangOn } from "./ui";
@@ -96,6 +98,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const [coverPick, setCoverPick] = useState<Element | null>(null);
   // the @ panel (links.rs Mention): 「@」 at `trigger`, the query from `start`
   const [mention, setMention] = useState<MentionState | null>(null);
+  // 查找和替换: open, on which tab; `nonce` re-focuses it when the shortcut comes again
+  const [find, setFind] = useState<{ replace: boolean; nonce: number } | null>(null);
   const [slash, setSlash] = useState<{ block: BlockId; offset: number; anchor: HangOn; index: number; q?: string } | null>(null);
   const [link, setLink] = useState<{ anchor: HangOn; initial: string } | null>(null);
   /** A block's element, what a menu on it moves with (follow). */
@@ -258,6 +262,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     selectBlocks(ids) { exec({ op: "select", selection: session.selection(), extra: { blocks: ids } }) },
     caretTo(p) { exec({ op: "select", selection: { anchor: p, head: p }, extra: null }) },
     focus() { rootRef.current?.focus({ preventScroll: true }); decorate(session.selection(), true) },
+    openFind(replace) { setSlash(null); setMention(null); setFind(f => ({ replace, nonce: (f?.nonce ?? 0) + 1 })) },
     openEmoji(target, el) { setEmoji(e => e && e.el === el ? null : { target, el }) },
     redraw(ids) {
       ctl.current?.flush();
@@ -496,6 +501,21 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     for (const h of registry.keyHandlers()) if (h(api, e)) { e.preventDefault(); e.stopPropagation(); updateBar(); return }
     if (handleKey(e, { api, openLink, openSlash: () => {}, plainPaste: () => { plainNext.current = true } })) { done(); updateBar(); return }
   };
+  // ⌘F 查找, ⌘⇧H (Windows Ctrl+H too) and ⌘⌥F 查找和替换: the window's keys while this page shows (app.rs
+  // FindInDoc / ReplaceInDoc), not only with the caret in it
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      const wrap = wrapRef.current;
+      if (!wrap || !wrap.getClientRects().length || e.isComposing) return;
+      const k = keyName(e);
+      const replace = k === "Mod-Shift-h" || k === "Mod-Alt-f" || (!isMac && k === "Mod-h") ? true : k === "Mod-f" ? false : null;
+      if (replace === null) return;
+      e.preventDefault(); e.stopPropagation();
+      api.openFind(replace && !api.readOnly);
+    };
+    window.addEventListener("keydown", f, true);
+    return () => window.removeEventListener("keydown", f, true);
+  }, [api]);
   useEffect(() => {
     const wrap = wrapRef.current!, root = rootRef.current!;
     const f = (e: KeyboardEvent) => { if (root.contains(e.target as Node) && !inField()) onKeyDown(e) };
@@ -762,6 +782,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   return (
     <Ctx.Provider value={api}>
       <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onPointerDown={onPointerDownWrap} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
+        {find && <FindBar api={api} replace={find.replace} nonce={find.nonce} changed={changed.current} exec={exec} onClose={() => setFind(null)} />}
         <DocCover api={api} />
         {marqueeBox && <div className="q-marquee" style={marqueeBox} />}
         {outline.node}
@@ -787,6 +808,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
             </div>
           </div>
           <BlockList key={rootKey} ids={roots} depth={0} />
+          <RefsList api={api} changed={changed.current} />
         </div>
         </TextMenu>
         {hover && !drag && (hover.empty
