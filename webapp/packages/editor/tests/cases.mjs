@@ -96,8 +96,8 @@ await check("BK-006", "⌘B ⌘I ⌘U ⌘⇧X ⌘⌃C 叠加与取消", async P 
 await check("BK-007", "浮动工具栏：文字颜色、高亮背景、恢复默认", async P => {
   const p = P(await page());
   await type(p, "彩色文字"); await key(p, "Shift+Home"); await p.waitForSelector(".q-toolbar");
-  await p.getByRole("button", { name: "颜色" }).click(); await p.locator(".q-swatch[title=red]").first().click();
-  await p.getByRole("button", { name: "颜色" }).click(); await p.locator(".q-swatches").nth(1).locator(".q-swatch[title=yellow]").first().click();
+  await p.getByRole("button", { name: "颜色" }).click(); await p.locator(".q-swatch[title=红色]").first().click();
+  await p.getByRole("button", { name: "颜色" }).click(); await p.locator(".q-swatches").nth(1).locator(".q-swatch[title=黄色]").first().click();
   await has(p, `text-color="red"`); await has(p, `background-color="light-yellow"`);
   await p.getByRole("button", { name: "颜色" }).click(); await p.getByText("恢复默认").click();
   await has(p, "<p>彩色文字</p>");
@@ -429,7 +429,7 @@ await check("KM-001", "⌘⌥H 上次用的颜色（初始黄色高亮）", asyn
   const p = P(await page()); await type(p, "高亮这里"); await key(p, "Shift+Home"); await key(p, `${mod}+Alt+h`);
   await has(p, `background-color="light-yellow"`);
   await key(p, "End"); await key(p, "Enter"); await type(p, "再来"); await key(p, "Shift+Home");
-  await p.waitForSelector(".q-toolbar"); await p.getByRole("button", { name: "颜色" }).click(); await p.locator(".q-swatch[title=red]").first().click();
+  await p.waitForSelector(".q-toolbar"); await p.getByRole("button", { name: "颜色" }).click(); await p.locator(".q-swatch[title=红色]").first().click();
   await key(p, "End"); await key(p, "Enter"); await type(p, "第三"); await key(p, "Shift+Home"); await key(p, `${mod}+Alt+h`);
   expect(/<span text-color="red" background-color="light-yellow">第三<\/span>|<span background-color="light-yellow" text-color="red">第三<\/span>/.test(await body(p)), await body(p));
 });
@@ -463,6 +463,20 @@ await check("TB-020", "单元格：Esc 选中本格、出填充柄，再 Esc 放
   expect(/"cells"/.test(x) && await p.locator(".qb-table-knob").count() === 1, x);
   await key(p, "Escape"); await p.waitForTimeout(60);
   expect(await p.locator(".qb-table-knob").count() === 0 && (await p.locator(".q-blocksel").count()) === 0, "second Esc");
+});
+await check("SC-008", "右键菜单（ctxmenu.rs）：选区不丢、行按桌面顺序；光标处「转换为」与键盘同一条路", async P => {
+  const p = P(await page()); await type(p, "右键选区内容"); await key(p, `${mod}+a`);
+  await p.locator(".q-blocks .q-block").first().click({ button: "right" }); await p.waitForTimeout(200);
+  const rows = async () => (await p.getByRole("menuitem").allTextContents()).map(x => x.trim()).join(",");
+  let r = await rows(); expect(r === "剪切,复制,粘贴,粘贴为纯文本,全选,插入链接,行内代码,评论,删除" || r === "剪切,复制,粘贴,粘贴为纯文本,全选,插入链接,行内代码,删除", r);
+  const s = await sel(p); expect(s.anchor.offset === 0 && s.head.offset === 6, "selection lost " + JSON.stringify(s));
+  await p.getByRole("menuitem", { name: "行内代码" }).click(); await p.waitForTimeout(80); await has(p, "<code>右键选区内容</code>");
+  await key(p, "End", "Enter"); await type(p, "二");
+  await p.locator(".q-blocks .q-block").nth(1).click({ button: "right" }); await p.waitForTimeout(200);
+  r = await rows(); expect(r === "粘贴,粘贴为纯文本,全选,插入,转换为,对齐,上移块,下移块", r);
+  await p.getByRole("menuitem", { name: "转换为" }).hover(); await p.waitForTimeout(200);
+  await p.getByRole("menuitem", { name: "一级标题" }).click(); await p.waitForTimeout(80);
+  await type(p, "!"); await has(p, "<h1>二!</h1>");
 });
 await check("KM-003", "⌘↑ / ⌘↓ 到文首文末", async P => {
   const p = P(await page("writing")); await p.locator(".q-blocks [data-text]").nth(3).click();

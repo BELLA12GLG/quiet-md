@@ -372,7 +372,8 @@ test.describe('弹层几何 (GM)', () => {
     const table = page.locator('.q-tbl, .q-table-wrap, .q-table').first();
     await table.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
-    const firstCell = table.locator('[data-cell], td, th').first();
+    // L3 的表格是 CSS grid：格子 .qb-table-cell（blocks/table/table.tsx）
+    const firstCell = table.locator('.qb-table-cell').first();
     await firstCell.click();
     await page.waitForTimeout(300);
     await firstCell.click({ button: 'right' });

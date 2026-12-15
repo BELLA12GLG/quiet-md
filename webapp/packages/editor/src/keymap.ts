@@ -71,7 +71,7 @@ function toggleTurn(api: EditorApi, t: BlockKind["t"], level?: number) {
   api.exec(all ? { op: "turnInto", kind: "text" } : { op: "turnInto", kind: t, level });
 }
 
-function moveBy(api: EditorApi, dir: -1 | 1) {
+export function moveBy(api: EditorApi, dir: -1 | 1) {
   const ids = selectedBlocks(api);
   if (!ids.length) return;
   const top = ids.filter(id => !ids.some(o => o !== id && api.store.ancestors(id).includes(o)));

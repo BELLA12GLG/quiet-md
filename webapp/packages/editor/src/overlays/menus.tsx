@@ -58,23 +58,26 @@ function Sub({ label, icon, children }: { label: string; icon: string; children:
   );
 }
 
+/** The hues by name (countdown.rs COLOR_NAMES), for tips and screen readers. */
+const HUE_NAME: Record<string, string> = { gray: "灰色", red: "红色", orange: "橙色", yellow: "黄色", green: "绿色", blue: "蓝色", purple: "紫色" };
+
 export function ColorPanel({ api, onDone }: { api: EditorApi; onDone: () => void }) {
   const sw = (key: string, style: React.CSSProperties, run: () => void, title: string) => (
-    <button key={key} type="button" className="q-swatch" title={title} style={style} onMouseDown={e => e.preventDefault()} onClick={() => { run(); onDone() }}>A</button>
+    <button key={key} type="button" className="q-swatch" title={title} aria-label={title} style={style} onMouseDown={e => e.preventDefault()} onClick={() => { run(); onDone() }}>A</button>
   );
   return (
     <div className="q-colors">
       <MenuLabel>{t("字体颜色")}</MenuLabel>
       <div className="q-swatches">
         {sw("c-none", { color: "var(--q-text)" }, () => applyColor(api, null, undefined), t("默认"))}
-        {HUES.map(h => sw(`c-${h}`, { color: `var(--q-c-${h})` }, () => applyColor(api, h, undefined), h))}
+        {HUES.map(h => sw(`c-${h}`, { color: `var(--q-c-${h})` }, () => applyColor(api, h, undefined), t(HUE_NAME[h]!)))}
       </div>
       <MenuLabel>{t("背景颜色")}</MenuLabel>
       <div className="q-swatches">
         {sw("b-none", { background: "transparent", boxShadow: "inset 0 0 0 1px var(--q-line-border)" }, () => applyColor(api, undefined, null), t("默认"))}
-        {HUES.map(h => sw(`b-${h}`, { background: `var(--q-h-${h})`, color: "transparent" }, () => applyColor(api, undefined, `light-${h}`), h))}
+        {HUES.map(h => sw(`b-${h}`, { background: `var(--q-h-${h})`, color: "transparent" }, () => applyColor(api, undefined, `light-${h}`), t(HUE_NAME[h]!)))}
         <span />
-        {HUES.map(h => sw(`B-${h}`, { background: `var(--q-H-${h})`, color: "transparent" }, () => applyColor(api, undefined, h), h))}
+        {HUES.map(h => sw(`B-${h}`, { background: `var(--q-H-${h})`, color: "transparent" }, () => applyColor(api, undefined, h), t(HUE_NAME[h]!)))}
       </div>
       <button type="button" className="q-reset" onMouseDown={e => e.preventDefault()} onClick={() => { applyColor(api, null, null); onDone() }}>{t("恢复默认")}</button>
     </div>

@@ -10,12 +10,16 @@ const MARK = "quiet-docxml:";
 const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const unb64 = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
 
+/** What a copy puts on the clipboard: the text, and HTML carrying the DocxXML. */
+const payload = (c: { text: string; html: string; docxml: string }) => ({ text: c.text, html: `<meta charset="utf-8"><!--${MARK}${b64(c.docxml)}-->${c.html}` });
+
 export function onCopy(e: ClipboardEvent, api: EditorApi, cut: boolean) {
   const c = api.session.copy();
   e.preventDefault();
   if (!c || !e.clipboardData) return;
-  e.clipboardData.setData("text/plain", c.text);
-  e.clipboardData.setData("text/html", `<meta charset="utf-8"><!--${MARK}${b64(c.docxml)}-->${c.html}`);
+  const { text, html } = payload(c);
+  e.clipboardData.setData("text/plain", text);
+  e.clipboardData.setData("text/html", html);
   try { e.clipboardData.setData(DOCXML_MIME, c.docxml) } catch { /* not every browser takes custom types */ }
   if (cut) api.exec({ op: "backspace" });
 }
@@ -53,4 +57,37 @@ export function onPaste(e: ClipboardEvent, api: EditorApi, plain: boolean) {
   // Markdown-looking text goes through the Markdown reader
   if (/^(#{1,6} |[-*+] |\d+\. |> |```)/m.test(text)) { api.exec({ op: "paste", markdown: text, text }); return }
   api.exec({ op: "paste", text });
+}
+
+/** 剪切 / 复制 from a menu (右键菜单): no copy event to write into, so the async clipboard. */
+export async function copyToClipboard(api: EditorApi, cut: boolean): Promise<boolean> {
+  const c = api.session.copy();
+  if (!c) return false;
+  const { text, html } = payload(c);
+  try {
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write)
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) })]);
+    else await navigator.clipboard.writeText(text);
+  } catch { return false }
+  if (cut) api.exec({ op: "backspace" });
+  return true;
+}
+
+/** 粘贴 / 粘贴为纯文本 from a menu: what the clipboard holds, read with the browser's leave, goes the way
+ *  a paste event does. */
+export async function pasteFromClipboard(api: EditorApi, plain: boolean): Promise<boolean> {
+  const dt = new DataTransfer();
+  try {
+    if (navigator.clipboard?.read) {
+      for (const item of await navigator.clipboard.read()) {
+        for (const type of item.types) {
+          const b = await item.getType(type);
+          if (type.startsWith("text/")) dt.setData(type, await b.text());
+          else dt.items.add(new File([b], "pasted." + (type.split("/")[1] ?? "bin"), { type }));
+        }
+      }
+    } else dt.setData("text/plain", await navigator.clipboard.readText());
+  } catch { return false }
+  onPaste(new ClipboardEvent("paste", { clipboardData: dt }), api, plain);
+  return true;
 }

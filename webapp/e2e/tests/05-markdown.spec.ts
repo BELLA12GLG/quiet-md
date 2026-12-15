@@ -63,7 +63,9 @@ test.describe('Markdown 快捷输入 (MD)', () => {
     await openApp(page);
     await newBlankDoc(page, 'MD已完成待办');
     await page.keyboard.type('[x] 已做完');
-    await expect(page.locator('.q-todo.q-done').first()).toContainText('已做完');
+    // 桌面 core.rs Markdown 快捷只认「[] 」「[ ] 」开待办，「[x] 」原样保留（飞书同）
+    await expect(page.locator('.q-todo')).toHaveCount(0);
+    await expect(page.locator('.q-root > .q-blocks').first()).toContainText('[x] 已做完');
   });
 
   test('MD-007 输入「> 」转为引用块', async ({ page }) => {
@@ -163,7 +165,8 @@ test.describe('Markdown 快捷输入 (MD)', () => {
   test('MD-019 全角中文快捷触发：「1．」/「1。」转有序列表、「···」转代码块', async ({ page }) => {
     await openApp(page);
     await newBlankDoc(page, 'MD全角有序代码');
-    await page.keyboard.type('1。全角有序');
+    // 全角标记后要跟空格才触发（core.rs markdown_shortcut：「1。 」「··· 」）
+    await page.keyboard.type('1。 全角有序');
     await expect(page.locator('.q-ordered').first()).toContainText('全角有序');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');

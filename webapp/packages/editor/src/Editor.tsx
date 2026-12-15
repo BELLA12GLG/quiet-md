@@ -20,6 +20,7 @@ import { dropAt, indicatorFor, type Drop, type Indicator } from "./drag";
 import { BlockMenu, LinkField, SlashMenu, slashItems } from "./overlays/menus";
 import { FormatBar } from "./overlays/FormatBar";
 import { LinkCard } from "./overlays/LinkCard";
+import { TextMenu } from "./overlays/TextMenu";
 import { follow, Icon, type Anchor, type HangOn } from "./ui";
 import { t } from "./strings";
 import { attachInput, KeyBar, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
@@ -611,6 +612,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
         {session.cover() && <Cover api={api} src={session.cover()!} />}
         {outline.node}
+        <TextMenu api={api} openLink={openLink} sync={syncFromDom}>
         <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
           role="textbox" aria-multiline aria-label={t("文档")}
           onCopy={onCopyE} onCut={onCutE} onPaste={onPasteE} onPointerDown={onPointerDownRoot}
@@ -625,6 +627,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
           </div>
           <BlockList key={rootKey} ids={roots} depth={0} />
         </div>
+        </TextMenu>
         {hover && !drag && (hover.empty
           ? <button type="button" className="q-plus" style={{ left: hover.left, top: hover.top }} aria-label={t("插入")} onMouseDown={e => e.preventDefault()} onClick={e => {
               api.caretTo({ block: hover.id, offset: 0 });
