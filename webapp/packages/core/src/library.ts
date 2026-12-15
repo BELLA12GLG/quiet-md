@@ -38,6 +38,11 @@ export interface Saved {
   merged: string | null;
 }
 export interface Hit { id: DocId; title: string; icon: string | null; snippet: string; in: "title" | "body" }
+/** A page linking to another (`Library.backlinks`). A part with `link` is a mention: show it as a link to that page. */
+export interface Backlink {
+  id: DocId; title: string; icon: string | null; kind: string; snippet: string;
+  lines: { block: number; text: string; parts: { text: string; link: DocId | null }[] }[];
+}
 /** `deleted`: milliseconds. */
 export interface Trashed { id: DocId; title: string; icon: string | null; deleted: number; parent: DocId | null }
 /** `ms`: when it was kept, milliseconds. */
@@ -73,6 +78,10 @@ export class Library {
   }
   list(): LibEntry[] { return JSON.parse(this.lib.list()) }
   search(q: string, limit = 50): Hit[] { return JSON.parse(this.lib.search(q, limit)) }
+  /** 反向引用 (the desktop's app.rs `sync_links`): the pages whose @文档 mentions or 数据表 笔记 cells point
+   *  at `id`, in the library's order. Found by id, so a renamed page still is; a line's titles are the
+   *  pages' titles now. `lines`: one per block (`block`: its place in the page, to open it there). */
+  backlinks(id: DocId): Backlink[] { return JSON.parse(this.lib.backlinks(id)) }
   openDoc(id: DocId): OpenedDoc { return JSON.parse(this.lib.openDoc(id)) }
   saveDoc(id: DocId, docxml: string): Saved { return JSON.parse(this.lib.saveDoc(id, docxml)) }
   closeDoc(id: DocId): void { this.lib.closeDoc(id) }

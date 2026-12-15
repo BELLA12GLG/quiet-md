@@ -42,6 +42,28 @@ impl Library {
         Value::Array(es.iter().map(|e| self.entry(e)).collect())
     }
 
+    /// 反向引用 (app.rs `sync_links`, editor/links.rs): the pages whose @文档 mentions, or whose 数据表
+    /// 笔记 cells, point at `id`, in the library's order, each with its lines (one per block, `block` its
+    /// place in `for_each_block` order, for opening it there). Mentions are by id, so a renamed page is
+    /// still found, and the titles inside a line are the pages' titles now (what the mention saved when
+    /// a page is gone). `snippet` is the first line.
+    pub fn backlinks(&mut self, id: &str) -> Value {
+        let es = self.store.list();
+        let titles: std::collections::HashMap<&str, &str> = es.iter().map(|e| (e.id.as_str(), e.title.as_str())).collect();
+        Value::Array(es.iter().filter(|e| e.id != id).filter_map(|e| {
+            let lines: Vec<Value> = e.links.iter().filter(|l| l.target == id).map(|l| {
+                let parts: Vec<Value> = l.line.iter().map(|(seg, link)| {
+                    let text = link.as_deref().and_then(|t| titles.get(t)).map_or_else(|| seg.clone(), |t| t.to_string());
+                    json!({ "text": text, "link": link })
+                }).collect();
+                let text: String = parts.iter().filter_map(|p| p["text"].as_str()).collect();
+                json!({ "block": l.block, "text": text, "parts": parts })
+            }).collect();
+            if lines.is_empty() { return None }
+            Some(json!({ "id": e.id, "title": e.title, "icon": e.icon, "kind": kind_name(self.store.kind(&e.id)), "snippet": lines[0]["text"], "lines": lines }))
+        }).collect())
+    }
+
     /// Titles first (also by their pinyin), then bodies; at most `limit`.
     pub fn search(&mut self, q: &str, limit: usize) -> Value {
         let q = q.trim();

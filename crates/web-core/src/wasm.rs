@@ -39,6 +39,8 @@ impl WasmLibrary {
     }
     pub fn list(&mut self) -> String { self.0.list().to_string() }
     pub fn search(&mut self, q: &str, limit: u32) -> String { self.0.search(q, limit as usize).to_string() }
+    /// 反向引用: the pages pointing at `id` (JSON, `Library::backlinks`).
+    pub fn backlinks(&mut self, id: &str) -> String { self.0.backlinks(id).to_string() }
     #[wasm_bindgen(js_name = openDoc)]
     pub fn open_doc(&mut self, id: &str) -> Result<String, JsError> { self.0.open_doc(id).map(|v| v.to_string()).map_err(js) }
     #[wasm_bindgen(js_name = saveDoc)]

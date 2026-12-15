@@ -527,3 +527,35 @@ fn format_json_outcomes_and_cover_steps() {
     assert_eq!(c.cover(), Value::Null);
     assert!(c.exec(&json!({ "op": "setCover", "cover": { "x": 1 } })).is_err());
 }
+
+/// 反向引用 as the desktop lists them (app.rs `sync_links`): the pages mentioning one, by id, so a rename on
+/// either side keeps them; the titles in a line are the pages' titles now; one line per block; not itself.
+#[test]
+fn backlinks_follow_mentions_through_renames() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-backlinks");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let target = lib.create("doc", "目标", None).unwrap();
+    let other = lib.create("doc", "旁人", None).unwrap();
+    let from = lib.create("doc", "引用方", None).unwrap();
+    let cite = |id: &str, t: &str| format!(r#"<cite type="doc" doc-id="{id}" file-type="docx">{t}</cite>"#);
+    lib.save_doc(&from, &format!("<title>引用方</title><p>见 {} 和 {}</p><p>无关</p><h2>再提 {}</h2>", cite(&target, "目标"), cite(&other, "旁人"), cite(&target, "目标"))).unwrap();
+    lib.save_doc(&target, &format!("<title>目标</title><p>自己 {}</p>", cite(&target, "目标"))).unwrap();
+    let b = lib.backlinks(&target);
+    let list = b.as_array().unwrap();
+    assert_eq!(list.len(), 1, "{b}");
+    assert_eq!(list[0]["id"], from.as_str());
+    assert_eq!(list[0]["snippet"], "见 目标 和 旁人");
+    assert_eq!(list[0]["lines"].as_array().unwrap().iter().map(|l| l["block"].as_u64().unwrap()).collect::<Vec<_>>(), [0, 2]);
+    assert_eq!(list[0]["lines"][0]["parts"][1], json!({ "text": "目标", "link": target }));
+    // renamed, both of them: still found, and the line shows the mentioned pages' titles now
+    lib.rename(&target, "新目标").unwrap();
+    lib.rename(&other, "新旁人").unwrap();
+    lib.rename(&from, "新引用方").unwrap();
+    let b = lib.backlinks(&target);
+    assert_eq!(b[0]["title"], "新引用方", "{b}");
+    assert_eq!(b[0]["snippet"], "见 新目标 和 新旁人");
+    assert_eq!(lib.backlinks(&other)[0]["lines"].as_array().unwrap().len(), 1);
+    // the mention gone: so is the backlink
+    lib.save_doc(&from, "<title>新引用方</title><p>没了</p>").unwrap();
+    assert_eq!(lib.backlinks(&target), json!([]));
+}
