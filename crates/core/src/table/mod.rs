@@ -22,10 +22,16 @@ pub mod query;
 pub mod sample;
 #[cfg(not(target_family = "wasm"))]
 pub mod sqlite;
-/// The web build's: the agent panel's server does the SQLite work (`sqlite_remote.rs`).
+/// The web build's: the agent panel's server does the SQLite work (`sqlite_remote.rs`), or with
+/// `web-sqlite` SQLite in wasm itself (`sqlite.rs` as `sqlite_local`, over `sqlite_vfs`).
 #[cfg(target_family = "wasm")]
 #[path = "sqlite_remote.rs"]
 pub mod sqlite;
+#[cfg(all(target_family = "wasm", feature = "web-sqlite"))]
+#[path = "sqlite.rs"]
+pub mod sqlite_local;
+#[cfg(all(target_family = "wasm", feature = "web-sqlite"))]
+pub mod sqlite_vfs;
 pub mod wire;
 
 pub use model::*;
