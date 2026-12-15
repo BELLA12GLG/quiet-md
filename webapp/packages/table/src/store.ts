@@ -78,28 +78,28 @@ export class TableFile {
 
   private async write(): Promise<void> {
     await this.saving;
-    const body = this.session?.takeSave();
-    if (!body) return;
-    let over = false;
+    if (!this.session) return;
     this.saving = (async () => {
-      let r = await this.call("save", { path: this.path, doc: this.doc, base: this.stamp ?? "*", body });
-      if (r.status === 409) {
-        // rows written elsewhere meanwhile are written over row by row, as the desktop does; a change
-        // to the tables' shape would undo theirs, so the file is read again instead
-        const dirty = JSON.parse(new TextDecoder().decode(body)).dirty ?? {};
-        const shape = (dirty.schema?.length ?? 0) > 0 || (dirty.dropped?.length ?? 0) > 0;
-        if (shape) { console.error("数据库在别处改过了，重新读取", this.path); await this.read(); return }
-        r = await this.call("save", { path: this.path, doc: this.doc, base: "*", body });
-        over = r.status === 200;
+      // Written elsewhere since we read it (409): their file now, ours merged into it cell by cell
+      // (a cell we changed is ours, the rest theirs; rows added on either side stay), then written
+      // over the stamp just read. Twice more at most, then row by row whatever is there.
+      for (let tries = 0; ; tries++) {
+        const s = this.session;
+        const body = s?.takeSave();
+        if (!s || !body) return;
+        const r = await this.call("save", { path: this.path, doc: this.doc, base: tries > 2 ? "*" : this.stamp ?? "*", body });
+        if (r.status === 200) { s.saved(); this.stamp = r.stamp; this.error = null; return }
+        if (r.status !== 409) { this.error = r.error ?? `数据库保存失败（${r.status}）`; this.changed(); return }
+        const now = await this.call("load", { path: this.path, doc: this.doc });
+        if (now.status !== 200 || !now.body) { this.error = now.error ?? `无法读取数据库（${now.status}）`; this.changed(); return }
+        const st = await this.call("stamp", { path: this.path, doc: this.doc });
+        try { s.rebase(now.body) } catch (e) { this.error = String(e); this.changed(); return }
+        this.stamp = st.status === 200 && st.body ? new TextDecoder().decode(st.body) : undefined;
+        this.changed();
       }
-      if (r.status === 200) { this.stamp = r.stamp; this.error = null }
-      else { this.error = r.error ?? `数据库保存失败（${r.status}）`; this.changed() }
     })();
     await this.saving;
     this.saving = null;
-    // written over another's changes row by row: read the file again so theirs show too (unless we
-    // have edits of our own waiting, which the next write and its read take along)
-    if (over && !this.timer && !this.session?.base().dirty) { await this.read(); return }
     if (this.info?.dirty !== (this.session?.base().dirty ?? false)) this.changed();
   }
 

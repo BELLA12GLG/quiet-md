@@ -3,7 +3,7 @@
 //! count runs here as on the desktop (`src/table` over `fdl_core::table`); only reading and writing
 //! the file goes to the library Worker, where SQLite is (`call`, `table::serve`, the panel's protocol).
 //! JSON in and out; ids are numbers (below 2^53, `ID_LIMIT`).
-use fdl_core::table::{self, Doc, FieldType, Value as Cell, ViewKind, field, query, wire};
+use fdl_core::table::{self, Dirty, Doc, FieldType, Value as Cell, ViewKind, field, query, wire};
 use fdl_core::table::model::*;
 use serde_json::{Value, json};
 
@@ -16,7 +16,9 @@ fn de<T: serde::de::DeserializeOwned>(v: &Value, k: &str) -> Result<T, String> {
 /// What a view lists, kept until the base changes (a scroll asks for its rows' cells again and again).
 struct Shown { rev: u64, table: TableId, view: ViewId, result: query::ViewResult }
 
-pub struct TableSession { pub doc: Doc, shown: Option<Shown> }
+/// `read`: the base as the file last had it from us (read or written), what a 409's merge starts from;
+/// `sending`: what `take_save` handed out and the base it was taken from, until `saved` or `rebase`.
+pub struct TableSession { pub doc: Doc, shown: Option<Shown>, read: Option<Base>, sending: Option<(Dirty, Base)> }
 
 impl TableSession {
     /// A base as `Backend.table("load")` gives it (`table::wire`): what the file still has to be told
@@ -25,12 +27,13 @@ impl TableSession {
         let (base, dirty) = wire::decode(wire_bytes).map_err(err)?;
         let mut doc = Doc::new(base);
         doc.dirty = dirty;
-        Ok(TableSession { doc, shown: None })
+        let read = Some(doc.base.clone());
+        Ok(TableSession { doc, shown: None, read, sending: None })
     }
 
     /// A new file's base: one table of one text column, named in the interface's language.
     pub fn blank(name: &str, column: &str) -> TableSession {
-        TableSession { doc: Doc::new(Base::blank_named(field::now(), name, column)), shown: None }
+        TableSession { doc: Doc::new(Base::blank_named(field::now(), name, column)), shown: None, read: None, sending: None }
     }
 
     /// The tables, their fields and views (all the shape, none of the records), and the undo state.
@@ -152,8 +155,28 @@ impl TableSession {
     pub fn take_save(&mut self) -> Option<Vec<u8>> {
         if self.doc.dirty.is_clean() { return None }
         let out = wire::encode(&self.doc.base, &self.doc.dirty);
-        self.doc.dirty = Default::default();
+        self.sending = Some((std::mem::take(&mut self.doc.dirty), self.doc.base.clone()));
         Some(out)
+    }
+
+    /// The file took what `take_save` gave: that base is what it has now.
+    pub fn saved(&mut self) { if let Some((_, b)) = self.sending.take() { self.read = Some(b) } }
+
+    /// The save was refused (409: written elsewhere since): `theirs` is the file now. Our changes
+    /// (those sent and those made since) go into it cell by cell (`table::merge`), this session shows
+    /// the result, and what is left to write is dirty for the next `take_save`. Undo stays.
+    pub fn rebase(&mut self, theirs: &[u8]) -> Result<(), String> {
+        let (theirs, _) = wire::decode(theirs).map_err(err)?;
+        let mut dirty = self.sending.take().map(|(d, _)| d).unwrap_or_default();
+        table::merge::union(&mut dirty, std::mem::take(&mut self.doc.dirty));
+        let empty = Base::default();
+        let (mut base, mut left) = table::merge::three_way(self.read.as_ref().unwrap_or(&empty), &self.doc.base, &theirs, &dirty);
+        table::calc::recalc(&mut base, &mut left);
+        self.doc.base = base;
+        self.doc.dirty = left;
+        self.doc.rev += 1;
+        self.read = Some(theirs);
+        Ok(())
     }
 
     /// The file was read again (changed elsewhere): its base, nothing to undo into.
@@ -161,6 +184,8 @@ impl TableSession {
         let (base, dirty) = wire::decode(wire_bytes).map_err(err)?;
         self.doc.replace(base);
         self.doc.dirty = dirty;
+        self.read = Some(self.doc.base.clone());
+        self.sending = None;
         Ok(())
     }
 
@@ -321,6 +346,35 @@ mod tests {
     use super::*;
 
     fn demo() -> TableSession { TableSession::open(&wire::encode(&table::sample::demo(field::now()), &Default::default())).unwrap() }
+
+    #[test]
+    fn a_refused_save_merges_cell_by_cell() {
+        let file = wire::encode(&table::sample::demo(field::now()), &Default::default());
+        let (mut a, mut b) = (TableSession::open(&file).unwrap(), TableSession::open(&file).unwrap());
+        let t = a.doc.base.tables[0].id;
+        let (f0, f1) = (a.doc.base.tables[0].fields[0].id, a.doc.base.tables[0].fields.iter().find(|f| f.ty == FieldType::Text && f.id != a.doc.base.tables[0].fields[0].id).map(|f| f.id).unwrap_or(0));
+        let r = a.doc.base.tables[0].records[0].id;
+        let set = |s: &mut TableSession, f: u64, v: &str| { s.exec(&json!({ "op": "setText", "t": t, "r": r, "f": f, "text": v })).unwrap(); };
+        // b writes first: the record's title; a changed another cell of it, and adds a record
+        set(&mut b, f0, "别处改的");
+        let theirs = b.take_save().unwrap();
+        b.saved();
+        if f1 != 0 { set(&mut a, f1, "这里改的") }
+        a.exec(&json!({ "op": "addRecords", "t": t, "n": 1 })).unwrap();
+        let _refused = a.take_save().unwrap();
+        // a's save is refused; the file now is b's (as the Worker's `load` gives it)
+        let (now, _) = wire::decode(&theirs).unwrap();
+        a.rebase(&wire::encode(&now, &Default::default())).unwrap();
+        let rec = a.doc.base.tables[0].record(r).unwrap();
+        assert_eq!(rec.get(f0), &Cell::Text("别处改的".into()));
+        if f1 != 0 { assert_eq!(rec.get(f1), &Cell::Text("这里改的".into())) }
+        assert_eq!(a.doc.base.tables[0].records.len(), now.tables[0].records.len() + 1);
+        assert!(a.doc.can_undo(), "undo kept");
+        // what a writes next: its two rows, over b's file
+        let next = a.take_save().unwrap();
+        let (_, left) = wire::decode(&next).unwrap();
+        assert_eq!(left.rows[&t].len(), if f1 != 0 { 2 } else { 1 });
+    }
 
     #[test]
     fn a_view_its_cells_and_an_edit() {

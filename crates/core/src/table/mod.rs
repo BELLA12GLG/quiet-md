@@ -12,6 +12,7 @@ pub mod field;
 pub mod fill;
 pub mod folder;
 pub mod formula;
+pub mod merge;
 #[cfg(test)]
 mod fuzz_tests;
 pub mod model;

@@ -45,8 +45,16 @@ export class TableSession {
      */
     static open(wire: Uint8Array): TableSession;
     pick(table: number, q: string, limit: number): string;
+    /**
+     * A save refused (409): the file as it is now, our changes merged into it cell by cell.
+     */
+    rebase(theirs: Uint8Array): void;
     records(table: number, ids: Float64Array, fields: Float64Array): string;
     replace(wire: Uint8Array): void;
+    /**
+     * `takeSave`'s bytes are in the file now.
+     */
+    saved(): void;
     takeSave(): Uint8Array | undefined;
     view(table: number, view: number): string;
 }
@@ -154,8 +162,10 @@ export interface InitOutput {
     readonly tablesession_formulaCheck: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly tablesession_open: (a: number, b: number, c: number) => void;
     readonly tablesession_pick: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly tablesession_rebase: (a: number, b: number, c: number, d: number) => void;
     readonly tablesession_records: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly tablesession_replace: (a: number, b: number, c: number, d: number) => void;
+    readonly tablesession_saved: (a: number) => void;
     readonly tablesession_takeSave: (a: number, b: number) => void;
     readonly tablesession_view: (a: number, b: number, c: number, d: number) => void;
     readonly toHtml: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;

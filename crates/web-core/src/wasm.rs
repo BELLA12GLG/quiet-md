@@ -242,6 +242,10 @@ impl WasmTable {
     #[wasm_bindgen(js_name = takeSave)]
     pub fn take_save(&mut self) -> Option<Vec<u8>> { self.0.take_save() }
     pub fn replace(&mut self, wire: &[u8]) -> Result<(), JsError> { self.0.replace(wire).map_err(js) }
+    /// `takeSave`'s bytes are in the file now.
+    pub fn saved(&mut self) { self.0.saved() }
+    /// A save refused (409): the file as it is now, our changes merged into it cell by cell.
+    pub fn rebase(&mut self, theirs: &[u8]) -> Result<(), JsError> { self.0.rebase(theirs).map_err(js) }
 }
 
 /// A CSV or TSV file as a new 数据库's base (`Backend.table("create")`'s body), as the desktop imports

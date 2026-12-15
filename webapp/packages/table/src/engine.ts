@@ -16,6 +16,8 @@ interface RawTable {
   exec(action: string): string;
   takeSave(): Uint8Array | undefined;
   replace(wire: Uint8Array): void;
+  saved(): void;
+  rebase(theirs: Uint8Array): void;
   free(): void;
 }
 interface RawBindings {
@@ -62,5 +64,10 @@ export class TableSession {
   exec(a: Action): ExecResult { return JSON.parse(this.s.exec(JSON.stringify(a))) }
   takeSave(): Uint8Array | null { return this.s.takeSave() ?? null }
   replace(wire: Uint8Array): void { this.s.replace(wire) }
+  /** What `takeSave` gave is in the file now. */
+  saved(): void { this.s.saved() }
+  /** A save was refused (409): `theirs` is the file now; our changes go into it cell by cell and
+   *  are left to write (`takeSave` again). Undo stays. */
+  rebase(theirs: Uint8Array): void { this.s.rebase(theirs) }
   dispose(): void { this.s.free() }
 }

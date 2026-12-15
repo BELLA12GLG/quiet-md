@@ -65,6 +65,35 @@ assert.equal(recs2[1].cells[nf].d, "新选项");
 assert.equal(tb2.count, tb.count + 1);
 console.log(`edit / save / 409 / read back: pass (${tb2.count} 条)`);
 
+// two writers of one file (two tabs, two devices): both read it; B saves first; A's save is refused
+// (409), so A takes the file now and merges cell by cell, then writes over the new stamp
+{
+  const stampOf = () => dec.decode(call("stamp", P).body);
+  const st = stampOf();
+  const A = page.TableSession.open(call("load", P).body), B = page.TableSession.open(call("load", P).body);
+  const t = JSON.parse(A.base()).tables[0], text = t.fields.find((f) => f.type === "text" && f.id !== t.fields[0].id) ?? t.fields[1];
+  const row = JSON.parse(A.view(t.id, t.views[0].id)).records[1];
+  const exA = (a) => JSON.parse(A.exec(JSON.stringify({ t: t.id, ...a }))), exB = (a) => JSON.parse(B.exec(JSON.stringify({ t: t.id, ...a })));
+  assert.ok(exB({ op: "setText", r: row, f: t.fields[0].id, text: "B 改的标题" }).changed);
+  const bAdded = exB({ op: "addRecords", n: 1, with: [[t.fields[0].id, { Text: "B 加的" }]] }).ids[0];
+  assert.equal(call("save", P, { base: st }, B.takeSave()).status, 200); B.saved();
+  assert.ok(exA({ op: "setText", r: row, f: text.id, text: "A 改的另一格" }).changed);
+  const aAdded = exA({ op: "addRecords", n: 1, with: [[t.fields[0].id, { Text: "A 加的" }]] }).ids[0];
+  assert.equal(call("save", P, { base: st }, A.takeSave()).status, 409);
+  A.rebase(call("load", P).body);
+  const st2 = stampOf();
+  assert.equal(call("save", P, { base: st2 }, A.takeSave()).status, 200); A.saved();
+  const back = page.TableSession.open(call("load", P).body);
+  const got = JSON.parse(back.records(t.id, Float64Array.from([row, bAdded, aAdded]), new Float64Array()));
+  assert.equal(got[0].cells[t.fields[0].id].d, "B 改的标题");
+  assert.equal(got[0].cells[text.id].d, "A 改的另一格");
+  assert.equal(got[1].cells[t.fields[0].id].d, "B 加的");
+  assert.equal(got[2].cells[t.fields[0].id].d, "A 加的");
+  assert.equal(JSON.parse(back.base()).tables[0].count, JSON.parse(A.base()).tables[0].count);
+  for (const x of [A, B, back]) x.free();
+  console.log("409: merged cell by cell through SQLite: pass");
+}
+
 // a new file (导入 CSV / 新建数据库)
 const NEW = "/lib/Databases/新表.sqlite";
 assert.equal(call("create", NEW, {}, page.tableBlank("表格", "名称")).status, 200);
