@@ -680,3 +680,5 @@
 .q-mention-title { flex: none; min-width: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 20px; }
 .q-mention-title em { font-style: normal; color: var(--q-primary); }
 .q-mention-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; line-height: 20px; color: var(--muted-foreground); }
+/* 框选's box (render.rs marquee): the blocks' selected fill at half, edged with it */
+.q-marquee { position: fixed; z-index: 30; pointer-events: none; border-radius: 2px; border: 1px solid var(--q-block-selected); background: color-mix(in srgb, var(--q-block-selected) 50%, transparent); }

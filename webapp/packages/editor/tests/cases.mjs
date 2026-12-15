@@ -508,6 +508,24 @@ await check("TB-020", "单元格：Esc 选中本格、出填充柄，再 Esc 放
   await key(p, "Escape"); await p.waitForTimeout(60);
   expect(await p.locator(".qb-table-knob").count() === 0 && (await p.locator(".q-blocksel").count()) === 0, "second Esc");
 });
+await check("SC-007", "框选（view.rs Marquee）：页边空白处拖出框，选中所跨的块，退格删掉", async P => {
+  const p = P(await page());
+  await type(p, "框选一"); await key(p, "Enter"); await type(p, "框选二"); await key(p, "Enter"); await type(p, "框选三");
+  const b = n => p.locator(".q-root > .q-blocks > [data-block]").nth(n).boundingBox();
+  const b1 = await b(0), b2 = await b(1), b3 = await b(2);
+  // from the right margin by the first block to the second
+  await p.mouse.move(b1.x + b1.width + 40, b1.y + 4); await p.mouse.down();
+  await p.mouse.move(b2.x + b2.width + 20, b2.y + b2.height - 2, { steps: 8 });
+  expect(await p.locator(".q-marquee").count() === 1, "no box");
+  await p.mouse.up();
+  expect(await p.locator(".q-marquee").count() === 0, "box stays");
+  expect(await p.locator(".q-block.q-selected").count() === 2, `${await p.locator(".q-block.q-selected").count()} selected`);
+  await key(p, "Backspace"); await p.waitForTimeout(100);
+  const x = await body(p); expect(!x.includes("框选一") && !x.includes("框选二") && x.includes("框选三"), x);
+  // a click in the margin is no box: the caret, nothing selected
+  await p.mouse.click(b3.x + b3.width + 40, (await b(0)).y + 4); await p.waitForTimeout(50);
+  expect(await p.locator(".q-block.q-selected").count() === 0, "a click selected");
+});
 await check("SC-008", "右键菜单（ctxmenu.rs）：选区不丢、行按桌面顺序；光标处「转换为」与键盘同一条路", async P => {
   const p = P(await page()); await type(p, "右键选区内容"); await key(p, `${mod}+a`);
   await p.locator(".q-blocks .q-block").first().click({ button: "right" }); await p.waitForTimeout(200);

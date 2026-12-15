@@ -610,6 +610,59 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     return null;
   };
 
+  // —— 框选 (view.rs Marquee, Feishu's): a drag that starts in the page's margin, beside every top-level
+  // block as drawn, draws a box; the blocks from the one nearest the press to the one under the pointer
+  // are selected, for 删除, 拖动, 复制 as a handle's are ——
+  const [marquee, setMarquee] = useState<{ x: number; y: number; at: [number, number] } | null>(null);
+  /** The top-level block drawn at height `y`, or the nearest one above or below (view.rs top_block_near). */
+  const topBlockNear = (y: number): BlockId | null => {
+    let best: BlockId | null = null, d0 = Infinity;
+    for (const id of session.roots()) {
+      const r = rootRef.current?.querySelector(`.q-root > .q-blocks > [data-block="${id}"]`)?.getBoundingClientRect();
+      if (!r || !r.height) continue;
+      const d = Math.max(0, r.top - y, y - r.bottom);
+      if (d < d0) { d0 = d; best = id }
+    }
+    return best;
+  };
+  const besideColumn = (x: number) => {
+    let l = Infinity, r = -Infinity;
+    rootRef.current?.querySelectorAll(".q-root > .q-blocks > [data-block]").forEach(el => { const b = el.getBoundingClientRect(); l = Math.min(l, b.left); r = Math.max(r, b.right) });
+    return l <= r && (x < l - 4 || x > r + 4);
+  };
+  const onPointerDownWrap = (e: React.PointerEvent) => {
+    if (e.button !== 0 || e.shiftKey || e.pointerType === "touch" || api.readOnly) return;
+    const t = e.target as Element;
+    // the handles, the header, the cover, a popup, anything to press
+    if (t.closest(".q-handle, .q-plus, .q-header, .q-cover, [data-raised], button, a, input, textarea, [role=button], [data-resize]") || !wrapRef.current?.contains(t)) return;
+    if (!besideColumn(e.clientX)) return;
+    const anchor = topBlockNear(e.clientY), root = rootRef.current;
+    if (anchor === null || !root) return;
+    // the press doesn't put the caret down or start the browser's text drag
+    e.preventDefault();
+    const top0 = root.getBoundingClientRect().top, x0 = e.clientX, y0 = e.clientY - top0;
+    let on = false;
+    const order = () => session.roots();
+    const move = (ev: PointerEvent) => {
+      if (!on && Math.hypot(ev.clientX - x0, ev.clientY - (y0 + root.getBoundingClientRect().top)) <= 4) return;
+      on = true;
+      setMarquee({ x: x0, y: y0, at: [ev.clientX, ev.clientY] });
+      const head = topBlockNear(ev.clientY);
+      if (head === null) return;
+      const ids = order(), a = ids.indexOf(anchor), b = ids.indexOf(head);
+      if (a < 0 || b < 0) return;
+      root.focus({ preventScroll: true });
+      api.selectBlocks(ids.slice(Math.min(a, b), Math.max(a, b) + 1));
+    };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); setMarquee(null) };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  const marqueeBox = (() => {
+    if (!marquee || !rootRef.current) return null;
+    const fy = marquee.y + rootRef.current.getBoundingClientRect().top, [ax, ay] = marquee.at;
+    return { left: Math.min(marquee.x, ax), top: Math.min(fy, ay), width: Math.abs(ax - marquee.x), height: Math.abs(ay - fy) };
+  })();
+
   // —— column widths ——
   const onPointerDownRoot = (e: React.PointerEvent) => {
     pointerSel.current = true;
@@ -681,8 +734,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
   return (
     <Ctx.Provider value={api}>
-      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
+      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onPointerDown={onPointerDownWrap} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
         <DocCover api={api} />
+        {marqueeBox && <div className="q-marquee" style={marqueeBox} />}
         {outline.node}
         <TextMenu api={api} openLink={openLink} sync={syncFromDom}>
         <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
