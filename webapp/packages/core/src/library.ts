@@ -38,6 +38,37 @@ export interface Saved {
   merged: string | null;
 }
 export interface Hit { id: DocId; title: string; icon: string | null; snippet: string; in: "title" | "body" }
+/** What 转换为 Markdown cannot keep (`markdown::Loss`) and the desktop's words for it (docmenu.rs
+ *  `loss_label`), for its dialog: 「转换为 Markdown？」 「转换后会丢失：{、-joined}。原文件会移到回收站，可以从那里恢复。」 [转换]. */
+export const CONVERT_LOSSES = {
+  iconCover: ["文档图标和封面", "document icon and cover"],
+  colors: ["文字颜色和背景色", "text and background colors"],
+  lineBreaks: ["段内换行", "line breaks within a paragraph"],
+  align: ["对齐方式", "alignment"],
+  indent: ["缩进", "indentation"],
+  headingNumbers: ["标题自动编号", "heading numbering"],
+  deepHeadings: ["七到九级标题", "headings below level 6"],
+  codeOptions: ["代码块名称和自动换行", "code block names and wrapping"],
+  callout: ["高亮块", "callouts"],
+  grid: ["分栏", "columns"],
+  table: ["表格的合并单元格、单元格背景和格内排版", "merged cells, cell colors and layout inside table cells"],
+  imageSize: ["图片尺寸和裁剪", "image sizes and cropping"],
+  files: ["文件和视频卡片", "file and video cards"],
+  objects: ["提及、日期提醒和按钮", "mentions, date reminders and buttons"],
+  board: ["画板", "whiteboards"],
+  dataTable: ["数据表", "data tables"],
+  countdown: ["倒计时", "countdowns"],
+  subPages: ["子页面列表", "subpage lists"],
+  unknown: ["无法识别的内容（如书签、电子表格）", "content Quiet doesn't recognize (bookmarks, sheets …)"],
+  frontMatter: ["文件开头的 YAML 信息（front matter）", "the YAML front matter at the top of the file"],
+} as const satisfies Record<string, readonly [string, string]>;
+export type ConvertLoss = keyof typeof CONVERT_LOSSES;
+
+/** A page linking to another (`Library.backlinks`). A part with `link` is a mention: show it as a link to that page. */
+export interface Backlink {
+  id: DocId; title: string; icon: string | null; kind: string; snippet: string;
+  lines: { block: number; text: string; parts: { text: string; link: DocId | null }[] }[];
+}
 /** `deleted`: milliseconds. */
 export interface Trashed { id: DocId; title: string; icon: string | null; deleted: number; parent: DocId | null }
 /** `ms`: when it was kept, milliseconds. */
@@ -73,6 +104,10 @@ export class Library {
   }
   list(): LibEntry[] { return JSON.parse(this.lib.list()) }
   search(q: string, limit = 50): Hit[] { return JSON.parse(this.lib.search(q, limit)) }
+  /** 反向引用 (the desktop's app.rs `sync_links`): the pages whose @文档 mentions or 数据表 笔记 cells point
+   *  at `id`, in the library's order. Found by id, so a renamed page still is; a line's titles are the
+   *  pages' titles now. `lines`: one per block (`block`: its place in the page, to open it there). */
+  backlinks(id: DocId): Backlink[] { return JSON.parse(this.lib.backlinks(id)) }
   openDoc(id: DocId): OpenedDoc { return JSON.parse(this.lib.openDoc(id)) }
   saveDoc(id: DocId, docxml: string): Saved { return JSON.parse(this.lib.saveDoc(id, docxml)) }
   closeDoc(id: DocId): void { this.lib.closeDoc(id) }
@@ -99,6 +134,28 @@ export class Library {
   saveVersion(id: DocId): boolean { return this.lib.saveVersion(id) }
   /** 恢复 a version (the present kept as one first); the page as it now is, as DocxXML. */
   restoreVersion(id: DocId, name: string): string { return this.lib.restoreVersion(id, name) }
+  /** 设置 › 版本历史 (the desktop's settings.rs `history_rows`): 保存本机历史版本, on unless turned off. */
+  keepsHistory(): boolean { return this.lib.keepsHistory() }
+  /** Off keeps the versions there (they can be cleared); only new ones stop. */
+  setKeepsHistory(on: boolean): void { this.lib.setKeepsHistory(on) }
+  /** 保留份数, 1–30 (20 unless set). */
+  historyLimit(): number { return this.lib.historyLimit() }
+  /** Clamped to 1–30, the number kept back; fewer trims each page's versions to it now, the newest kept. */
+  setHistoryLimit(n: number): number { return this.lib.setHistoryLimit(n) }
+  /** What 清除本机历史版本 would delete (its dialog's 「{count} 个版本（{size}）将被删除，无法恢复。」). */
+  historyUsage(): { count: number; bytes: number } { return JSON.parse(this.lib.historyUsage()) }
+  /** 清除本机历史版本: every version kept here, named ones too; the pages and the cloud's history stay. */
+  clearHistory(): void { this.lib.clearHistory() }
+  /** 导入最新的开始指南: `bundle` (/guides/{lang}.bin) as a new folder `title` (「Quiet 指南」/「Quiet
+   *  Guide」, numbered when taken) first at this library's top, what is here untouched. Its id. */
+  importGuides(bundle: Uint8Array, title: string): DocId { return this.lib.importGuides(bundle, title) }
+  /** 删除 a version (the desktop's history.rs `delete_selected_version`). */
+  deleteVersion(id: DocId, name: string): void { this.lib.deleteVersion(id, name) }
+  /** What 转换为 Markdown would drop (`CONVERT_LOSSES` has the words); none for 转换为 Quiet 文档. */
+  convertLosses(id: DocId, markdown: boolean): ConvertLoss[] { return JSON.parse(this.lib.convertLosses(id, markdown)) }
+  /** 转换为 Markdown / 转换为 Quiet 文档 (`Store::convert`): the same id, the old file in the 回收站, its text
+   *  before kept as a version. `warnings` (diagnostics) are shown instead of 「已转换为 …」. */
+  convert(id: DocId, markdown: boolean): { warnings: string[] } { return JSON.parse(this.lib.convert(id, markdown)) }
   /** What went wrong quietly (a file it could not read…), since last asked. */
   warnings(): string[] { return this.lib.warnings() }
   dispose(): void { this.lib.free() }
