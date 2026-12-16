@@ -22,6 +22,8 @@ export interface Entry {
   pinned: boolean;
   /** 显示引用列表 turned off for this page (the desktop's meta `refs_hidden`, synced). */
   refsHidden?: boolean;
+  /** 阅读模式 kept for this page (the desktop's meta `reading`, synced): it opens in reading mode. */
+  reading?: boolean;
   icon: string | null;
   /** The file's generation: a save carries the one it was read at (cloud-sync.md §12.3). */
   gen: number;
@@ -99,6 +101,9 @@ export interface Backend {
   /** 显示引用列表 off (the list's ×, 「不再提示」 being the page's own) or on again (its page menu), as
    *  the desktop's app.rs `set_refs_hidden`: in the page's meta, synced; the entry's `refsHidden` after. */
   setRefsHidden?(path: Path, hidden: boolean): Promise<void>;
+  /** 阅读模式 on or off for the page (⌃⌥V / ⌃⌥E, its menu), kept in its meta and synced as the desktop's
+   *  `Meta::reading`; the entry's `reading` after. */
+  setReading?(path: Path, on: boolean): Promise<void>;
   /** 斜杠菜单 › 数据库 (the desktop's editor/view.rs `new_table_file`): a blank table (「未命名数据库」,
    *  「文本 1」… in the interface's language) as `<uuid>.sqlite` in the assets of `page`'s top-level folder,
    *  synced, not a page of its own. The `<datatable src>` for it (from the library's top, as the desktop

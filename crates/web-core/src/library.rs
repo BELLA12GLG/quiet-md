@@ -35,6 +35,8 @@ impl Library {
             "order": e.meta.place().1, "note": e.note, "tags": e.tags, "path": e.meta.rel,
             // 显示引用列表 off for this page (its meta, synced: app.rs `set_refs_hidden`)
             "refsHidden": e.meta.refs_hidden,
+            // 阅读模式 kept for this page (its meta, synced: the desktop's `Meta::reading`)
+            "reading": e.meta.reading,
         })
     }
 
@@ -194,6 +196,8 @@ impl Library {
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.set_pinned(id, on).map_err(err) }
     /// 显示引用列表 / its ×: the page's `refs_hidden`, in its meta as the desktop's app.rs `set_refs_hidden` keeps it.
     pub fn set_refs_hidden(&mut self, id: &str, hidden: bool) -> Result<(), String> { self.store.update_meta(id, |m| m.refs_hidden = hidden).map_err(err) }
+    /// 阅读模式 on or off for the page, kept in its meta as the desktop keeps `Meta::reading`.
+    pub fn set_reading(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.update_meta(id, |m| m.reading = on).map_err(err) }
     pub fn trash(&mut self, id: &str) -> Result<(), String> { self.store.delete(id, None).map_err(err) }
     pub fn restore(&mut self, id: &str) -> Result<bool, String> { self.store.restore(id).map_err(err) }
     pub fn purge(&mut self, id: &str) -> Result<(), String> { self.store.purge(id).map_err(err) }
