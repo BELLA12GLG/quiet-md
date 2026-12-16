@@ -1442,7 +1442,10 @@ fn sync_inner(run: &Run, link: &Link, folder: &dyn Folder, assume: bool, paused:
         let (id, name): &(String, String) = theirs_device.get_or_init(|| f.commit.and_then(|c| remote.author(c).ok())
             .unwrap_or_else(|| (String::new(), api.log(&link.library, 1).ok().and_then(|l| l.commits.into_iter().next()).map(|c| c.device_name).unwrap_or_default())));
         if *id == run.device.id { return Ok(()) }
-        conflict::save(&run.home.data, &link.key, &conflict::Conflict { reverse: f.reverse, theirs_device_id: id.clone(), ..conflict::from_found(f.path, f.merged, f.theirs, f.places, name, now()) }).map(|_| ())
+        // Not to the later write because the version that lost couldn't go to 版本历史 here (engine: SY-006):
+        // kept even against another app on this computer.
+        let unkept = !f.reverse && !crate::objects::recording(&link.path);
+        conflict::save(&run.home.data, &link.key, &conflict::Conflict { reverse: f.reverse, theirs_device_id: id.clone(), unkept, ..conflict::from_found(f.path, f.merged, f.theirs, f.places, name, now()) }).map(|_| ())
     };
     let copy = |p: &str| format!("{p}.conflict");
     let message = |paths: &[String]| engine::titles(paths).join("、");
