@@ -154,13 +154,16 @@ test.describe('快捷键 (KP)', () => {
     await expect(page.getByTestId('search-dialog')).toHaveCount(0);
     // kept after a reload; 全部恢复默认 brings ⌘J and ⌘, back
     await page.reload();
+    // the app up again before 设置 is looked for (ahead of it the helper would press ⌘,: 搜索文档's now)
+    await page.getByText('欢迎使用 Quiet').first().waitFor({ timeout: 30_000 });
     await openSettings(page);
     await settingsPage(page, 'shortcuts');
     await expect(page.getByTestId('shortcut-search').getByTestId('shortcut-key')).toContainText(',');
     await page.getByTestId('shortcuts-reset-all').click();
     await expect(page.getByTestId('shortcut-search').getByTestId('shortcut-key')).toContainText('J');
     // 移除: none
-    await page.getByTestId('shortcut-search').hover();
+    await page.getByTestId('shortcut-search').getByTestId('shortcut-key').hover();
+    await expect(page.getByTestId('shortcut-search').getByTestId('shortcut-clear')).toBeVisible();
     await page.getByTestId('shortcut-search').getByTestId('shortcut-clear').click();
     await expect(page.getByTestId('shortcut-search').getByTestId('shortcut-key')).toContainText('未设置');
     await page.getByTestId('shortcut-search').getByTestId('shortcut-reset').click();

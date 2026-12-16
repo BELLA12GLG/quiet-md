@@ -428,7 +428,7 @@ function Shortcuts({ q }: { q: string }) {
             <div className="flex min-h-8 items-center gap-3">
               <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--q-text)]">{r.label}</span>
               {r.id && r.custom && !on && <Button variant="ghost" size="sm" data-testid="shortcut-reset" onClick={() => c.store.setPrefs((p) => { delete p.keys[r.id!]; })}>{t("恢复默认", "Reset")}</Button>}
-              {r.id && r.caps.length > 0 && !on && <Button variant="ghost" size="icon-sm" className="invisible group-hover/sc:visible" aria-label={t("移除", "Remove")} title={t("移除", "Remove")} data-testid="shortcut-clear"
+              {r.id && r.caps.length > 0 && !on && <Button variant="ghost" size="icon-sm" className="invisible group-hover/sc:visible group-focus-within/sc:visible focus-visible:visible" aria-label={t("移除", "Remove")} title={t("移除", "Remove")} data-testid="shortcut-clear"
                 onClick={() => c.store.setPrefs((p) => { p.keys[r.id!] = ""; })}><Glyph name="bin" size={16} /></Button>}
               {r.id ? (
                 <button type="button" data-testid="shortcut-key" onClick={() => setRec(on ? null : { id: r.id!, keys: "" })}
