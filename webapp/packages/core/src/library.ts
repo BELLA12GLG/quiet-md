@@ -178,6 +178,24 @@ export class Library {
   /** 转换为 Markdown / 转换为 Quiet 文档 (`Store::convert`): the same id, the old file in the 回收站, its text
    *  before kept as a version. `warnings` (diagnostics) are shown instead of 「已转换为 …」. */
   convert(id: DocId, markdown: boolean): { warnings: string[] } { return JSON.parse(this.lib.convert(id, markdown)) }
+  /** 创建副本 (`Store::duplicate`): a copy of `id` named `title` (「<标题> 副本」) beside it, a folder with all it
+   *  holds, what the pages copied mention of each other pointing at the copies. A link left at the original
+   *  is one of `warnings`, not a failure. */
+  duplicate(id: DocId, title: string): { id: DocId; warnings: string[] } { return JSON.parse(this.lib.duplicate(id, title)) }
+  /** 存为模板 (`Store::save_as_template`): a copy of `id` under its own name in the templates folder, made as
+   *  `folderName` (模板 / Templates) when there is none. */
+  saveAsTemplate(id: DocId, folderName: string): { id: DocId; warnings: string[] } { return JSON.parse(this.lib.saveAsTemplate(id, folderName)) }
+  /** 从模板新建 (`Store::from_template`): a copy of template `id` in `parent`, its names and pages with their
+   *  placeholders ({{date}}, {{星期}}, {{title}}…) filled at `now` (ms; default: now), weekdays in Chinese
+   *  for `zh`, the links between the pages copied pointing at the copies. */
+  fromTemplate(id: DocId, parent: DocId | null, zh: boolean, now = Date.now()): { id: DocId; warnings: string[] } {
+    return JSON.parse(this.lib.fromTemplate(id, parent ?? "", Math.floor(now / 1000), zh))
+  }
+  /** The templates folder (模板 / Templates… at this library's top, `template::FOLDER_NAMES`), made as `make`
+   *  when there is none and `make` is given; null when there is none. */
+  templatesFolder(make?: string): DocId | null { return this.lib.templatesFolder(make ?? "") || null }
+  /** 从模板新建's list: the templates folder's pages and folders, in its order. */
+  templates(): DocId[] { return this.lib.templates() }
   /** What went wrong quietly (a file it could not read…), since last asked. */
   warnings(): string[] { return this.lib.warnings() }
   dispose(): void { this.lib.free() }

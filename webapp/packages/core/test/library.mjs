@@ -198,6 +198,32 @@ console.log("library: reorder / move across top-level folders / saveVersion / un
   console.log("library: keepReplaced pass");
 }
 
+// 创建副本, 存为模板, 从模板新建 (the core's folders.rs): a folder whole, links to the copies, placeholders filled
+{
+  const c = Library.open("/copies");
+  const f = c.create("folder", "周报 {{date}}");
+  const a = c.create("doc", "甲", f), b = c.create("doc", "乙", f);
+  c.saveDoc(a, `<title>甲</title><p>见 <cite type="doc" doc-id="${b}" file-type="docx">乙</cite>，{{星期}}</p>`);
+  const kids = (p) => c.list().filter((e) => e.parent === p);
+  const d = c.duplicate(f, "周报 副本");
+  assert.deepEqual(d.warnings, []);
+  const [a2, b2] = ["甲", "乙"].map((t) => kids(d.id).find((e) => e.title === t).id);
+  assert.match(c.openDoc(a2).docxml, new RegExp(`doc-id="${b2}"`));
+  assert.equal(c.templatesFolder(), null);
+  const t = c.saveAsTemplate(f, "模板").id;
+  assert.ok(c.templatesFolder());
+  assert.deepEqual(c.templates(), [t]);
+  const made = c.fromTemplate(t, null, true).id;
+  const day = new Date().toLocaleDateString("sv-SE");
+  assert.equal(c.list().find((e) => e.id === made).title, `周报 ${day}`);
+  const [a3, b3] = ["甲", "乙"].map((x) => kids(made).find((e) => e.title === x).id);
+  const xml = c.openDoc(a3).docxml;
+  assert.match(xml, new RegExp(`doc-id="${b3}"`));
+  assert.match(xml, /星期[一二三四五六日]/);
+  assert.throws(() => c.fromTemplate("nope", null, true));
+  console.log("library: duplicate / templates pass");
+}
+
 // 斜杠菜单 › 数据库: a blank table in the assets, not a page
 {
   const t = Library.open("/tableasset");

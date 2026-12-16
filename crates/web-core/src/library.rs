@@ -324,6 +324,37 @@ impl Library {
         Ok(json!({ "warnings": std::mem::take(&mut self.store.warnings) }))
     }
 
+    /// 创建副本 (`Store::duplicate`, docmenu.rs `copy_docs`): a copy of `id` named `title` (the desktop's
+    /// 「<标题> 副本」) beside it; a folder with all it holds, the links between the pages copied pointing at
+    /// the copies. `{ id, warnings }`: a link left at the original is a warning, not a failure.
+    pub fn duplicate(&mut self, id: &str, title: &str) -> Result<Value, String> {
+        let new = self.store.duplicate(id, title).map_err(err)?;
+        Ok(json!({ "id": new, "warnings": std::mem::take(&mut self.store.warnings) }))
+    }
+
+    /// 存为模板 (`Store::save_as_template`, templates.rs `save_as_template`): a copy of `id` (a page or a folder
+    /// with what is in it) under its own name in this folder's templates folder, made as `folder_name` (模板 /
+    /// Templates) when there is none. `{ id, warnings }`.
+    pub fn save_as_template(&mut self, id: &str, folder_name: &str) -> Result<Value, String> {
+        let new = self.store.save_as_template(id, folder_name).map_err(err)?;
+        Ok(json!({ "id": new, "warnings": std::mem::take(&mut self.store.warnings) }))
+    }
+
+    /// 从模板新建 (`Store::from_template`, templates.rs `new_from_template`): a copy of template `id` in `parent`,
+    /// its names and pages with their placeholders filled at `now` (unix seconds; `zh`: weekdays in Chinese),
+    /// the links between the pages copied pointing at the copies. `{ id, warnings }`.
+    pub fn from_template(&mut self, id: &str, parent: Option<&str>, now: u64, zh: bool) -> Result<Value, String> {
+        let new = self.store.from_template(id, parent, now, zh).map_err(err)?;
+        Ok(json!({ "id": new, "warnings": std::mem::take(&mut self.store.warnings) }))
+    }
+
+    /// The templates folder (`Store::templates_folder`: 模板 / Templates … at this folder's top, the oldest),
+    /// made as `make` when there is none and `make` is given (打开模板文件夹).
+    pub fn templates_folder(&mut self, make: Option<&str>) -> Result<Option<String>, String> { self.store.templates_folder(make).map_err(err) }
+
+    /// 从模板新建's list (`Store::templates`): the templates folder's pages and folders, in its order.
+    pub fn templates(&mut self) -> Vec<String> { self.store.templates() }
+
     pub fn warnings(&mut self) -> Vec<String> { std::mem::take(&mut self.store.warnings) }
 }
 

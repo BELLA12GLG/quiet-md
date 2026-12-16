@@ -108,6 +108,16 @@ impl WasmLibrary {
     pub fn version(&self, id: &str, name: &str) -> Result<String, JsError> { self.0.version(id, name).map_err(js) }
     #[wasm_bindgen(js_name = restoreVersion)]
     pub fn restore_version(&mut self, id: &str, name: &str) -> Result<String, JsError> { self.0.restore_version(id, name).map_err(js) }
+    pub fn duplicate(&mut self, id: &str, title: &str) -> Result<String, JsError> { self.0.duplicate(id, title).map(|v| v.to_string()).map_err(js) }
+    #[wasm_bindgen(js_name = saveAsTemplate)]
+    pub fn save_as_template(&mut self, id: &str, folder_name: &str) -> Result<String, JsError> { self.0.save_as_template(id, folder_name).map(|v| v.to_string()).map_err(js) }
+    /// `now`: unix seconds (a JS number: whole seconds stay exact far past any date a page has).
+    #[wasm_bindgen(js_name = fromTemplate)]
+    pub fn from_template(&mut self, id: &str, parent: &str, now: f64, zh: bool) -> Result<String, JsError> { self.0.from_template(id, opt(parent), now.max(0.) as u64, zh).map(|v| v.to_string()).map_err(js) }
+    /// "" when there is none (and `make` is "").
+    #[wasm_bindgen(js_name = templatesFolder)]
+    pub fn templates_folder(&mut self, make: &str) -> Result<String, JsError> { self.0.templates_folder(opt(make)).map(Option::unwrap_or_default).map_err(js) }
+    pub fn templates(&mut self) -> Vec<String> { self.0.templates() }
     pub fn warnings(&mut self) -> Vec<String> { self.0.warnings() }
 }
 

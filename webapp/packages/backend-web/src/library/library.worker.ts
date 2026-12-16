@@ -514,6 +514,30 @@ const api: Record<string, (...a: any[]) => unknown> = {
   },
   deleteVersion(path: string, name: string) { const { root, id } = split(path); libOf(root).deleteVersion(id!, name); pump(); },
   convertLosses(path: string, markdown: boolean) { const { root, id } = split(path); return libOf(root).convertLosses(id!, markdown); },
+  duplicate(path: string, title: string) {
+    const { root, id } = split(path);
+    const r = libOf(root).duplicate(id!, title); pump();
+    return { path: pathOf(root, r.id), warnings: r.warnings };
+  },
+  saveAsTemplate(path: string, folderName: string) {
+    const { root, id } = split(path);
+    const r = libOf(root).saveAsTemplate(id!, folderName); pump();
+    return { path: pathOf(root, r.id), warnings: r.warnings };
+  },
+  fromTemplate(template: string, parent: string, zh: boolean) {
+    const t = split(template), p = split(parent);
+    // a top-level folder's templates make pages in it (templates.rs `templates_for`)
+    if (t.root !== p.root) throw new Error("模板不在这个文件夹里");
+    const r = libOf(t.root).fromTemplate(t.id!, p.id ?? null, zh); pump();
+    return { path: pathOf(t.root, r.id), warnings: r.warnings };
+  },
+  templatesFolder(root: string, make?: string) {
+    const lib = libOf(root), had = lib.templatesFolder();
+    const f = had ?? lib.templatesFolder(make);
+    if (!had && f) pump();
+    return f ? pathOf(root, f) : null;
+  },
+  templates(root: string) { return libOf(root).templates().map((id) => pathOf(root, id)); },
   convert(path: string, markdown: boolean) { const { root, id } = split(path); const r = libOf(root).convert(id!, markdown); pump(); return r; },
   trash(paths: string[]) { for (const p of paths) { const { root, id } = split(p); libOf(root).trash(id!); } pump(); },
   listTrash(root: string) { return libOf(root).listTrash().map((t) => ({ ...t, path: pathOf(root, t.id), parent: t.parent ? pathOf(root, t.parent) : null })); },

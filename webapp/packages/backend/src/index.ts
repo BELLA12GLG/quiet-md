@@ -80,6 +80,10 @@ export interface Version { id: string; at: number; device: string; size: number 
  *  further save needed. Without it the save didn't happen: merge `conflict` and save again. */
 export interface Conflict { conflict: Opened; saved?: boolean }
 
+/** A copy made (创建副本, 存为模板, 从模板新建): its path; what went wrong without failing it (a link
+ *  left pointing at the original), to toast. */
+export interface Copied { path: Path; warnings: string[] }
+
 export interface Backend {
   readonly host: "web" | "mobile" | "panel";
   /** Whether what is written is kept (the web: OPFS with sync access handles, as the backend actually
@@ -172,6 +176,22 @@ export interface Backend {
    *  stay), its text before kept as a version, the old file in the 回收站. The open page is to be opened
    *  again. `warnings`: shown instead of 「已转换为 Markdown」/「已转换为 Quiet 文档」. */
   convert?(path: Path, markdown: boolean): Promise<{ warnings: string[] }>;
+  /** 创建副本 (the desktop's `Store::duplicate`, docmenu.rs `copy_docs`): a copy of `path` named `title`
+   *  (「<标题> 副本」) beside it — a page of any kind, or a folder with all it holds (its 正文 named after the
+   *  copy); what the pages copied mention of each other points at the copies. `warnings`: toasted. */
+  duplicate?(path: Path, title: string): Promise<Copied>;
+  /** 存为模板 (templates.rs `save_as_template`): a copy of `path` (a page or a folder) under its own name in
+   *  its top-level folder's templates folder, made as `folderName` (tr「模板」「Templates」) when there is none. */
+  saveAsTemplate?(path: Path, folderName: string): Promise<Copied>;
+  /** 从模板新建 (templates.rs `new_from_template`): a copy of `template` (one of `templates(root)`) in `parent`
+   *  (a folder or the top-level folder, the template's own), its names and pages with their placeholders
+   *  filled now (`template::fill_doc`); `zh`: weekdays in Chinese (a Chinese interface). */
+  fromTemplate?(template: Path, parent: Path, zh: boolean): Promise<Copied>;
+  /** The templates folder of top-level folder `root` (模板 / Templates… at its top, any of the core's
+   *  `template::FOLDER_NAMES`), made as `make` when there is none and `make` is given (打开模板文件夹). */
+  templatesFolder?(root: Path, make?: string): Promise<Path | null>;
+  /** 从模板新建's list for a page made in `root`: its templates folder's pages and folders, in its order. */
+  templates?(root: Path): Promise<Path[]>;
   /** A new top-level folder (the browser: one kept in this browser). */
   newRoot?(name: string): Promise<Path>;
   renameRoot?(root: Path, name: string): Promise<void>;
