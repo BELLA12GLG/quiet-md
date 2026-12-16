@@ -627,6 +627,19 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.getByRole('menuitemcheckbox', { name: /较宽/ }).first().click();
     await page.waitForTimeout(300);
     await expect(page.locator('.q-width-wide').first()).toBeVisible();
+    // 全文首行缩进 (view.rs indent_all_paragraphs): the paragraphs indented, told how many; again, nothing left to do
+    const indent = async () => {
+      await page.keyboard.press('Escape');
+      await openDocMore(page);
+      await page.getByRole('menuitem', { name: /页面设置/ }).first().click();
+      await page.waitForTimeout(300);
+      await page.getByRole('menuitem', { name: /全文首行缩进/ }).first().click();
+    };
+    await indent();
+    await expect(page.getByText(/已为 \d+ 段正文添加首行缩进/).first()).toBeVisible();
+    await page.waitForTimeout(500);
+    await indent();
+    await expect(page.getByText('所有正文段落已有首行缩进').first()).toBeVisible();
   });
 
   test('BK-049 专注模式（⌘.）、打字机模式（⌃⌘T）、段落聚焦（⌘⇧F）', async ({ page }) => {

@@ -288,7 +288,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   // 阅读模式: the shell's (meta.reading) once it says, else switched here for the page
   const [readingHere, setReadingHere] = useState<boolean | null>(null);
   useEffect(() => setReadingHere(null), [liveHooks.reading]);
-  const reading = readingHere ?? !!liveHooks.reading;
+  // or the shell's readOnly with leaveReading: it switches, the editor only reads (and asks to leave on E)
+  const shellReads = !!liveHooks.leaveReading;
+  const reading = readingHere ?? (!!liveHooks.reading || (shellReads && !!liveHooks.readOnly));
   readOnlyRef.current = !!hooks?.readOnly || reading;
   const api: EditorApi = useMemo(() => ({
     ...liveHooks,
@@ -865,9 +867,10 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const modes = useModes(api, wrapRef, rootRef);
   // 阅读模式 ⌃⌥V, 编辑模式 ⌃⌥E (the shell's while the page hasn't the focus), and E alone while reading (modes.rs)
   useEffect(() => {
-    if (liveHooks.readOnly) return;
+    if (liveHooks.readOnly && !shellReads) return;
     const set = (on: boolean) => {
       if (on === reading) return;
+      if (shellReads) { if (!on) api.leaveReading?.(); return }
       setReadingHere(on);
       api.setReading?.(on);
       api.toast?.(t(on ? "已切换为阅读模式" : "已切换为编辑模式"), "info");
@@ -877,12 +880,12 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       const wrap = wrapRef.current, a = document.activeElement;
       if (!wrap || !(wrap.contains(a) || ((!a || a === document.body) && reading)) || inField() || e.isComposing) return;
       const k = e.code === "KeyV" ? "v" : e.code === "KeyE" ? "e" : "";
-      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && k) { e.preventDefault(); e.stopPropagation(); set(k === "v") }
+      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && k) { if (!shellReads) { e.preventDefault(); e.stopPropagation(); set(k === "v") } }
       else if (reading && k === "e" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); set(false) }
     };
     window.addEventListener("keydown", f, true);
     return () => window.removeEventListener("keydown", f, true);
-  }, [api, reading, liveHooks.readOnly]);
+  }, [api, reading, liveHooks.readOnly, shellReads]);
   const infoHidden = !!info?.row.hidden && !!hooks?.setInfoRow;
   const titleContent = useStableText(api, TITLE, () => <>{renderSpans(titleSpans, TITLE, undefined, api)}{!titleSpans.length && <br data-skip="" />}</>);
   const onlyEmpty = roots.length === 1 && session.block(roots[0]!).kind.t === "text" && session.block(roots[0]!).spans.length === 0;
