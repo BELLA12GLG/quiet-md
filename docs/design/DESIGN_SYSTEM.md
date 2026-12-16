@@ -92,7 +92,7 @@ shadcn Neutral 主题的语义色，浅色、深色各一套，用 `theme::dark(
 - **菜单按调用方给的高度翻面，不按量到的高度。** Base UI 的 Positioner 等弹层量完尺寸再决定往上还是往下（`collisionAvoidance` 的 flip），横向 `align="start"` 放不下时改成 `end`。我们的 `design::hang` 在调用方处理点击的时候就要算出位置，那时菜单还没画，只能用调用方估的高度（`hang(.., Some(高))`）；GPUI 的 `anchored()` 在自己的 prepaint 里只知道调用方给的点和角，拿不到触发器的边界，没法再翻一次。放不下的那一边由 `snap_to_window_with_margin` 推回窗口里（余量 5，Base UI 的 `collisionPadding`）。要彻底照做，得把触发器的边界传进一个会量子元素的定位元素，改所有菜单调用方，留作以后的工作。
 - **只有图标的 xs 按钮，图标 16。** shadcn 的 icon-xs 是 `size-3`（12）。侧栏行上的 …、新建、关闭 × 这些地方原来都是 15–16，缩到 12 又小又细（维护者 2026-11-24）。带文字的 xs 仍是 12。
 
-**待维护者决定（不在上面三类里，这次没改）：** 工具栏按钮 28 高（`ButtonSize::Tool`）。shadcn 只有 24（icon-xs）和 32（icon-sm）。应用里约 37 处默认用它，改高会动到多处按固定尺寸算的位置。
+**维护者定为保留（2026-12-16，不在上面三类里）：** 工具栏按钮 28 高（`ButtonSize::Tool`），带文字时左右内边距 8。shadcn 只有 24（icon-xs）和 32（icon-sm）。应用里约 37 处默认用它，改高会动到多处按固定尺寸算的位置。
 
 ### 选项颜色 `chip`
 
