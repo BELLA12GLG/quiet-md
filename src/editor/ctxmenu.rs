@@ -182,6 +182,23 @@ impl Editor {
         }))
     }
 
+    /// A right click on a link to a page, at `pos` (page coordinates): where to open it, as the
+    /// sidebar's row menu words and orders it (Obsidian's link menu).
+    pub(super) fn open_link_menu(&self, pos: Point<Pixels>, to: super::link::LinkTo, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use crate::tabs::OpenIn;
+        let go = |id: &'static str, icon_name: &'static str, label: &'static str, how: OpenIn| {
+            let to = to.clone();
+            item(id, icon_name, label).on_mouse_down(MouseButton::Left, act(cx, move |_, _, cx| cx.emit(to.event(how))))
+        };
+        let p = Popover::new("link-open-menu").menu().w(px(MENU_W))
+            .modal(super::view::on_editor(cx, |e, cx| { e.menu = None; cx.notify(); }))
+            .child(go("lo-tab", "plus", crate::l10n::tr("在新标签页中打开", "Open in New Tab"), OpenIn::Tab))
+            .child(go("lo-side", "page-width", crate::l10n::tr("在右侧打开", "Open to the Side"), OpenIn::Side))
+            .when(!cfg!(target_family = "wasm"), |p| p.child(go("lo-window", "copy", crate::l10n::text("在新窗口中打开"), OpenIn::Window)));
+        let el = div().relative().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(p);
+        Some(at(crate::design::menu::at_pointer(pos), Anchor::TopLeft, el))
+    }
+
     /// The right-click menu at `pos` (page coordinates).
     pub(super) fn ctx_menu(&self, pos: Point<Pixels>, kind: CtxKind, sub: Option<CtxSub>, cx: &mut Context<Self>) -> Option<AnyElement> {
         let mut p = Panel::new();

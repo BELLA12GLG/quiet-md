@@ -70,7 +70,7 @@ impl Workspace {
                 if let Some(p) = &parent { self.expanded.insert(p.clone()); }
                 self.reveal_in_tree(&new);
                 let folder = self.entries.iter().any(|e| e.id == new && e.meta.folder.is_some() && e.note.is_none());
-                if folder { self.open_folder(&new, window, cx); } else {
+                if folder { self.open(&new, window, cx); } else {
                     self.open(&new, window, cx);
                     if let Some(ed) = &self.editor { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); }
                 }
@@ -93,7 +93,7 @@ impl Workspace {
                 self.entries.set(self.store.list());
                 self.sort();
                 self.reveal_in_tree(&t);
-                self.open_folder(&t, window, cx);
+                self.open(&t, window, cx);
             }
             Ok(None) => {}
             Err(e) => self.show_toast_kind(crate::ui::ToastKind::Error, &crate::l10n::diagnostic(&e.to_string()), cx),

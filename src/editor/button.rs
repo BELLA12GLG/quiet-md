@@ -198,7 +198,7 @@ fn text_error(t: &str) -> Option<&'static str> {
 
 impl Editor {
     /// The button at window point `p`.
-    fn button_under(&self, p: Point<Pixels>) -> Option<Pos> {
+    pub(super) fn button_under(&self, p: Point<Pixels>) -> Option<Pos> {
         self.cache.borrow().iter().find_map(|(id, l)| l.button_at(p).map(|ix| Pos::new(*id, ix)))
     }
 
@@ -246,7 +246,7 @@ impl Editor {
         }
         if let Some(l) = self.core.doc_link_at(at) {
             if super::text::DOC_TITLES.with(|t| t.borrow().contains_key(&l.id)) {
-                cx.emit(EditorEvent::OpenDoc(l.id));
+                cx.emit(EditorEvent::OpenDoc(l.id, self.link_ui.click_in));
             }
             return;
         }

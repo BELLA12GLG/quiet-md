@@ -120,7 +120,7 @@ impl Editor {
                 cx.defer(move |cx| {
                     let Some(ws) = ws else { return };
                     let _ = handle.update(cx, |_, window, cx| ws.update(cx, |ws, cx| {
-                        if url.to_ascii_lowercase().starts_with(&format!("{}:", fdl_core::app_url::SCHEME)) { ws.open_link(&url, window, cx) } else { ws.open_relative(&url, window, cx) }
+                        if url.to_ascii_lowercase().starts_with(&format!("{}:", fdl_core::app_url::SCHEME)) { ws.open_link(&url, window, cx) } else { ws.open_relative(&url, crate::tabs::OpenIn::Here, window, cx) }
                     }));
                 });
             }

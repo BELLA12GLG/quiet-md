@@ -389,6 +389,47 @@ impl Glyph {
     }
 }
 
+/// Where a page asked for goes (`Workspace::open_in`): a plain click's, a held key's, a menu item's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum OpenIn {
+    /// The tab in front; a pinned one keeps its page, and this one opens in a new tab beside it
+    /// (Obsidian's way).
+    #[default]
+    Here,
+    /// 在新标签页中打开: a new tab, brought forward.
+    Tab,
+    /// ⌘-click (Ctrl-click on Windows and Linux) or a middle click: a new tab left behind, as a
+    /// browser does.
+    Behind,
+    /// 在右侧打开: a new pane to the right.
+    Side,
+    /// 在新窗口中打开.
+    Window,
+}
+
+impl OpenIn {
+    /// A click with these keys held: ⌘ (Ctrl), a tab behind.
+    pub fn click(m: &Modifiers) -> Self { if crate::shortcuts::secondary(m) { OpenIn::Behind } else { OpenIn::Here } }
+}
+
+/// What `open_in` does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Landing { Front, Showing(u64), NewTab { front: bool }, Side, Window }
+
+/// Where `how` puts page `id`: the tabs drawn or not (a phone's width has one page), the tab in
+/// front pinned or not and what it shows, the tab already showing `id` if any.
+fn landing(how: OpenIn, tabs_on: bool, pinned: bool, front: Option<&str>, showing: Option<u64>, id: &str) -> Landing {
+    match how {
+        OpenIn::Window => Landing::Window,
+        _ if !tabs_on => Landing::Front,
+        OpenIn::Here if pinned && front.is_some_and(|t| t != id) => showing.map_or(Landing::NewTab { front: true }, Landing::Showing),
+        OpenIn::Here => Landing::Front,
+        // a page a tab already shows brings that tab forward (Chrome's 切换到这个标签页)
+        OpenIn::Tab | OpenIn::Behind => showing.map_or(Landing::NewTab { front: how == OpenIn::Tab }, Landing::Showing),
+        OpenIn::Side => Landing::Side,
+    }
+}
+
 impl Workspace {
     fn swap_tab(&mut self, t: &mut TabState) {
         use std::mem::swap as s;
@@ -430,19 +471,37 @@ impl Workspace {
         }
     }
 
+    /// devtools `tabbar`: each tab's title left to right, `*` before the one in front, `^` before a pinned one.
+    #[cfg(feature = "devtools")]
+    pub(crate) fn tabbar_probe(&self) -> String {
+        let front = self.tabs.front();
+        let title = |t: Option<String>| t.and_then(|id| self.entries.iter().find(|e| e.id == id).map(|e| e.title.trim().to_string())).unwrap_or_else(|| "-".into());
+        self.tabs.panes.iter().flat_map(|p| p.tabs.iter()).map(|t| {
+            let target = if t.id == front { self.target_now() } else { t.state.as_ref().and_then(|s| s.target()) };
+            format!("{}{}{}", if t.pinned { "^" } else { "" }, if t.id == front { "*" } else { "" }, title(target))
+        }).collect::<Vec<_>>().join(" ")
+    }
+
     /// The tabs are drawn and worked here (not a phone's width).
     pub(crate) fn tabs_on(&self) -> bool { !self.tabs.compact.get() }
 
-    /// `open` in the tab in front, unless it is pinned: a pinned tab keeps its page, and what it
-    /// would open goes to a new tab beside it (Obsidian's way).
-    pub(crate) fn open_here(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.tabs_on() && self.tabs.front_pinned() && self.target_now().is_some_and(|t| t != id) {
-            if let Some(t) = self.tab_showing(id) { self.activate_tab(t, window, cx); return true }
-            self.new_tab(Some(id.to_string()), true, window, cx);
-            return true;
+    /// The one way a page asked for is shown (`OpenIn`): every link, row, card, result and menu
+    /// item that opens a page comes here, so a pinned tab is never replaced. True when that page
+    /// is in front now (what follows, a heading or a block to reach, acts on it).
+    pub(crate) fn open_in(&mut self, id: &str, how: OpenIn, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let id = self.note_or(id);
+        let now = self.target_now();
+        let to = landing(how, self.tabs_on(), self.tabs.front_pinned(), now.as_deref(), self.tab_showing(&id), &id);
+        match to {
+            Landing::Front => {
+                crate::crash::crumb("open", match self.store.kind(&id) { crate::store::DocKind::Board => "board", crate::store::DocKind::Table => "table", crate::store::DocKind::Doc => "doc" });
+                self.try_open(&id, window, cx)
+            }
+            Landing::Showing(t) => self.activate_tab(t, window, cx),
+            Landing::NewTab { front } => { self.new_tab(Some(id.clone()), front, window, cx); front && self.target_now().as_deref() == Some(id.as_str()) }
+            Landing::Side => { self.open_to_side(&id, window, cx); false }
+            Landing::Window => { self.open_in_new_window(id, window, cx); false }
         }
-        crate::crash::crumb("open", match self.store.kind(id) { crate::store::DocKind::Board => "board", crate::store::DocKind::Table => "table", crate::store::DocKind::Doc => "doc" });
-        self.try_open(id, window, cx)
     }
 
     /// The tab showing page `id`, in front or behind (or about to: restored, opened in the background).
@@ -458,14 +517,6 @@ impl Workspace {
             Some(ed) if self.view == View::Doc && !cfg!(mobile) => { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); }
             _ => window.focus(&self.focus, cx),
         }
-    }
-
-    /// ⌘-click, a middle click, 在新标签页中打开: a new tab after the one in front, brought forward or
-    /// not; a page a tab already shows brings that tab forward instead (Chrome's 切换到这个标签页).
-    pub(crate) fn open_in_new_tab(&mut self, id: &str, front: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.tabs_on() { self.open(id, window, cx); return }
-        if let Some(t) = self.tab_showing(id) { self.activate_tab(t, window, cx); return }
-        self.new_tab(Some(id.to_string()), front, window, cx);
     }
 
     /// A new tab after the one in front (after the pinned ones), showing `target` (the default
@@ -717,8 +768,7 @@ impl Workspace {
     }
 
     /// 在右侧打开: `id` in a pane to the right of the one in front.
-    pub(crate) fn open_to_side(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.tabs_on() { self.open(id, window, cx); return }
+    fn open_to_side(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let tab = self.new_tab(Some(id.to_string()), false, window, cx);
         let pane = self.tabs.focus;
         self.split_pane(pane, Zone::Right, Some(tab), window, cx);
@@ -1540,7 +1590,81 @@ impl<T: crate::ui::TipExt> TipWhen for T {
 
 #[cfg(test)]
 mod tests {
-    use super::{Anchors, Axis, Layout, Pane, SETTINGS, SavedNode, SavedTab, TRASH, Tab, View, non_settings, saved_target_of, target_of};
+    use super::{Anchors, Axis, Landing, Layout, OpenIn, Pane, SETTINGS, SavedNode, SavedTab, TRASH, Tab, View, landing, non_settings, saved_target_of, target_of};
+
+    /// A pinned tab keeps its page (社群 2026-12-16: a link or a search result replaced it): what
+    /// it would show opens in a new tab beside it, or in the tab already showing it; anything
+    /// else it may still show itself (its own page again, the empty page it started on).
+    #[test]
+    fn a_pinned_tab_keeps_its_page() {
+        let open = |how, pinned, front: Option<&str>, showing| landing(how, true, pinned, front, showing, "b");
+        assert_eq!(open(OpenIn::Here, false, Some("a"), None), Landing::Front);
+        assert_eq!(open(OpenIn::Here, true, Some("a"), None), Landing::NewTab { front: true });
+        assert_eq!(open(OpenIn::Here, true, Some("a"), Some(7)), Landing::Showing(7), "the tab already on it comes forward");
+        assert_eq!(open(OpenIn::Here, true, Some("b"), Some(1)), Landing::Front, "its own page");
+        assert_eq!(open(OpenIn::Here, true, None, None), Landing::Front, "an empty pinned tab");
+        assert_eq!(open(OpenIn::Here, true, Some(SETTINGS), None), Landing::NewTab { front: true }, "设置 over a pinned page");
+    }
+
+    /// ⌘-click and a middle click leave a new tab behind, 在新标签页中打开 brings it forward, a tab
+    /// already on the page comes forward instead (Chrome's 切换到这个标签页); 在右侧打开 and
+    /// 在新窗口中打开 do what they say; with no tabs drawn (a phone) everything opens in place but a window.
+    #[test]
+    fn held_keys_and_menu_items_pick_the_tab() {
+        let open = |how, showing| landing(how, true, false, Some("a"), showing, "b");
+        assert_eq!(open(OpenIn::Behind, None), Landing::NewTab { front: false });
+        assert_eq!(open(OpenIn::Tab, None), Landing::NewTab { front: true });
+        assert_eq!(open(OpenIn::Tab, Some(3)), Landing::Showing(3));
+        assert_eq!(open(OpenIn::Behind, Some(3)), Landing::Showing(3));
+        assert_eq!(open(OpenIn::Side, None), Landing::Side);
+        assert_eq!(open(OpenIn::Window, None), Landing::Window);
+        for how in [OpenIn::Here, OpenIn::Tab, OpenIn::Behind, OpenIn::Side] {
+            assert_eq!(landing(how, false, true, Some("a"), None, "b"), Landing::Front, "{how:?} without tabs");
+        }
+        assert_eq!(landing(OpenIn::Window, false, false, None, None, "b"), Landing::Window);
+        let cmd = gpui::Modifiers { platform: cfg!(target_os = "macos"), control: !cfg!(target_os = "macos"), ..Default::default() };
+        assert_eq!(OpenIn::click(&cmd), OpenIn::Behind);
+        assert_eq!(OpenIn::click(&gpui::Modifiers::default()), OpenIn::Here);
+    }
+
+    /// Every way a page opens (a link, a 双链, an @ 提及, a result, a 反向引用, a 子文档, a card, a row,
+    /// a `quietmd://` link) goes through `open_in`, which keeps a pinned tab's page. `try_open` and
+    /// `open_folder` replace the page in front whatever the tab: only these call them, each for a
+    /// reason of its own. A new one belongs in `open_in`'s callers, not here.
+    #[test]
+    fn pages_open_through_open_in() {
+        const ALLOWED: &[(&str, usize)] = &[
+            // `open_in` itself, and a tab coming forward with the page it waited to show
+            ("tabs.rs", 2),
+            // `try_open`'s folder and 正文 turns; a deleted page's folder shown in its place; 退出 a board
+            ("app.rs", 4),
+            // `open_folder`'s 正文 turn and its wait for a save
+            ("folders.rs", 2),
+            // the web's page as it was left, at load
+            ("web_state.rs", 2),
+            // a phone's: one page, no tabs (a card held over a folder, 返回, the folder list)
+            ("folder_card.rs", 1), ("phone_nav.rs", 1), ("cloud/ui/mobile.rs", 1), ("cloud/web.rs", 1),
+            ("selftest.rs", 1),
+        ];
+        fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<(String, usize)>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() { walk(&p, root, out); continue }
+                if p.extension().is_none_or(|x| x != "rs") { continue }
+                let text = std::fs::read_to_string(&p).unwrap();
+                let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+                let n = code.matches(".try_open(").count() + code.matches(".open_folder(").count();
+                if n > 0 { out.push((p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"), n)); }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = vec![];
+        walk(&root, &root, &mut found);
+        found.sort();
+        let mut want: Vec<(String, usize)> = ALLOWED.iter().map(|(f, n)| (f.to_string(), *n)).collect();
+        want.sort();
+        assert_eq!(found, want, "a page opened with `try_open` / `open_folder` would replace a pinned tab's: use `open_in`");
+    }
 
     /// #692: pages opened one after another in the same tab are each written down, 设置 left for one too.
     #[test]

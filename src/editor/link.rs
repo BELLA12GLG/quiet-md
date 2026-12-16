@@ -118,6 +118,51 @@ pub(crate) fn stored(s: &str) -> String {
     outside.unwrap_or_else(|| normalize(s))
 }
 
+/// A link to a page here, as the workspace opens it (`EditorEvent`), where a click or a menu says.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LinkTo {
+    /// A page by id: an @文档, a 子文档 or 引用 row.
+    Doc(String),
+    /// A 反向引用 line: that page at its nth block.
+    DocAt(String, usize),
+    /// A link in the text: relative, `[[wiki]]`, a path, a page's own `quietmd://`.
+    Url(String),
+}
+
+impl LinkTo {
+    /// A link in the text that names a page or a file here; a web page's, a heading's of this page
+    /// or a path where there are no files (the web, a phone) is none.
+    pub fn url(url: &str) -> Option<Self> {
+        let relative = url.starts_with("quiet-wiki:") || crate::paste::relative_link(url) && !url.starts_with("www.") && !url.starts_with('#');
+        let path = crate::external_link::opens_paths() && crate::external_link::local_path(url).is_some();
+        (relative || path || crate::local_files::is_link(url)).then(|| LinkTo::Url(url.to_string()))
+    }
+
+    pub fn event(&self, how: crate::tabs::OpenIn) -> super::view::EditorEvent {
+        use super::view::EditorEvent as E;
+        match self {
+            LinkTo::Doc(id) => E::OpenDoc(id.clone(), how),
+            LinkTo::DocAt(id, n) => E::OpenDocAt(id.clone(), *n, how),
+            LinkTo::Url(u) if u.starts_with("quiet-wiki:") || crate::paste::relative_link(u) => E::OpenRelative(u.clone(), how),
+            LinkTo::Url(u) => E::FollowLink(u.clone(), how),
+        }
+    }
+}
+
+/// A row that opens a page (a 反向引用, 子文档 or 引用 row, a 子页面列表 item): a middle click opens
+/// it in a tab behind, a right click offers 在新标签页中打开…; its plain and ⌘ clicks are the row's own.
+pub(super) fn page_link(d: Stateful<Div>, to: LinkTo, cx: &mut Context<Editor>) -> Stateful<Div> {
+    if cfg!(mobile) { return d }
+    let middle = to.clone();
+    d.on_mouse_up(MouseButton::Middle, cx.listener(move |_, _, _, cx| { cx.stop_propagation(); cx.emit(middle.event(crate::tabs::OpenIn::Behind)); }))
+        .on_mouse_down(MouseButton::Right, cx.listener(move |e, ev: &MouseDownEvent, _, cx| {
+            cx.stop_propagation();
+            e.hide_link_card(cx);
+            e.menu = Some(Menu::OpenLink { pos: e.rel(ev.position), to: to.clone() });
+            cx.notify();
+        }))
+}
+
 /// The toast for a link `open` would not open.
 pub(crate) fn not_opened() -> &'static str { crate::l10n::tr("这种链接不能直接打开", "This kind of link can't be opened directly") }
 
@@ -202,6 +247,8 @@ pub struct LinkUi {
     orig: (String, String),
     /// A plain press on a link: opened on release unless it became a drag.
     pub(super) click: Option<String>,
+    /// Where a link or an @文档 pressed opens: ⌘ (Ctrl) held, a tab behind.
+    pub(super) click_in: crate::tabs::OpenIn,
     /// Parts of the open toolbar dropdown under the pointer: 0 its button,
     /// 1 the dropdown itself.
     tb_over: Vec<usize>,
@@ -731,10 +778,27 @@ impl Editor {
                     Some(id) => self.go_to_heading(id, cx),
                     None => self.toast(crate::l10n::tr("找不到这个标题", "Heading not found"), cx),
                 }
-            } else if url.starts_with("quiet-wiki:") || crate::paste::relative_link(&url) && !url.starts_with("www.") {
-                cx.emit(super::view::EditorEvent::OpenRelative(url));
+            } else if let Some(to) = LinkTo::url(&url) {
+                cx.emit(to.event(self.link_ui.click_in));
             } else if !follow(cx, &url) { self.toast_kind(ToastKind::Info, not_opened(), cx); }
         }
+    }
+
+    /// The link to a page at window point `p`: a link in the text that names a page or a file, an
+    /// @文档 (a web page's link has none: the browser has its tabs).
+    pub(super) fn link_to_at(&self, p: Point<Pixels>) -> Option<LinkTo> {
+        if cfg!(mobile) { return None }
+        if let Some((b, r)) = self.link_under(p) {
+            return self.core.text_of(b).and_then(|t| link_at(t, r.start)).and_then(|(_, url)| LinkTo::url(&url));
+        }
+        let at = self.button_under(p)?;
+        let l = self.core.doc_link_at(at)?;
+        super::text::DOC_TITLES.with(|t| t.borrow().contains_key(&l.id)).then_some(LinkTo::Doc(l.id))
+    }
+
+    /// A middle click: a link to a page opens in a tab behind (a browser's way).
+    pub(super) fn middle_click(&mut self, p: Point<Pixels>, cx: &mut Context<Self>) {
+        if let Some(to) = self.link_to_at(p) { cx.emit(to.event(crate::tabs::OpenIn::Behind)); }
     }
 
     /// Window rects of the link under the pointer (pointer cursor).

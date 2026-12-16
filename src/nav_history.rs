@@ -129,7 +129,7 @@ impl Workspace {
             _ => None,
         };
         let Some(up) = at.and_then(|id| self.ancestors(&id).last().map(|e| e.id.clone())) else { return };
-        self.open_folder(&up, window, cx);
+        self.open(&up, window, cx);
     }
 
     pub(crate) fn go_now(&mut self, dir: Dir, window: &mut Window, cx: &mut Context<Self>) {

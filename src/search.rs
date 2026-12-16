@@ -776,10 +776,36 @@ impl Workspace {
             return;
         }
         self.search_open = false;
+        self.search_menu = None;
         if let Some(ed) = &self.editor {
             { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); }
         }
         cx.notify();
+    }
+
+    /// A result row's clicks: plain or ⌘ (`OpenIn::click`), the middle button for a tab behind, a
+    /// right click for its menu.
+    fn result_clicks(&self, d: Stateful<Div>, row: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+        d.on_click(cx.listener(move |w, ev: &ClickEvent, window, cx| w.pick_search(row, crate::tabs::OpenIn::click(&ev.modifiers()), window, cx)))
+            .on_mouse_up(MouseButton::Middle, cx.listener(move |w, _, window, cx| w.pick_search(row, crate::tabs::OpenIn::Behind, window, cx)))
+            .on_mouse_down(MouseButton::Right, cx.listener(move |w, ev: &MouseDownEvent, _, cx| { cx.stop_propagation(); w.search_sel = Some(row); w.search_menu = Some((row, ev.position)); cx.notify(); }))
+    }
+
+    /// A result's right-click menu: where to open it, as a sidebar row's menu words and orders it.
+    fn search_result_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use crate::design::{MenuItem, Popover};
+        use crate::tabs::OpenIn;
+        let (row, pos) = self.search_menu?;
+        let go = |id: &'static str, icon: &'static str, label: &'static str, how: OpenIn| MenuItem::new(id).icon(icon).label(label)
+            .on_click(cx.listener(move |w, _, window, cx| w.pick_search(row, how, window, cx)));
+        let menu = Popover::new("search-result-menu").menu().w(px(crate::design::menu_w::SM))
+            .on_mouse_down_out(cx.listener(|w, _, _, cx| { w.search_menu = None; cx.notify(); }))
+            .child(go("sr-tab", "plus", crate::l10n::tr("在新标签页中打开", "Open in New Tab"), OpenIn::Tab))
+            .child(go("sr-side", "page-width", crate::l10n::tr("在右侧打开", "Open to the Side"), OpenIn::Side))
+            .when(!cfg!(any(target_family = "wasm", mobile)), |m| m.child(go("sr-window", "copy", crate::l10n::text("在新窗口中打开"), OpenIn::Window)));
+        // over the dialog, in its scrim (already above the window)
+        Some(anchored().anchor(Anchor::TopLeft).position(crate::design::menu::at_pointer(pos)).snap_to_window_with_margin(crate::design::menu::margin())
+            .child(div().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(menu.fit(crate::design::room(pos, Anchor::TopLeft)))).into_any_element())
     }
 
     /// First result is selected; an empty result list has no selection.
@@ -787,7 +813,11 @@ impl Workspace {
         (!self.search_results(cx).is_empty()).then_some(0)
     }
 
-    pub(crate) fn pick_search(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
+    /// Result `row` picked, opened where `how` says: Enter or a click here (a pinned tab keeps its
+    /// page), ⌘Enter in a new tab; a ⌘ or middle click in a tab behind, the search left open for
+    /// the next (a browser's way).
+    pub(crate) fn pick_search(&mut self, row: usize, how: crate::tabs::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
+        self.search_menu = None;
         let (q, o) = (self.search_query(cx), self.search_options());
         let Some(&(i, at)) = self.search_items(&q).get(row) else { return };
         let e = &self.entries[i];
@@ -797,8 +827,13 @@ impl Workspace {
         // left, as before.
         let at = at.or_else(|| body_hit(e, &q, o).then_some(0));
         let anchor = at.and_then(|at| hit_anchor(&e.body, at, &q, o));
+        if how == crate::tabs::OpenIn::Behind {
+            self.open_in(&id, how, window, cx);
+            window.focus(&self.search.focus_handle(cx), cx);
+            return cx.notify();
+        }
         self.close_search(window, cx);
-        self.open(&id, window, cx);
+        self.open_in(&id, how, window, cx);
         if let Some(ed) = &self.editor {
             if let Some((term, line, nth)) = anchor && self.current.as_deref() == Some(id.as_str()) {
                 ed.update(cx, |e, cx| e.reveal_body_hit(&term, Some((&line, nth)), window, cx));
@@ -975,7 +1010,7 @@ impl Workspace {
                     cx.notify();
                 }
             }))
-            .on_click(cx.listener(move |w, _, window, cx| w.pick_search(row, window, cx)))
+            .map(|d| self.result_clicks(d, row, cx))
             .child(entry_icon(e))
             .child(result_info(e, crate::entries::path_line(&self.entries.folder_path(&e.id)), q, o, summary, INFO_W, window))
     }
@@ -1002,7 +1037,7 @@ impl Workspace {
                     cx.notify();
                 }
             }))
-            .on_click(cx.listener(move |w, _, window, cx| w.pick_search(ix, window, cx)))
+            .map(|d| self.result_clicks(d, ix, cx))
             .child(
                 div()
                     .flex_1()
@@ -1282,12 +1317,14 @@ impl Workspace {
             .child(div().flex_1().min_h_0().relative().flex().flex_col().child(list).child(self.folder_page.search_scrollbar.render(&self.search_scroll)))
             .child(footer);
 
+        let menu = self.search_result_menu(cx);
         Some(
             deferred(
                 scrim()
                     .id("search-mask")
                     .on_mouse_down(MouseButton::Left, cx.listener(|w, _, window, cx| w.close_search(window, cx)))
-                    .child(modal),
+                    .child(modal)
+                    .children(menu),
             )
             .with_priority(3)
             .into_any_element(),
@@ -1338,7 +1375,7 @@ impl Workspace {
                 // As `extra_line`: the folders it is in (a top-level folder: nothing).
                 .unwrap_or_else(|| crate::entries::path_line(&self.entries.folder_path(&e.id)));
             list = list.child(div().id(("search-hit", ix)).flex_none().h(px(PHONE_ROW_H)).pl(px(16.)).flex().items_center().gap(px(12.)).cursor_pointer()
-                .on_click(cx.listener(move |w, _, window, cx| w.pick_search(ix, window, cx)))
+                .on_click(cx.listener(move |w, _, window, cx| w.pick_search(ix, crate::tabs::OpenIn::Here, window, cx)))
                 .child(entry_icon(e))
                 .child(div().flex_1().min_w_0().h_full().pr(px(16.)).flex().flex_col().justify_center().border_b_1().border_color(Theme::line_divider())
                     .child(div().text_size(px(16.)).line_height(px(22.)).text_color(Theme::text()).overflow_hidden().whitespace_nowrap().text_ellipsis()
