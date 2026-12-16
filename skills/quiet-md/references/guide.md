@@ -149,6 +149,10 @@ fails with `no_match`, `set` on a block already so with `no_change`, and the
 hint names the closest text or headings with refs. Every write takes
 `--dry-run`: it prints what would change (a diff) and writes nothing.
 
+An option a command doesn't take is ignored, with a note on stderr naming it
+(`note: --to was ignored: not an option of quiet ls`): a mistyped or misplaced
+option never changes what a command does, so read stderr after a write.
+
 Every write takes `--dry-run` (print what would change, write nothing) and
 `--expect-rev REV`. New content is Markdown: headings, lists, `- [ ]` todos,
 quotes, code fences, tables, links, **bold** and so on; `--md -` reads stdin.

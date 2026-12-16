@@ -1170,3 +1170,16 @@ fn window_needs_quiet_running_and_reads_its_arguments() {
         assert!(err.contains(says), "{a:?}: {err}");
     }
 }
+
+#[test]
+fn options_given_for_nothing_are_named() {
+    let lib = library(&[("Plan", "# Goals\nShip it.")]);
+    let o = quiet(&lib, &["ls", "--to", "x"]);
+    assert!(o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("note: --to was ignored: not an option of quiet ls"), "{}", String::from_utf8_lossy(&o.stderr));
+    let o = quiet(&lib, &["read", "Plan", "--depht", "2", "--seciton=x"]);
+    assert!(String::from_utf8_lossy(&o.stderr).contains("--depht, --seciton were ignored"), "{}", String::from_utf8_lossy(&o.stderr));
+    // what the command reads says nothing
+    let o = quiet(&lib, &["find", "Ship", "--limit", "3"]);
+    assert!(!String::from_utf8_lossy(&o.stderr).contains("ignored"), "{}", String::from_utf8_lossy(&o.stderr));
+}

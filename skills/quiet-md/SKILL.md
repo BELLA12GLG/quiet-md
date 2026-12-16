@@ -111,6 +111,12 @@ history, imports) read `references/guide.md` next to this file, or run
   `outline` again rather than guessing a position.
 - **Quote arguments** with `#`, spaces or `'` for the shell: `'周报#本周进展'`,
   `--after '## 二、计划'`.
+- **Read stderr.** An option the command doesn't take did nothing, and says so:
+  `note: --to was ignored: not an option of quiet ls`. Check `quiet help
+  COMMAND` and run it again the right way.
+- **`quiet window` needs Quiet running**, but for `front`, which starts it:
+  the others fail with `not_running`. Arrange the window only when the user
+  asks; `quiet open` already brings the page forward.
 
 ## Working in someone's library
 

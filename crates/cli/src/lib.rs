@@ -44,6 +44,8 @@ pub struct Args {
     pos: Vec<String>,
     opt: HashMap<String, Vec<String>>,
     flags: Vec<String>,
+    /// The options the command looked at: any other was given for nothing (`quiet ls --to x`).
+    read: std::cell::RefCell<std::collections::HashSet<String>>,
 }
 
 const FLAGS: &[&str] = &["force", "json", "dry-run", "section", "no-heading", "recursive", "done", "undone", "markdown", "start", "end", "help", "version", "replace", "full", "any", "create-fields", "two-way", "single", "stats", "open", "trash", "seq-auto", "no-seq-auto", "relative", "all", "regex", "device", "merge", "everywhere", "token-stdin", "wrangler", "page", "solved", "history", "duplicates", "deleted", "internal", "off", "now", "exact", "qr", "chinese", "paths", "exit"];
@@ -55,7 +57,7 @@ pub fn parse(raw: Vec<String>) -> R<Args> {
 }
 
 fn parse_as(raw: Vec<String>, table: bool) -> R<Args> {
-    let mut a = Args { pos: vec![], opt: HashMap::new(), flags: vec![] };
+    let mut a = Args { pos: vec![], opt: HashMap::new(), flags: vec![], read: Default::default() };
     let mut it = raw.into_iter().peekable();
     while let Some(s) = it.next() {
         if s == "--" { a.pos.extend(it.by_ref()); break; }
@@ -85,8 +87,17 @@ pub fn wants_json(raw: &[String]) -> bool { raw.iter().any(|s| s == "--json" || 
 
 impl Args {
     fn has(&self, f: &str) -> bool { self.flags.iter().any(|x| x == f) }
-    fn get(&self, k: &str) -> Option<&str> { self.opt.get(k).and_then(|v| v.last()).map(String::as_str) }
-    fn all(&self, k: &str) -> &[String] { self.opt.get(k).map_or(&[], Vec::as_slice) }
+    fn get(&self, k: &str) -> Option<&str> { self.seen(k); self.opt.get(k).and_then(|v| v.last()).map(String::as_str) }
+    fn all(&self, k: &str) -> &[String] { self.seen(k); self.opt.get(k).map_or(&[], Vec::as_slice) }
+    fn seen(&self, k: &str) { if self.opt.contains_key(k) { self.read.borrow_mut().insert(k.to_string()); } }
+    /// The options given that the command never looked at, as typed.
+    fn unused(&self) -> Vec<String> {
+        let read = self.read.borrow();
+        // --library goes with every command, whether it opens one or not
+        let mut v: Vec<String> = self.opt.keys().filter(|k| !read.contains(*k) && *k != "library").map(|k| format!("--{k}")).collect();
+        v.sort();
+        v
+    }
     fn nth(&self, i: usize, what: &str) -> R<&str> { self.pos.get(i).map(String::as_str).ok_or_else(|| fail("usage", format!("missing {what}")).hint("`quiet help COMMAND` shows how to call it")) }
 }
 
@@ -561,9 +572,20 @@ pub fn main(mut raw: Vec<String>) -> ! {
     std::process::exit(0)
 }
 
-/// One command line, its output into `out` (what was printed before a failure stays).
-pub fn execute(raw: Vec<String>, mut input: Input, out: &mut String) -> R<()> {
+/// One command line, its output into `out` (what was printed before a failure stays). An option
+/// the command never looked at is named on stderr: a mistyped or misplaced one did nothing.
+pub fn execute(raw: Vec<String>, input: Input, out: &mut String) -> R<()> {
     let mut a = parse(raw)?;
+    let cmd = a.pos.first().map_or("quiet".to_string(), |c| format!("quiet {c}"));
+    let r = run(&mut a, input, out);
+    let unused = a.unused();
+    if !unused.is_empty() {
+        eprintln!("note: {} {} ignored: not an option of {cmd} (`quiet help` lists them)", unused.join(", "), if unused.len() == 1 { "was" } else { "were" });
+    }
+    r
+}
+
+fn run(a: &mut Args, mut input: Input, out: &mut String) -> R<()> {
     if a.pos.is_empty() {
         *out += &if a.has("version") { format!("quiet {}\n", env!("CARGO_PKG_VERSION")) } else { format!("{}\n", help::HELP) };
         return Ok(());
@@ -580,28 +602,28 @@ pub fn execute(raw: Vec<String>, mut input: Input, out: &mut String) -> R<()> {
         "telemetry" => { *out += &usage::command(a.pos.first().map(String::as_str))?; return Ok(()); }
         _ if a.has("help") => { *out += &help::of(Some(&cmd))?; return Ok(()); }
         // The sidebar's list, which may be empty: no library to open first.
-        "folders" => return app_control::folders(&a, out),
+        "folders" => return app_control::folders(a, out),
         // Quiet's windows, through the running app's own channel: no library to open.
         #[cfg(any(target_os = "macos", target_os = "linux", windows))]
-        "window" | "windows" => return window::window(&a, out),
+        "window" | "windows" => return window::window(a, out),
         // Cloud sync: the account and the synced folders, no library to open first.
-        "sync" => return sync::sync(&a, out),
+        "sync" => return sync::sync(a, out),
         // A folder's history as a Git repository: the cloud's or the local one, no library to open.
-        "export" if a.get("git").is_some() => return history::export_git(&a, out),
+        "export" if a.get("git").is_some() => return history::export_git(a, out),
         // A synced folder's cloud history, by block (docs/design/history-and-sync.md §4).
-        "log" => return history::log(&a, out),
-        "show" => return history::show(&a, out),
-        "diff" => return history::diff(&a, out),
-        "blame" => return history::blame(&a, out),
-        "revert" => return history::revert(&a, out),
-        "restore" if a.get("at").is_some() => return history::restore_at(&a, out),
+        "log" => return history::log(a, out),
+        "show" => return history::show(a, out),
+        "diff" => return history::diff(a, out),
+        "blame" => return history::blame(a, out),
+        "revert" => return history::revert(a, out),
+        "restore" if a.get("at").is_some() => return history::restore_at(a, out),
         // Feishu sync: the account, and folders whose libraries it opens itself.
         _ => {}
     }
     let json_out = a.has("json");
     let dry = a.has("dry-run");
     let mut s = Session::open(a.get("library"))?;
-    if cmd == "open" { return app_control::open(&mut s, &a, out); }
+    if cmd == "open" { return app_control::open(&mut s, a, out); }
     if cmd == "run" {
         let code = match (a.get("code"), a.pos.first().map(String::as_str)) {
             (Some(c), _) => c.to_string(),
@@ -618,7 +640,7 @@ pub fn execute(raw: Vec<String>, mut input: Input, out: &mut String) -> R<()> {
         }
         return Ok(());
     }
-    let (calls, write) = to_calls(&cmd, &mut a, &mut input)?;
+    let (calls, write) = to_calls(&cmd, a, &mut input)?;
     let mut results = vec![];
     for (op, args) in &calls {
         let v = s.call(op, args)?;
