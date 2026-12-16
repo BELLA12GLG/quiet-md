@@ -233,6 +233,34 @@ test("SB-032", "账号菜单：设置、账号、退出登录", async (p) => {
   await p.getByTestId("account").click(); await wait(p, 300); await p.getByTestId("am-sign-out").click(); await wait(p, 500);
   expect(await p.getByTestId("account").count() === 0 && await p.getByTestId("sign-in").count() === 1, "signed out: 登录 again");
 });
+// parity.md 7 (sidebar_drag.rs 515-523): a top-level folder's heading carries among the others under 手动排序,
+// the order kept over a reload; under 自动排序 it springs back with 当前按自动顺序排列
+test("PR-007", "顶层文件夹标题拖动排序（自动排序时弹回并提示）", async (p) => {
+  const heads = async () => (await p.getByTestId("root-heading").allInnerTexts()).map((x) => x.trim());
+  await p.getByTestId("root-heading").nth(1).waitFor({ timeout: 30000 });
+  expect((await heads()).join() === "Quiet Notes,Work", `start ${await heads()}`);
+  const drag = async (from, to, below) => {
+    const a = await box(p.getByTestId("root-heading").filter({ hasText: from }).first());
+    const t = await box(p.locator(`[data-root-group]`).filter({ has: p.getByTestId("root-heading").filter({ hasText: to }) }).first());
+    await p.mouse.move(a.x + 40, a.y + a.height / 2); await p.mouse.down();
+    await p.mouse.move(a.x + 40, a.y + a.height / 2 + 10, { steps: 3 });
+    await p.mouse.move(t.x + 60, below ? t.y + t.height - 8 : t.y + 8, { steps: 8 }); await wait(p, 200);
+    await p.mouse.up(); await wait(p, 500);
+  };
+  await drag("Work", "Quiet Notes", false);
+  expect((await heads()).join() === "Work,Quiet Notes", `after ${await heads()}`);
+  // the app writes its route over the address: the second folder asked for again
+  const again = async () => { await p.goto(`${new globalThis.URL(p.url()).origin}/?tops=2&lang=zh`); await p.getByTestId("root-heading").nth(1).waitFor({ timeout: 30000 }); await wait(p, 800); };
+  await again();
+  expect((await heads()).join() === "Work,Quiet Notes", `reloaded ${await heads()}`);
+  // 自动排序: the order stays, and it says why
+  await p.evaluate(() => { const k = "quiet.shell.prefs"; const x = JSON.parse(localStorage.getItem(k)); x.pageSort.sort = "title"; localStorage.setItem(k, JSON.stringify(x)); });
+  await again();
+  await drag("Quiet Notes", "Work", false);
+  expect((await heads()).join() === "Work,Quiet Notes", `auto ${await heads()}`);
+  expect(await p.getByText("当前按自动顺序排列").count() > 0, "no toast");
+}, { path: "/?tops=2" });
+
 test("SB-033", "手机抽屉：设置在账号上面，头像对齐图标列、名字对齐文字列", async (p) => {
   await signIn(p);
   await p.getByTestId("open-sidebar").click(); await wait(p, 500);
@@ -846,7 +874,7 @@ for (const k of cases) {
   if (why) { skipped++; console.log(`skip ${k.id} ${k.title}  (${why})`); continue; }
   let p;
   try {
-    p = await page({ phone: k.phone });
+    p = await page({ phone: k.phone, path: k.path });
     await k.fn(p);
     if (p.errors.length) throw new Fail(`console: ${p.errors.slice(0, 2).join(" | ")}`);
     passed++; console.log(`ok   ${k.id} ${k.title}`);

@@ -6,6 +6,10 @@ import type { Path } from "@quiet/backend";
 
 export type Drop =
   | { t: "row"; path: Path; place: "before" | "after" | "into" }
+  /** A top-level folder's heading carried among the others (sidebar_drag.rs 515-523). */
+  | { t: "top"; path: Path; place: "before" | "after" }
+  /** A 置顶 row carried in its list (sidebar.rs `pin_drag`). */
+  | { t: "pin"; path: Path; place: "before" | "after" }
   | { t: "pane"; pane: string; zone: "left" | "right" | "up" | "down" | "center" }
   | { t: "tab"; pane: string; index: number }
   | null;
@@ -42,6 +46,30 @@ export function pressToCarry(ev: React.PointerEvent, what: () => Omit<Carry, "x"
   };
   const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { started = false; up(); } };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("keydown", esc);
+}
+
+/** Where a carried top-level folder lands: before or after the group (heading and rows) under the pointer. */
+export function aimTop(x: number, y: number, carried: Path): Drop {
+  const g = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-root-group]");
+  if (!g || g.dataset.rootGroup === carried) return null;
+  const r = g.getBoundingClientRect();
+  return { t: "top", path: g.dataset.rootGroup!, place: y < r.top + r.height / 2 ? "before" : "after" };
+}
+
+/** Where a carried 置顶 row lands: before or after the 置顶 row under the pointer. */
+export function aimPin(x: number, y: number, carried: Path): Drop {
+  const row = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-pin-path]");
+  if (!row || row.dataset.pinPath === carried) return null;
+  const r = row.getBoundingClientRect();
+  return { t: "pin", path: row.dataset.pinPath!, place: y < r.top + r.height / 2 ? "before" : "after" };
+}
+
+/** `list` with `item` put before or after `at` (at the end when `at` is not in it). */
+export function placeIn<T>(list: T[], item: T, at: T, place: "before" | "after"): T[] {
+  const now = list.filter((x) => x !== item);
+  const i = now.indexOf(at);
+  now.splice(i < 0 ? now.length : place === "before" ? i : i + 1, 0, item);
+  return now;
 }
 
 /** What lies under the pointer for a carry: a sidebar row, a tab strip or a pane. */

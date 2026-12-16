@@ -60,6 +60,11 @@ export interface Prefs {
   keys: Record<string, string>;
   /** The hand order of a folder's children where the host keeps none (a sidebar drag), by the folder's path. */
   order: Record<string, string[]>;
+  /** The top-level folders' order, dragged by their headings under 手动排序 (sidebar_drag.rs `arrange_tops`);
+   *  one not in it after the others, in the host's order. */
+  topOrder: string[];
+  /** 置顶's own order, dragged in its list (sidebar.rs pins, `end_pin_drag`); a pin not in it after the others. */
+  pinOrder: string[];
   /** Pages whose 目录 is pinned open beside them; the rest show its button only, as a page's meta
    *  `catalogue_closed` defaults to true on the desktop (fdl_core store.rs). The desktop keeps it in
    *  the page's meta, which the backend contract doesn't carry yet: here, by path. */
@@ -109,7 +114,7 @@ export const DEFAULTS: Prefs = {
   sidebarWidth: 280, sidebarOpen: true, folded: [], expanded: [], folders: {},
   pageSort: { sort: "manual", desc: false, foldersFirst: true, hiddenCols: [] }, visited: {},
   typing: { mdShortcuts: true, autoPair: false, smartPunct: false, cjkSpacing: false, calc: false, codeIndent: 4, backspaceToTitle: true },
-  spellCheck: false, recent: [], keys: {}, order: {}, outlinePinned: [],
+  spellCheck: false, recent: [], keys: {}, order: {}, topOrder: [], pinOrder: [], outlinePinned: [],
   name: "", avatar: null, start: "last", webSearch: "google", remoteImages: true, motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last", refsHideNoAsk: false, folderNameUnfolds: true,
   vim: false, codeWrap: false, pastePlain: false, smoothCaret: false, typewriter: false, paraFocus: false, imageWidth: "", imageAlign: "", commentPane: "",
   customColors: [], colorPresets: [], lastColors: null,

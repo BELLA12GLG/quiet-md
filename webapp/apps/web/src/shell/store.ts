@@ -32,6 +32,13 @@ interface Step { tab: string; at: number; idx: number }
 
 export interface OpenHow { newTab?: boolean; background?: boolean; side?: "right" | "down"; pane?: string; replace?: boolean }
 
+/** `list` with the ones in `hand` first, in its order, then the rest as they were. */
+function byHand<T>(list: T[], key: (x: T) => string, hand: string[] | undefined): T[] {
+  if (!hand?.length) return list;
+  const rank = new Map(hand.map((p, i) => [p, i]));
+  return [...list.filter((x) => rank.has(key(x))).sort((a, b) => rank.get(key(a))! - rank.get(key(b))!), ...list.filter((x) => !rank.has(key(x)))];
+}
+
 export class ShellStore {
   roots: Root[] = [];
   entries = new Map<Path, ShellEntry[]>();
@@ -135,7 +142,7 @@ export class ShellStore {
   liveTitle?: (p: Path) => string | null;
 
   async refresh() {
-    this.roots = await this.backend.roots();
+    this.roots = byHand(await this.backend.roots(), (r) => r.path, this.prefs.topOrder);
     const byPath = new Map<Path, ShellEntry>();
     await Promise.all(this.roots.map(async (r) => {
       // a page being typed in keeps the title it has now: its save may come after this list (the sidebar,
@@ -217,7 +224,9 @@ export class ShellStore {
     while (e) { out.unshift(e); e = this.entry(e.parent); }
     return out;
   }
-  pinned(): ShellEntry[] { return [...this.byPath.values()].filter((e) => e.pinned && !this.isNote(e)); }
+  pinned(): ShellEntry[] { return byHand([...this.byPath.values()].filter((e) => e.pinned && !this.isNote(e)), (e) => e.path, this.prefs.pinOrder); }
+  /** The top-level folders in the order `now` (a heading dragged among the others). */
+  arrangeTops(now: Path[]) { this.setPrefs((p) => { p.topOrder = now; }); this.roots = byHand(this.roots, (r) => r.path, now); this.emit(); }
   folderPrefs(p: Path): FolderPrefs { return this.prefs.folders[p] ?? {}; }
   /** The order `parent`'s children show in (sort.ts): its own 仅此文件夹, its nearest folder's, or the global 排序. */
   orderOf(parent: Path): Order { return orderOf(this.prefs, parent, (p) => (p === rootOf(p) ? null : this.entry(p)?.parent ?? rootOf(p))); }

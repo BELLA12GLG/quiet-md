@@ -115,6 +115,52 @@ test.describe('GPUI 行为对照 (PR)', () => {
     await expect(row, 'its arrow still unfolds it').toHaveAttribute('data-row-open', '1');
   });
 
+  test('PR-008 「置顶」里的行可以拖动调整顺序，刷新后保持', async ({ page }) => {
+    test.skip(isPhone(page), '手机上置顶靠长按菜单，不拖动（sidebar.rs pin_drag 只在指针设备上）');
+    await openApp(page);
+    for (const name of ['欢迎使用 Quiet', '画板']) {
+      await openRowMenu(page, page.locator(`[data-testid=tree-row][data-title="${name}"]`).first());
+      await page.getByRole('menuitem', { name: /置顶/ }).first().click();
+      await page.waitForTimeout(400);
+    }
+    const pins = page.locator('[data-pin-path]');
+    await expect(pins).toHaveCount(2);
+    const was = await pins.evaluateAll((els) => els.map((e) => e.getAttribute('data-title')));
+    const a = (await pins.nth(1).boundingBox())!, b = (await pins.nth(0).boundingBox())!;
+    await page.mouse.move(a.x + 60, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 60, a.y + a.height / 2 - 8, { steps: 3 });
+    await page.mouse.move(b.x + 60, b.y + 4, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    const now = await pins.evaluateAll((els) => els.map((e) => e.getAttribute('data-title')));
+    expect(now).toEqual([was[1], was[0]]);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('[data-pin-path]').nth(1).waitFor({ timeout: 30_000 });
+    expect(await page.locator('[data-pin-path]').evaluateAll((els) => els.map((e) => e.getAttribute('data-title')))).toEqual(now);
+  });
+
+  test('PR-009 自动排序时只改同级顺序的拖动弹回原位，并提示「当前按自动顺序排列」', async ({ page }) => {
+    test.skip(isPhone(page), '手机上侧栏的行不拖动');
+    await openApp(page);
+    await rootPage(page);
+    await page.getByTestId('folder-view').click();
+    await page.getByRole('menuitemcheckbox', { name: /^标题/ }).first().click();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    const rows = page.locator('[data-testid=tree-row][data-depth="1"]');
+    const was = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-title')));
+    const a = (await rows.last().boundingBox())!, b = (await rows.first().boundingBox())!;
+    await page.mouse.move(a.x + 60, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 60, a.y + a.height / 2 - 8, { steps: 3 });
+    await page.mouse.move(b.x + 60, b.y + 3, { steps: 10 });
+    await page.mouse.up();
+    await expect(page.getByText('当前按自动顺序排列')).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-title')))).toEqual(was);
+  });
+
   test('PR-036 「新建子文档」只给 Quiet 文档，不给 Markdown（行菜单和文档「…」）', async ({ page }) => {
     await openApp(page);
     await newBlankDoc(page, '对照 Quiet 文档');

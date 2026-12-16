@@ -5,7 +5,7 @@
 // them. 置顶 above; at the foot who is signed in (NavUser, 设置 in its menu) or 登录, on a phone 设置 over it;
 // in 设置 the list is 设置's pages.
 import { useEffect, useRef, useState } from "react";
-import { Avatar, Button, Checkbox, ContextMenu, Notice, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Spinner, StatusDot, Tip, cn } from "@quiet/ui";
+import { Avatar, Button, Checkbox, ContextMenu, toast, Notice, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Spinner, StatusDot, Tip, cn } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { Glyph } from "./glyph";
@@ -15,7 +15,7 @@ import { useShell } from "./store";
 import { askDelete, askNewFolder, BATCH_LIMIT, batchScope, batchToEnd, duplicate, KIND_GLYPH, make, move, outermost, rename, routeFor } from "./actions";
 import { createRows, MenuRows, rowRows, type MenuRow } from "./menus";
 import { ownSortRow } from "./viewmenu";
-import { aimAt, pressToCarry, useCarry, type Carry } from "./drag";
+import { aimAt, aimPin, aimTop, placeIn, pressToCarry, useCarry, type Carry } from "./drag";
 import { rootOf, type SettingsPage } from "./routes";
 import type { ShellEntry } from "./backend";
 import { SETTINGS_PAGES } from "./settings-pages";
@@ -139,9 +139,12 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
   const selected = cur?.t === "folder" && cur.path === path;
   const carry = useCarry();
   const lit = carry?.drop?.t === "row" && carry.drop.path === path;
+  const line = carry?.drop?.t === "top" && carry.drop.path === path ? carry.drop.place : null;
   const [menu, setMenu] = useState(false);
   return (
-    <div className={cn("flex flex-col gap-px", !first && "mt-3")}>
+    <div className={cn("relative flex flex-col gap-px", !first && "mt-3")} data-root-group={path}>
+      {line === "before" && <span className="pointer-events-none absolute right-1 -top-[7px] left-1 h-0.5 rounded bg-[var(--q-primary)]" />}
+      {line === "after" && <span className="pointer-events-none absolute right-1 -bottom-[7px] left-1 h-0.5 rounded bg-[var(--q-primary)]" />}
       <ContextMenu>
         <ContextMenuTrigger render={<div data-row-path={path} data-row-heading="1" data-row-folder="1" data-row-open={open ? "1" : "0"} data-depth={0} data-testid="root-heading"
             className={cn("group relative flex cursor-default items-center pl-1.5", ROW, selected || lit ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
@@ -151,7 +154,9 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
               if (e.metaKey || e.ctrlKey) { s.open({ t: "folder", path }, { newTab: true }); return; }
               if (!selected) s.open({ t: "folder", path });
               if (s.prefs.folderNameUnfolds !== false) s.setPrefs((p) => { p.folded = open ? [...p.folded, path] : p.folded.filter((x) => x !== path); });
-            }} onAuxClick={(e) => e.button === 1 && s.open({ t: "folder", path }, { newTab: true, background: true })} />}>
+            }} onAuxClick={(e) => e.button === 1 && s.open({ t: "folder", path }, { newTab: true, background: true })}
+            // a heading carries among the others (sidebar_drag.rs 515-523): the order of the top-level folders
+            onPointerDown={(ev) => c.ui.renaming !== path && pressToCarry(ev, () => ({ paths: [path], label: root.name, icon: "folder" }), (x, y) => aimTop(x, y, path), (cr) => landTop(c, cr))} />}>
             {c.ui.renaming === path ? <RenameField path={path} title={root.name} heading /> : <>
               <span className="min-w-0 shrink truncate pl-0.5 text-[length:var(--ui-font)] leading-[30px] font-semibold text-[var(--q-sidebar-section)]">{root.name}</span>
               {root.locked && <Glyph name="lock" size={12} className="ml-1 text-[var(--q-icon)]" />}
@@ -308,7 +313,8 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
   const target = routeFor(e);
   const selected = !!cur && (cur.t === "doc" || cur.t === "folder") && (cur.path === e.path || (e.note != null && cur.path === e.note));
   const carry = useCarry();
-  const drop = carry?.drop?.t === "row" && carry.drop.path === e.path && !pinnedRow ? carry.drop.place : null;
+  const drop = pinnedRow ? (carry?.drop?.t === "pin" && carry.drop.path === e.path ? carry.drop.place : null)
+    : carry?.drop?.t === "row" && carry.drop.path === e.path ? carry.drop.place : null;
   const renaming = c.ui.renaming === e.path && !pinnedRow;
   // 批量操作 (sidebar.rs 645-654, 892-904): a checkbox before each row of its scope; a click checks the row,
   // Shift-click starts it; 50 at most
@@ -341,13 +347,15 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
   return (
     // in 批量操作 a right-click checks the row first, then the batch's menu (sidebar.rs on_mouse_down Right)
     <ContextMenu onOpenChange={(o) => { setMenu(o); if (o && batch && inScope && !checked) toggleCheck(c, e.path); }}>
-      <ContextMenuTrigger render={<div data-row-path={pinnedRow ? undefined : e.path} data-checked={checked || undefined} data-row-folder={hasKids ? "1" : "0"} data-row-open={open ? "1" : "0"} data-depth={depth + 1} data-testid="tree-row" data-title={e.title} data-selected={selected || undefined}
+      <ContextMenuTrigger render={<div data-row-path={pinnedRow ? undefined : e.path} data-pin-path={pinnedRow ? e.path : undefined} data-checked={checked || undefined} data-row-folder={hasKids ? "1" : "0"} data-row-open={open ? "1" : "0"} data-depth={depth + 1} data-testid="tree-row" data-title={e.title} data-selected={selected || undefined}
           className={cn("group relative flex w-full cursor-default items-center pr-1", ROW,
             selected || checked || drop === "into" || menu ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
           style={{ paddingLeft: 6 + 14 * depth }}
           onClick={go} onAuxClick={(ev) => { if (ev.button === 1) s.open(target, { newTab: true, background: true }); }}
           onPointerDown={(ev) => {
-            if (renaming || pinnedRow) return;
+            if (renaming) return;
+            // a 置顶 row carries in its list alone: 置顶's own order (sidebar.rs `pin_drag`)
+            if (pinnedRow) { pressToCarry(ev, () => ({ paths: [e.path], label: e.title || t("未命名", "Untitled"), icon: folder ? "folder" : KIND_GLYPH[e.kind] }), (x, y) => aimPin(x, y, e.path), (cr) => landPin(c, cr)); return; }
             // a checked row carries the other checked ones with it (sidebar.rs `batch_press`)
             const paths = checked ? outermost(c, batch!) : [e.path];
             pressToCarry(ev, () => ({ paths, label: paths.length > 1 ? t("{0} 项", "{0} items", [paths.length]) : e.title || t("未命名", "Untitled"), icon: folder ? "folder" : KIND_GLYPH[e.kind] }), (x, y) => aimAt(x, y, paths), (cr) => void land(c, cr));
@@ -424,6 +432,28 @@ export const FOCUS_TREE = "quiet:focus-tree";
 
 /** file_history.rs's word for a drop */
 const DRAG: [string, string] = ["拖拽移动", "Drag move"];
+
+/** 当前按自动顺序排列: a reorder 自动排序 decides (sidebar_drag.rs 568-569). */
+function autoSorted() {
+  toast(t("当前按自动顺序排列", "Pages are sorted automatically"), { description: t("在文件夹页的「显示」里选「手动排序」后可以拖动", "Choose Manual order in a folder's View menu to drag them") });
+}
+
+/** A heading let go before or after another: the top-level folders' new order, under 手动排序 only. */
+function landTop(c: ReturnType<typeof useCtx>, cr: Carry) {
+  const d = cr.drop;
+  if (d?.t !== "top") return;
+  if (c.store.prefs.pageSort.sort !== "manual") { autoSorted(); return; }
+  c.store.arrangeTops(placeIn(c.store.roots.map((r) => r.path), cr.paths[0]!, d.path, d.place));
+}
+
+/** A 置顶 row let go before or after another: 置顶's new order. */
+function landPin(c: ReturnType<typeof useCtx>, cr: Carry) {
+  const d = cr.drop;
+  if (d?.t !== "pin") return;
+  const now = placeIn(c.store.pinned().map((e) => e.path), cr.paths[0]!, d.path, d.place);
+  c.store.setPrefs((p) => { p.pinOrder = now; });
+}
+
 export async function land(c: ReturnType<typeof useCtx>, cr: Carry) {
   const d = cr.drop;
   if (!d) return;
@@ -432,6 +462,8 @@ export async function land(c: ReturnType<typeof useCtx>, cr: Carry) {
     const target = s.entry(d.path);
     if (d.place === "into") { await move(c, cr.paths, d.path, undefined, DRAG); return; }
     const parent = target?.parent ?? rootOf(d.path);
+    // 自动排序 decides the order among siblings: a drop that only reorders them springs back (sidebar_drag.rs 504-513)
+    if (s.orderOf(parent).sort !== "manual" && cr.paths.every((p) => (s.entry(p)?.parent ?? rootOf(p)) === parent)) { autoSorted(); return; }
     const sibs = s.children(parent).map((x) => x.path).filter((p) => !cr.paths.includes(p));
     const i = sibs.indexOf(d.path);
     const before = d.place === "before" ? d.path : sibs[i + 1];
@@ -441,6 +473,7 @@ export async function land(c: ReturnType<typeof useCtx>, cr: Carry) {
   const e = s.entry(cr.paths[0]);
   if (!e) return;
   const r = routeFor(e);
+  if (d.t === "top" || d.t === "pin") return;
   if (d.t === "tab") { s.open(r, { newTab: true, pane: d.pane }); const p = s.pane(d.pane); const tab = p.tabs.find((x) => x.id === p.active); if (tab) s.moveTab(tab.id, d.pane, d.index); return; }
   if (d.zone === "center") s.open(r, { newTab: true, pane: d.pane });
   else s.split(d.zone, r, d.pane);
