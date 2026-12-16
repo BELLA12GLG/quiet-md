@@ -992,3 +992,153 @@ fn props_read_and_write_front_matter() {
     assert_eq!(std::fs::read_to_string(lib.join("笔记.md")).unwrap(), "正文\n");
     assert!(!quiet(&lib, &["props", "笔记", "--unset", "无"]).status.success());
 }
+
+/// What fails in `quiet`'s error form: its code and the hint.
+fn failure(lib: &Path, args: &[&str]) -> (Option<i32>, String) {
+    let o = quiet(lib, args);
+    assert!(o.stdout.is_empty() || !String::from_utf8_lossy(&o.stdout).contains("saved"), "{args:?} wrote: {}", String::from_utf8_lossy(&o.stdout));
+    (o.status.code(), String::from_utf8_lossy(&o.stderr).into_owned())
+}
+
+#[test]
+fn writes_that_change_nothing_fail() {
+    let lib = library(&[("Plan", "# Goals\nShip **the CLI** with [docs](https://quiet.md) and `quiet run`.\n\n## Tasks\n- [x] parse arguments\n\n## Tasks\n- [ ] measure")]);
+    let rev = json(&lib, &["outline", "Plan"])["rev"].as_str().unwrap().to_string();
+    // replace-text with no hit: no_match, the closest text and its ref, nothing written
+    let (code, err) = failure(&lib, &["replace-text", "Plan", "Ship the cli now", "x"]);
+    assert_eq!(code, Some(3));
+    assert!(err.starts_with("error[no_match]") && err.contains("closest text: #2~"), "{err}");
+    let (_, err) = failure(&lib, &["--json", "replace-text", "Plan", "nowhere at all", "x"]);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&err).unwrap()["error"]["code"], "no_match");
+    // set on a block already so: no_change
+    let (code, err) = failure(&lib, &["set", "Plan#4", "--done"]);
+    assert_eq!(code, Some(3));
+    assert!(err.starts_with("error[no_change]"), "{err}");
+    // a ref naming nothing: the closest headings with their refs
+    let (code, err) = failure(&lib, &["insert", "Plan", "--after", "## Risks", "--md", "x"]);
+    assert_eq!(code, Some(3));
+    assert!(err.contains("closest headings: #") && err.contains("#1~") && err.contains("Goals"), "{err}");
+    let (_, err) = failure(&lib, &["insert", "Plan", "--after", "#40", "--md", "x"]);
+    assert!(err.starts_with("error[stale_ref]") && err.contains("closest headings"), "{err}");
+    assert_eq!(json(&lib, &["outline", "Plan"])["rev"], rev.as_str(), "nothing was written");
+    // a script asks for a state or a count: no error there
+    let o = script(&lib, r##"const d = lib.doc("Plan"); d.setDone("#4"); return d.replaceText("nowhere", "x");"##, &[]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "0");
+}
+
+#[test]
+fn replace_text_matches_text_as_it_reads() {
+    let lib = library(&[("Plan", "Ship **the CLI** with [docs](https://quiet.md) and `quiet run`.")]);
+    // styled text matches as plain text, and keeps its style
+    assert_eq!(json(&lib, &["replace-text", "Plan", "the CLI", "the tool"])["replaced"], 1);
+    assert_eq!(json(&lib, &["replace-text", "Plan", "docs", "guides"])["replaced"], 1);
+    assert_eq!(json(&lib, &["replace-text", "Plan", "quiet run", "quiet call"])["replaced"], 1);
+    assert_eq!(ok(&lib, &["read", "Plan"]).trim(), "Ship **the tool** with [guides](https://quiet.md) and `quiet call`.");
+    // Markdown marks in FIND: matched as the text, with a note on stderr
+    let o = quiet(&lib, &["replace-text", "Plan", "**the tool**", "the app"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("Markdown marks ignored"));
+    assert!(String::from_utf8_lossy(&o.stdout).contains("rev "));
+    assert_eq!(ok(&lib, &["read", "Plan"]).trim(), "Ship **the app** with [guides](https://quiet.md) and `quiet call`.");
+    let j = json(&lib, &["replace-text", "Plan", "_guides_", "notes"]);
+    assert!(j["warning"].as_str().unwrap().contains("Markdown marks ignored"), "{j}");
+}
+
+#[test]
+fn headings_name_blocks_as_markdown_writes_them() {
+    let lib = library(&[("Plan", "# 一、目标\nShip.\n\n## 二、不赶发版\nSlow.\n\n## 重名\na\n\n### 重名\nb")]);
+    for r in ["## 二、不赶发版", "#二、不赶发版", "### 二、不赶发版", "二、不赶发版"] {
+        let w = json(&lib, &["insert", "Plan", "--after", r, "--md", "x", "--dry-run"]);
+        assert_eq!(w["committed"], false, "{r}");
+        assert_eq!(at(&w["inserted"][0]["ref"]), "#4", "{r}: {w}");
+    }
+    ok(&lib, &["insert", "Plan", "--end-of", "## 二、不赶发版", "--md", "- 补测试"]);
+    assert!(ok(&lib, &["read", "Plan#二、不赶发版", "--section"]).contains("- 补测试"));
+    let (code, err) = failure(&lib, &["replace", "Plan#重名", "--md", "x"]);
+    assert_eq!(code, Some(3));
+    assert!(err.starts_with("error[ambiguous_ref]: 2 headings") && err.contains("#6~") && err.contains("#8~"), "{err}");
+    // a position stays a position
+    assert_eq!(json(&lib, &["blocks", "Plan#2"])["blocks"][0]["text"], "Ship.");
+}
+
+#[test]
+fn paths_as_ls_prints_them() {
+    let lib = library(&[("Plan", "Ship.")]);
+    ok(&lib, &["mkdir", "审核"]);
+    ok(&lib, &["mkdir", "设计对照 · 12-16", "--in", "审核"]);
+    ok(&lib, &["new", "设计对照 · 12-16", "--in", "审核/设计对照 · 12-16", "--md", "正文"]);
+    ok(&lib, &["new", "周报", "--in", "审核", "--md", "本周"]);
+    // the folder is its document of the same name, with or without a last /
+    for p in ["审核/设计对照 · 12-16", "审核/设计对照 · 12-16/", "审核/设计对照 · 12-16/设计对照 · 12-16.xml"] {
+        assert!(ok(&lib, &["read", p]).contains("正文"), "{p}");
+    }
+    assert!(ok(&lib, &["read", "审核/周报.xml"]).contains("本周"));
+    assert!(ok(&lib, &["read", "审核/周报/"]).contains("本周"));
+    // --paths: each one as other commands take it
+    let paths = ok(&lib, &["ls", "-r", "--paths"]);
+    let lines: Vec<&str> = paths.lines().collect();
+    assert!(lines.contains(&"审核/周报") && lines.contains(&"Plan") && lines.contains(&"审核"), "{paths}");
+    for p in &lines { assert!(quiet(&lib, &["info", p]).status.success(), "{p}"); }
+    let j = json(&lib, &["ls", "审核"]);
+    assert!(j.as_array().unwrap().iter().any(|e| e["arg"] == "审核/周报"), "{j}");
+}
+
+#[test]
+fn dry_run_shows_every_edit_and_writes_nothing() {
+    let lib = library(&[("Plan", PLAN)]);
+    let rev = json(&lib, &["outline", "Plan"])["rev"].as_str().unwrap().to_string();
+    for args in [&["insert", "Plan", "--end", "--md", "x"][..], &["replace", "Plan#Notes", "--section", "--md", "# Notes\ny"], &["delete", "Plan#Tasks", "--section"], &["move", "Plan#Notes", "--section", "--start"],
+        &["set", "Plan#4", "--done"], &["replace-text", "Plan", "Ship", "Make"]] {
+        let mut a = args.to_vec();
+        a.push("--dry-run");
+        let out = ok(&lib, &a);
+        assert!(out.contains("would save") && out.contains("(dry run: nothing written)"), "{args:?}: {out}");
+    }
+    assert_eq!(json(&lib, &["outline", "Plan"])["rev"], rev.as_str());
+}
+
+/// Every `quiet …` line in the skill's examples runs in a library made for them: the skill and the
+/// CLI say the same thing. Lines naming ids that only a real library has (a comment's, a row's) must
+/// still be understood: no `usage` or `bad_args`.
+#[test]
+fn the_skills_examples_run() {
+    let skill = include_str!("../../../skills/quiet-md/SKILL.md");
+    let lib = library(&[("周报", "# 本周进展\n发布延误两周\n\n## 风险\n- 无\n\n## 二、计划\n- [ ] 补测试"), ("其他", "正文")]);
+    ok(&lib, &["mkdir", "项目"]);
+    ok(&lib, &["new", "书单", "--kind", "table", "--fields", "书名,状态,评分"]);
+    ok(&lib, &["table", "field", "change", "书单", "评分", "--type", "number"]);
+    ok(&lib, &["table", "add", "书单", "--set", "书名=活着", "--set", "状态=想读", "--set", "评分=9"]);
+    ok(&lib, &["table", "view", "add", "书单", "在读"]);
+    let mut ran = 0;
+    for block in skill.split("```").skip(1).step_by(2) {
+        for line in block.lines().map(str::trim).filter(|l| l.starts_with("quiet ")) {
+            // the example, without the note after it (two spaces or more), as a shell would split it
+            let cmd = line.split("   ").next().unwrap().split("  ").next().unwrap().trim();
+            if cmd.contains('…') || cmd.contains('|') || cmd.contains("script.js") || cmd.contains("PATH") || cmd.contains("DOC") || cmd.starts_with("quiet open") { continue; }
+            let args = shell_words(cmd.trim_start_matches("quiet "));
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let o = quiet(&lib, &args);
+            let err = String::from_utf8_lossy(&o.stderr);
+            assert!(!err.contains("error[usage]") && !err.contains("error[bad_args]"), "skill example `{cmd}`: {err}");
+            if !(cmd.contains("cl9w7ikg5flx2") || cmd.contains("r12") || cmd.contains("~xs96") || cmd.contains("field add")) { assert!(o.status.success(), "skill example `{cmd}`: {err}"); }
+            ran += 1;
+        }
+    }
+    assert!(ran >= 12, "only {ran} examples ran");
+}
+
+/// Words as a POSIX shell splits them, for the examples above: '…' and "…" quote, nothing else.
+fn shell_words(s: &str) -> Vec<String> {
+    let (mut out, mut cur, mut quote, mut any) = (vec![], String::new(), None, false);
+    for c in s.chars() {
+        match (quote, c) {
+            (None, '\'' | '"') => { quote = Some(c); any = true; }
+            (Some(q), c) if c == q => quote = None,
+            (None, c) if c.is_whitespace() => { if any { out.push(std::mem::take(&mut cur)); any = false; } }
+            (_, c) => { cur.push(c); any = true; }
+        }
+    }
+    if any { out.push(cur); }
+    out
+}

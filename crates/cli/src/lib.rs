@@ -44,7 +44,7 @@ pub struct Args {
     flags: Vec<String>,
 }
 
-const FLAGS: &[&str] = &["force", "json", "dry-run", "section", "no-heading", "recursive", "done", "undone", "markdown", "start", "end", "help", "version", "replace", "full", "any", "create-fields", "two-way", "single", "stats", "open", "trash", "seq-auto", "no-seq-auto", "relative", "all", "regex", "device", "merge", "everywhere", "token-stdin", "wrangler", "page", "solved", "history", "duplicates", "deleted", "internal", "off", "now", "exact", "qr", "chinese"];
+const FLAGS: &[&str] = &["force", "json", "dry-run", "section", "no-heading", "recursive", "done", "undone", "markdown", "start", "end", "help", "version", "replace", "full", "any", "create-fields", "two-way", "single", "stats", "open", "trash", "seq-auto", "no-seq-auto", "relative", "all", "regex", "device", "merge", "everywhere", "token-stdin", "wrangler", "page", "solved", "history", "duplicates", "deleted", "internal", "off", "now", "exact", "qr", "chinese", "paths"];
 
 pub fn parse(raw: Vec<String>) -> R<Args> {
     let a = parse_as(raw.clone(), false)?;
@@ -617,7 +617,9 @@ pub fn execute(raw: Vec<String>, mut input: Input, out: &mut String) -> R<()> {
     let mut results = vec![];
     for (op, args) in &calls {
         let v = s.call(op, args)?;
-        if !json_out { *out += &output::text(op, &v); }
+        if !json_out && op == "ls" && a.has("paths") { for e in v.as_array().into_iter().flatten() { *out += &format!("{}\n", e["arg"].as_str().unwrap_or_default()); } }
+        else if !json_out { *out += &output::text(op, &v); }
+        if !json_out && let Some(w) = v.get("warning").and_then(Value::as_str) { eprintln!("note: {w}"); }
         results.push(v);
     }
     let mut v = if results.len() == 1 { results.pop().unwrap() } else { json!(results) };

@@ -6,7 +6,7 @@ use crate::fail::{R, fail};
 
 pub const HELP: &str = "quiet — read, search, edit and script a Quiet library
 
-  quiet ls [FOLDER] [-r] [--kind doc|md|board|table|folder] [--sort path|place|modified|created|title]
+  quiet ls [FOLDER] [-r] [--kind doc|md|board|table|folder] [--sort path|place|modified|created|title] [--paths]
   quiet find WORDS… [--in FOLDER] [--limit N]
   quiet outline DOC                      headings with refs and sizes
   quiet read DOC[#REF] [--section] [--as md|text|xml|json] [--max-chars N]
@@ -71,16 +71,20 @@ pub const HELP: &str = "quiet — read, search, edit and script a Quiet library
   quiet help COMMAND                     one command in detail
   quiet telemetry [on|off|status]        the anonymous daily usage counts
 
-Writes take --dry-run (show the diff, write nothing) and --expect-rev REV.
+Writes take --dry-run (show the diff, write nothing) and --expect-rev REV. A
+write that would change nothing fails (no_match, no_change) and writes nothing.
 Paths start with a top-level folder: the first part is one of the folders Quiet
 has open on this computer (`quiet ls` lists them), e.g. Quiet Notes/工作/周报.
-DOC is such a path (extension optional), a path or title only one document
-has, or an id. REF is what outline/blocks print (#3~k7f2: position and
-fingerprint), a position (#2.1) or a heading's text. New things go to the
---in folder, else the first folder. Global: --library DIR (that folder on its
-own, paths starting in it), --json (or --format json): output and errors as
-JSON. Exit codes: 0 done; 2 usage, bad_args; 3 not_found, ambiguous, stale_ref;
-4 stale_rev, conflict; 1 the rest (io, confirm, exists, bad_kind…).
+DOC is such a path (extension and a last / optional; a folder holding a document
+of its own name is that document), a path or title only one document has, or an
+id; `quiet ls --paths` prints them. REF is what outline/blocks print (#3~k7f2:
+position and fingerprint), a position (#2.1) or a heading's text ('## 风险',
+'#风险' or 风险; two headings of it: ambiguous_ref, listing their refs). New
+things go to the --in folder, else the first folder. Global: --library DIR
+(that folder on its own, paths starting in it), --json (or --format json): output
+and errors as JSON. Exit codes: 0 done; 2 usage, bad_args; 3 not_found,
+no_match, no_change, ambiguous, bad_ref, stale_ref; 4 stale_rev, conflict; 1 the
+rest (io, confirm, exists, bad_kind…).
 
 quiet ships inside Quiet (https://quiet.md). On macOS, Settings › 连接
 Agent › 安装命令行工具 links it into ~/.local/bin (or link
@@ -91,15 +95,18 @@ skill: npx skills add s1dashu/quiet-md.";
 
 /// (names, usage and notes).
 const COMMANDS: &[(&[&str], &str)] = &[
-    (&["ls"], "quiet ls [FOLDER] [-r] [--kind doc|md|board|table|folder] [--sort path|place|modified|created|title]
+    (&["ls"], "quiet ls [FOLDER] [-r] [--kind doc|md|board|table|folder] [--sort path|place|modified|created|title] [--paths]
 
 Lists a folder; with none, the top-level folders: those Quiet has open, where each
 is on disk and whether it opens (two of one name: use its key, which --json
 shows, as the first part of a path). -r goes into subfolders. Each line:
 path, [kind], last modified. --sort place: the sidebar's order (as dragged);
-modified and created: newest first; the default is by path.
+modified and created: newest first; the default is by path. --paths: only
+each one's name as other commands take it (no extension, no date), one a line;
+--json gives it as arg.
 
-  quiet ls 工作 -r --kind doc"),
+  quiet ls 工作 -r --kind doc
+  quiet ls 工作 --kind doc --paths | while read -r d; do quiet outline \"$d\"; done"),
     (&["find", "search"], "quiet find WORDS… [--in FOLDER] [--limit N]
 
 Documents holding every word (any case) in their title or text, best first,
@@ -187,6 +194,7 @@ another document: in its own top-level folder first, then in the others (several
 there: ambiguous; write [[id]]).
 
   quiet insert 周报 --after '#3~k7f2' --md '- [ ] 补测试'
+  quiet insert 周报 --after '## 本周进展' --md '- 发布了 0.2.8'
   quiet insert 方案 --end-of 风险 --md '- 许可证需要审核，见 [[法务/清单]]'"),
     (&["replace"], "quiet replace DOC#REF [--section] --md TEXT|-
 
@@ -209,6 +217,7 @@ highlight (--highlight, the --bg colors). none clears one. A Markdown page
 keeps no numbering, colors or alignment (bad_kind). On a table, --nowrap turns
 自动换行 off for columns COLS (numbers from 1: 2,3; or all): their text keeps to
 one line, cut with an ellipsis; --wrap turns it back on. Markdown pages keep it.
+A block already so fails with no_change.
 
   quiet set 发布计划#'#7~p2ka' --done
   quiet set 周报#'本周进展' --seq-auto
@@ -218,7 +227,11 @@ one line, cut with an ellipsis; --wrap turns it back on. Markdown pages keep it.
 
 查找和替换 › 全部替换: every hit of FIND in the title and text (any case, as the
 find box), replaced, as one change; inline objects are left alone. --regex:
-FIND is a regular expression and WITH may use $1, ${name}.
+FIND is a regular expression and WITH may use $1, ${name}. Text matches as it
+reads: bold, italic, links and inline code need no Markdown, and keep their
+style. A FIND with Markdown marks (**粗**) that matches only as text is
+replaced so, with a note on stderr. No hit: no_match (exit 3), with the
+closest text and its refs, nothing written.
 
   quiet replace-text 周报 v1.2 v1.3
   quiet replace-text 周报 '(\\d+)月' '$1 月' --regex"),
