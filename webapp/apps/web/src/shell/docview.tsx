@@ -15,7 +15,7 @@ import { useShell } from "./store";
 import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
 import { createRows, type MenuRow } from "./menus";
 import { boardImage, boardScene } from "./transfer";
-import { askDelete, askRefs, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate, switchReading } from "./actions";
+import { askDelete, askRefs, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate, switchReading, takesChildren } from "./actions";
 import type { OpenDoc } from "./docs";
 import { ThumbBlockView } from "./readonly";
 import { isDarkNow } from "./theme";
@@ -126,7 +126,8 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
     "sep",
     { label: t("移动到", "Move To"), icon: "folder-input", run: () => c.ui.moveTo([path]) },
     { label: e?.pinned ? t("从“置顶”移除", "Remove from Pinned") : t("添加到“置顶”", "Add to Pinned"), icon: e?.pinned ? "pin-off" : "pin", run: () => void pin(c, path, !e?.pinned) },
-    { label: t("新建子文档", "New child page"), icon: "plus", run: () => void make(c, "doc", path) },
+    // docmenu.rs: 新建子文档 under a page that takes one (`takes_children`), not a Markdown file
+    ...(takesChildren(c, path) ? [{ label: t("新建子文档", "New child page"), icon: "plus", run: () => void make(c, "doc", path) }] : []),
     "sep",
     // no 在新窗口中打开: docmenu.rs leaves it out on the web and a phone (one window)
     { label: t("创建副本", "Duplicate"), icon: "copy", run: () => void duplicate(c, path) },

@@ -8,7 +8,7 @@ import { t } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { Glyph } from "./glyph";
 import type { ShellCtx } from "./ctx";
-import { askConvert, askDelete, copyLink, fromCsv, download, duplicate, fromTemplate, make, pin, routeFor, saveTemplate, templatesFolder, templatesOf, KIND_GLYPH, type Make } from "./actions";
+import { askConvert, askDelete, canSaveTemplate, copyLink, fromCsv, download, duplicate, fromTemplate, make, pin, routeFor, saveTemplate, takesChildren, templatesFolder, templatesOf, KIND_GLYPH, type Make } from "./actions";
 import { rootOf } from "./routes";
 import { importFiles, importFolder, importSiyuan } from "./transfer";
 import { ownSortRow } from "./viewmenu";
@@ -127,15 +127,20 @@ export function rowRows(c: ShellCtx, path: Path, opts: { dots?: boolean; page?: 
       { label: t("新建文件夹", "New Folder"), icon: "folder", run: () => void make(c, "folder", path) }] : []),
     ...open,
     { label: t("查看评论", "View Comments"), icon: "comment", run: () => c.store.open({ t: "comments", root: rootOf(path) }) },
-    renameRow, dup, tpl, moveRow,
+    renameRow, dup, ...(canSaveTemplate(c, path) ? [tpl] : []), moveRow,
     ...(!opts.page ? [ownSortRow(c, path, t("排序", "Sort"))] : []),
     linkRow, pinRow, del,
   ];
   return [
-    { label: t("新建子文档", "New child page"), icon: "plus", run: () => void make(c, "doc", path) },
+    // 新建子文档 only where a page can go under it (tree.rs `takes_children`)
+    ...(takesChildren(c, path) ? [{ label: t("新建子文档", "New child page"), icon: "plus", run: () => void make(c, "doc", path) }] : []),
     ...open, dup, ...(e.kind === "doc" || e.kind === "md" ? [tpl] : []), moveRow, linkRow, pinRow,
     "sep",
-    { label: t("下载", "Download"), icon: "export", run: () => void download(c, path) },
+    // 下载 › (sidebar.rs rm-download): the web's one way is Markdown, through 导出 Markdown's dialog; a 画板 or
+    // a 数据库, which has no Markdown, its file as it is
+    e.kind === "doc" || e.kind === "md"
+      ? { label: t("下载", "Download"), icon: "export", testid: "rm-download", sub: [{ label: "Markdown", testid: "rm-md", run: () => c.ui.exportMd(path) }] }
+      : { label: t("下载", "Download"), icon: "export", run: () => void download(c, path) },
     // sidebar.rs: documents only, not a 画板, a 数据表, a folder's 正文 or a page that can't be written
     ...(c.backend.convert && (e.kind === "doc" || e.kind === "md") && !c.store.isNote(e) && !c.store.root(path)?.locked && !/\.html?$/i.test(e.file ?? "") ? [e.kind === "md"
       ? { label: t("转换为 Quiet 文档", "Convert to Quiet Document"), icon: "doc", run: () => void askConvert(c, path, false) }

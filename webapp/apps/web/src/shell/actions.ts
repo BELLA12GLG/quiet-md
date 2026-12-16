@@ -161,16 +161,19 @@ export function askRefs(c: ShellCtx, path: Path, show: boolean) {
 export async function duplicate(c: ShellCtx, path: Path) {
   const e = c.store.entry(path);
   if (!e || !c.engine) return;
-  const o = await c.backend.open(path);
-  const made = await c.backend.create(e.parent ?? rootOf(path), t("{} 副本", "{} copy", [e.title]), e.kind);
-  const s = c.engine.open(o.bytes, o.kind, e.title);
-  const ext = s as typeof s & { docxml?: () => string };
-  await c.backend.save(made.path, ext.docxml ? new TextEncoder().encode(ext.docxml()) : s.serialize(), made.gen);
-  s.dispose();
-  // the copy keeps the original's text but takes its own name
-  await c.backend.rename(made.path, t("{} 副本", "{} copy", [e.title])).catch(() => {});
+  // a folder with all that is in it (folders.rs `duplicate`: copy_into), a page as it is
+  const made = await copyTree(c, path, e.parent ?? rootOf(path), t("{} 副本", "{} copy", [e.title]));
   await c.store.refresh();
-  toast(t("已创建副本", "Duplicated"), {}, "success");
+  if (made) toast(t("已创建副本", "Duplicated"), {}, "success");
+}
+
+/** Whether 新建子文档 is offered on `path` (tree.rs `takes_children`): a Quiet document of the library (not
+ *  a Markdown file, a 画板 or a 数据库), or a folder whose 正文 is a page; not a top-level folder. */
+export function takesChildren(c: ShellCtx, path: Path): boolean {
+  const e = c.store.entry(path);
+  if (!e || c.store.root(path)?.path === path) return false;
+  if (e.kind === "folder") { const n = e.note ? c.store.entry(e.note) : null; return !!e.note && (!n || n.kind === "doc" || n.kind === "md"); }
+  return e.kind === "doc";
 }
 
 /** The templates folder of a top-level folder (模板 / Templates at its top, `fdl_core::template`), made on demand. */
@@ -180,20 +183,45 @@ export function templatesFolder(c: ShellCtx, root: Path) {
 }
 export function templatesOf(c: ShellCtx, root: Path) {
   const f = templatesFolder(c, root);
-  return f ? c.store.children(f.path).filter((e) => e.kind !== "folder" || !!e.note) : [];
+  // pages and folders both (templates.rs: a folder template makes the whole group at once)
+  return f ? c.store.children(f.path) : [];
 }
 
-async function copyInto(c: ShellCtx, from: Path, parent: Path, title: string) {
+/** One page's copy in `parent`, named `title`: a document through the engine (its title in it is the new
+ *  one), a 画板 or a 数据库 as its file is. */
+async function copyPage(c: ShellCtx, from: Path, parent: Path, title: string) {
   const e = c.store.entry(from);
-  if (!e || !c.engine) return null;
+  if (!e || !c.engine || e.kind === "folder") return null;
   const o = await c.backend.open(from);
-  const made = await c.backend.create(parent, title, e.kind === "folder" ? "doc" : e.kind);
-  const s = c.engine.open(o.bytes, o.kind, title);
-  const ext = s as typeof s & { docxml?: () => string; setTitle?: (t: string) => void };
-  await c.backend.save(made.path, ext.docxml ? new TextEncoder().encode(ext.docxml()) : s.serialize(), made.gen);
-  s.dispose();
+  const made = await c.backend.create(parent, title, e.kind);
+  if (e.kind === "doc" || e.kind === "md") {
+    const s = c.engine.open(o.bytes, o.kind, title);
+    const ext = s as typeof s & { docxml?: () => string };
+    await c.backend.save(made.path, ext.docxml ? new TextEncoder().encode(ext.docxml()) : s.serialize(), made.gen);
+    s.dispose();
+  } else await c.backend.save(made.path, o.bytes, made.gen);
   await c.backend.rename(made.path, title).catch(() => made.path);
   return made;
+}
+
+/** `from` copied into `parent` as `title` (folders.rs `copy_into`): a folder with its 正文 (a page of its
+ *  name in it) and everything under it, in order; a page as `copyPage`. What can't be read is left out. */
+async function copyTree(c: ShellCtx, from: Path, parent: Path, title: string): Promise<{ path: Path } | null> {
+  const e = c.store.entry(from);
+  if (!e) return null;
+  if (e.kind !== "folder") return copyPage(c, from, parent, title).catch(() => null);
+  const made = await c.backend.create(parent, title, "folder");
+  if (e.note) await copyPage(c, e.note, made.path, title).catch(() => null);
+  for (const k of c.store.children(from)) await copyTree(c, k.path, made.path, k.title || t("未命名", "Untitled"));
+  return made;
+}
+
+/** Whether `path` can be saved as a template (templates.rs `can_save_as_template`): a page or a folder, not
+ *  a templates folder at the top of its folder, nor a top-level folder. */
+export function canSaveTemplate(c: ShellCtx, path: Path): boolean {
+  const e = c.store.entry(path);
+  if (!e || c.store.root(path)?.path === path) return false;
+  return !(e.kind === "folder" && TEMPLATE_NAMES.includes(e.title) && e.parent === rootOf(path));
 }
 
 /** 存为模板: a copy in the top-level folder's 模板 folder (made the first time). */
@@ -203,18 +231,20 @@ export async function saveTemplate(c: ShellCtx, path: Path) {
   const root = rootOf(path);
   let f = templatesFolder(c, root);
   if (!f) { f = await c.backend.create(root, t("模板", "Templates"), "folder"); await c.store.refresh(); }
-  await copyInto(c, path, f.path, e.title || t("未命名", "Untitled"));
+  const made = await copyTree(c, path, f.path, e.title || t("未命名", "Untitled"));
   await c.store.refresh();
+  if (!made) { toast(t("存为模板失败", "Could not save as a template"), {}, "error"); return; }
   toast(t("已存为模板，在「新建 › 从模板新建」里使用", "Saved as a template: find it under New › From Template"), {}, "success");
 }
 
 /** 从模板新建: a copy of the template in `parent`, opened. */
 export async function fromTemplate(c: ShellCtx, tpl: Path, parent: Path) {
   const e = c.store.entry(tpl);
-  const made = await copyInto(c, tpl, parent, e?.title || t("未命名", "Untitled"));
+  const made = await copyTree(c, tpl, parent, e?.title || t("未命名", "Untitled"));
   if (!made) return;
   await c.store.refresh();
-  c.store.open({ t: "doc", path: made.path });
+  const m = c.store.entry(made.path);
+  c.store.open(m ? routeFor(m) : { t: "doc", path: made.path });
 }
 
 export function link(c: ShellCtx, r: Route) { return new URL(toUrl(r, c.store.roots), location.href).href; }

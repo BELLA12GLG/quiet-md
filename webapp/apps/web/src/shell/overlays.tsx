@@ -2,7 +2,7 @@
 // 文档信息 (docinfo.rs: 概览, 文档统计, 存储位置) and 版本历史 (history.rs: the versions down the right,
 // the one picked in the page's place, 显示改动 against the one before it, 返回当前 / 恢复到此版本).
 import { loc } from "./text";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   Button, Checkbox, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Segmented, Spinner, Switch, cn, toast } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
@@ -21,9 +21,12 @@ export interface Confirm { title: string; body?: string; action: string; destruc
 export function ConfirmDialog({ ask, close }: { ask: Confirm | null; close(): void }) {
   const [noAsk, setNoAsk] = useState(false);
   useEffect(() => { setNoAsk(false); }, [ask]);
+  // ↩ answers with the button that has the focus (trash.rs `autofocus`): the action, unless it deletes or
+  // empties, where 取消 has it (Radix's AlertDialog focuses Cancel), so a stray ↩ never throws anything away
+  const ok = useRef<HTMLButtonElement>(null), cancel = useRef<HTMLButtonElement>(null);
   return (
     <AlertDialog open={!!ask} onOpenChange={(v) => !v && close()}>
-      <AlertDialogContent data-testid="confirm">
+      <AlertDialogContent data-testid="confirm" initialFocus={ask?.destructive ? cancel : ok}>
         <AlertDialogHeader>
           <AlertDialogTitle>{ask?.title}</AlertDialogTitle>
           {ask?.body && <AlertDialogDescription>{ask.body}</AlertDialogDescription>}
@@ -32,8 +35,8 @@ export function ConfirmDialog({ ask, close }: { ask: Confirm | null; close(): vo
           {ask?.noAsk !== undefined && <label className="mr-auto flex items-center gap-1.5 text-sm text-foreground">
             <Checkbox checked={noAsk} onCheckedChange={(v) => setNoAsk(!!v)} data-testid="confirm-no-ask" />{t("不再提示", "Don't ask again")}
           </label>}
-          <AlertDialogCancel>{t("取消", "Cancel")}</AlertDialogCancel>
-          <AlertDialogAction variant={ask?.destructive ? "destructive" : "primary"} data-testid="confirm-ok" onClick={() => { ask?.run(noAsk); close(); }}>{ask?.action}</AlertDialogAction>
+          <AlertDialogCancel ref={cancel} data-testid="confirm-cancel">{t("取消", "Cancel")}</AlertDialogCancel>
+          <AlertDialogAction ref={ok} variant={ask?.destructive ? "destructive" : "primary"} data-testid="confirm-ok" onClick={() => { ask?.run(noAsk); close(); }}>{ask?.action}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
