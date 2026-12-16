@@ -99,6 +99,16 @@ export class MemoryBackend implements ShellBackend {
     this.emit([t.root]);
   }
   async trash(paths: Path[]) { for (const p of paths) { const { root, id } = split(p); this.lib(root).trash(id!); } this.emit(paths.map((p) => split(p).root)); }
+  // 创建副本, 存为模板, 从模板新建 through the core (as backend-web's worker)
+  async duplicate(path: Path, title: string) { const { root, id } = split(path); const r = this.lib(root).duplicate(id!, title); this.emit([root]); return { path: pathOf(root, r.id), warnings: r.warnings }; }
+  async saveAsTemplate(path: Path, folderName: string) { const { root, id } = split(path); const r = this.lib(root).saveAsTemplate(id!, folderName); this.emit([root]); return { path: pathOf(root, r.id), warnings: r.warnings }; }
+  async fromTemplate(template: Path, parent: Path, zh: boolean) {
+    const a = split(template), b = split(parent);
+    if (a.root !== b.root) throw new Error("模板不在这个文件夹里");
+    const r = this.lib(a.root).fromTemplate(a.id!, b.id ?? null, zh); this.emit([a.root]); return { path: pathOf(a.root, r.id), warnings: r.warnings };
+  }
+  async templatesFolder(root: Path, make?: string) { const l = this.lib(root), had = l.templatesFolder(); const f = had ?? l.templatesFolder(make); if (!had && f) this.emit([root]); return f ? pathOf(root, f) : null; }
+  async templates(root: Path) { return this.lib(root).templates().map((id) => pathOf(root, id)); }
   async pin(path: Path, on: boolean) { const { root, id } = split(path); this.lib(root).pin(id!, on); this.emit([root]); }
   async assetUrl(doc: Path, src: string): Promise<string> {
     if (/^(https?|data|blob):/.test(src)) return src;

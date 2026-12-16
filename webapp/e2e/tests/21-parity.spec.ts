@@ -161,6 +161,73 @@ test.describe('GPUI 行为对照 (PR)', () => {
     expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-title')))).toEqual(was);
   });
 
+  test('PR-053/055/056/057 删除、恢复、彻底删除、清空回收站的确认框照 GPUI 的措辞', async ({ page }) => {
+    await openApp(page);
+    await newBlankDoc(page, '措辞甲');
+    await waitForSave(page, 400);
+    await newBlankDoc(page, '措辞乙');
+    await waitForSave(page, 400);
+    const dialog = page.getByRole('alertdialog');
+    // 53: 是否删除：{标题}？
+    await openRowMenu(page, await treeRow(page, '措辞甲'));
+    await page.getByRole('menuitem', { name: '删除', exact: true }).click();
+    await expect(dialog).toContainText('是否删除：措辞甲？');
+    await page.getByTestId('confirm-ok').click();
+    await openRowMenu(page, await treeRow(page, '措辞乙'));
+    await page.getByRole('menuitem', { name: '删除', exact: true }).click();
+    await page.getByTestId('confirm-ok').click();
+    await openSettings(page);
+    await settingsPage(page, 'trash');
+    if (isPhone(page)) await closeDrawer(page);
+    const row = page.getByTestId('trash-row').filter({ hasText: '措辞甲' }).first();
+    await row.waitFor({ timeout: 15_000 });
+    // 55: 恢复 asks first
+    await row.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '恢复' }).click();
+    await expect(dialog).toContainText('确认恢复？');
+    await expect(dialog).toContainText('确认后将恢复至原位置');
+    await expect(page.getByTestId('confirm-ok')).toHaveText('恢复');
+    await page.getByTestId('confirm-cancel').click();
+    await expect(row).toBeVisible();
+    // 56: 确认彻底删除？
+    await row.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '彻底删除' }).click();
+    await expect(dialog).toContainText('确认彻底删除？');
+    await expect(dialog).toContainText('彻底删除后，该页面及其子页面将无法恢复');
+    await expect(page.getByTestId('confirm-ok')).toHaveText('删除');
+    await page.getByTestId('confirm-cancel').click();
+    // 57: the count
+    const n = await page.getByTestId('trash-row').count();
+    await page.getByTestId('trash-empty').click();
+    await expect(dialog).toContainText('确认清空回收站？');
+    await expect(dialog).toContainText(`回收站中的 ${n} 项将被彻底删除，无法恢复`);
+    await page.getByTestId('confirm-cancel').click();
+  });
+
+  test('PR-037b 从模板新建经 core 填好占位符，创建副本叫「<标题> 副本」', async ({ page }) => {
+    await openApp(page);
+    await newBlankDoc(page, '日报 {{date}}');
+    await waitForSave(page);
+    const src = page.locator('[data-testid=tree-row][data-title="日报 {{date}}"]').first();
+    await ensureSidebar(page);
+    await openRowMenu(page, src);
+    await page.getByRole('menuitem', { name: '存为模板' }).click();
+    await expect(page.getByText(/已存为模板/).first()).toBeVisible();
+    await openRowMenu(page, src);
+    await page.getByRole('menuitem', { name: /创建副本/ }).click();
+    await expect(page.locator('[data-testid=tree-row][data-title="日报 {{date}} 副本"]')).toHaveCount(1);
+    await rootPage(page);
+    if (isPhone(page)) await closeDrawer(page);
+    await page.getByTestId('folder-new').or(page.getByTestId('phone-new')).first().click();
+    await openSubmenu(page, '从模板新建');
+    await page.getByRole('menuitem', { name: '日报 {{date}}' }).click();
+    await page.waitForURL((u) => u.pathname.startsWith('/d/'), { timeout: 15_000 });
+    // fdl_core template::fill: {{date}} is today's date in the new page's name
+    const y = String(new Date().getFullYear());
+    await expect(page.locator('.q-title-row').first()).toContainText(`日报 ${y}`);
+    await expect(page.locator('.q-title-row').first()).not.toContainText('{{');
+  });
+
   test('PR-036 「新建子文档」只给 Quiet 文档，不给 Markdown（行菜单和文档「…」）', async ({ page }) => {
     await openApp(page);
     await newBlankDoc(page, '对照 Quiet 文档');

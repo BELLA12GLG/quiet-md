@@ -2,7 +2,7 @@
 // 存为模板, copying a page's address. Each goes through the Backend and then the store's refresh.
 import type { Entry, Path } from "@quiet/backend";
 import { toast } from "@quiet/ui";
-import { t } from "@quiet/ui/i18n";
+import { getLang, t } from "@quiet/ui/i18n";
 import type { Engine } from "@quiet/core";
 import type { ShellCtx } from "./ctx";
 import type { ShellEntry } from "./backend";
@@ -260,11 +260,21 @@ export function batchToEnd(c: ShellCtx, paths: Path[], last: boolean) {
   }
 }
 
+/** What the library could not carry over in a copy (a link it could not point at the copy…): each said, as
+ *  the desktop's error toasts. */
+function warn(warnings: string[]) { for (const w of warnings) toast(w, {}, "error"); }
+
+/** 创建副本 beside the page (`Store::duplicate` in the core): a folder with all that is in it, its 正文
+ *  renamed with it, the links among the copies pointing at the copies. A backend without it: page by page. */
 export async function duplicate(c: ShellCtx, path: Path) {
   const e = c.store.entry(path);
-  if (!e || !c.engine) return;
-  // a folder with all that is in it (folders.rs `duplicate`: copy_into), a page as it is
-  const made = await copyTree(c, path, e.parent ?? rootOf(path), t("{} 副本", "{} copy", [e.title]));
+  if (!e) return;
+  const title = t("{} 副本", "{} copy", [e.title || t("未命名", "Untitled")]);
+  let made: { path: Path } | null;
+  try {
+    if (c.backend.duplicate) { const r = await c.backend.duplicate(path, title); warn(r.warnings); made = r; }
+    else made = c.engine ? await copyTree(c, path, e.parent ?? rootOf(path), title) : null;
+  } catch (err) { toast(t("无法创建副本", "Couldn't duplicate it"), { description: String((err as Error).message ?? err) }, "error"); return; }
   await c.store.refresh();
   if (made) toast(t("已创建副本", "Duplicated"), {}, "success");
 }
@@ -278,10 +288,12 @@ export function takesChildren(c: ShellCtx, path: Path): boolean {
   return e.kind === "doc";
 }
 
-/** The templates folder of a top-level folder (模板 / Templates at its top, `fdl_core::template`), made on demand. */
-export const TEMPLATE_NAMES = ["模板", "Templates"];
+/** The templates folder's names the core knows (`fdl_core::template::FOLDER_NAMES`, case aside): the menus
+ *  find it at once from the listing; making and filling it goes through the backend. */
+export const TEMPLATE_NAMES = ["模板", "Templates", "Template", "範本", "範本庫", "テンプレート", "템플릿", "Modèles", "Plantillas", "Şablonlar", "Mẫu", "القوالب"];
+const isTemplates = (title: string) => TEMPLATE_NAMES.some((n) => n.toLowerCase() === title.toLowerCase());
 export function templatesFolder(c: ShellCtx, root: Path) {
-  return c.store.children(root).find((e) => e.kind === "folder" && !e.note && TEMPLATE_NAMES.includes(e.title)) ?? null;
+  return c.store.children(root).find((e) => e.kind === "folder" && !e.note && isTemplates(e.title)) ?? null;
 }
 export function templatesOf(c: ShellCtx, root: Path) {
   const f = templatesFolder(c, root);
@@ -323,17 +335,23 @@ async function copyTree(c: ShellCtx, from: Path, parent: Path, title: string): P
 export function canSaveTemplate(c: ShellCtx, path: Path): boolean {
   const e = c.store.entry(path);
   if (!e || c.store.root(path)?.path === path) return false;
-  return !(e.kind === "folder" && TEMPLATE_NAMES.includes(e.title) && e.parent === rootOf(path));
+  return !(e.kind === "folder" && isTemplates(e.title) && !e.parent);
 }
 
 /** 存为模板: a copy in the top-level folder's 模板 folder (made the first time). */
 export async function saveTemplate(c: ShellCtx, path: Path) {
   const e = c.store.entry(path);
   if (!e) return;
-  const root = rootOf(path);
-  let f = templatesFolder(c, root);
-  if (!f) { f = await c.backend.create(root, t("模板", "Templates"), "folder"); await c.store.refresh(); }
-  const made = await copyTree(c, path, f.path, e.title || t("未命名", "Untitled"));
+  let made: { path: Path } | null = null;
+  if (c.backend.saveAsTemplate) {
+    // `Store::save_as_template`: under its own name in the templates folder, made as 模板 / Templates the first time
+    try { const r = await c.backend.saveAsTemplate(path, t("模板", "Templates")); warn(r.warnings); made = r; } catch { made = null; }
+  } else {
+    const root = rootOf(path);
+    let f = templatesFolder(c, root);
+    if (!f) { f = await c.backend.create(root, t("模板", "Templates"), "folder"); await c.store.refresh(); }
+    made = await copyTree(c, path, f.path, e.title || t("未命名", "Untitled"));
+  }
   await c.store.refresh();
   if (!made) { toast(t("存为模板失败", "Could not save as a template"), {}, "error"); return; }
   toast(t("已存为模板，在「新建 › 从模板新建」里使用", "Saved as a template: find it under New › From Template"), {}, "success");
@@ -342,7 +360,13 @@ export async function saveTemplate(c: ShellCtx, path: Path) {
 /** 从模板新建: a copy of the template in `parent`, opened. */
 export async function fromTemplate(c: ShellCtx, tpl: Path, parent: Path) {
   const e = c.store.entry(tpl);
-  const made = await copyTree(c, tpl, parent, e?.title || t("未命名", "Untitled"));
+  let made: { path: Path } | null;
+  try {
+    // `Store::from_template`: the name's and the body's placeholders filled ({{date}}, {{星期}}, {{title}}…),
+    // the weekday in Chinese when the interface is
+    if (c.backend.fromTemplate) { const r = await c.backend.fromTemplate(tpl, parent, getLang().startsWith("zh")); warn(r.warnings); made = r; }
+    else made = await copyTree(c, tpl, parent, e?.title || t("未命名", "Untitled"));
+  } catch (err) { toast(t("无法从模板新建", "Couldn't create from the template"), { description: String((err as Error).message ?? err) }, "error"); return; }
   if (!made) return;
   await c.store.refresh();
   const m = c.store.entry(made.path);
