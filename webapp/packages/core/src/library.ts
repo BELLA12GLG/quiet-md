@@ -20,6 +20,8 @@ export interface LibEntry {
   pinned: boolean;
   /** 显示引用列表 turned off for this page (its meta's `refs_hidden`). */
   refsHidden: boolean;
+  /** 阅读模式 kept for this page (its meta's `reading`). */
+  reading: boolean;
   /** Milliseconds since 1970, as every time here. */
   created: number;
   modified: number;
@@ -126,6 +128,8 @@ export class Library {
   pin(id: DocId, on: boolean): void { this.lib.setPinned(id, on) }
   /** 显示引用列表 off (the list's ×) or on again, kept in the page's meta and synced, as the desktop. */
   setRefsHidden(id: DocId, hidden: boolean): void { this.lib.setRefsHidden(id, hidden) }
+  /** 阅读模式 on or off, kept in the page's meta and synced, as the desktop's `Meta::reading`. */
+  setReading(id: DocId, on: boolean): void { this.lib.setReading(id, on) }
   /** 斜杠菜单 › 数据库 (view.rs `new_table_file`): a blank table (`name`, its columns `column 1`…) as
    *  `.assets/<uuid>.sqlite` in this library, not a page of its own; the `<datatable src>` naming it. */
   newTableAsset(name: string, column: string): string { return this.lib.newTableAsset(name, column) }

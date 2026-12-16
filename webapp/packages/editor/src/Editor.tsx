@@ -109,7 +109,6 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   /** Called after every redraw (the aside measures its anchors again). */
   const changed = useRef(new Set<() => void>());
   const readOnlyRef = useRef(!!hooks?.readOnly);
-  readOnlyRef.current = !!hooks?.readOnly;
   /** The session's generation this view last drew: one it didn't (another pane on the same session
    *  changed it, and the shell rendered this one again) redraws everything. */
   const drawnGen = useRef(session.generation());
@@ -286,11 +285,14 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   // (model::set_code_wrap; a key the engine doesn't know yet is passed over)
   const typing = liveHooks.typing, codeWrap = liveHooks.doc?.codeWrap;
   useEffect(() => { if (typing || codeWrap !== undefined) session.setTyping({ ...typing, ...(codeWrap !== undefined && { codeWrap }) } as typeof typing & {}) }, [session, typing, codeWrap]);
-  // 阅读模式: the shell's readOnly on the editable page (meta.reading)
-  const reading = !!liveHooks.readOnly;
+  // 阅读模式: the shell's (meta.reading) once it says, else switched here for the page
+  const [readingHere, setReadingHere] = useState<boolean | null>(null);
+  useEffect(() => setReadingHere(null), [liveHooks.reading]);
+  const reading = readingHere ?? !!liveHooks.reading;
+  readOnlyRef.current = !!hooks?.readOnly || reading;
   const api: EditorApi = useMemo(() => ({
     ...liveHooks,
-    reading,
+    readOnly: liveHooks.readOnly || reading, reading,
     store, session, backend, docPath, dark, look, path: docPath ?? "", t, lang,
     subscribe: (id, l) => store.subscribeBlock(id, l),
     parentOf: id => store.parents.get(id) ?? null,
@@ -861,19 +863,26 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, propsOn]);
   const modes = useModes(api, wrapRef, rootRef);
-  // 阅读模式's E: back to editing (modes.rs; ⌃⌥V / ⌃⌥E are the shell's)
+  // 阅读模式 ⌃⌥V, 编辑模式 ⌃⌥E (the shell's while the page hasn't the focus), and E alone while reading (modes.rs)
   useEffect(() => {
-    if (!reading) return;
+    if (liveHooks.readOnly) return;
+    const set = (on: boolean) => {
+      if (on === reading) return;
+      setReadingHere(on);
+      api.setReading?.(on);
+      api.toast?.(t(on ? "已切换为阅读模式" : "已切换为编辑模式"), "info");
+      if (!on) requestAnimationFrame(() => api.focus());
+    };
     const f = (e: KeyboardEvent) => {
       const wrap = wrapRef.current, a = document.activeElement;
-      if (!wrap || !(wrap.contains(a) || !a || a === document.body) || inField()) return;
-      if (e.code === "KeyE" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !e.isComposing) {
-        e.preventDefault(); api.leaveReading?.();
-      }
+      if (!wrap || !(wrap.contains(a) || ((!a || a === document.body) && reading)) || inField() || e.isComposing) return;
+      const k = e.code === "KeyV" ? "v" : e.code === "KeyE" ? "e" : "";
+      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && k) { e.preventDefault(); e.stopPropagation(); set(k === "v") }
+      else if (reading && k === "e" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); set(false) }
     };
     window.addEventListener("keydown", f, true);
     return () => window.removeEventListener("keydown", f, true);
-  }, [api, reading]);
+  }, [api, reading, liveHooks.readOnly]);
   const infoHidden = !!info?.row.hidden && !!hooks?.setInfoRow;
   const titleContent = useStableText(api, TITLE, () => <>{renderSpans(titleSpans, TITLE, undefined, api)}{!titleSpans.length && <br data-skip="" />}</>);
   const onlyEmpty = roots.length === 1 && session.block(roots[0]!).kind.t === "text" && session.block(roots[0]!).spans.length === 0;

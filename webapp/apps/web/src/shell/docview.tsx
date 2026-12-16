@@ -171,7 +171,7 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
       <div className={cn("q-scroll relative min-h-0 flex-1 overflow-y-auto", `q-width-${width}`, reading && "q-reading")} data-testid="doc-scroll">
         {err ? <div className="p-10 text-[14px] text-[var(--q-text-caption)]">{t("无法打开这篇文档", "Couldn't open this document")}: {err}</div>
           : !doc ? <div className="flex h-40 items-center justify-center"><Spinner /></div>
-          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} reading={reading} rev={rev} onChange={edited} remote={remote}
+          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited} remote={remote}
               outlineOpen={outlineOpen} onOutlineOpen={setOutlineOpen} onOutlineAvailable={setHasOutline} onCommands={onCommands} />
           : <ThumbBlockView session={doc.session} path={path} />}
       </div>
