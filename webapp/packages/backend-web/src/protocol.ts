@@ -49,7 +49,7 @@ export type FromLib = { t: "edits"; files: WireFile[] } | { t: "ack"; gen: numbe
 
 /** sync worker → page (strings are JSON, as crates/web-sync gives them). */
 export type SyncToPage =
-  | { t: "ready"; early: boolean; signed_out: boolean; user: string | null; usage: string | null; libraries: string | null; opened: string; listed: string; states: string; device: string; server: string | null }
+  | { t: "ready"; early: boolean; signed_out: boolean; user: string | null; usage: string | null; libraries: string | null; opened: string; listed: string; states: string; device: string; server: string | null; persistent: boolean }
   | { t: "status"; states: string; opened: string; listed: string; user?: string; usage?: string; libraries?: string; signed_out?: boolean }
   | { t: "state"; id: string; state: string }
   | { t: "e2ee"; unlock: string }
