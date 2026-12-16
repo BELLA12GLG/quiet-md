@@ -215,7 +215,7 @@ export function useModes(api: EditorApi, wrapRef: RefObject<HTMLDivElement | nul
 }
 
 /** The element whose scroll moves the page. */
-function scroller(el: Element): Element | null {
+export function scroller(el: Element): Element | null {
   for (let e: Element | null = el.parentElement; e; e = e.parentElement) {
     const o = getComputedStyle(e).overflowY;
     if ((o === "auto" || o === "scroll") && e.scrollHeight > e.clientHeight) return e;

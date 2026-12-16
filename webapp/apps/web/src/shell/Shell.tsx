@@ -5,7 +5,7 @@
 // browser's back walks the app's own history (store.ts). The app mounts `<Shell backend={…} />`;
 // `Editor` is L2's editor in a wrapper (EditorSlotProps), `syncPanel` L6's 同步 settings.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Toaster, TooltipProvider, cn, setLook, toast } from "@quiet/ui";
+import { Button, Toaster, TooltipProvider, cn, setLook } from "@quiet/ui";
 import { getLang, setLang, preferredLang, strings, t, useT, type Lang } from "@quiet/ui/i18n";
 import { stack } from "./fonts";
 import type { Engine } from "@quiet/core";
@@ -21,7 +21,7 @@ import { ExportMdDialog } from "./transfer";
 import { ConfirmDialog, HistoryView, InfoDialog, MoveToDialog, type Confirm } from "./overlays";
 import { ShortcutsPanel, overlayOpen } from "./shortcuts-panel";
 import { SHORTCUTS, match, type Action } from "./keys";
-import { copyMarkdown, make, routeFor } from "./actions";
+import { copyMarkdown, make, routeFor, switchReading } from "./actions";
 import { useCarry } from "./drag";
 import { Glyph } from "./glyph";
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_MIN_CONTENT } from "./prefs";
@@ -219,21 +219,14 @@ function useKeys(c: ShellCtx) {
       up: () => { const s = ref.current.store, r = s.current(); if (r?.t !== "doc" && r?.t !== "folder") return; const up = s.ancestors(r.path).at(-1); if (up) s.open(routeFor(up)); },
       copyMd: () => { const r = ref.current.store.current(); if (r?.t === "doc") void copyMarkdown(ref.current, r.path); },
       shortcuts: () => { if (!ref.current.ui.narrow) ref.current.ui.shortcuts(true); },
-      // 阅读模式 / 编辑模式 (⌃⌥V / ⌃⌥E) while the page isn't focused (in it the editor takes them, with its toast)
+      // 阅读模式 / 编辑模式 (⌃⌥V / ⌃⌥E), the page in front, focused or not
       read: () => reading(true),
       edit: () => reading(false),
       focus: () => ref.current.store.setView((v) => { v.focus = !v.focus; }),
     };
-    const reading = (on: boolean) => {
-      const c = ref.current, r = c.store.current();
-      if (r?.t !== "doc" || c.store.reading(r.path) === on) return;
-      c.store.setReading(r.path, on);
-      toast.success(on ? t("已切换为阅读模式", "Switched to reading mode") : t("已切换为编辑模式", "Switched to edit mode"));
-    };
+    const reading = (on: boolean) => { const r = ref.current.store.current(); if (r?.t === "doc") switchReading(ref.current, r.path, on); };
     const down = (e: KeyboardEvent) => {
       const c = ref.current;
-      // ⌃⌥V / ⌃⌥E in the page: the editor's
-      if ((e.target as HTMLElement | null)?.closest?.(".q-editor") && SHORTCUTS().some((g) => g.rows.some((sc) => (sc.id === "read" || sc.id === "edit") && match(e, c.store.prefs.keys[sc.id] ?? sc.keys)))) return;
       // focus.rs: Esc leaves 专注模式 too, when nothing over the page (a menu, a dialog, the editor's own) took it
       if (e.key === "Escape" && c.store.view.focus && !e.defaultPrevented && !overlayOpen()) {
         e.preventDefault(); c.store.setView((v) => { v.focus = false; }); return;
