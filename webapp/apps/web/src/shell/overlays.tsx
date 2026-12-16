@@ -96,11 +96,19 @@ export function InfoDialog({ path, close }: { path: Path | null; close(): void }
   const c = useCtx();
   const s = useShell(c.store);
   const e = s.entry(path);
-  const [stat, setStat] = useState<{ words: number; chars: number; size: number } | null>(null);
+  // docinfo.rs open_doc_info: the page saved first (the desktop flushes), then the engine's count (doc_stats, the
+  // title in it) and size (the file with its pictures and attachments); a backend without it, counted here
+  const [stat, setStat] = useState<{ words: number; chars: number; size: number; created?: number } | null>(null);
   useEffect(() => {
     if (!path || !c.engine) { setStat(null); return; }
     let live = true;
     void (async () => {
+      if (c.backend.docInfo) {
+        await c.docs.save(path);
+        const i = await c.backend.docInfo(path);
+        if (live) setStat({ words: i.words, chars: i.chars, size: i.size, created: i.created });
+        return;
+      }
       const d = c.docs.get(path);
       const o = await c.backend.open(path);
       const text = (d ? lines(d.session) : textOf(c.engine!, o.bytes, o.kind).lines).map((l) => l.text).join("\n");
@@ -108,6 +116,7 @@ export function InfoDialog({ path, close }: { path: Path | null; close(): void }
     })().catch(() => live && setStat(null));
     return () => { live = false; };
   }, [path, c]);
+  const created = stat?.created ?? e?.created;
   const size = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(2)} KB` : `${(n / 1048576).toFixed(2)} MB`;
   const tile = (label: string, value: string, big = false) => (
     <div className="flex h-10 min-w-0 items-center gap-4 rounded-[10px] bg-[var(--q-sidebar-hover)] px-4" style={{ height: big ? 44 : 40 }}>
@@ -127,7 +136,7 @@ export function InfoDialog({ path, close }: { path: Path | null; close(): void }
           </nav>}
           {!e ? null : <div className="q-scroll min-w-0 flex-1 overflow-y-auto px-6 pt-6 pb-6">
             {head(t("概览", "Overview"))}
-            <div className="grid grid-cols-2 gap-3">{tile(t("创建时间", "Created"), e.created ? new Date(e.created).toLocaleDateString(loc(), { year: "numeric", month: "long", day: "numeric" }) : "—")}{tile(t("最近修改", "Modified"), when(e.modified) || "—")}</div>
+            <div className="grid grid-cols-2 gap-3">{tile(t("创建时间", "Created"), created ? new Date(created).toLocaleDateString(loc(), { year: "numeric", month: "long", day: "numeric" }) : "—")}{tile(t("最近修改", "Modified"), when(e.modified) || "—")}</div>
             <div className="mt-6">{head(t("文档统计", "Statistics"))}</div>
             {stat ? <div className="grid grid-cols-2 gap-3">{tile(t("总字数", "Words"), String(stat.words), true)}{tile(t("总字符数", "Characters"), String(stat.chars), true)}{tile(t("大小", "Size"), size(stat.size), true)}</div> : <Spinner />}
             <div className="mt-6">{head(t("存储位置", "Location"))}</div>

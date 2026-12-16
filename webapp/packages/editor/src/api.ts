@@ -134,6 +134,10 @@ export interface EditorHooks extends OutlineHooks {
   colorPresets?(): { text: string | null; bg: string | null }[];
   /** The colours last applied, kept with the preferences (⌘⌥H); without it this browser keeps them. */
   readonly lastColors?: { get(): { text: string | null; bg: string | null } | null; set(c: { text: string | null; bg: string | null }): void };
+  /** 我的配色 changed in the colour panel (overlays.rs: kept, removed, 8 at most), written to the preferences. */
+  setColorPresets?(list: { text: string | null; bg: string | null }[]): void;
+  /** 最近使用 (custom_colors, this device's): `remember` puts a colour typed in first (remember_color, 8 at most). */
+  readonly recentColors?: { get(): readonly string[]; remember(hex: string): void };
 }
 
 /** EditorHooks.doc: what the shell's 设置 holds for the editor to draw and do (themes.rs, settings.rs). */

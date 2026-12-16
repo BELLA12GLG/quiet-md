@@ -92,6 +92,12 @@ export interface Prefs {
   imageWidth: "" | "25" | "half" | "75" | "fit";
   imageAlign: "" | "left";
   commentPane: "" | "demand";
+  /** The colour panel's (overlays.rs), this device's alone as the desktop's preferences.json keeps them:
+   *  最近使用 (custom_colors: up to 8, newest first, no twice), 我的配色 (color_presets: up to 8 pairs, ⌃⌥1–8),
+   *  the colours last put on (last_colors, ⌘⌥H). */
+  customColors: string[];
+  colorPresets: { text: string | null; bg: string | null }[];
+  lastColors: { text: string | null; bg: string | null } | null;
 }
 
 export const DEFAULTS: Prefs = {
@@ -103,6 +109,7 @@ export const DEFAULTS: Prefs = {
   spellCheck: false, recent: [], keys: {}, order: {}, outlinePinned: [],
   name: "", avatar: null, start: "last", webSearch: "google", remoteImages: true, motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last", refsHideNoAsk: false,
   vim: false, codeWrap: false, pastePlain: false, smoothCaret: false, typewriter: false, paraFocus: false, imageWidth: "", imageAlign: "", commentPane: "",
+  customColors: [], colorPresets: [], lastColors: null,
 };
 
 /** The direction an order sorts by the first time it is picked (`PageSort::default_dir`). */

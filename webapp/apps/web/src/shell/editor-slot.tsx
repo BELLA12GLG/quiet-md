@@ -2,10 +2,10 @@
 // hooks — page links open in the shell, titles and glyphs come from its entries, toasts are its own.
 // The app passes `Editor={EditorSlot}` to `<Shell>`.
 import { useMemo, useRef } from "react";
-import { Editor, type DocPrefs, registerAside, registerBlock, registerCommand, registerCommenter, registerPageEnd, registerFormatTool, registerHighlighter, registerInline, registerKeyHandler, registerMarkClass, type EditorHooks } from "@quiet/editor";
+import { Editor, type DocPrefs, type InfoRow, registerAside, registerBlock, registerCommand, registerCommenter, registerPageEnd, registerFormatTool, registerHighlighter, registerInline, registerKeyHandler, registerMarkClass, type EditorHooks } from "@quiet/editor";
 import { install } from "@quiet/blocks";
 import { installLater } from "./lazy";
-import type { Engine } from "@quiet/core";
+import { rememberColor, type Engine } from "@quiet/core";
 import { getLang } from "@quiet/ui/i18n";
 import { toast } from "@quiet/ui";
 import { useCtx, type EditorSlotProps } from "./ctx";
@@ -36,6 +36,8 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
   const md = s.entry(path)?.kind === "md";
   const refsHidden = !!s.entry(path)?.refsHidden;
   const reading = s.reading(path);
+  // the 文档信息 row and the colour panel read these when drawn: a change gives the editor new hooks
+  const infoKey = JSON.stringify([s.entry(path)?.infoRow, s.entry(path)?.modified, s.prefs.colorPresets, s.prefs.customColors, s.prefs.lastColors]);
   // setPrefs changes prefs in place: the typing helpers compared by value
   const typingKey = JSON.stringify(s.prefs.typing);
   // 设置 › 外观 › 文档 and 编辑, the editor's DocPrefs (compared by value too)
@@ -53,6 +55,20 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
     // 阅读模式 (modes.rs, the page's meta.reading): in the page the editor takes ⌃⌥V / ⌃⌥E and E, with its toast
     reading,
     setReading: (on) => s.setReading(path, on),
+    // 文档信息's row under the title (reading.rs info_parts): created from the front matter (the open page's own,
+    // with what isn't saved yet) else the library's, modified the file's; what it shows, the page's meta (Entry.infoRow)
+    docInfo: () => {
+      const e = s.entry(path);
+      if (!e) return null;
+      const fm = session.stats?.().created ?? null;
+      return { created: fm ?? Math.floor(e.created / 1000), modified: Math.floor(e.modified / 1000), row: e.infoRow ?? { hidden: false, created: false, modified: true } };
+    },
+    ...(c.backend.setInfoRow ? { setInfoRow: (row: InfoRow) => void c.backend.setInfoRow!(path, row).then(() => s.refresh(), () => {}) } : {}),
+    // the colour panel's, this device's preferences (overlays.rs; preferences.json on the desktop)
+    colorPresets: () => s.prefs.colorPresets,
+    setColorPresets: (list) => s.setPrefs((p) => { p.colorPresets = list.slice(0, 8); }),
+    lastColors: { get: () => s.prefs.lastColors, set: (v) => s.setPrefs((p) => { p.lastColors = v; }) },
+    recentColors: { get: () => s.prefs.customColors, remember: (hex) => s.setPrefs((p) => { p.customColors = rememberColor(p.customColors, hex); }) },
     // Vim's window keys (vim.rs view_cmd): ⌃O / ⌃I, Space b, Space e, Space ?
     vimView: (v) => {
       const k = cur.current;
@@ -113,7 +129,7 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
       const w = (cur.current.engine ?? cur.current.docs.engineNow) as (Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } }) | null;
       return w?.wasm ? w.wasm.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;
     },
-  }), [s, path, root, s.prefs.name, typingKey, docKey, s.prefs.outline, pinned, md, refsHidden, reading, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands]);
+  }), [s, path, root, s.prefs.name, typingKey, docKey, s.prefs.outline, pinned, md, refsHidden, reading, infoKey, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands]);
   const lang = getLang() === "zh" ? "zh-CN" : getLang();
   // The same element while nothing it shows changed: the shell renders afresh on every store change
   // (a title typed changes the store on each key), and a render of the editor from above writes its
