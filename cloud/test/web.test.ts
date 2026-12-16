@@ -66,6 +66,14 @@ describe("web", () => {
     expect((await get("/nope")).status).toBe(404);
   });
 
+  it("says which site it is, for the web client's 测试环境 strip", async () => {
+    for (const e of ["staging", "dev", "prod"]) {
+      const r = await get("/auth/environment", undefined, webEnv({ ENVIRONMENT: e }));
+      expect(r.headers.get("Cache-Control")).toBe("no-store");
+      expect(await r.json()).toEqual({ environment: e });
+    }
+  });
+
   it("says so while Google sign-in isn't set up, and starts it with PKCE once it is", async () => {
     expect(await (await get("/?next=%2Fsettings%2Faccount")).text()).toContain("available yet");
     let r = await get("/auth/google");

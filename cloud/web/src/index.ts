@@ -112,6 +112,9 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (p === "/auth/email" && m === "GET") return emailForm(url);
   if (p === "/auth/email" && m === "POST") return emailSend(req, env);
   if (p === "/auth/email/verify" && m === "POST") return emailVerify(req, env);
+  // Which site this is (staging, dev or prod): the web client puts 测试环境's strip on the test ones, whose
+  // accounts are apart from app.quiet.md's. Under /auth so the next-staging preview passes it on too.
+  if (p === "/auth/environment" && m === "GET") return new Response(JSON.stringify({ environment: env.ENVIRONMENT }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
   if (p === "/auth/test" && m === "POST" && (env.ENVIRONMENT === "staging" || env.ENVIRONMENT === "dev")) return testSignIn(req, env);
   if (p === "/auth/sign-out" && m === "POST") return signOut(req, env);
   // The new web client (WEB_NEXT): every other page of the site, its files and its service worker.
