@@ -212,17 +212,22 @@ test.describe('同步和 E2EE (SY)', () => {
 
   test('SY-010 E2EE 端到端加密：查看加密状态与恢复码', async ({ page }) => {
     test.setTimeout(90_000);
+    // staging is opt-in since 12-16 (as prod): an account is encrypted only once a device sets it up, so the
+    // quiet CLI (cliDevice: `sync e2ee setup`) opts this one in first, as the desktop's 设置端到端加密 would
     await openApp(page);
-    needsSignIn(page);
-    await signIn(page, freshEmail('sy10'));
-    await openSyncSettings(page);
-    const link = page.getByTestId('sync-go-e2ee');
-    // the web client holds no keys of its own first: its page says what E2EE is and which folders are
-    // encrypted; the recovery code and the devices are the app's (e2ee.rs, its web status)
-    test.skip(!(await link.isVisible().catch(() => false)), '这个账号没开端到端加密');
-    await link.click();
-    await expect(page.getByTestId('sync-e2ee-about')).toBeVisible();
-    await expect(page.getByTestId('e2ee-state')).toBeVisible();
+    const email = freshEmail('sy10');
+    const desk = await cliDevice(page, email);
+    try {
+      await signIn(page, email);
+      await openSyncSettings(page);
+      const link = page.getByTestId('sync-go-e2ee');
+      // the web client holds no keys of its own first: its page says what E2EE is and which folders are
+      // encrypted; the recovery code and the devices are the app's (e2ee.rs, its web status)
+      await expect(link).toBeVisible({ timeout: 30_000 });
+      await link.click();
+      await expect(page.getByTestId('sync-e2ee-about')).toBeVisible();
+      await expect(page.getByTestId('e2ee-state')).toBeVisible();
+    } finally { desk.done(); }
   });
 
   test('SY-011 E2EE 新设备配对：4 位 SAS 验证码确认与 180 秒超时', async ({ page }) => {
