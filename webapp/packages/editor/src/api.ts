@@ -107,8 +107,11 @@ export interface EditorHooks extends OutlineHooks {
   readonly user?: string;
   focusComment?(id: string | null): void;
   readonly readOnly?: boolean;
-  /** 阅读模式 (modes.rs, the page's meta.reading): read, not typed into; ⌃⌥V / ⌃⌥E and E switch it, through
-   *  `setReading` (the shell keeps it, with the toast's 已切换为阅读模式 the editor shows). */
+  /** 阅读模式 is `readOnly` in the editable page (the shell's, ⌃⌥V / ⌃⌥E, meta.reading): read, selected, copied
+   *  and commented, not typed into. Its E (modes.rs STANDARD 阅读模式切回编辑): the shell turns it off for this page. */
+  leaveReading?(): void;
+  /** 阅读模式 kept by the shell (meta.reading) and switched by the editor (⌃⌥V / ⌃⌥E and E with the page's focus,
+   *  its toasts): `setReading` tells it. With `leaveReading` instead, the shell switches and the editor only reads. */
   readonly reading?: boolean;
   setReading?(on: boolean): void;
   toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }, description?: string): void;
