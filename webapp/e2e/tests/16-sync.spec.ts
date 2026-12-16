@@ -90,7 +90,8 @@ test.describe('同步和 E2EE (SY)', () => {
 
   test('SY-006 并发编辑同段冲突：B 离线改的保留，两边各有一条记录', async ({ page, browser }) => {
     // web-sync tests.rs an_offline_edit_between_two_browsers_keeps_a_record, in two browsers: B keeps its
-    // offline edit and has A's in a record; A is told its change was overwritten (reverse: 知道了 / 恢复我的)
+    // offline edit and has A's in a record; A is told its change was overwritten (reverse: 知道了 / 恢复我的).
+    // Two browsers of one kind have one device name: told apart all the same (31354b39, 83aee4ef)
     test.setTimeout(240_000);
     await openApp(page);
     needsSignIn(page);
@@ -140,6 +141,11 @@ test.describe('同步和 E2EE (SY)', () => {
     const ra = await records(page);
     await expect(ra.getByTestId('conflict-mine')).toHaveText('知道了');
     await expect(ra.getByTestId('conflict-theirs')).toHaveText('恢复我的');
+    // the other side's version in B's record is A's: 用 <A> 的 puts it in the file
+    await rb.getByTestId('conflict-theirs').click();
+    await expect(b.getByTestId('conflict-row')).toHaveCount(0, { timeout: 15_000 });
+    await openCloudDoc(b, '冲突夹', '冲突文档');
+    await expect(bBody).toContainText('A 在线改', { timeout: 15_000 });
     await b.context().close();
   });
 
