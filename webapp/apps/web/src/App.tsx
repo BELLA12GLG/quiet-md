@@ -33,7 +33,8 @@ export function App({ backend }: { backend: WebBackend }) {
   const page = path === SIGN_IN
     ? <SignIn backend={backend} onSkip={() => go("/")} onServer={() => go("/settings/sync")} />
     : <Shell backend={backend} Editor={EditorSlot} FileView={FileSlot} syncPanel={<SyncSettings backend={backend} onSignIn={() => go(`${SIGN_IN}?with=email`)} onOpen={open} />} onStore={onStore} />;
-  if (!test) return page;
-  // a test site: its strip on top, the page (the shell's h-dvh made the rest) under it
-  return <div className="flex h-dvh flex-col"><EnvBanner /><div className="relative min-h-0 flex-1 overflow-auto [&_.q-shell]:h-full">{page}</div></div>;
+  // a test site: its strip on top, the page (the shell's h-dvh made the rest) under it. The same elements
+  // either way (contents where there is no strip), so the strip coming in doesn't mount the shell again
+  return <div className={test ? "flex h-dvh flex-col" : "contents"}>{test && <EnvBanner />}
+    <div className={test ? "relative min-h-0 flex-1 overflow-auto [&_.q-shell]:h-full" : "contents"}>{page}</div></div>;
 }

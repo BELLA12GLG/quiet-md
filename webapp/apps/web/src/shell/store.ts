@@ -113,7 +113,7 @@ export class ShellStore {
       pane.tabs = [tab]; pane.active = tab.id;
     }
     const first = routeOf(tab);
-    if (this.browser) {
+    if (this.browser && !this.disposed) {
       // A guard entry under the app's first page: going back onto it comes forward again, so the
       // browser's back button never leaves the app.
       history.replaceState({ quiet: "guard", idx: 0 }, "", url);
@@ -527,7 +527,10 @@ export class ShellStore {
     this.emit();
   };
 
-  dispose() { if (this.browser) removeEventListener("popstate", this.onPop); }
+  /** Let go of while it started (the shell mounted again): it takes no part in the browser's history, else
+   *  its listener, with a stack of two steps, reads every later step as an address typed and opens it again. */
+  private disposed = false;
+  dispose() { this.disposed = true; if (this.browser) removeEventListener("popstate", this.onPop); }
   key(r: Route) { return routeKey(r); }
 }
 

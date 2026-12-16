@@ -234,6 +234,18 @@ test.describe('标签页和分屏 (TS)', () => {
     await expect(page.locator('.q-title').first()).toContainText('书写：文字、列表与高亮块');
   });
 
+  test('TS-016b 测试环境横条出现后，后退/前进照常（横条不让外壳重挂、旧的历史监听不留）', async ({ page }) => {
+    await page.route('**/auth/environment', (r) => r.fulfill({ contentType: 'application/json', body: '{"environment":"staging"}' }));
+    await openApp(page);
+    await expect(page.getByTestId('env-banner')).toBeVisible();
+    await openDoc(page, '欢迎使用 Quiet');
+    await openDoc(page, '书写：文字、列表与高亮块');
+    await page.goBack();
+    await expect(page.locator('.q-title').first()).toContainText('欢迎使用 Quiet');
+    await page.goForward();
+    await expect(page.locator('.q-title').first()).toContainText('书写：文字、列表与高亮块');
+  });
+
   test('TS-017 重启/刷新后恢复上次打开的标签页与分屏布局', async ({ page }) => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
     await openApp(page);
