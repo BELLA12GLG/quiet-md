@@ -6,6 +6,8 @@ import type { Docs } from "./docs";
 import type { ShellBackend } from "./backend";
 
 export interface ShellUi {
+  /** 快捷键 (⌘/, docmenu.rs): the drawer of them. */
+  shortcuts(open: boolean): void;
   /** 搜索 (⌘J) and 快速打开. */
   search(open: boolean, query?: string): void;
   /** A phone's drawer. */

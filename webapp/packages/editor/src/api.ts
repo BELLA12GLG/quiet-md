@@ -182,4 +182,8 @@ export interface EditorCommands {
   /** Scroll to a block and put the caret there: a number is its place in the page (for_each_block order, as
    *  反向引用's lines and search hits give it), a string its id. The shell calls it for a route's `?block=`. */
   reveal(block: number | string): void;
+  /** 页面设置 › 全文首行缩进 (docmenu.rs IndentAll, the editor's indent_all_paragraphs). */
+  indentAll?(): void;
+  /** 视图 › 标记阅读位置 (editor::place mark_place): the page's own button goes back to it. */
+  markPlace?(): void;
 }

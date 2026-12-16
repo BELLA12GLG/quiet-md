@@ -92,3 +92,6 @@ body[data-carrying], body[data-carrying] * { cursor: grabbing !important; user-s
 .q-width-standard { --q-page-max: 820px; }
 .q-width-wide { --q-page-max: 1080px; }
 .q-width-full { --q-page-max: none; }
+
+/* 专注模式 (focus.rs): the page alone; the tab strip and the page's bar go (the strip on top brings 退出) */
+.q-shell[data-focus] [data-testid="tab-strip"], .q-shell[data-focus] [data-testid="top-bar"] { display: none; }
