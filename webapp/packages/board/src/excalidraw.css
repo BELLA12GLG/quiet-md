@@ -116,7 +116,7 @@
 .qb-zoom button.qb-zoom-reset { min-width: 52px; padding: 0 6px; }
 .qb-zoom button:hover:not(:disabled) { background: var(--button-hover-bg); }
 .qb-zoom button:disabled { opacity: .5; cursor: default; }
-.qb-zoom .qb-icon { width: 16px; height: 16px; }
+.qb-zoom .qb-board-icon { width: 16px; height: 16px; }
 
 /* menus and popovers: the design system's popover (one ring, a soft drop, rounded-md) */
 .qb-excalidraw .excalidraw .dropdown-menu .dropdown-menu-container,

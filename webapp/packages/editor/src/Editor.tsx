@@ -25,6 +25,10 @@ import { EmojiPicker } from "./overlays/EmojiPicker";
 import { MentionPanel, docMatches, mentionQuery, type MentionState } from "./overlays/Mention";
 import { CoverPanel, DocCover, useCover } from "./cover";
 import { RefsList } from "./refs";
+import { docVars, themeType } from "./prefs";
+import { InfoLine, shownAgain, useDocInfo } from "./info";
+import { VimBadge, useModes } from "./modes";
+import { PropsPanel } from "./props";
 import { FindBar } from "./overlays/Find";
 import { textElOf } from "./input/dom";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
@@ -269,8 +273,10 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     return out as EditorHooks;
   }, [hookSig]);
   // the typing helpers into this page's engine session: on opening it, and as 设置 › 编辑 changes them
-  const typing = liveHooks.typing;
-  useEffect(() => { if (typing) session.setTyping(typing) }, [session, typing]);
+  // 代码块自动换行 (设置 › 编辑) with them: the engine makes new and pasted code blocks wrapped
+  // (model::set_code_wrap; a key the engine doesn't know yet is passed over)
+  const typing = liveHooks.typing, codeWrap = liveHooks.doc?.codeWrap;
+  useEffect(() => { if (typing || codeWrap !== undefined) session.setTyping({ ...typing, ...(codeWrap !== undefined && { codeWrap }) } as typeof typing & {}) }, [session, typing, codeWrap]);
   const api: EditorApi = useMemo(() => ({
     ...liveHooks,
     store, session, backend, docPath, dark, look, path: docPath ?? "", t, lang,
@@ -814,6 +820,15 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const roots = session.roots();
   const cover = useCover(api);
   const titleSpans = session.title();
+  // 外观 › 文档 over the look's own type (prefs.ts); 标题 隐藏 leaves out a title with text while the caret
+  // is elsewhere (render.rs title_hidden)
+  const doc = hooks?.doc;
+  const docStyle = useMemo(() => docVars(doc, themeType(look)), [doc, look]);
+  const inTitle = useSyncExternalStore(l => store.subscribeSelection(l), () => session.selection().head.block === TITLE);
+  const titleHidden = doc?.title === "hidden" && titleSpans.length > 0 && !inTitle;
+  const [info, setInfoRow] = useDocInfo(api, changed.current);
+  const modes = useModes(api, wrapRef, rootRef);
+  const infoHidden = !!info?.row.hidden && !!hooks?.setInfoRow;
   const titleContent = useStableText(api, TITLE, () => <>{renderSpans(titleSpans, TITLE, undefined, api)}{!titleSpans.length && <br data-skip="" />}</>);
   const onlyEmpty = roots.length === 1 && session.block(roots[0]!).kind.t === "text" && session.block(roots[0]!).spans.length === 0;
   const hb = hover ? (() => { try { return session.block(hover.id) } catch { return null } })() : null;
@@ -821,7 +836,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
   return (
     <Ctx.Provider value={api}>
-      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onPointerDown={onPointerDownWrap} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
+      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""}${modes.typewriter && !api.readOnly ? " q-typewriter" : ""}${modes.paraFocus && !api.readOnly ? " q-paraf" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} data-scaled={docStyle["--q-k"] ? "" : undefined} style={{ ...docStyle, ...(room ? { paddingRight: room } : null) } as React.CSSProperties} onPointerDown={onPointerDownWrap} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
         {find && <FindBar api={api} replace={find.replace} nonce={find.nonce} changed={changed.current} exec={exec} onClose={() => setFind(null)} />}
         <DocCover api={api} />
         {marqueeBox && <div className="q-marquee" style={marqueeBox} />}
@@ -833,11 +848,12 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
           onDragOver={onDragOver} onDragLeave={() => setFileOver(false)} onDrop={onDrop}>
           <div className="q-header">
             {/* 添加图标 on hover (cover.rs header_entries); a Markdown file has none */}
-            {!api.readOnly && !api.markdown && (!session.icon() || !cover) && <div className="q-header-entries" contentEditable={false} data-on={coverPick ? "" : undefined}>
+            {!api.readOnly && !api.markdown && (!session.icon() || !cover || infoHidden) && <div className="q-header-entries" contentEditable={false} data-on={coverPick ? "" : undefined}>
               {!session.icon() && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={addIcon}><Icon name="smile-plus" size={16} />{t("添加图标")}</Button>}
               {!cover && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={e => { const el = e.currentTarget; setCoverPick(p => p ? null : el) }}><Icon name="image" size={16} />{t("添加封面")}</Button>}
+              {infoHidden && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={() => setInfoRow(shownAgain(info!.row))}><Icon name="doc-info" size={16} />{t("展示文档信息")}</Button>}
             </div>}
-            <div className="q-title-row" data-block={TITLE}>
+            <div className="q-title-row" data-block={TITLE} data-hidden={titleHidden || undefined}>
               {session.icon() && (api.readOnly
                 ? <span className="q-icon" contentEditable={false}>{session.icon()}</span>
                 : <Tip label={t("更换图标")} side="top"><span className="q-icon" contentEditable={false} data-open={emoji?.target === null || undefined}
@@ -846,12 +862,15 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
                 {titleContent}
               </div>
             </div>
+            <InfoLine api={api} info={info} set={setInfoRow} />
+            <PropsPanel api={api} />
           </div>
           <BlockList key={rootKey} ids={roots} depth={0} />
           {PageEnd && <PageEnd editor={api} />}
           <RefsList api={api} changed={changed.current} />
         </div>
         </TextMenu>
+        <VimBadge vim={modes.vim} />
         {hover && !drag && (hover.empty
           ? <button type="button" className="q-plus" style={{ left: hover.left, top: hover.top }} aria-label={t("插入")} onMouseDown={e => e.preventDefault()} onClick={e => {
               api.caretTo({ block: hover.id, offset: 0 });

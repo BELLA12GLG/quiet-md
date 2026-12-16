@@ -18,6 +18,8 @@ export interface BlockHost {
   readonly backend: Backend | null;
   /** The open document's path (for `assetUrl`, `putAsset`). */
   readonly path: string;
+  /** 设置 › 外观 › 文档 as the editor has it (EditorHooks.doc): 评论栏 "demand" opens the pane when needed. */
+  readonly doc?: { readonly commentPane?: "" | "demand" };
   /** Run an op through the editor's store (redraws what it changed). */
   exec(op: BlocksOp): Change;
   /** Subscribe to a block's redraws (`store.subscribeBlock`). */
