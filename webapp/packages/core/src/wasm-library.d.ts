@@ -43,6 +43,14 @@ export class Library {
      */
     static open(root: string, settings: string): Library;
     /**
+     * JSON `[[tag, …], …]`: each page's tags.
+     */
+    pageTags(): string;
+    /**
+     * A chip of the 标签 line picked (`search::pick_tag`): the field's next text.
+     */
+    static pickTag(raw: string, tag: string): string;
+    /**
      * `order`: JSON `[[id, key | null], …]`; JSON `[[id, key], …]` back.
      */
     static pinKeysFor(order: string): string;
@@ -50,6 +58,7 @@ export class Library {
      * `keys`: JSON `[key | null, …]`, the pins' in 置顶's order.
      */
     static pinTopKey(keys: string): string;
+    propKeys(): string[];
     purge(id: string): void;
     rename(id: string, title: string): void;
     restoreVersion(id: string, name: string): string;
@@ -57,7 +66,11 @@ export class Library {
     saveAsTemplate(id: string, folder_name: string): string;
     saveDoc(id: string, docxml: string): string;
     saveVersion(id: string): boolean;
-    search(q: string, limit: number): string;
+    /**
+     * `options`: JSON `{ case?, word?, titleOnly?, propKeys? }` ("" for none).
+     */
+    search(q: string, limit: number, options: string): string;
+    setFolderPinned(id: string, on: boolean): void;
     setHistoryLimit(n: number): number;
     setInfoRow(id: string, hidden: boolean, created: boolean, modified: boolean): void;
     setKeepsHistory(on: boolean): void;
@@ -70,6 +83,15 @@ export class Library {
      * A new page's name when it has no title, in the interface's language (every library in this Worker).
      */
     static setUntitled(name: string): void;
+    /**
+     * `pages`: JSON, every searched library's `pageTags` together.
+     */
+    static tagCounts(pages: string): string;
+    static tagLine(pages: string, raw: string): string;
+    /**
+     * The tag being typed at the end of the field (`#读`, `tag:读`), for Tab: null when none.
+     */
+    static tagPrefix(raw: string): string | undefined;
     /**
      * "" when there is none (and `make` is "").
      */
@@ -170,8 +192,11 @@ export interface InitOutput {
     readonly library_newTableAsset: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_open: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_openDoc: (a: number, b: number, c: number, d: number) => void;
+    readonly library_pageTags: (a: number, b: number) => void;
+    readonly library_pickTag: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_pinKeysFor: (a: number, b: number, c: number) => void;
     readonly library_pinTopKey: (a: number, b: number, c: number) => void;
+    readonly library_propKeys: (a: number, b: number) => void;
     readonly library_purge: (a: number, b: number, c: number, d: number) => void;
     readonly library_rename: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_restore: (a: number, b: number, c: number, d: number) => void;
@@ -179,7 +204,8 @@ export interface InitOutput {
     readonly library_saveAsTemplate: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_saveDoc: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_saveVersion: (a: number, b: number, c: number, d: number) => void;
-    readonly library_search: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_search: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly library_setFolderPinned: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_setHistoryLimit: (a: number, b: number, c: number) => void;
     readonly library_setInfoRow: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly library_setKeepsHistory: (a: number, b: number, c: number) => void;
@@ -189,6 +215,9 @@ export interface InitOutput {
     readonly library_setReading: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_setRefsHidden: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_setUntitled: (a: number, b: number) => void;
+    readonly library_tagCounts: (a: number, b: number, c: number) => void;
+    readonly library_tagLine: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_tagPrefix: (a: number, b: number, c: number) => void;
     readonly library_templates: (a: number, b: number) => void;
     readonly library_templatesFolder: (a: number, b: number, c: number, d: number) => void;
     readonly library_trash: (a: number, b: number, c: number, d: number) => void;

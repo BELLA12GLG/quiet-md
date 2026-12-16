@@ -25,6 +25,8 @@ mod lib {
 use super::*;
 use js_sys::Uint8Array;
 use std::path::Path;
+/// JSON `[[tag, …], …]` (pages' tags) in.
+fn tags_of(pages: &str) -> Result<Vec<Vec<String>>, JsError> { serde_json::from_str(pages).map_err(|e| js(e.to_string())) }
 
 #[wasm_bindgen(js_name = Library)]
 pub struct WasmLibrary(Library);
@@ -38,7 +40,27 @@ impl WasmLibrary {
         Ok(WasmLibrary(Library::open(root).map_err(js)?))
     }
     pub fn list(&mut self) -> String { self.0.list().to_string() }
-    pub fn search(&mut self, q: &str, limit: u32) -> String { self.0.search(q, limit as usize).to_string() }
+    /// `options`: JSON `{ case?, word?, titleOnly?, propKeys? }` ("" for none).
+    pub fn search(&mut self, q: &str, limit: u32, options: &str) -> String {
+        let o: serde_json::Value = serde_json::from_str(options).unwrap_or_default();
+        self.0.search(q, limit as usize, &o).to_string()
+    }
+    #[wasm_bindgen(js_name = propKeys)]
+    pub fn prop_keys(&mut self) -> Vec<String> { self.0.prop_keys() }
+    /// JSON `[[tag, …], …]`: each page's tags.
+    #[wasm_bindgen(js_name = pageTags)]
+    pub fn page_tags(&mut self) -> String { serde_json::Value::from(self.0.page_tags()).to_string() }
+    /// `pages`: JSON, every searched library's `pageTags` together.
+    #[wasm_bindgen(js_name = tagCounts)]
+    pub fn tag_counts(pages: &str) -> Result<String, JsError> { Ok(Library::tag_counts(&tags_of(pages)?).to_string()) }
+    #[wasm_bindgen(js_name = tagLine)]
+    pub fn tag_line(pages: &str, raw: &str) -> Result<String, JsError> { Ok(Library::tag_line(&tags_of(pages)?, raw).to_string()) }
+    /// A chip of the 标签 line picked (`search::pick_tag`): the field's next text.
+    #[wasm_bindgen(js_name = pickTag)]
+    pub fn pick_tag(raw: &str, tag: &str) -> String { fdl_core::search::pick_tag(raw, tag) }
+    /// The tag being typed at the end of the field (`#读`, `tag:读`), for Tab: null when none.
+    #[wasm_bindgen(js_name = tagPrefix)]
+    pub fn tag_prefix(raw: &str) -> Option<String> { fdl_core::search::tag_prefix(raw).map(str::to_string) }
     #[wasm_bindgen(js_name = keepsHistory)]
     pub fn keeps_history(&self) -> bool { self.0.keeps_history() }
     #[wasm_bindgen(js_name = setKeepsHistory)]
@@ -85,6 +107,8 @@ impl WasmLibrary {
     /// A new page's name when it has no title, in the interface's language (every library in this Worker).
     #[wasm_bindgen(js_name = setUntitled)]
     pub fn set_untitled(name: &str) { Library::set_untitled(name) }
+    #[wasm_bindgen(js_name = setFolderPinned)]
+    pub fn set_folder_pinned(&mut self, id: &str, on: bool) -> Result<(), JsError> { self.0.set_folder_pinned(id, on).map_err(js) }
     #[wasm_bindgen(js_name = setPinned)]
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), JsError> { self.0.set_pinned(id, on).map_err(js) }
     #[wasm_bindgen(js_name = setPinKey)]
@@ -238,6 +262,9 @@ impl DocSession {
     pub fn docxml(&self) -> String { self.0.docxml() }
     pub fn saved(&mut self, xml: &str) -> Result<(), JsError> { self.0.saved(xml).map_err(js) }
     pub fn stats(&self) -> String { self.0.stats().to_string() }
+    /// A 搜索 hit's place: `line` "" for the first hit of `term`.
+    #[wasm_bindgen(js_name = bodyHit)]
+    pub fn body_hit(&self, term: &str, line: &str, nth: u32) -> String { self.0.body_hit(term, (!line.is_empty()).then_some(line), nth as usize).to_string() }
     pub fn receive(&mut self, bytes: &[u8]) -> Result<String, JsError> { self.0.receive(bytes).map(|c| c.to_string()).map_err(js) }
     #[wasm_bindgen(js_name = setTyping)]
     pub fn set_typing(&mut self, json: &str) { if let Ok(v) = serde_json::from_str(json) { self.0.set_typing(&v) } }

@@ -667,6 +667,17 @@ impl Session {
         json!({ "words": fdl_core::doc_stats::word_count(&text), "chars": fdl_core::doc_stats::char_count(&text), "created": (made > 0).then_some(made) })
     }
 
+    /// A 搜索 hit opened (search.rs `pick_search`, the editor's `reveal_body_hit`): where `term` is in the
+    /// body, the `nth` on the lines reading `line` when given (a hit's `anchor`), else the first; a
+    /// block and its UTF-16 range to select and scroll to. null: not in the text (a 画板, a 数据库).
+    pub fn body_hit(&self, term: &str, line: Option<&str>, nth: usize) -> Value {
+        let hit = match line { Some(l) => fdl_core::search::body_hit_on(&self.core, term, l, nth), None => fdl_core::search::first_body_hit(&self.core, term) };
+        hit.map_or(Value::Null, |(id, r)| {
+            let t = self.text(id).unwrap_or_default();
+            json!({ "block": id.0, "start": to16(t, r.start), "end": to16(t, r.end) })
+        })
+    }
+
     /// The document as DocxXML whatever its file is (the library's save path takes it so).
     pub fn docxml(&self) -> String { fdl_core::docxml::serialize(&self.core.doc) }
 

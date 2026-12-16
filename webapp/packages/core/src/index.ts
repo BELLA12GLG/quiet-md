@@ -281,6 +281,10 @@ export interface DocSession {
   /** 文档信息's counts as the page stands, unsaved edits too: 字数 / 字符数 (the title counted, as the
    *  desktop's), and the creation time its front matter gives (seconds; null: the library's record). */
   stats?(): { words: number; chars: number; created: number | null };
+  /** A 搜索 hit opened (the desktop's `reveal_body_hit`): where `term` is in the body — the `nth` on the lines
+   *  reading `line` (a hit's `anchor` from the library's search), else the first — to select and scroll
+   *  to (UTF-16 offsets in the block's text). null: not in the text. */
+  bodyHit?(term: string, line?: string | null, nth?: number): { block: number; start: number; end: number } | null;
   /** Another device's (or the sync's) version arrived: three-way merged in by the core. */
   receive(bytes: Uint8Array): Change;
   dispose(): void;

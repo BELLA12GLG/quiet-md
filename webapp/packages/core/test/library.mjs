@@ -245,6 +245,31 @@ console.log("library: reorder / move across top-level folders / saveVersion / un
   console.log("library: pin order pass");
 }
 
+// 搜索 as the desktop's (fdl_core::search), 标签, 在文件夹内置顶
+{
+  const l = Library.open("/search");
+  const a = l.create("doc", "苹果笔记"), b = l.create("md", "Notes");
+  l.saveDoc(b, "<title>Notes</title><properties><property name=\"tags\" type=\"list\"><item>读书/科幻</item></property></properties><p>一个苹果</p><p>x</p><p>big 苹果</p>");
+  const h = l.search("苹果");
+  assert.deepEqual(h.map((x) => [x.id, x.in]), [[a, "title"], [b, "body"]]);
+  assert.deepEqual(h[1].hits[0], [2, 4], "the summary runs on: big 苹果 is lit too");
+  assert.equal(h[1].lines[0].text, "big 苹果");
+  assert.deepEqual(h[1].lines[0].anchor, { term: "苹果", line: "big 苹果", nth: 0 });
+  assert.equal(l.search("苹果", 50, { titleOnly: true }).length, 1);
+  assert.equal(l.search("#读书")[0].id, b);
+  const pages = l.pageTags();
+  assert.deepEqual(Library.tagCounts(pages), [{ tag: "读书/科幻", count: 1 }]);
+  assert.equal(Library.tagLine(pages, "").chips[0].tag, "读书");
+  assert.equal(Library.tagLine(pages, "#科").chips[0].tag, "读书/科幻");
+  assert.equal(Library.tagPrefix("#科"), "科");
+  assert.equal(Library.tagPrefix("科 "), null);
+  assert.equal(Library.pickTag("#科", "读书/科幻"), "tag:读书/科幻 ");
+  assert.deepEqual(l.propKeys(), ["tags"]);
+  l.setFolderPinned(a, true);
+  assert.equal(l.list().find((e) => e.id === a).folderPinned, true);
+  console.log("library: search / tags / folderPinned pass");
+}
+
 // 斜杠菜单 › 数据库: a blank table in the assets, not a page
 {
   const t = Library.open("/tableasset");

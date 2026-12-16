@@ -8,6 +8,10 @@ export class DocSession {
     free(): void;
     [Symbol.dispose](): void;
     block(id: number): string;
+    /**
+     * A 搜索 hit's place: `line` "" for the first hit of `term`.
+     */
+    bodyHit(term: string, line: string, nth: number): string;
     copy(): string;
     cover(): string;
     docxml(): string;
@@ -152,6 +156,7 @@ export interface InitOutput {
     readonly colorPalette: (a: number) => void;
     readonly customColor: (a: number, b: number, c: number) => void;
     readonly docsession_block: (a: number, b: number, c: number) => void;
+    readonly docsession_bodyHit: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly docsession_copy: (a: number, b: number) => void;
     readonly docsession_cover: (a: number, b: number) => void;
     readonly docsession_docxml: (a: number, b: number) => void;
