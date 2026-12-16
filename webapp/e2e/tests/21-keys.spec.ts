@@ -153,11 +153,10 @@ test.describe('快捷键 (KP)', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('search-dialog')).toHaveCount(0);
     // kept after a reload; 全部恢复默认 brings ⌘J and ⌘, back
-    await page.reload();
-    // the app up again before 设置 is looked for (ahead of it the helper would press ⌘,: 搜索文档's now)
-    await page.getByText('欢迎使用 Quiet').first().waitFor({ timeout: 30_000 });
-    await openSettings(page);
-    await settingsPage(page, 'shortcuts');
+    // by its address (routes.ts /settings/<page>): signed out on a wider window the helper's way in is ⌘,,
+    // which is 搜索文档's by now
+    await page.goto(new URL('/settings/shortcuts', page.url()).href);
+    await page.getByTestId('shortcut-search').waitFor({ timeout: 30_000 });
     await expect(page.getByTestId('shortcut-search').getByTestId('shortcut-key')).toContainText(',');
     await page.getByTestId('shortcuts-reset-all').click();
     await expect(page.getByTestId('shortcut-search').getByTestId('shortcut-key')).toContainText('J');
