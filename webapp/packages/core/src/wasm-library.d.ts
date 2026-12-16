@@ -29,6 +29,7 @@ export class Library {
     list(): string;
     moveAcross(to: Library, id: string, parent: string, before: string): void;
     moveTo(id: string, parent: string, before: string): void;
+    newTableAsset(name: string, column: string): string;
     openDoc(id: string): string;
     /**
      * The library at `root` in the in-memory file system; `settings`: where the app's settings live there.
@@ -45,6 +46,7 @@ export class Library {
     setKeepsHistory(on: boolean): void;
     setParent(id: string, parent: string): void;
     setPinned(id: string, on: boolean): void;
+    setRefsHidden(id: string, hidden: boolean): void;
     /**
      * A new page's name when it has no title, in the interface's language (every library in this Worker).
      */
@@ -137,6 +139,7 @@ export interface InitOutput {
     readonly library_listTrash: (a: number, b: number) => void;
     readonly library_moveAcross: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly library_moveTo: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly library_newTableAsset: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_open: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_openDoc: (a: number, b: number, c: number, d: number) => void;
     readonly library_purge: (a: number, b: number, c: number, d: number) => void;
@@ -150,6 +153,7 @@ export interface InitOutput {
     readonly library_setKeepsHistory: (a: number, b: number, c: number) => void;
     readonly library_setParent: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_setPinned: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_setRefsHidden: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_setUntitled: (a: number, b: number) => void;
     readonly library_trash: (a: number, b: number, c: number, d: number) => void;
     readonly library_version: (a: number, b: number, c: number, d: number, e: number, f: number) => void;

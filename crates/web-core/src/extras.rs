@@ -141,3 +141,53 @@ pub fn settle(root: &str, record: &str, pick: &str) -> Result<(), String> {
     let pick = match pick { "mine" => Pick::Mine, "theirs" => Pick::Theirs, "both" => Pick::Both, p => return Err(format!("no such pick: {p}")) };
     conflict::settle(std::path::Path::new(root), std::path::Path::new(record), pick).map_err(|e| e.to_string())
 }
+
+// ---- 文档属性 (the desktop's editor/props.rs over fdl_core::props): the panel reads the front matter as
+// properties and writes it back through these, then `setProps` on the page
+
+/// The properties in `yaml`, in order: `[{key, kind, value}]`, `kind` one of text, list, number,
+/// checkbox, date, datetime with `value` a string (number as written), a string list or a bool; YAML
+/// the panel doesn't edit `kind` null and `value` its lines as written.
+pub fn props_parse(yaml: &str) -> Value {
+    use fdl_core::props::Value as V;
+    Value::Array(fdl_core::props::parse(yaml).into_iter().map(|p| {
+        let (kind, value) = match p.value {
+            V::Text(s) => ("text", json!(s)),
+            V::List(l) => ("list", json!(l)),
+            V::Number(s) => ("number", json!(s)),
+            V::Checkbox(b) => ("checkbox", json!(b)),
+            V::Date(s) => ("date", json!(s)),
+            V::DateTime(s) => ("datetime", json!(s)),
+            V::Raw(s) => return json!({ "key": p.key, "kind": null, "value": s }),
+        };
+        json!({ "key": p.key, "kind": kind, "value": value })
+    }).collect())
+}
+
+/// `{kind, value}` as `props_parse` gives it, back to a value.
+fn prop_value(v: &Value) -> Result<fdl_core::props::Value, String> {
+    use fdl_core::props::Value as V;
+    let s = || v["value"].as_str().map(str::to_string).ok_or_else(|| format!("{} needs a string value", v["kind"]));
+    Ok(match v["kind"].as_str() {
+        Some("text") => V::Text(s()?),
+        Some("list") => V::List(v["value"].as_array().ok_or("list needs an array")?.iter().map(|x| x.as_str().unwrap_or_default().to_string()).collect()),
+        Some("number") => V::Number(match &v["value"] { Value::Number(n) => n.to_string(), _ => s()? }),
+        Some("checkbox") => V::Checkbox(v["value"].as_bool().ok_or("checkbox needs a bool")?),
+        Some("date") => V::Date(s()?),
+        Some("datetime") => V::DateTime(s()?),
+        None if v["kind"].is_null() => V::Raw(s()?),
+        k => return Err(format!("no such kind: {k:?}")),
+    })
+}
+
+/// `yaml` with `key` set to `value` (`{kind, value}`), in its place or added last (`props::set`).
+pub fn props_set(yaml: &str, key: &str, value: &str) -> Result<String, String> {
+    let v: Value = serde_json::from_str(value).map_err(|e| e.to_string())?;
+    Ok(fdl_core::props::set(yaml, key, &prop_value(&v)?))
+}
+pub fn props_remove(yaml: &str, key: &str) -> String { fdl_core::props::remove(yaml, key) }
+pub fn props_rename(yaml: &str, from: &str, to: &str) -> String { fdl_core::props::rename(yaml, from, to) }
+/// `key` to position `to` among the properties (0 first).
+pub fn props_move(yaml: &str, key: &str, to: usize) -> String { fdl_core::props::move_to(yaml, key, to) }
+/// A key not yet in `yaml`: `base`, else `base 1`, `base 2`…
+pub fn props_free_key(yaml: &str, base: &str) -> String { fdl_core::props::free_key(yaml, base) }

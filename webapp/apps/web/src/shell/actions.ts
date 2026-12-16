@@ -146,6 +146,18 @@ async function convert(c: ShellCtx, path: Path, markdown: boolean) {
   } catch (e) { toast(t("转换失败：{}", "Couldn’t convert: {}", [String((e as Error)?.message ?? e)]), {}, "error"); }
 }
 
+/** 隐藏引用列表 / 显示引用列表 (app.rs ask_refs): asked first; hiding can skip that with 不再提示. Kept in
+ *  the page's meta (refs_hidden), synced. */
+export function askRefs(c: ShellCtx, path: Path, show: boolean) {
+  if (!c.backend.setRefsHidden) return;
+  const set = () => void c.backend.setRefsHidden!(path, !show).then(() => c.store.refresh(), (e) => toast(String((e as Error)?.message ?? e), {}, "error"));
+  if (!show && c.store.prefs.refsHideNoAsk) return set();
+  c.ui.confirm(show
+    ? { title: t("是否显示引用列表？", "Show the references?"), body: t("选择显示后，协作者可再次查看本文的引用列表。", "Collaborators will see this page's references again."), action: t("显示", "Show"), run: set }
+    : { title: t("是否隐藏引用列表？", "Hide the references?"), body: t("选择隐藏后，协作者将无法查看本文的引用列表。如需重新显示，可点击文档右上角的更多按钮“...”，打开“显示引用列表”开关。", "Collaborators won't see this page's references. To show them again, turn on Show References in the … menu at the page's top right."),
+        action: t("隐藏", "Hide"), noAsk: false, run: (no) => { if (no) c.store.setPrefs((p) => { p.refsHideNoAsk = true; }); set(); } });
+}
+
 export async function duplicate(c: ShellCtx, path: Path) {
   const e = c.store.entry(path);
   if (!e || !c.engine) return;

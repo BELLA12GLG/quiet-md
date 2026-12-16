@@ -20,6 +20,8 @@ export interface Entry {
   modified: number;
   created: number;
   pinned: boolean;
+  /** 显示引用列表 turned off for this page (the desktop's meta `refs_hidden`, synced). */
+  refsHidden?: boolean;
   icon: string | null;
   /** The file's generation: a save carries the one it was read at (cloud-sync.md §12.3). */
   gen: number;
@@ -76,6 +78,10 @@ export interface Conflict { conflict: Opened; saved?: boolean }
 
 export interface Backend {
   readonly host: "web" | "mobile" | "panel";
+  /** Whether what is written is kept (the web: OPFS with sync access handles, as the backend actually
+   *  writes; false: memory only, lost with the tab, 「不能本地保存」). Absent: always kept (a disk). On
+   *  the web undefined until the backend has started (`ready()` doesn't wait for it: watch its state). */
+  readonly persistent?: boolean;
   ready(): Promise<void>;
   roots(): Promise<Root[]>;
   list(root: Path): Promise<Entry[]>;
@@ -90,6 +96,14 @@ export interface Backend {
   move(paths: Path[], to: Path, before?: Path): Promise<void>;
   trash(paths: Path[]): Promise<void>;
   pin(path: Path, on: boolean): Promise<void>;
+  /** 显示引用列表 off (the list's ×, 「不再提示」 being the page's own) or on again (its page menu), as
+   *  the desktop's app.rs `set_refs_hidden`: in the page's meta, synced; the entry's `refsHidden` after. */
+  setRefsHidden?(path: Path, hidden: boolean): Promise<void>;
+  /** 斜杠菜单 › 数据库 (the desktop's editor/view.rs `new_table_file`): a blank table (「未命名数据库」,
+   *  「文本 1」… in the interface's language) as `<uuid>.sqlite` in the assets of `page`'s top-level folder,
+   *  synced, not a page of its own. The `<datatable src>` for it (from the library's top, as the desktop
+   *  writes it: `.assets/<uuid>.sqlite`), for `EditorHooks.newDataTable`. */
+  newTableAsset?(page: Path): Promise<string>;
   /** A picture or attachment as a URL the page can show (blob: on the web). */
   assetUrl(doc: Path, src: string): Promise<string>;
   putAsset(doc: Path, name: string, bytes: Uint8Array): Promise<string>;

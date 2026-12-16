@@ -18,6 +18,8 @@ export interface LibEntry {
   folder: boolean;
   parent: DocId | null;
   pinned: boolean;
+  /** 显示引用列表 turned off for this page (its meta's `refs_hidden`). */
+  refsHidden: boolean;
   /** Milliseconds since 1970, as every time here. */
   created: number;
   modified: number;
@@ -122,6 +124,11 @@ export class Library {
    *  pictures and attachments they use. */
   moveAcross(to: Library, id: DocId, parent: DocId | null, before?: DocId | null): void { this.lib.moveAcross(to.lib, id, parent ?? "", before ?? "") }
   pin(id: DocId, on: boolean): void { this.lib.setPinned(id, on) }
+  /** 显示引用列表 off (the list's ×) or on again, kept in the page's meta and synced, as the desktop. */
+  setRefsHidden(id: DocId, hidden: boolean): void { this.lib.setRefsHidden(id, hidden) }
+  /** 斜杠菜单 › 数据库 (view.rs `new_table_file`): a blank table (`name`, its columns `column 1`…) as
+   *  `.assets/<uuid>.sqlite` in this library, not a page of its own; the `<datatable src>` naming it. */
+  newTableAsset(name: string, column: string): string { return this.lib.newTableAsset(name, column) }
   trash(id: DocId): void { this.lib.trash(id) }
   /** Whether it landed at the top because the page it was under is gone. */
   restore(id: DocId): boolean { return this.lib.restore(id) }

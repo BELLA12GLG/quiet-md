@@ -14,7 +14,7 @@ export interface ShellUi {
   rename(path: string | null): void;
   renaming: string | null;
   /** Ask before something that can't be undone. */
-  confirm(o: { title: string; body?: string; action: string; destructive?: boolean; run(): void }): void;
+  confirm(o: import("./overlays").Confirm): void;
   /** 移动到: pick a folder. */
   moveTo(paths: string[]): void;
   /** 文档信息 of a page. */

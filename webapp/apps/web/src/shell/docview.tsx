@@ -12,7 +12,7 @@ import { useShell } from "./store";
 import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
 import { createRows, type MenuRow } from "./menus";
 import { boardImage, boardScene } from "./transfer";
-import { askDelete, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate } from "./actions";
+import { askDelete, askRefs, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate } from "./actions";
 import type { OpenDoc } from "./docs";
 import { ThumbBlockView } from "./readonly";
 import { isDarkNow } from "./theme";
@@ -75,7 +75,13 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
     let live = true;
     setErr(null);
     c.docs.retain(path);
-    c.docs.open(path, e?.title ?? "").then((d) => { if (live) { setDoc(d); setRev(d.rev); } }, (x) => live && setErr(String((x as Error).message ?? x)));
+    c.docs.open(path, e?.title ?? "").then((d) => { if (live) { setDoc(d); setRev(d.rev); } }, (x) => {
+      if (!live) return;
+      // a page the library doesn't have (gone, or a browser that kept nothing over a reload): its tab goes
+      // to the folder page, no path in an error (store.gone)
+      if (!c.store.entry(path)) return c.store.gone([path]);
+      setErr(String((x as Error).message ?? x));
+    });
     // another pane's edits reach the editor as Changes (`remote` below); a page changed from outside redraws afresh
     const off = c.docs.onEdit((p, from, ch) => { if (p === path && from !== paneId && !ch) setRev((r) => r + 1); });
     return () => { live = false; off(); c.docs.release(path); };
@@ -97,6 +103,10 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
     { label: t("页面设置", "Page Setup"), icon: "page-width", sub: [
       ...(["standard", "wide", "full"] as const).map((w) => ({ label: { standard: t("标准", "Standard"), wide: t("较宽", "Wide"), full: t("全宽", "Full Width") }[w], checked: width === w, run: () => s.setPrefs((p) => { p.pageWidth = w; }) })),
     ] },
+    // 视图 › 显示引用列表 (docmenu.rs Item::Refs, a switch; asked either way)
+    ...(c.backend.setRefsHidden ? [{ label: t("视图", "View"), icon: "eye", sub: [
+      { label: t("显示引用列表", "Show References"), icon: "list", checked: !e?.refsHidden, run: () => askRefs(c, path, !!e?.refsHidden), testid: "dm-refs" },
+    ] }] : []),
     // 查找和替换 (docmenu.rs Find, after 页面设置 / 视图): the page's own box, as ⌘⇧H
     ...(cmds ? [{ label: t("查找和替换", "Find and Replace"), icon: "text-search", shortcut: "⌘ ⇧ H", run: () => cmds.find(true) }] : []),
     "sep",
