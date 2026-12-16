@@ -284,7 +284,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const reading = readingHere ?? !!liveHooks.reading;
   const api: EditorApi = useMemo(() => ({
     ...liveHooks,
-    readOnly: liveHooks.readOnly || reading,
+    readOnly: liveHooks.readOnly || reading, reading,
     store, session, backend, docPath, dark, look, path: docPath ?? "", t, lang,
     subscribe: (id, l) => store.subscribeBlock(id, l),
     parentOf: id => store.parents.get(id) ?? null,
