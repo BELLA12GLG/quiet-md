@@ -270,6 +270,27 @@ console.log("library: reorder / move across top-level folders / saveVersion / un
   console.log("library: search / tags / folderPinned pass");
 }
 
+// 瀑布流's pictures: sizes from headers, one left in OPFS read only so far (quietReadHead)
+{
+  const m = Library.open("/masonry");
+  const f = m.create("folder", "相册");
+  const png = (w, h) => { const b = new Uint8Array(33); b.set([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]); const v = new DataView(b.buffer); v.setUint32(16, w); v.setUint32(20, h); return b; };
+  Library.write("/masonry/相册/a.png", png(30, 10));
+  const big = new Uint8Array(500_000); big.set(png(640, 480));
+  stored.set("/masonry/相册/kept.png", big);
+  const heads = [];
+  globalThis.quietReadHead = (key, n) => { heads.push(n); const b = stored.get(key); return b ? b.slice(0, n) : null; };
+  Library.setLoader();
+  Library.seedBacked("/masonry/相册/kept.png", big.length, Date.now());
+  const pics = m.pictures(f, false).sort((a, b) => a.name.localeCompare(b.name));
+  assert.deepEqual(pics.map((p) => [p.path, p.w, p.h]), [["相册/a.png", 30, 10], ["相册/kept.png", 640, 480]]);
+  assert.deepEqual(heads, [65536], "its head alone");
+  assert.equal(Library.backingKey("/masonry/相册/kept.png"), "/masonry/相册/kept.png", "still in OPFS");
+  m.pictures(f, false);
+  assert.equal(heads.length, 1, "remembered by length and time");
+  console.log("library: pictures pass");
+}
+
 // 斜杠菜单 › 数据库: a blank table in the assets, not a page
 {
   const t = Library.open("/tableasset");

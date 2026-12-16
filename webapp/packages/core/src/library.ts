@@ -50,6 +50,9 @@ export interface Saved {
   /** The page was changed outside since it was opened and the two were merged: the editor takes this (`receive`). */
   merged: string | null;
 }
+/** A picture of a folder's 瀑布流 (src/masonry/scan.rs `Pic`): its path from the top-level folder, its
+ *  file name, its size in pixels (0 × 0 unread: shown square), times in seconds as `Meta`'s. */
+export interface Picture { path: string; name: string; w: number; h: number; modified: number; created: number }
 /** UTF-16 `[start, end)` ranges of a text to mark as hits. */
 export type Marks = [number, number][];
 /** Where the editor finds a body hit (`search::hit_anchor`): pass to `DocSession.bodyHit` once the page is open. */
@@ -169,6 +172,11 @@ export class Library {
    *  pictures and attachments they use. */
   moveAcross(to: Library, id: DocId, parent: DocId | null, before?: DocId | null): void { this.lib.moveAcross(to.lib, id, parent ?? "", before ?? "") }
   pin(id: DocId, on: boolean): void { this.lib.setPinned(id, on) }
+  /** 瀑布流's pictures (the desktop's masonry `scan`): those in `folder` (null: the top-level folder) and,
+   *  `deep` (显示子文件夹里的图片), in the folders under it a scan goes into (12 deep, at most 20,000),
+   *  less those a page shows (its own, not the folder's). In no order; sizes read from the files' headers
+   *  (a picture still in OPFS: its first bytes alone), remembered by length and time. */
+  pictures(folder: DocId | null, deep: boolean): Picture[] { return JSON.parse(this.lib.pictures(folder ?? "", deep)) }
   /** 在文件夹内置顶 on or off (#735), in its meta, synced. */
   setFolderPinned(id: DocId, on: boolean): void { this.lib.setFolderPinned(id, on) }
   /** A pin's place in 置顶 (pin_drag.rs: `set_pin(id, Some(Some(key)))`), pinning it if it was not. */
