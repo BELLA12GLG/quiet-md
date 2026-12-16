@@ -36,12 +36,14 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(r.url);
   if (url.origin !== location.origin || NEVER.test(url.pathname)) return;
   if (r.mode === "navigate") {
+    // the GPUI client's caches, again if its worker made them anew before this one took over
+    e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter(GPUI).map((k) => caches.delete(k)))));
     e.respondWith((async () => {
       try {
         const fresh = await fetch(r);
         if (fresh.ok && url.pathname === SHELL) (await caches.open(CACHE)).put(SHELL, fresh.clone());
         return fresh;
-      } catch { return (await caches.match(SHELL)) ?? Response.error(); }
+      } catch { return (await (await caches.open(CACHE)).match(SHELL)) ?? Response.error(); }
     })());
     return;
   }
