@@ -15,7 +15,7 @@ import { useShell } from "./store";
 import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
 import { createRows, type MenuRow } from "./menus";
 import { boardImage, boardScene } from "./transfer";
-import { askDelete, askRefs, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate } from "./actions";
+import { askDelete, askRefs, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate, switchReading } from "./actions";
 import type { OpenDoc } from "./docs";
 import { ThumbBlockView } from "./readonly";
 import { isDarkNow } from "./theme";
@@ -113,7 +113,7 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
     ] },
     // 视图 › (docmenu.rs sub_items, a document's): 阅读模式, 打字机模式, 段落聚焦, 专注模式; 显示引用列表, 标记阅读位置
     { label: t("视图", "View"), icon: "eye", sub: [
-      { label: t("阅读模式", "Reading Mode"), icon: "eye-open", checked: reading, shortcut: keyOf("read"), run: () => s.setReading(path, !reading), testid: "dm-read" },
+      { label: t("阅读模式", "Reading Mode"), icon: "eye-open", checked: reading, shortcut: keyOf("read"), run: () => switchReading(c, path, !reading), testid: "dm-read" },
       { label: t("打字机模式", "Typewriter Mode"), icon: "valign-middle", checked: s.prefs.typewriter, shortcut: mac ? "⌘ ⌃ T" : "Alt Shift T", run: () => s.setPrefs((p) => { p.typewriter = !p.typewriter; }), testid: "dm-typewriter" },
       { label: t("段落聚焦", "Paragraph Focus"), icon: "pen-line", checked: s.prefs.paraFocus, shortcut: mac ? "⌘ ⇧ F" : "Ctrl Shift F", run: () => s.setPrefs((p) => { p.paraFocus = !p.paraFocus; }), testid: "dm-paragraph-focus" },
       ...(!c.ui.narrow ? [{ label: s.view.focus ? t("退出专注模式", "Exit Focus Mode") : t("进入专注模式", "Enter Focus Mode"), icon: "expand", shortcut: keyOf("focus"), run: () => s.setView((v) => { v.focus = !v.focus; }), testid: "dm-focus-toggle" }] : []),
