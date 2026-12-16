@@ -75,7 +75,13 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
     let live = true;
     setErr(null);
     c.docs.retain(path);
-    c.docs.open(path, e?.title ?? "").then((d) => { if (live) { setDoc(d); setRev(d.rev); } }, (x) => live && setErr(String((x as Error).message ?? x)));
+    c.docs.open(path, e?.title ?? "").then((d) => { if (live) { setDoc(d); setRev(d.rev); } }, (x) => {
+      if (!live) return;
+      // a page the library doesn't have (gone, or a browser that kept nothing over a reload): its tab goes
+      // to the folder page, no path in an error (store.gone)
+      if (!c.store.entry(path)) return c.store.gone([path]);
+      setErr(String((x as Error).message ?? x));
+    });
     // another pane's edits reach the editor as Changes (`remote` below); a page changed from outside redraws afresh
     const off = c.docs.onEdit((p, from, ch) => { if (p === path && from !== paneId && !ch) setRev((r) => r + 1); });
     return () => { live = false; off(); c.docs.release(path); };

@@ -79,7 +79,7 @@ export class ShellStore {
     // device): its top-level folder's page instead of 「无法打开这篇文档」, as the restored tabs drop theirs
     if (asked && (asked.t === "doc" || asked.t === "folder") && asked.path !== rootOf(asked.path) && !this.byPath.has(asked.path)) {
       const top = rootOf(asked.path);
-      asked = this.roots.some((r) => r.path === top) ? { t: "folder", path: top } : null;
+      asked = this.roots.some((r) => r.path === top) ? { t: "folder", path: top } : null; // null: home
     }
     const home = this.roots[0] ? { t: "folder" as const, path: this.roots[0].path } : { t: "settings" as const, page: "general" as const };
     // 启动时打开 › 上次文档 (app.rs `open_start`): the tabs and panes as they were left; a page the
@@ -174,7 +174,10 @@ export class ShellStore {
       const r = routeOf(tab);
       if ((r.t === "doc" || r.t === "folder") && under(r.path)) {
         const e = this.entry(paths[0]);
-        tab.history = [{ t: "folder", path: e?.parent && !under(e.parent) ? e.parent : rootOf(r.path) }]; tab.at = 0;
+        const to = e?.parent && !under(e.parent) ? e.parent : rootOf(r.path);
+        // its top-level folder not here either: the first one's page (home)
+        const home = this.roots.some((x) => x.path === rootOf(to)) ? to : this.roots[0]?.path;
+        tab.history = [home ? { t: "folder", path: home } : { t: "settings", page: "general" }]; tab.at = 0;
       }
     }
     this.setPrefs((s) => { s.recent = s.recent.filter((p) => !under(p)); });
