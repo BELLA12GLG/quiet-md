@@ -40,6 +40,11 @@ pub struct Conflict {
     /// while it was edited here, and the editor's save merged the two (`Store::save_editor_since`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub outside: bool,
+    /// Made because the side that lost couldn't go to this folder's 版本历史 (none here: 本机版本历史
+    /// off, the CLI): kept even against another app on this computer, which otherwise goes to the
+    /// later write with no record (`moot`). Without it that version would be gone (12-17).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unkept: bool,
 }
 
 /// One place where ours was kept: `len` blocks from `start` among the
@@ -78,7 +83,7 @@ pub fn from_found(path: &str, merged: &[u8], theirs: &[u8], places: &[Place], de
         }
         _ => Some(Region { parent: vec![], start: 0, len: 0, ours: String::new(), theirs: String::new(), head: true }),
     }).collect();
-    Conflict { path: path.into(), theirs: theirs.to_vec(), theirs_device: device.into(), theirs_device_id: String::new(), regions, time, reverse: false, outside: false }
+    Conflict { path: path.into(), theirs: theirs.to_vec(), theirs_device: device.into(), theirs_device_id: String::new(), regions, time, reverse: false, outside: false, unkept: false }
 }
 
 fn siblings<'a>(doc: &'a Document, parent: &[usize]) -> Option<&'a Vec<Block>> {
@@ -186,12 +191,13 @@ fn own_ids(app_data: &Path) -> Vec<String> {
 ///   builds before `engine::State::sending`), or this device's own metadata, which only it writes;
 /// - another app on this computer (its name: a preview beside the installed app), whose edits and
 ///   this one's are one person's one after the other, the later's kept (`engine::Options::other`;
-///   records made before 0.2.6 said otherwise). The file has this one's.
+///   records made before 0.2.6 said otherwise). The file has this one's. Not a record `unkept`: the
+///   other's version has nowhere else to be here.
 fn moot(c: &Conflict, own: &[String]) -> bool {
     let own_meta = |id: &String| c.path.strip_prefix(".quiet/meta/").and_then(|r| r.strip_prefix(id.as_str())).is_some_and(|r| r.starts_with('/') || r == ".json")
         || c.path.strip_prefix(".quiet/comments/").and_then(|r| r.strip_prefix(id.as_str())).is_some_and(|r| r.starts_with('/'));
     crate::remote::engine::merges_itself(&c.path) || own.contains(&c.theirs_device_id) || own.iter().any(own_meta)
-        || (!c.outside && !c.theirs_device.is_empty() && c.theirs_device == crate::store::device().label())
+        || (!c.outside && !c.unkept && !c.theirs_device.is_empty() && c.theirs_device == crate::store::device().label())
 }
 
 fn read_dir_records(d: &Path, own: &[String]) -> Vec<(PathBuf, Conflict)> {
