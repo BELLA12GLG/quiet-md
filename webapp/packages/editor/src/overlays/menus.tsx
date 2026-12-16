@@ -179,16 +179,17 @@ export const TABLE_CAPTION_EVENT = "quiet:table-caption";
 
 /** "/" menu: a 6-column grid of the basic kinds, then the groups; typing after "/" filters. */
 /** The slash menu's items for a query, in the order ↑ / ↓ walk them. */
-export function slashItems(query: string, markdown = false) {
+export function slashItems(query: string, markdown = false, tables = true) {
   const q = query.trim().toLowerCase();
-  const match = (a: Action) => mdOk({ markdown }, a) && (!q || t(a.label).toLowerCase().includes(q) || a.label.includes(q) || (a.keywords ?? "").includes(q));
+  // 数据库 only where the host can make its file (`newDataTable`; view.rs new_table_file)
+  const match = (a: Action) => mdOk({ markdown }, a) && (tables || a.id !== "datatable") && (!q || t(a.label).toLowerCase().includes(q) || a.label.includes(q) || (a.keywords ?? "").includes(q));
   const basic = SLASH_BASIC.filter(match);
   const groups = SLASH_GROUPS.map(g => ({ ...g, items: g.items.filter(match) })).filter(g => g.items.length);
   return { q, basic, groups, flat: [...basic, ...groups.flatMap(g => g.items)] };
 }
 
 export function SlashMenu({ api, anchor, query, onPick, onClose, index, setIndex }: { api: EditorApi; anchor: HangOn; query: string; onPick: (a: Action) => void; onClose: () => void; index: number; setIndex: (i: number) => void }) {
-  const { q, basic, groups, flat } = useMemo(() => slashItems(query, api.markdown), [query, api.markdown]);
+  const { q, basic, groups, flat } = useMemo(() => slashItems(query, api.markdown, !!api.newDataTable), [query, api.markdown, api.newDataTable]);
   let n = basic.length;
   const on = flat[index];
   return (

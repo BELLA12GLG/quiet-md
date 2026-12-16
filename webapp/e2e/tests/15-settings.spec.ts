@@ -8,6 +8,7 @@ import {
   leaveSettings,
   openSettings,
   settingsPage,
+  isPhone,
 } from './helpers';
 
 test.describe('设置 (ST)', () => {
@@ -43,9 +44,9 @@ test.describe('设置 (ST)', () => {
     await openSettings(page);
     await settingsPage(page, 'appearance');
     await page.waitForTimeout(300);
-    await page.getByRole('button', { name: /深色/ }).first().click();
+    await page.getByRole('tab', { name: /深色/ }).first().click(); // a segmented control: its choices are tabs
     await page.waitForTimeout(250);
-    await page.getByRole('button', { name: /浅色/ }).first().click();
+    await page.getByRole('tab', { name: /浅色/ }).first().click();
     await page.waitForTimeout(250);
   });
 
@@ -54,10 +55,12 @@ test.describe('设置 (ST)', () => {
     await openSettings(page);
     await settingsPage(page, 'appearance');
     await page.waitForTimeout(300);
+    // 文档主题 is a picker (settings.rs theme-picker), its four bundled themes inside
+    await page.getByRole('combobox', { name: /文档主题/ }).click();
     for (const theme of ['Craft', '飞书', 'Notion', 'Obsidian']) {
-      await expect(page.getByText(theme).first()).toBeVisible();
+      await expect(page.getByRole('option', { name: theme })).toBeVisible();
     }
-    await page.getByText('Notion').first().click();
+    await page.getByRole('option', { name: 'Notion' }).click();
     await leaveSettings(page);
     await openDoc(page, '欢迎使用 Quiet');
     await expect(page.locator('.q-look-notion').first()).toBeVisible();
@@ -92,7 +95,7 @@ test.describe('设置 (ST)', () => {
     await openSettings(page);
     await settingsPage(page, 'appearance');
     await page.waitForTimeout(300);
-    await expect(page.getByText(/目录/).first()).toBeVisible();
+    await expect(page.getByText(/文档大纲/).first()).toBeVisible(); // settings.rs: 文档大纲 (左侧 / 右侧 / 关闭)
   });
 
   test('ST-010 外观 › 界面字体、文档字体、代码字体与界面大小切换', async ({ page }) => {
@@ -126,6 +129,7 @@ test.describe('设置 (ST)', () => {
   });
 
   test('ST-013 编辑 › 快捷新建默认类型（记住上次 / 文档 / Markdown）', async ({ page }) => {
+    test.skip(isPhone(page), 'settings.rs editing_page：「新建」组在手机上不显示（!ios），手机从「＋」新建');
     await openApp(page);
     await openSettings(page);
     await settingsPage(page, 'editing');
@@ -158,6 +162,7 @@ test.describe('设置 (ST)', () => {
   });
 
   test('ST-017 编辑 › Vim 编辑模式开关（⌘⇧J）与基本 hjkl / i / Esc 操作', async ({ page }) => {
+    test.skip(isPhone(page), '手机没有实体键盘，设置里不显示 Vim（settings.tsx，同 iOS）');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
     await page.keyboard.press(`${MOD}+Shift+j`);
@@ -172,8 +177,8 @@ test.describe('设置 (ST)', () => {
     await page.waitForTimeout(300);
     const search = page.locator('input[placeholder*="搜索"], input[type="search"]').first();
     await expect(search).toBeVisible();
-    await search.fill('粗体');
-    await expect(page.locator('body')).toContainText('粗体');
+    await search.fill('加粗');
+    await expect(page.locator('body')).toContainText('加粗'); // shortcuts.rs: Bold is 加粗
   });
 
   test('ST-019 网络与隐私 › 自动下载网络图片与匿名使用统计开关', async ({ page }) => {
@@ -190,7 +195,7 @@ test.describe('设置 (ST)', () => {
     await settingsPage(page, 'about');
     await page.waitForTimeout(300);
     await expect(page.getByText(/Quiet/i).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /导入.*开始指南/ }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /重新导入|导入.*开始指南/ }).first()).toBeVisible();
   });
 
   test('ST-021 更新日志页：展示版本历史说明列表', async ({ page }) => {

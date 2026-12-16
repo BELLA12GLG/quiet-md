@@ -14,6 +14,7 @@ import {
   openRowMenu,
   openSettings,
   treeRow,
+  closeDrawer,
 } from './helpers';
 
 test.use({ trace: 'off' });
@@ -459,6 +460,7 @@ test.describe('弹层几何 (GM)', () => {
   test('GM-012 设置页下拉选择弹层几何位置', async ({ page }, info) => {
     await openApp(page);
     await openSettings(page);
+    await closeDrawer(page); // a phone's openSettings leaves its list in the drawer, over the page
     const vp = page.viewportSize()!;
 
     const trigger = page.locator('button[role="combobox"], [data-slot="select-trigger"]').first();
@@ -490,6 +492,9 @@ test.describe('弹层几何 (GM)', () => {
     await shot(page, info, 'GM-013-search-dialog');
   });
 
+  // a tooltip hangs 10 off its trigger, not a popover's 4: the desktop's bubble (src/ui.rs TIP_GAP;
+  // @quiet/ui tooltip.tsx sideOffset 10)
+  const TIP_GAP = 10;
   test('GM-014 Tooltip 贴近触发元素、不遮挡触发元素且在视口内', async ({ page }, info) => {
     test.skip(isPhone(page), '手机触屏无 hover Tooltip');
     await openApp(page);
@@ -504,7 +509,7 @@ test.describe('弹层几何 (GM)', () => {
     const leftTipBox = await getBox(leftTip, 'left tooltip');
     assertInViewport(leftTipBox, vp, 'left tooltip');
     assertDoesNotCoverTrigger(leftTipBox, leftTrigBox, 'left tooltip');
-    assertAdjacentToTrigger(leftTipBox, leftTrigBox, 'left tooltip');
+    assertAdjacentToTrigger(leftTipBox, leftTrigBox, 'left tooltip', TIP_GAP);
     await shot(page, info, 'GM-014-tooltip-left');
 
     // Right edge tooltip (top-bar right button)
@@ -516,7 +521,7 @@ test.describe('弹层几何 (GM)', () => {
     const rightTipBox = await getBox(rightTip, 'right tooltip');
     assertInViewport(rightTipBox, vp, 'right tooltip');
     assertDoesNotCoverTrigger(rightTipBox, rightTrigBox, 'right tooltip');
-    assertAdjacentToTrigger(rightTipBox, rightTrigBox, 'right tooltip');
+    assertAdjacentToTrigger(rightTipBox, rightTrigBox, 'right tooltip', TIP_GAP);
     await shot(page, info, 'GM-014-tooltip-right');
   });
 });

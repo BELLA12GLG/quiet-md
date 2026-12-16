@@ -2,7 +2,7 @@
 // hooks — page links open in the shell, titles and glyphs come from its entries, toasts are its own.
 // The app passes `Editor={EditorSlot}` to `<Shell>`.
 import { useMemo, useRef } from "react";
-import { Editor, registerAside, registerBlock, registerCommenter, registerFormatTool, registerHighlighter, registerInline, registerKeyHandler, registerMarkClass, type EditorHooks } from "@quiet/editor";
+import { Editor, type DocPrefs, registerAside, registerBlock, registerCommand, registerCommenter, registerPageEnd, registerFormatTool, registerHighlighter, registerInline, registerKeyHandler, registerMarkClass, type EditorHooks } from "@quiet/editor";
 import { install } from "@quiet/blocks";
 import { installLater } from "./lazy";
 import type { Engine } from "@quiet/core";
@@ -11,20 +11,20 @@ import { toast } from "@quiet/ui";
 import { useCtx, type EditorSlotProps } from "./ctx";
 import { rootOf } from "./routes";
 import { fromUrl } from "./routes";
-import { duplicate } from "./actions";
+import { askRefs, duplicate } from "./actions";
 
 let installed = false;
 function once(engine: Engine | null) {
   if (installed) return;
   installed = true;
   // every slot L2 offers (`slots` in @quiet/editor): 评论 rides on the aside and the commenter
-  const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler, registerAside, registerCommenter };
+  const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler, registerAside, registerCommenter, registerCommand, registerPageEnd };
   // L3's blocks (code highlighting from the engine when it has it), L8's 画板, L7's 数据库
   install(slots, { engine: engine && "highlight" in engine ? engine as never : undefined });
   installLater(slots);
 }
 
-export function EditorSlot({ session, path, dark, look, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable }: EditorSlotProps) {
+export function EditorSlot({ session, path, dark, look, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands }: EditorSlotProps) {
   const c = useCtx();
   once(c.engine ?? c.docs.engineNow);
   const s = c.store;
@@ -34,10 +34,24 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
   const cur = useRef(c); cur.current = c;
   const pinned = s.prefs.outlinePinned.includes(path);
   const md = s.entry(path)?.kind === "md";
+  const refsHidden = !!s.entry(path)?.refsHidden;
   // setPrefs changes prefs in place: the typing helpers compared by value
   const typingKey = JSON.stringify(s.prefs.typing);
+  // 设置 › 外观 › 文档 and 编辑, the editor's DocPrefs (compared by value too)
+  const p = s.prefs;
+  const doc: DocPrefs = { size: p.docSize, line: p.lineHeight, gap: p.paraGap, width: p.pageWidth, font: p.docFont, codeFont: p.codeFont, title: p.titleSize,
+    info: p.docInfo, props: p.docProps, codeWrap: p.codeWrap, pastePlain: p.pastePlain, smoothCaret: p.smoothCaret, typewriter: p.typewriter, paraFocus: p.paraFocus,
+    vim: p.vim, imageWidth: p.imageWidth, imageAlign: p.imageAlign, commentPane: p.commentPane };
+  const docKey = JSON.stringify(doc);
   const hooks: EditorHooks = useMemo(() => ({
     openDoc: (id) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}` }),
+    // 反向引用's line: the page, scrolled to that block (app.rs open_at; the route's ?block=, DocView)
+    // 显示引用列表 (the page's meta): the list's × asks to hide it
+    refsHidden,
+    hideRefs: () => askRefs(c, path, false),
+    // 斜杠 › 数据库: a blank table in the library's assets (view.rs new_table_file); without it the menu leaves 数据库 out
+    ...(c.backend.newTableAsset ? { newDataTable: () => c.backend.newTableAsset!(path) } : {}),
+    openDocAt: (id, block) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}`, block: String(block) }),
     docTitle: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.title ?? null,
     docIcon: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.icon ?? null,
     duplicatePage: () => void duplicate(cur.current, path),
@@ -47,22 +61,45 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
       if (inside) s.open(inside); else window.open(href, "_blank", "noopener");
     },
     subPages: () => s.children(path).map((e) => ({ id: e.path, title: e.title, icon: e.icon })),
+    // 反向引用: the library's link index (Backend.backlinks, every top-level folder searched), its lines'
+    // parts as the list's runs; a page is its path (openDoc and docTitle take one). Opening at the block
+    // (openDocAt) waits for the shell to scroll a page to one.
+    backlinks: async () => {
+      const b = cur.current.backend as { backlinks?(p: string): Promise<{ path: string; title: string; lines: { block: number; parts: { text: string; link: string | null }[] }[] }[]> };
+      const list = await b.backlinks?.(path).catch(() => []) ?? [];
+      return list.map((d) => ({ id: d.path, title: d.title, lines: d.lines.map((l) => ({ block: l.block, line: l.parts.map((x) => [x.text, x.link] as [string, string | null]) })) }));
+    },
+    // 「@」's documents (links.rs DocRef): this top-level folder's pages and folders, this page left out;
+    // a link keeps the id after 「#」 (the library's own, as the desktop's) and opens through openDoc
+    mentionDocs: () => {
+      const line = (e: { parent: string | null }) => {
+        const names: string[] = [];
+        for (let p = s.entry(e.parent); p && names.length < 8; p = s.entry(p.parent)) names.unshift(p.title);
+        return names.join(" › ");
+      };
+      return (s.entries.get(root) ?? []).filter((e) => e.path !== path && e.kind !== "file" && !s.isNote(e)).map((e) => ({
+        id: e.path.includes("#") ? e.path.slice(e.path.indexOf("#") + 1) : e.path,
+        title: e.title, icon: e.icon, folder: e.kind === "folder", modified: e.modified,
+        opened: s.prefs.visited[e.path], path: line(e),
+      }));
+    },
     user: s.prefs.name || undefined,
     toast: (m, kind = "info", action, description) => toast(m, { ...(action ? { action: { label: action.label, onClick: action.run } } : {}), ...(description ? { description } : {}) }, kind),
-    // 目录: on the left, as the desktop's (it has no setting for the side); folded to its button unless pinned
-    outline: "left",
+    // 外观 › 文档大纲: its side, or none; folded to its button unless pinned
+    outline: s.prefs.outline,
     outlinePinned: pinned,
     onOutlinePinned: (p) => s.setPrefs((x) => { x.outlinePinned = [...x.outlinePinned.filter((q) => q !== path), ...(p ? [path] : [])]; }),
-    outlineOpen, onOutlineOpen, onOutlineAvailable,
+    outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands,
     // a Markdown file offers only what Markdown keeps (menus.rs markdown_ok); 复制为 Markdown through the engine's export
     markdown: md,
     // 设置 › 编辑's typing helpers, done by the engine (ST-011)
     typing: { ...s.prefs.typing },
+    doc: { ...doc, set: (ch) => s.setPrefs((x) => { Object.assign(x, ch); }) },
     toMarkdown: (xml, title) => {
       const w = (cur.current.engine ?? cur.current.docs.engineNow) as (Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } }) | null;
       return w?.wasm ? w.wasm.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;
     },
-  }), [s, path, root, s.prefs.name, typingKey, pinned, md, outlineOpen, onOutlineOpen, onOutlineAvailable]);
+  }), [s, path, root, s.prefs.name, typingKey, docKey, s.prefs.outline, pinned, md, refsHidden, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands]);
   const lang = getLang() === "zh" ? "zh-CN" : getLang();
   // The same element while nothing it shows changed: the shell renders afresh on every store change
   // (a title typed changes the store on each key), and a render of the editor from above writes its

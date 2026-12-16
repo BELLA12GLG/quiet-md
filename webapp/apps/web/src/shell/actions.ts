@@ -70,11 +70,10 @@ export async function rename(c: ShellCtx, path: Path, title: string) {
   const e = c.store.entry(path);
   if (!e || title.trim() === "" || title === e.title) return;
   try {
-    // an open page's title lives in its session: saved first, then the renamed file merged back into
-    // it, or the session's next save would put the old title back (SB-008)
-    await c.docs.save(path);
+    // an open page's title lives in its session: changed there first, or its next save (and the
+    // sidebar following its title line) would put the old one back (SB-008)
+    await c.docs.setTitle(path, title.trim());
     const to = await c.backend.rename(path, title.trim());
-    await c.docs.reload(to);
     await c.store.refresh();
     if (to !== path) c.store.renamed(path, to);
   } catch (err) { toast(t("无法重命名", "Couldn't rename it"), { description: String((err as Error).message ?? err) }, "error"); }
@@ -112,6 +111,51 @@ export async function del(c: ShellCtx, paths: Path[]) {
   await c.store.refresh();
   const undo = c.backend.restore ? { label: t("撤销", "Undo"), onClick: async () => { for (const p of paths) await c.backend.restore!(p); await c.store.refresh(); } } : undefined;
   toast(t("已移到回收站", "Moved to the trash"), { action: undo }, "success");
+}
+
+/** 转换为 Markdown / 转换为 Quiet 文档 (docmenu.rs `ask_convert`): the page saved first; what the other
+ *  format would drop asked about, listed (none: at once). */
+export async function askConvert(c: ShellCtx, path: Path, markdown: boolean) {
+  if (!c.backend.convert) return;
+  await c.docs.save(path);
+  let losses: string[] = [];
+  try { losses = markdown ? await c.backend.convertLosses?.(path, markdown) ?? [] : []; }
+  catch (e) { toast(t("转换失败：{}", "Couldn’t convert: {}", [String((e as Error)?.message ?? e)]), {}, "error"); return; }
+  if (!losses.length) return void convert(c, path, markdown);
+  // the words for them, in the library's chunk (loaded only when there is something to list)
+  const { CONVERT_LOSSES } = await import("@quiet/core/library");
+  const zh = t("中", "en") === "中";
+  const names = losses.map((k) => { const w = (CONVERT_LOSSES as Record<string, readonly [string, string]>)[k]; return w ? w[zh ? 0 : 1] : k; });
+  c.ui.confirm({
+    title: markdown ? t("转换为 Markdown？", "Convert to Markdown?") : t("转换为 Quiet 文档？", "Convert to a Quiet document?"),
+    body: t("转换后会丢失：{}。原文件会移到回收站，可以从那里恢复。", "Converting drops {}. The original goes to the trash, where you can restore it.", [names.join(zh ? "、" : ", ")]),
+    action: t("转换", "Convert"),
+    run: () => void convert(c, path, markdown),
+  });
+}
+
+/** The conversion itself (docmenu.rs `convert_doc`): same path, so the open page is read again in its new format. */
+async function convert(c: ShellCtx, path: Path, markdown: boolean) {
+  try {
+    await c.docs.save(path);
+    const { warnings } = await c.backend.convert!(path, markdown);
+    await c.store.refresh();
+    await c.docs.reload(path);
+    if (warnings.length) for (const w of warnings) toast(w, {}, "error");
+    else toast(markdown ? t("已转换为 Markdown", "Converted to Markdown") : t("已转换为 Quiet 文档", "Converted to a Quiet document"), {}, "success");
+  } catch (e) { toast(t("转换失败：{}", "Couldn’t convert: {}", [String((e as Error)?.message ?? e)]), {}, "error"); }
+}
+
+/** 隐藏引用列表 / 显示引用列表 (app.rs ask_refs): asked first; hiding can skip that with 不再提示. Kept in
+ *  the page's meta (refs_hidden), synced. */
+export function askRefs(c: ShellCtx, path: Path, show: boolean) {
+  if (!c.backend.setRefsHidden) return;
+  const set = () => void c.backend.setRefsHidden!(path, !show).then(() => c.store.refresh(), (e) => toast(String((e as Error)?.message ?? e), {}, "error"));
+  if (!show && c.store.prefs.refsHideNoAsk) return set();
+  c.ui.confirm(show
+    ? { title: t("是否显示引用列表？", "Show the references?"), body: t("选择显示后，协作者可再次查看本文的引用列表。", "Collaborators will see this page's references again."), action: t("显示", "Show"), run: set }
+    : { title: t("是否隐藏引用列表？", "Hide the references?"), body: t("选择隐藏后，协作者将无法查看本文的引用列表。如需重新显示，可点击文档右上角的更多按钮“...”，打开“显示引用列表”开关。", "Collaborators won't see this page's references. To show them again, turn on Show References in the … menu at the page's top right."),
+        action: t("隐藏", "Hide"), noAsk: false, run: (no) => { if (no) c.store.setPrefs((p) => { p.refsHideNoAsk = true; }); set(); } });
 }
 
 export async function duplicate(c: ShellCtx, path: Path) {

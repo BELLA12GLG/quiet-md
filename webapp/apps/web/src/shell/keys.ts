@@ -35,8 +35,8 @@ export function SHORTCUTS(): { title: string; rows: Shortcut[] }[] {
       { id: "forward", label: t("前进", "Forward"), keys: "cmd-]" },
       // nav_history.rs GoUp: a page's folder, a folder's own folder
       { id: "up", label: t("上层文件夹", "Enclosing Folder"), keys: mac ? "cmd-up" : "alt-up" },
-      { id: "splitRight", label: t("向右拆分", "Split Right"), keys: "cmd-\\" },
-      { id: "splitDown", label: t("向下拆分", "Split Down"), keys: "shift-cmd-\\" },
+      { id: "splitRight", label: t("向右分屏", "Split Right"), keys: "cmd-\\" },
+      { id: "splitDown", label: t("向下分屏", "Split Down"), keys: "shift-cmd-\\" },
     ] },
   ];
 }

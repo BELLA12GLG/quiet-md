@@ -322,8 +322,23 @@ await check("BK-044", "⌃⇧↑ / ⌃⇧↓ 上下移块", async P => {
 await check("BK-045", "@ 提及文档", async P => {
   const p = P(await page());
   await type(p, "见 @"); await p.waitForTimeout(250);
-  const m = p.locator(".q-pop .q-mi").first(); expect(await m.count() === 1, "no mention menu"); await key(p, "Enter"); await p.waitForTimeout(150);
+  // the most recently opened first; top-level folders last
+  const rows = p.locator(".q-mention .q-mention-row");
+  expect((await rows.first().textContent()).includes("入门指南"), await rows.first().textContent());
+  expect((await rows.last().textContent()).includes("工作"), await rows.last().textContent());
+  // the query filters, ↓ moves, Enter puts the link in place of 「@…」
+  await type(p, "笔"); await p.waitForTimeout(150);
+  expect(await rows.count() === 1, `${await rows.count()} rows`);
+  await key(p, "Backspace"); await type(p, "会"); await p.waitForTimeout(150);
+  await key(p, "Enter"); await p.waitForTimeout(150);
+  expect(await p.locator(".q-mention").count() === 0, "panel stays");
   await has(p, `<cite type="doc"`);
+  expect(!(await body(p)).includes("@"), await body(p));
+  expect((await p.locator(".q-root .qb-inline-mention").first().textContent()).includes("会议纪要"), "no mention shown");
+  // Escape closes, 「@」 stays as typed
+  await type(p, " @"); await p.waitForTimeout(250); await key(p, "Escape"); await p.waitForTimeout(100);
+  expect(await p.locator(".q-mention").count() === 0, "Escape");
+  expect((await body(p)).includes("@"), await body(p));
 });
 await check("BK-046", "行内算式 12+34= 出结果（开启时，同桌面默认关）", async P => {
   const p = P(await page()); await p.evaluate(() => window.__q.session.setTyping({ calc: true })); await type(p, "12+34="); await p.waitForTimeout(100);
@@ -430,7 +445,7 @@ await check("SL-008", "/表格 旁的尺寸网格选 3 行 4 列；分栏选 3 �
 await check("SL-009", "/分栏", async P => { const p = P(await page()); await slash(p, "分栏"); await has(p, "<grid>") });
 await check("SL-010", "/分隔线", async P => { const p = P(await page()); await slash(p, "分隔线"); await has(p, "<hr/>") });
 await check("SL-011", "/画板", async P => { const p = P(await page()); await slash(p, "画板"); await p.waitForTimeout(300); await has(p, "<whiteboard") });
-await check("SL-012", "/数据库", async P => { const p = P(await page()); await slash(p, "数据库"); await p.waitForTimeout(300); await has(p, "<datatable") });
+await check("SL-012", "/数据库", async P => { const p = P(await page()); await slash(p, "数据库"); await p.waitForTimeout(300); await has(p, '<datatable src="Playground.assets/new.sqlite"') });
 await check("SL-013", "/日期提醒 /倒计时 /按钮 /公式", async P => {
   const want = { 日期提醒: /<time /, 倒计时: /<countdown[^>]*\/>\n<p><\/p>/, 按钮: /<button /, 公式: /<latex|<equation|<math/ };
   for (const [w, re] of Object.entries(want)) {
@@ -493,6 +508,40 @@ await check("TB-020", "单元格：Esc 选中本格、出填充柄，再 Esc 放
   await key(p, "Escape"); await p.waitForTimeout(60);
   expect(await p.locator(".qb-table-knob").count() === 0 && (await p.locator(".q-blocksel").count()) === 0, "second Esc");
 });
+await check("SC-007", "框选（view.rs Marquee）：页边空白处拖出框，选中所跨的块，退格删掉", async P => {
+  const p = P(await page());
+  await type(p, "框选一"); await key(p, "Enter"); await type(p, "框选二"); await key(p, "Enter"); await type(p, "框选三");
+  const b = n => p.locator(".q-root > .q-blocks > [data-block]").nth(n).boundingBox();
+  const b1 = await b(0), b2 = await b(1), b3 = await b(2);
+  // from the right margin by the first block to the second
+  await p.mouse.move(b1.x + b1.width + 40, b1.y + 4); await p.mouse.down();
+  await p.mouse.move(b2.x + b2.width + 20, b2.y + b2.height - 2, { steps: 8 });
+  expect(await p.locator(".q-marquee").count() === 1, "no box");
+  await p.mouse.up();
+  expect(await p.locator(".q-marquee").count() === 0, "box stays");
+  expect(await p.locator(".q-block.q-selected").count() === 2, `${await p.locator(".q-block.q-selected").count()} selected`);
+  await key(p, "Backspace"); await p.waitForTimeout(100);
+  const x = await body(p); expect(!x.includes("框选一") && !x.includes("框选二") && x.includes("框选三"), x);
+  // a click in the margin is no box: the caret, nothing selected
+  await p.mouse.click(b3.x + b3.width + 40, (await b(0)).y + 4); await p.waitForTimeout(50);
+  expect(await p.locator(".q-block.q-selected").count() === 0, "a click selected");
+});
+await check("SC-023", "点选图片后 ⌘C、下移、⌘V：复制出一张（光标留在图片上，不被浏览器选区拉回正文）", async P => {
+  const p = P(await page());
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await type(p, "x");
+  await p.evaluate(() => { const c = document.createElement("canvas"); c.width = 400; c.height = 200; const g = c.getContext("2d"); g.fillStyle = "#88f"; g.fillRect(0, 0, 400, 200);
+    window.__q.view.apply(window.__q.session.exec({ op: "insertBlocks", docxml: `<p>上</p><img href="${c.toDataURL()}" align="left"/><p>下</p>` })) });
+  await p.waitForTimeout(300);
+  // from the title, as a page just opened has it (e2e SC-023)
+  { const t = await p.locator(".q-title").boundingBox(); await p.mouse.click(t.x + 4, t.y + t.height / 2) }
+  const pic = p.locator("[data-kind=image] .qb-image-img").first(); await pic.waitFor({ state: "visible" });
+  const bx = await pic.boundingBox();
+  await p.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.waitForTimeout(50);
+  await p.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.waitForTimeout(100);
+  await key(p, `${mod}+c`); await key(p, "ArrowDown"); await key(p, `${mod}+v`); await p.waitForTimeout(300);
+  expect(await p.locator("[data-kind=image]").count() === 2, `${await p.locator("[data-kind=image]").count()} images`);
+});
 await check("SC-008", "右键菜单（ctxmenu.rs）：选区不丢、行按桌面顺序；光标处「转换为」与键盘同一条路", async P => {
   const p = P(await page()); await type(p, "右键选区内容"); await key(p, `${mod}+a`);
   await p.locator(".q-blocks .q-block").first().click({ button: "right" }); await p.waitForTimeout(200);
@@ -522,6 +571,61 @@ await check("KM-005", "⌘⇧L/E/R 对齐、⌃⇧↑↓ 移动块", async P => 
   const p = P(await page()); await type(p, "甲"); await key(p, "Enter"); await type(p, "乙");
   await key(p, `${mod}+Shift+e`); await has(p, `<p align="center">乙</p>`); await key(p, `${mod}+Shift+l`); await has(p, "<p>乙</p>");
   await key(p, "Control+Shift+ArrowUp"); expect(/<p>乙<\/p>\n<p>甲<\/p>/.test(await body(p)), await body(p));
+});
+
+await check("SR-012", "⌘F 查找：计数、↵/⇧↵ 前后跳、高亮、Esc 关闭并选中当前一处", async P => {
+  const p = P(await page()); await type(p, "苹果 香蕉 苹果"); await key(p, "Enter"); await type(p, "又一个苹果");
+  await key(p, `${mod}+f`); await p.waitForTimeout(150);
+  const f = p.getByTestId("find-input"); expect(await f.evaluate(e => e === document.activeElement), "find field focused");
+  await f.fill("苹果"); await p.waitForTimeout(120);
+  const count = () => p.locator(".q-find-count").textContent();
+  expect(/\d \/ 3/.test(await count()), await count());
+  const c0 = await count(); await f.press("Enter"); await p.waitForTimeout(60); const c1 = await count(); expect(c0 !== c1, `${c0} → ${c1}`);
+  await f.press("Shift+Enter"); await p.waitForTimeout(60); expect(await count() === c0, await count());
+  expect(await p.evaluate(() => CSS.highlights.get("q-find")?.size === 2 && CSS.highlights.get("q-find-current")?.size === 1), "highlights");
+  await f.fill("没有"); await p.waitForTimeout(80); expect(await count() === "0 / 0", await count());
+  await f.fill("香蕉"); await p.waitForTimeout(80);
+  await f.press("Escape"); await p.waitForTimeout(80);
+  expect(await p.locator(".q-find").count() === 0, "closed");
+  const s = await sel(p); expect(s.anchor.offset === 3 && s.head.offset === 5, JSON.stringify(s));
+  expect(await p.evaluate(() => !CSS.highlights.get("q-find")), "highlights cleared");
+});
+await check("SR-013", "「.*」正则：计数、写错提示、分组替换", async P => {
+  const p = P(await page()); await type(p, "abc123 def456");
+  await key(p, `${mod}+Shift+h`); await p.waitForTimeout(150);
+  const regex = p.getByRole("button", { name: "正则表达式" });
+  if (await regex.getAttribute("aria-pressed") !== "true") await regex.click();
+  await p.getByTestId("find-input").fill("[0-9]+"); await p.waitForTimeout(100);
+  expect(/1 \/ 2/.test(await p.locator(".q-find-count").textContent()), await p.locator(".q-find-count").textContent());
+  await p.getByTestId("find-input").fill("([a-z]+)(\\d+"); await p.waitForTimeout(100);
+  expect((await p.locator(".q-find-count").textContent()) === "正则有误", "invalid");
+  await p.getByTestId("find-input").fill("([a-z]+)(?<n>\\d+)"); await p.getByTestId("replace-input").fill("${n}-$1$$");
+  await p.getByRole("button", { name: "全部替换" }).click(); await p.waitForTimeout(100);
+  await has(p, "123-abc$ 456-def$");
+  await regex.click();
+});
+await check("SR-014", "⌘⇧H 替换一处，当前移到下一处；每次替换一步撤销", async P => {
+  const p = P(await page()); await type(p, "苹果 香蕉 苹果");
+  await key(p, "Home");
+  await key(p, `${mod}+Shift+h`); await p.waitForTimeout(150);
+  await p.getByTestId("find-input").fill("苹果"); await p.getByTestId("replace-input").fill("橘子");
+  await p.getByRole("button", { name: "替换", exact: true }).click(); await p.waitForTimeout(100);
+  await has(p, "橘子 香蕉 苹果");
+  expect(/1 \/ 1/.test(await p.locator(".q-find-count").textContent()), await p.locator(".q-find-count").textContent());
+  await p.getByRole("button", { name: "替换", exact: true }).click(); await p.waitForTimeout(100);
+  await has(p, "橘子 香蕉 橘子");
+  await key(p, "Escape"); await key(p, `${mod}+z`); await p.waitForTimeout(80); await has(p, "橘子 香蕉 苹果");
+  await key(p, `${mod}+z`); await p.waitForTimeout(80); await has(p, "苹果 香蕉 苹果");
+});
+await check("SR-015", "全部替换跨段落，⌘Z 一次撤销全部", async P => {
+  const p = P(await page()); await type(p, "苹果 香蕉 苹果"); await key(p, "Enter"); await type(p, "苹果派");
+  await key(p, `${mod}+Shift+h`); await p.waitForTimeout(150);
+  await p.getByTestId("find-input").fill("苹果"); await p.getByTestId("replace-input").fill("梨子");
+  await p.getByRole("button", { name: "全部替换" }).click(); await p.waitForTimeout(100);
+  await has(p, "梨子 香蕉 梨子"); await has(p, "梨子派");
+  expect((await p.locator(".q-find-count").textContent()) === "0 / 0", "no hits left");
+  await key(p, "Escape"); await key(p, `${mod}+z`); await p.waitForTimeout(80);
+  await has(p, "苹果 香蕉 苹果"); await has(p, "苹果派");
 });
 
 await browser.close();

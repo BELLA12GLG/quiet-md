@@ -7,13 +7,29 @@ export class Library {
     private constructor();
     free(): void;
     [Symbol.dispose](): void;
+    /**
+     * 反向引用: the pages pointing at `id` (JSON, `Library::backlinks`).
+     */
+    backlinks(id: string): string;
+    clearHistory(): void;
     closeDoc(id: string): void;
+    convertLosses(id: string, markdown: boolean): string;
+    convert(id: string, markdown: boolean): string;
     create(kind_: string, title: string, parent: string): string;
+    deleteVersion(id: string, name: string): void;
+    historyLimit(): number;
+    historyUsage(): string;
+    importGuides(bundle: Uint8Array, title: string): string;
+    /**
+     * 导入思源笔记: a `.sy.zip` export under `parent` (JSON: where to look, and the report).
+     */
     importSiyuan(zip: Uint8Array, name: string, parent: string, labels: string, wrap: string): string;
+    keepsHistory(): boolean;
     listTrash(): string;
     list(): string;
     moveAcross(to: Library, id: string, parent: string, before: string): void;
     moveTo(id: string, parent: string, before: string): void;
+    newTableAsset(name: string, column: string): string;
     openDoc(id: string): string;
     /**
      * The library at `root` in the in-memory file system; `settings`: where the app's settings live there.
@@ -26,8 +42,11 @@ export class Library {
     saveDoc(id: string, docxml: string): string;
     saveVersion(id: string): boolean;
     search(q: string, limit: number): string;
+    setHistoryLimit(n: number): number;
+    setKeepsHistory(on: boolean): void;
     setParent(id: string, parent: string): void;
     setPinned(id: string, on: boolean): void;
+    setRefsHidden(id: string, hidden: boolean): void;
     /**
      * A new page's name when it has no title, in the interface's language (every library in this Worker).
      */
@@ -104,12 +123,23 @@ export interface InitOutput {
     readonly __wbg_library_free: (a: number, b: number) => void;
     readonly conflicts: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly conflictsOf: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_backlinks: (a: number, b: number, c: number, d: number) => void;
+    readonly library_clearHistory: (a: number, b: number) => void;
     readonly library_closeDoc: (a: number, b: number, c: number) => void;
+    readonly library_convert: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_convertLosses: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_create: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly library_deleteVersion: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly library_historyLimit: (a: number) => number;
+    readonly library_historyUsage: (a: number, b: number) => void;
+    readonly library_importGuides: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly library_importSiyuan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly library_keepsHistory: (a: number) => number;
     readonly library_list: (a: number, b: number) => void;
     readonly library_listTrash: (a: number, b: number) => void;
     readonly library_moveAcross: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly library_moveTo: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly library_newTableAsset: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_open: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_openDoc: (a: number, b: number, c: number, d: number) => void;
     readonly library_purge: (a: number, b: number, c: number, d: number) => void;
@@ -119,8 +149,11 @@ export interface InitOutput {
     readonly library_saveDoc: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_saveVersion: (a: number, b: number, c: number, d: number) => void;
     readonly library_search: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_setHistoryLimit: (a: number, b: number, c: number) => void;
+    readonly library_setKeepsHistory: (a: number, b: number, c: number) => void;
     readonly library_setParent: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_setPinned: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_setRefsHidden: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_setUntitled: (a: number, b: number) => void;
     readonly library_trash: (a: number, b: number, c: number, d: number) => void;
     readonly library_version: (a: number, b: number, c: number, d: number, e: number, f: number) => void;

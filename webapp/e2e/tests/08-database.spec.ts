@@ -448,7 +448,21 @@ test.describe('数据库 (DB)', () => {
     await expect(full).toHaveCount(0);
   });
 
-  // The desktop draws only the grid: ViewKind's 看板 / 日历 / 甘特 / 表单 are in the model alone (no UI to
-  // make or show one, src/table/), so the web has none either; one view, named in the toolbar.
-  test.skip('DB-024 切换或新建多个视图（如表格视图 / 看板视图）', async () => {});
+  // The desktop has no views to switch or make (src/table/menus.rs `bar`: 「A file is one table with one
+  // view: the pane's chrome is one line」; ViewKind's 看板 / 日历 / 甘特 / 表单 are the model's alone, made
+  // with the CLI's `quiet table view add`). The web the same: one line, the grid, no view tabs or picker.
+  test('DB-024 一个文件一张表一个视图：工具栏一行，没有视图切换（同桌面）', async ({ page }) => {
+    await openSampleDb(page);
+    const bar = page.getByTestId('table-bar').first();
+    await expect(bar).toBeVisible();
+    await expect(bar.getByTestId('add-record')).toBeVisible();
+    await expect(bar.getByRole('button', { name: '搜索' })).toBeVisible();
+    for (const name of [/视图/, /看板/, /日历/, /甘特/, /表单/]) await expect(page.getByRole('tab', { name })).toHaveCount(0);
+    await expect(bar.getByRole('button', { name: /视图|看板|日历|甘特|表单/ })).toHaveCount(0);
+    await expect(page.getByTestId('table-grid')).toHaveCount(1);
+    // the 「…」 menu has no view to add either
+    await bar.getByRole('button', { name: /更多/ }).first().click();
+    await expect(page.getByRole('menuitem', { name: /视图/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+  });
 });

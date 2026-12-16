@@ -65,3 +65,120 @@ const u = other.create("md", "");
 assert.equal(other.list().find((e) => e.id === u).path, "Untitled.md");
 Library.setUntitled("未命名文档");
 console.log("library: reorder / move across top-level folders / saveVersion / untitled pass");
+
+// 导入思源笔记 in the Worker as on the desktop: a database becomes a 数据表 (a .sqlite file through
+// SQLite in wasm, which the table package then opens), not a static table. core's fixture
+// notebook, packed as a .sy.zip the way the native test (web-core tests.rs) packs it.
+{
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, mkdirSync, cpSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const data = here("../../../../crates/core/tests/fixtures/siyuan/data");
+  const tmp = mkdtempSync(join(tmpdir(), "quiet-siyuan-"));
+  const nb = join(tmp, "读书笔记");
+  mkdirSync(nb);
+  cpSync(join(data, "20240101000000-nbnotes"), nb, { recursive: true });
+  cpSync(join(data, "assets"), join(nb, "assets"), { recursive: true });
+  cpSync(join(data, "storage"), join(nb, "storage"), { recursive: true });
+  execFileSync("zip", ["-qr", "x.sy.zip", "读书笔记"], { cwd: tmp });
+  const zip = new Uint8Array(readFileSync(join(tmp, "x.sy.zip")));
+  rmSync(tmp, { recursive: true, force: true });
+  const sy = Library.open("/siyuan");
+  const labels = { attributes: "思源笔记属性", block: "块", name: "属性", value: "值", document: "文档", query: "查询：", note: "文档", end: "（结束）", links: "（链接）" };
+  const r = sy.importSiyuan(zip, "读书笔记.sy.zip", null, labels, "思源笔记");
+  assert.equal(r.docs, 3, JSON.stringify(r));
+  assert.equal(r.tables.length, 1, JSON.stringify(r));
+  const walk = (d) => Library.readDir(d).flatMap((n) => n.endsWith("/") ? walk(d + "/" + n.slice(0, -1)) : [d + "/" + n]);
+  const all = walk("/siyuan");
+  const sheet = all.find((p) => p.endsWith(".sqlite"));
+  assert.ok(sheet, all.join(", "));
+  const loaded = w.tableCall("load", sheet, "{}", new Uint8Array());
+  assert.equal(loaded.status, 200, JSON.stringify(loaded.error));
+  assert.ok(loaded.body.length > 0);
+  const pages = all.filter((p) => p.endsWith(".xml")).map((p) => new TextDecoder().decode(Library.read(p)));
+  assert.ok(pages.some((x) => x.includes("<datatable ")), "a page shows the 数据表");
+  console.log(`library: 思源 import with ${r.tables.length} 数据表 (${sheet.split("/").pop()}) pass`);
+}
+
+// 反向引用: by id through a rename, a line's titles as they are now (web-core tests.rs has the rest)
+{
+  const bl = Library.open("/backlinks");
+  const target = bl.create("doc", "目标");
+  const from = bl.create("doc", "引用方");
+  bl.saveDoc(from, `<title>引用方</title><p>见 <cite type="doc" doc-id="${target}" file-type="docx">目标</cite></p>`);
+  bl.rename(target, "新目标");
+  const b = bl.backlinks(target);
+  assert.equal(b.length, 1);
+  assert.equal(b[0].id, from);
+  assert.equal(b[0].snippet, "见 新目标");
+  assert.deepEqual(b[0].lines[0].parts[1], { text: "新目标", link: target });
+  assert.deepEqual(bl.backlinks(from), []);
+  console.log("library: backlinks pass");
+}
+
+// 转换为 Markdown / 转换为 Quiet 文档 and 删除 a version (web-core tests.rs has the rest)
+{
+  const { CONVERT_LOSSES } = await import("../src/library.ts");
+  const cv = Library.open("/convert");
+  const id = cv.create("doc", "周报");
+  cv.saveDoc(id, `<title icon="📝">周报</title><callout><p>提示</p></callout><p><span text-color="red">红</span></p>`);
+  const losses = cv.convertLosses(id, true);
+  assert.ok(losses.length >= 3, losses.join());
+  for (const l of losses) assert.ok(l in CONVERT_LOSSES, `${l} has no words in CONVERT_LOSSES`);
+  assert.deepEqual(cv.convert(id, true), { warnings: [] });
+  assert.equal(cv.list().find((e) => e.id === id).path, "周报.md");
+  cv.convert(id, false);
+  const vs = cv.versions(id);
+  cv.deleteVersion(id, vs[0].name);
+  assert.equal(cv.versions(id).length, vs.length - 1);
+  console.log("library: convert / deleteVersion pass");
+}
+
+// 设置 › 版本历史 and 导入最新的开始指南 (web-core tests.rs has the rest)
+{
+  const { readFileSync } = await import("node:fs");
+  const h = Library.open("/history");
+  assert.equal(h.keepsHistory(), true);
+  assert.equal(h.historyLimit(), 20);
+  assert.equal(h.setHistoryLimit(99), 30);
+  const id = h.create("doc", "页");
+  for (let i = 0; i < 5; i++) { h.saveDoc(id, `<title>页</title><p>第 ${i} 稿</p>`); h.saveVersion(id); }
+  assert.ok(h.versions(id).length >= 4, JSON.stringify(h.versions(id)));
+  assert.equal(h.setHistoryLimit(2), 2);
+  assert.ok(h.versions(id).length <= 2, "trimmed at once");
+  h.setKeepsHistory(false);
+  assert.equal(h.keepsHistory(), false);
+  h.setKeepsHistory(true);
+  assert.ok(h.historyUsage().count > 0);
+  h.clearHistory();
+  assert.equal(h.historyUsage().count, 0);
+  const bundle = readFileSync(new URL("../../../apps/web/public/guides/zh.bin", import.meta.url));
+  const g = h.importGuides(new Uint8Array(bundle), "Quiet 指南");
+  assert.equal(h.list().find((e) => e.id === g).title, "Quiet 指南");
+  assert.ok(h.list().some((e) => e.parent === g && e.title === "文档"));
+  console.log("library: history settings / importGuides pass");
+}
+
+// 显示引用列表: the page's refs_hidden
+{
+  const r = Library.open("/refs");
+  const id = r.create("doc", "页");
+  assert.equal(r.list().find((e) => e.id === id).refsHidden, false);
+  r.setRefsHidden(id, true);
+  assert.equal(r.list().find((e) => e.id === id).refsHidden, true);
+  console.log("library: refsHidden pass");
+}
+
+// 斜杠菜单 › 数据库: a blank table in the assets, not a page
+{
+  const t = Library.open("/tableasset");
+  const src = t.newTableAsset("未命名数据库", "文本");
+  assert.match(src, /^\.assets\/[0-9a-f-]{36}\.sqlite$/);
+  assert.ok(Library.read(`/tableasset/${src}`)?.length > 0, "written to the vfs");
+  assert.equal(t.list().filter((e) => e.kind === "table").length, 0);
+  const loaded = w.tableCall("load", `/tableasset/${src}`, "{}", new Uint8Array());
+  assert.equal(loaded.status, 200, JSON.stringify(loaded.error));
+  assert.ok(new TextDecoder().decode(loaded.body).includes("未命名数据库"));
+  console.log("library: newTableAsset pass");
+}

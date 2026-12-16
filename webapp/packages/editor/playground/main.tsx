@@ -2,6 +2,7 @@
 // ?keybar=1 (the phone key bar without a keyboard), ?engine=mock (the mock DocSession in ./mock instead of fdl_core in wasm, L1),
 // ?blocks=0 (without L3's rich blocks, @quiet/blocks: the editor's own fallbacks), ?trace=1 (the input layer's events
 // and ops on the page, for a real phone or tablet with no inspector).
+import type { Backlink } from "../src/api";
 import * as React from "react";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -124,9 +125,22 @@ function Playground({ engine }: { engine: Engine }) {
 const HOOKS = {
   user: "韩梅梅",
   openDoc: (id: string) => console.info("openDoc", id),
-  docTitle: (id: string) => (id === "d-guide" ? "入门指南（实时标题）" : null),
+  docTitle: (id: string) => ({ "d-guide": "入门指南（实时标题）", p1: "会议纪要", p2: "读书笔记", f1: "工作" } as Record<string, string>)[id] ?? null,
   docIcon: (id: string) => (id === "d-guide" ? "📘" : null),
   subPages: () => [{ id: "p1", title: "会议纪要", icon: "📝" }, { id: "p2", title: "读书笔记", icon: null }],
+  // a 数据库 file as the shell would make it (no library here: its block shows it missing)
+  newDataTable: async () => "Playground.assets/new.sqlite",
+  backlinks: (): Backlink[] => [
+    { id: "p1", title: "会议纪要", lines: [{ block: 3, line: [["周会上提到 ", null], ["入门指南（实时标题）", "d-guide"], [" 的第二节，下周再过一遍。", null]] }, { block: 7, line: [["待办：整理进 ", null], ["读书笔记", "p2"]] }] },
+    { id: "p2", title: "读书笔记", lines: [{ block: 1, line: [["摘自本文。", null]] }] },
+  ],
+  hideRefs: () => console.info("hideRefs"),
+  mentionDocs: () => [
+    { id: "d-guide", title: "入门指南（实时标题）", icon: null, modified: 3, opened: 9, path: "Quiet 指南" },
+    { id: "p1", title: "会议纪要", icon: "📝", modified: 5, path: "工作 › 周会" },
+    { id: "p2", title: "读书笔记", icon: null, modified: 4 },
+    { id: "f1", title: "工作", icon: null, folder: true, top: true, modified: 6 },
+  ],
 };
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

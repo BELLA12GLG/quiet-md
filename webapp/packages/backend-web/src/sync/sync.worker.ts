@@ -121,6 +121,15 @@ async function loadAll(dir: FileSystemDirectoryHandle = opfs!, prefix = ""): Pro
   return n;
 }
 
+/** A file written and taken away the way every file here is written (`writeFile`): throws where this
+ *  browser can't keep one, the folders then kept in memory only (`ready`'s `persistent` false). */
+async function probe(dir: FileSystemDirectoryHandle) {
+  const name = ".write-probe";
+  const h = await (await dir.getFileHandle(name, { create: true }) as any).createSyncAccessHandle();
+  try { h.write(new Uint8Array([1]), { at: 0 }); h.flush(); } finally { h.close(); }
+  await dir.removeEntry(name);
+}
+
 async function writeFile(path: string, bytes: Uint8Array) {
   const [d, name] = await folderOf(path, true);
   const f = await d.getFileHandle(name, { create: true });
@@ -312,6 +321,9 @@ async function start(requested: string | null, wasm?: string) {
   try {
     const root = await navigator.storage.getDirectory();
     opfs = await root.getDirectoryHandle(OPFS_ROOT, { create: true });
+    // The folder alone isn't enough: every write here takes a sync access handle (`writeFile`), which
+    // some engines refuse (private windows, Playwright's WebKit) where the directory still opens.
+    await probe(opfs);
     navigator.storage.persist?.().catch(() => {});
     n = await loadAll();
   } catch (e) { console.warn("no OPFS: folders are kept in memory only", e); opfs = null; }
@@ -348,7 +360,7 @@ function openWindow(early: boolean) {
   // The device first: the library worker names this browser with it before any folder opens.
   toLib({ ...folders(), device } as ToLib);
   sendFiles(w.all(!!opfs));
-  toPage({ t: "ready", early, signed_out: signedOut, user: account ? JSON.stringify(account.user) : null, usage: account ? JSON.stringify(account.usage) : null, libraries: account ? JSON.stringify(account.libraries) : null, opened: w.opened(), listed: w.listed(), states: w.states(), device: JSON.stringify(device), server: server() });
+  toPage({ t: "ready", early, signed_out: signedOut, user: account ? JSON.stringify(account.user) : null, usage: account ? JSON.stringify(account.usage) : null, libraries: account ? JSON.stringify(account.libraries) : null, opened: w.opened(), listed: w.listed(), states: w.states(), device: JSON.stringify(device), server: server(), persistent: !!opfs });
   ready = true;
   // the files kept here are all with the library now: it may decide what is missing (the guides on a first visit)
   toLib(folders());

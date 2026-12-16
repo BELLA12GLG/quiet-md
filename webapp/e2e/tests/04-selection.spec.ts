@@ -92,9 +92,10 @@ test.describe('选区与剪贴板与拖放 (SC)', () => {
     await page.keyboard.type('框选二');
     const b1 = (await page.locator('.q-blocks .q-block').nth(0).boundingBox())!;
     const b2 = (await page.locator('.q-blocks .q-block').nth(1).boundingBox())!;
-    await page.mouse.move(b1.x - 30, b1.y + 4);
+    // from the blank to the right of the text (the left is the handles' lane: view.rs beside_column)
+    await page.mouse.move(b1.x + b1.width + 40, b1.y + 4);
     await page.mouse.down();
-    await page.mouse.move(b2.x + 120, b2.y + b2.height - 2, { steps: 8 });
+    await page.mouse.move(b2.x + b2.width - 120, b2.y + b2.height - 2, { steps: 8 });
     await page.mouse.up();
     await page.keyboard.press('Backspace');
     await page.waitForTimeout(200);

@@ -39,6 +39,7 @@ class Session implements DocSession {
   receive(bytes: Uint8Array): Change { return JSON.parse(this.s.receive(bytes)) }
   setTyping(t: Typing): void { this.s.setTyping(JSON.stringify(t)) }
   wordAt(block: BlockId, offset: number): [number, number] | null { return JSON.parse(this.s.wordAt(block, offset)) }
+  vimVisualRange(block: BlockId): [number, number] | null { return JSON.parse(this.s.vimVisualRange(block)) }
   dispose(): void { this.s.free() }
 }
 
@@ -81,6 +82,12 @@ export async function loadEngine(opts: LoadOptions = {}): Promise<EngineExt> {
       return s;
     },
     highlight(code, lang) { return JSON.parse(w.highlight(code, lang)) },
+    propsParse(yaml) { return JSON.parse(w.propsParse(yaml)) },
+    propsSet(yaml, key, value) { return w.propsSet(yaml, key, JSON.stringify(value)) },
+    propsRemove(yaml, key) { return w.propsRemove(yaml, key) },
+    propsRename(yaml, from, to) { return w.propsRename(yaml, from, to) },
+    propsMove(yaml, key, to) { return w.propsMove(yaml, key, to) },
+    propsFreeKey(yaml, base) { return w.propsFreeKey(yaml, base) },
     wasm: w,
   };
   if (opts.lang) await engine.loadStrings(opts.lang);

@@ -3,7 +3,7 @@
 // (>>), the 展开评论 tab instead; a narrow window shows the pane's sheet and takes no room.
 import { useEffect, useRef, useState } from "react";
 import type { BlockHost } from "../host";
-import { COLUMN, CommentsPanel, UnfoldTab, useNarrow, useOpenCount } from "./panel";
+import { COLUMN, CommentsPanel, HistoryFloat, UnfoldTab, useNarrow, useOpenCount } from "./panel";
 import { commentAt, getCommentState, paneThreads, readComments, setCommentState } from "./state";
 import { tr } from "../host";
 
@@ -44,7 +44,10 @@ export function CommentsAside({ editor, tops, setRoom }: { editor: BlockHost; to
     page.addEventListener("click", tap);
     return () => page.removeEventListener("click", tap);
   }, [narrow, editor]);
-  const marker = <span ref={mark} hidden />;
+  const marker = <>
+    <span ref={mark} hidden />
+    {(!column) && <HistoryFloat editor={editor} />}
+  </>;
   if (!count && !narrow) return marker;
   if (folded && !narrow) return <>{marker}<div className="qb-comments-aside-tab"><UnfoldTab editor={editor} onClick={() => setFolded(false)} /></div></>;
   return <>{marker}<CommentsPanel editor={editor} top={tops} onFold={() => { setFolded(true); setCommentState(editor, { active: null }) }} /></>;

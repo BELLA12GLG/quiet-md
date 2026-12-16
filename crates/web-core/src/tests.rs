@@ -483,6 +483,18 @@ fn a_siyuan_export_comes_in_with_its_report() {
     assert!(entries.iter().any(|e| e["id"] == top.as_str() && e["title"] == "读书笔记"), "{list}");
     assert!(entries.iter().any(|e| e["title"] == "全部块类型"), "{list}");
     assert!(!r["block_refs"].as_array().unwrap().is_empty() && r["attributes"].as_u64().unwrap() > 0, "{r}");
+    // its database a 数据表, as the desktop's import makes it: a .sqlite file, and the page shows it
+    assert_eq!(r["tables"].as_array().map(|t| t.len()), Some(1), "{r}");
+    assert!(r["table_losses"].is_object(), "{r}");
+    fn walk(at: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        use fdl_core::vfs::PathExt;
+        for e in fdl_core::vfs::read_dir(at).into_iter().flatten().flatten() { let p = e.path(); if p.fs_is_dir() { walk(&p, out) } else { out.push(p) } }
+    }
+    let mut all = vec![];
+    walk(dir.path(), &mut all);
+    let sheet = all.iter().find(|p| p.extension().is_some_and(|x| x == "sqlite")).unwrap_or_else(|| panic!("no .sqlite in {all:?}"));
+    assert!(!fdl_core::table::sqlite::load(sheet).unwrap().tables.is_empty());
+    assert!(all.iter().any(|p| p.extension().is_some_and(|x| x == "xml") && fdl_core::vfs::read_to_string(p).unwrap_or_default().contains("<datatable ")), "no page shows it");
     // the export was a file only while it was read
     { use fdl_core::vfs::PathExt; assert!(!std::path::Path::new("/tmp/quiet-siyuan").fs_exists()); }
 }
@@ -514,4 +526,239 @@ fn format_json_outcomes_and_cover_steps() {
     c.exec(&json!({ "op": "undo" })).unwrap();
     assert_eq!(c.cover(), Value::Null);
     assert!(c.exec(&json!({ "op": "setCover", "cover": { "x": 1 } })).is_err());
+}
+
+/// 反向引用 as the desktop lists them (app.rs `sync_links`): the pages mentioning one, by id, so a rename on
+/// either side keeps them; the titles in a line are the pages' titles now; one line per block; not itself.
+#[test]
+fn backlinks_follow_mentions_through_renames() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-backlinks");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let target = lib.create("doc", "目标", None).unwrap();
+    let other = lib.create("doc", "旁人", None).unwrap();
+    let from = lib.create("doc", "引用方", None).unwrap();
+    let cite = |id: &str, t: &str| format!(r#"<cite type="doc" doc-id="{id}" file-type="docx">{t}</cite>"#);
+    lib.save_doc(&from, &format!("<title>引用方</title><p>见 {} 和 {}</p><p>无关</p><h2>再提 {}</h2>", cite(&target, "目标"), cite(&other, "旁人"), cite(&target, "目标"))).unwrap();
+    lib.save_doc(&target, &format!("<title>目标</title><p>自己 {}</p>", cite(&target, "目标"))).unwrap();
+    let b = lib.backlinks(&target);
+    let list = b.as_array().unwrap();
+    assert_eq!(list.len(), 1, "{b}");
+    assert_eq!(list[0]["id"], from.as_str());
+    assert_eq!(list[0]["snippet"], "见 目标 和 旁人");
+    assert_eq!(list[0]["lines"].as_array().unwrap().iter().map(|l| l["block"].as_u64().unwrap()).collect::<Vec<_>>(), [0, 2]);
+    assert_eq!(list[0]["lines"][0]["parts"][1], json!({ "text": "目标", "link": target }));
+    // renamed, both of them: still found, and the line shows the mentioned pages' titles now
+    lib.rename(&target, "新目标").unwrap();
+    lib.rename(&other, "新旁人").unwrap();
+    lib.rename(&from, "新引用方").unwrap();
+    let b = lib.backlinks(&target);
+    assert_eq!(b[0]["title"], "新引用方", "{b}");
+    assert_eq!(b[0]["snippet"], "见 新目标 和 新旁人");
+    assert_eq!(lib.backlinks(&other)[0]["lines"].as_array().unwrap().len(), 1);
+    // the mention gone: so is the backlink
+    lib.save_doc(&from, "<title>新引用方</title><p>没了</p>").unwrap();
+    assert_eq!(lib.backlinks(&target), json!([]));
+}
+
+/// 转换为 Markdown / 转换为 Quiet 文档 and 删除 a version, as the desktop's docmenu.rs and history.rs call
+/// the Store (core's store.rs `convert_between_markdown_and_docxml` has the rest).
+#[test]
+fn convert_and_delete_version() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-convert");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let id = lib.create("doc", "周报", None).unwrap();
+    lib.save_doc(&id, r##"<title icon="📝">周报</title><p>正文 <span text-color="red">红</span></p>"##).unwrap();
+    assert_eq!(lib.convert_losses(&id, true).unwrap(), json!(["iconCover", "colors"]));
+    assert_eq!(lib.convert_losses(&id, false).unwrap(), json!([]));
+    assert_eq!(lib.convert(&id, true).unwrap(), json!({ "warnings": [] }));
+    let e = lib.list().as_array().unwrap().iter().find(|e| e["id"] == id.as_str()).cloned().unwrap();
+    assert_eq!((e["markdown"].as_bool(), e["title"].as_str(), e["path"].as_str()), (Some(true), Some("周报"), Some("周报.md")), "{e}");
+    assert_eq!(lib.list_trash().as_array().unwrap().len(), 1, "the old file in the 回收站");
+    assert!(lib.open_doc(&id).unwrap()["markdown"].as_bool().unwrap());
+    // and back: the same id, a Quiet document again
+    lib.convert(&id, false).unwrap();
+    assert_eq!(lib.open_doc(&id).unwrap()["markdown"], false);
+    // the text before each conversion kept as a version; 删除 takes one away
+    let vs = lib.versions(&id);
+    let n = vs.as_array().unwrap().len();
+    assert!(n >= 2, "{vs}");
+    let name = vs[0]["name"].as_str().unwrap().to_string();
+    lib.delete_version(&id, &name).unwrap();
+    let after = lib.versions(&id);
+    assert_eq!(after.as_array().unwrap().len(), n - 1, "{after}");
+    assert!(!after.as_array().unwrap().iter().any(|v| v["name"] == name.as_str()));
+}
+
+/// 设置 › 版本历史 and 导入最新的开始指南, as the desktop's settings.rs and transfer.rs call the Store.
+#[test]
+fn history_settings_and_guides() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-history");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    assert!(lib.keeps_history());
+    assert_eq!(lib.history_limit(), 20);
+    assert_eq!(lib.set_history_limit(99).unwrap(), 30, "clamped");
+    assert_eq!(lib.set_history_limit(0).unwrap(), 1);
+    lib.set_history_limit(20).unwrap();
+    let id = lib.create("doc", "页", None).unwrap();
+    for i in 0..5 { lib.save_doc(&id, &format!("<title>页</title><p>第 {i} 稿</p>")).unwrap(); lib.save_version(&id).unwrap(); }
+    assert!(lib.versions(&id).as_array().unwrap().len() >= 4, "{}", lib.versions(&id));
+    // fewer: what is past it goes now, the newest kept
+    let newest = lib.versions(&id)[0]["name"].clone();
+    lib.set_history_limit(2).unwrap();
+    assert!(lib.versions(&id).as_array().unwrap().len() <= 2, "{}", lib.versions(&id));
+    assert_eq!(lib.versions(&id)[0]["name"], newest);
+    // off: what is there stays, nothing new is kept
+    let before = lib.versions(&id).as_array().unwrap().len();
+    lib.set_keeps_history(false).unwrap();
+    assert!(!lib.keeps_history());
+    lib.save_doc(&id, "<title>页</title><p>关掉以后</p>").unwrap();
+    let _ = lib.save_version(&id);
+    assert_eq!(lib.versions(&id).as_array().unwrap().len(), before);
+    lib.set_keeps_history(true).unwrap();
+    assert!(lib.history_usage()["count"].as_u64().unwrap() > 0);
+    lib.clear_history().unwrap();
+    assert_eq!(lib.history_usage()["count"], 0);
+    assert_eq!(lib.versions(&id), json!([]));
+    // the web's guides bundle, twice: two folders, 「Quiet 指南」 then numbered, what was there untouched
+    let bundle = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../webapp/apps/web/public/guides/zh.bin")).unwrap();
+    let a = lib.import_guides(&bundle, "Quiet 指南").unwrap();
+    let b = lib.import_guides(&bundle, "Quiet 指南").unwrap();
+    let list = lib.list();
+    let entries = list.as_array().unwrap();
+    let title = |id: &str| entries.iter().find(|e| e["id"] == id).map(|e| e["title"].as_str().unwrap().to_string()).unwrap();
+    assert_eq!(title(&a), "Quiet 指南");
+    assert_ne!(title(&b), "Quiet 指南", "numbered");
+    assert!(entries.iter().any(|e| e["parent"] == a.as_str() && e["title"] == "文档"), "{list}");
+    assert!(entries.iter().filter(|e| e["kind"] == "table").count() >= 4, "its 数据库 too");
+    assert_eq!(title(&id), "页");
+    assert!(lib.import_guides(b"junk", "x").is_err());
+}
+
+/// 显示引用列表: the page's `refs_hidden`, as app.rs `set_refs_hidden` keeps it.
+#[test]
+fn refs_hidden_in_the_meta() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-refs");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let id = lib.create("doc", "页", None).unwrap();
+    let hidden = |lib: &mut crate::library::Library| lib.list().as_array().unwrap().iter().find(|e| e["id"] == id.as_str()).unwrap()["refsHidden"].clone();
+    assert_eq!(hidden(&mut lib), false);
+    lib.set_refs_hidden(&id, true).unwrap();
+    assert_eq!(hidden(&mut lib), true);
+    let mut again = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    assert_eq!(hidden(&mut again), true, "kept");
+    again.set_refs_hidden(&id, false).unwrap();
+    assert_eq!(hidden(&mut again), false);
+}
+
+/// 斜杠菜单 › 数据库: a blank table in the assets, named as the desktop's `new_table_file` names it.
+#[test]
+fn a_new_table_asset() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-table-asset");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let src = lib.new_table_asset("未命名数据库", "文本").unwrap();
+    assert!(src.starts_with(".assets/") && src.ends_with(".sqlite"), "{src}");
+    let path = dir.path().join(&src);
+    let base = fdl_core::table::sqlite::load(&path).unwrap();
+    assert_eq!(base.tables.len(), 1);
+    assert_eq!(base.tables[0].name, "未命名数据库");
+    assert!(base.tables[0].fields.iter().any(|f| f.name.starts_with("文本")));
+    // not a page of its own
+    assert!(!lib.list().as_array().unwrap().iter().any(|e| e["kind"] == "table"));
+    assert_ne!(lib.new_table_asset("未命名数据库", "文本").unwrap(), src);
+}
+
+/// 文档属性: the props functions and `setProps` (one undo step, `props` in the Change), as editor/props.rs.
+#[test]
+fn props_panel_round_trip() {
+    use crate::extras::*;
+    let yaml = "title: 周报\ntags: [a, b]\ncount: 4.50\ndone: true\nday: 2026-12-16\nat: 2026-12-16T09:30\nnested:\n  x: 1\n";
+    let p = props_parse(yaml);
+    let kinds: Vec<_> = p.as_array().unwrap().iter().map(|x| x["kind"].clone()).collect();
+    assert_eq!(kinds, vec![json!("text"), json!("list"), json!("number"), json!("checkbox"), json!("date"), json!("datetime"), Value::Null]);
+    assert_eq!(p[1]["value"], json!(["a", "b"]));
+    assert_eq!(p[2]["value"], "4.50", "as written");
+    assert_eq!(p[6]["value"], "nested:\n  x: 1");
+    let y = props_set(yaml, "done", r#"{"kind":"checkbox","value":false}"#).unwrap();
+    assert_eq!(props_parse(&y)[3]["value"], false);
+    let y = props_set(&y, "new", r#"{"kind":"list","value":["x"]}"#).unwrap();
+    assert_eq!(props_parse(&y).as_array().unwrap().last().unwrap()["key"], "new");
+    assert!(props_set(&y, "k", r#"{"kind":"nope","value":1}"#).is_err());
+    let y = props_rename(&y, "title", "名称");
+    let y = props_move(&y, "名称", 2);
+    assert_eq!(props_parse(&y)[2]["key"], "名称");
+    let y = props_remove(&y, "nested");
+    assert!(!y.contains("nested"));
+    assert_eq!(props_free_key(&y, "tags"), "tags 1");
+    assert_eq!(props_free_key(&y, "属性"), "属性");
+    // on a page: one step, drawn again in the other pane
+    let mut s = Session::open("---\ntags: [a]\n---\n# T\n\nx\n".as_bytes(), Kind::Md, "Note").unwrap();
+    s.exec(&json!({ "op": "insertText", "text": "" })).ok();
+    let before = s.props();
+    let next = props_set(before.as_deref().unwrap(), "status", r#"{"kind":"text","value":"草稿"}"#).unwrap();
+    let ch = s.exec(&json!({ "op": "setProps", "yaml": next })).unwrap();
+    assert_eq!(ch["props"], true);
+    assert!(s.serialize().contains("status: 草稿"), "{}", s.serialize());
+    assert_eq!(s.exec(&json!({ "op": "setProps", "yaml": next })).unwrap()["props"], false, "the same: nothing");
+    s.exec(&json!({ "op": "undo" })).unwrap();
+    assert_eq!(s.props(), before);
+}
+
+/// Vim 编辑模式 through exec ops (the desktop's src/editor/vim.rs): keys edit as any op does (undo,
+/// the Change), the view's commands come back, Visual and Flash in UTF-16.
+#[test]
+fn vim_keys_through_exec() {
+    let key = |s: &mut Session, k: Value| s.exec(&json!({ "op": "vim", "key": k })).unwrap();
+    let ch = |s: &mut Session, c: &str| key(s, json!({ "ch": c }));
+    let mut s = open("<title>T</title><p>一二 hello world</p><p>second line</p>");
+    let u = s.units();
+    s.exec(&json!({ "op": "select", "selection": { "anchor": { "block": u[1], "offset": 0 }, "head": { "block": u[1], "offset": 0 } } })).unwrap();
+    // off: nothing taken
+    assert_eq!(ch(&mut s, "x")["vim"]["consumed"], false);
+    assert_eq!(text(&s, u[1]), "一二 hello world");
+    s.set_typing(&json!({ "vim": true }));
+    let c = ch(&mut s, "x");
+    assert_eq!((c["vim"]["consumed"].clone(), c["vim"]["mode"].clone()), (json!(true), json!("normal")));
+    assert_eq!(c["blocks"], json!([u[1]]), "drawn again");
+    assert_eq!(text(&s, u[1]), "二 hello world");
+    // a pending operator shows in the badge; dd takes the line, one undo step
+    assert_eq!(ch(&mut s, "d")["vim"]["pending"], "d");
+    ch(&mut s, "d");
+    assert_eq!(s.roots().len(), 1, "{:?}", s.roots());
+    s.exec(&json!({ "op": "undo" })).unwrap();
+    assert_eq!(text(&s, u[1]), "二 hello world");
+    // the view's commands
+    assert_eq!(ch(&mut s, "j")["vim"]["view"], json!({ "t": "moveVertical", "count": 1, "down": true, "extend": false }));
+    assert_eq!(ch(&mut s, "/")["vim"]["view"]["t"], "openFind");
+    assert_eq!(key(&mut s, json!({ "ch": "d", "ctrl": true }))["vim"]["view"]["t"], "halfPage");
+    // Insert, typed text noted for `.`, Esc back
+    s.exec(&json!({ "op": "select", "selection": { "anchor": { "block": u[2], "offset": 0 }, "head": { "block": u[2], "offset": 0 } } })).unwrap();
+    assert_eq!(ch(&mut s, "i")["vim"]["mode"], "insert");
+    s.exec(&json!({ "op": "insertText", "text": "ab" })).unwrap();
+    s.exec(&json!({ "op": "vimNote", "text": "ab" })).unwrap();
+    assert_eq!(key(&mut s, json!({ "named": "escape" }))["vim"]["mode"], "normal");
+    assert_eq!(text(&s, u[2]), "absecond line");
+    ch(&mut s, ".");
+    assert_eq!(text(&s, u[2]), "aabbsecond line", "`.` types it again before the caret");
+    // Visual: its part of the block in UTF-16 (after the CJK)
+    s.exec(&json!({ "op": "select", "selection": { "anchor": { "block": u[1], "offset": 2 }, "head": { "block": u[1], "offset": 2 } } })).unwrap();
+    s.exec(&json!({ "op": "vimMode", "to": "clamp" })).unwrap();
+    assert_eq!(ch(&mut s, "v")["vim"]["mode"], "visual");
+    ch(&mut s, "e");
+    assert_eq!(s.vim_visual_range(u[1]), json!([2, 7]));
+    key(&mut s, json!({ "named": "escape" }));
+    assert_eq!(s.vim_visual_range(u[1]), Value::Null);
+    // Flash: `s`, a letter, the targets in view, a label jumps
+    assert_eq!(ch(&mut s, "s")["vim"]["view"]["t"], "startFlash");
+    let r = ch(&mut s, "w");
+    assert_eq!(r["vim"]["flash"], "refresh");
+    let f = s.exec(&json!({ "op": "vimFlash", "visible": [{ "block": u[1], "from": 0, "to": 14 }, { "block": u[2], "from": 0, "to": 15 }] })).unwrap();
+    let targets = f["vim"]["targets"].as_array().unwrap().clone();
+    assert!(targets.iter().any(|t| t["block"] == u[1] && t["offset"] == 8), "{targets:?}");
+    let t = targets.iter().find(|t| t["block"] == u[1] && t["offset"] == 8).unwrap();
+    let j = ch(&mut s, t["label"].as_str().unwrap());
+    assert_eq!(j["vim"]["flash"], "jumped");
+    assert_eq!(s.selection()["head"], json!({ "block": u[1], "offset": 8 }));
+    // off again: reset, nothing taken
+    s.set_typing(&json!({ "vim": false }));
+    assert_eq!(ch(&mut s, "x")["vim"]["consumed"], false);
 }

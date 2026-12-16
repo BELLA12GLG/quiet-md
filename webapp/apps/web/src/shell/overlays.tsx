@@ -4,7 +4,7 @@
 import { loc } from "./text";
 import { useEffect, useMemo, useState } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-  Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Segmented, Spinner, Switch, cn, toast } from "@quiet/ui";
+  Button, Checkbox, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Segmented, Spinner, Switch, cn, toast } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Path, Version } from "@quiet/backend";
 import { useCtx } from "./ctx";
@@ -15,9 +15,12 @@ import { counts, diff, lines, textOf, type Op } from "./text";
 import { rootOf } from "./routes";
 import { when } from "./search";
 
-export interface Confirm { title: string; body?: string; action: string; destructive?: boolean; run(): void }
+/** `noAsk`: a 「不再提示」 box under the text (trash.rs: 隐藏引用列表), its state given to `run`. */
+export interface Confirm { title: string; body?: string; action: string; destructive?: boolean; noAsk?: boolean; run(noAsk: boolean): void }
 
 export function ConfirmDialog({ ask, close }: { ask: Confirm | null; close(): void }) {
+  const [noAsk, setNoAsk] = useState(false);
+  useEffect(() => { setNoAsk(false); }, [ask]);
   return (
     <AlertDialog open={!!ask} onOpenChange={(v) => !v && close()}>
       <AlertDialogContent data-testid="confirm">
@@ -26,8 +29,11 @@ export function ConfirmDialog({ ask, close }: { ask: Confirm | null; close(): vo
           {ask?.body && <AlertDialogDescription>{ask.body}</AlertDialogDescription>}
         </AlertDialogHeader>
         <AlertDialogFooter>
+          {ask?.noAsk !== undefined && <label className="mr-auto flex items-center gap-1.5 text-sm text-foreground">
+            <Checkbox checked={noAsk} onCheckedChange={(v) => setNoAsk(!!v)} data-testid="confirm-no-ask" />{t("不再提示", "Don't ask again")}
+          </label>}
           <AlertDialogCancel>{t("取消", "Cancel")}</AlertDialogCancel>
-          <AlertDialogAction variant={ask?.destructive ? "destructive" : "primary"} data-testid="confirm-ok" onClick={() => { ask?.run(); close(); }}>{ask?.action}</AlertDialogAction>
+          <AlertDialogAction variant={ask?.destructive ? "destructive" : "primary"} data-testid="confirm-ok" onClick={() => { ask?.run(noAsk); close(); }}>{ask?.action}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -185,6 +191,11 @@ export function HistoryView({ path, close }: { path: Path; close(): void }) {
   };
   // 另存副本 (history.rs `version_as_copy`): the picked version as a page of its own beside this one,
   // named after which version it is (「标题（14:05）」), opened in the history's place
+  const drop = async () => {
+    if (!pick) return;
+    try { await c.backend.deleteVersion!(path, pick); setPick(null); reload((x) => x + 1); }
+    catch (e) { toast(String((e as Error)?.message ?? e), {}, "error"); }
+  };
   const asCopy = async () => {
     const v = list?.find((x) => x.id === pick);
     if (!v || !e || !c.engine) return;
@@ -219,6 +230,8 @@ export function HistoryView({ path, close }: { path: Path; close(): void }) {
             <label className="flex items-center gap-2 text-[13px] text-[var(--q-text)]"><Switch checked={changes} onCheckedChange={setChanges} />{t("显示改动", "Show changes")}</label>
             <Button variant="outline" size="sm" onClick={() => setPick(latest ?? null)} data-testid="history-back">{t("返回当前", "Back to now")}</Button>
             <Button variant="outline" size="sm" onClick={() => void asCopy()} data-testid="history-copy">{t("另存副本", "Save as copy")}</Button>
+            {/* history.rs: 删除 beside 另存副本, the version looked at gone at once (the page itself unchanged) */}
+            {c.backend.deleteVersion && <Button variant="destructive" size="sm" onClick={() => void drop()} data-testid="history-delete">{t("删除", "Delete")}</Button>}
             {c.backend.restoreVersion && <Button size="sm" onClick={() => c.ui.confirm({ title: t("恢复到此版本？", "Restore this version?"), body: t("当前内容会先存成一个版本，之后仍可在历史里找回。", "What's there now is kept as a version first, so it can be found again."), action: t("恢复到此版本", "Restore this version"), run: () => void restore() })} data-testid="history-restore">{t("恢复到此版本", "Restore this version")}</Button>}
           </div>
           <div className="q-scroll min-h-0 flex-1 overflow-y-auto">

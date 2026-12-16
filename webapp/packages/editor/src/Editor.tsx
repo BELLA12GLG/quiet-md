@@ -14,7 +14,7 @@ import { EditorStore } from "./store";
 import { useOutline } from "./outline";
 import { BLINK_MAC, kernCount, BlockList, Ctx, kindIcon, renderSpans, useStableText } from "./blocks";
 import { BLOCK_SEL, collapsed, domToPos, inTableCell, posToDom, readDomSelection, readText, textEl, writeDomSelection } from "./positions";
-import { handleKey, blockText } from "./keymap";
+import { handleKey, blockText, isMac, keyName } from "./keymap";
 import { onCopy, onPaste, insertFiles } from "./clipboard";
 import { dropAt, indicatorFor, type Drop, type Indicator } from "./drag";
 import { BlockMenu, LinkField, SlashMenu, slashItems } from "./overlays/menus";
@@ -22,7 +22,11 @@ import { FormatBar } from "./overlays/FormatBar";
 import { LinkCard } from "./overlays/LinkCard";
 import { TextMenu } from "./overlays/TextMenu";
 import { EmojiPicker } from "./overlays/EmojiPicker";
+import { MentionPanel, docMatches, mentionQuery, type MentionState } from "./overlays/Mention";
 import { CoverPanel, DocCover, useCover } from "./cover";
+import { RefsList } from "./refs";
+import { FindBar } from "./overlays/Find";
+import { textElOf } from "./input/dom";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
 import { Button, Tip } from "@quiet/ui";
 import { follow, Icon, type Anchor, type HangOn } from "./ui";
@@ -37,8 +41,9 @@ export interface EditorProps {
   backend?: Backend | null;
   docPath?: string | null;
   dark?: boolean;
-  /** The document's look (设置 › 外观 › 文档风格): "feishu", the desktop's default for new libraries, or "craft". */
-  look?: "feishu" | "craft";
+  /** The document's look (设置 › 外观 › 文档主题, themes.rs BUNDLED): "feishu", the desktop's default for new
+   *  libraries, "craft", "notion" or "obsidian" (the last two drawn as Craft until their CSS is ported). */
+  look?: "feishu" | "craft" | "notion" | "obsidian";
   /** The input layer: L12's `attachInput` (src/input), given this view as its host. */
   input?: (host: InputHost, opts: InputOptions) => InputController;
   /** The phone key bar above the keyboard (L12's): on by default where the pointer is coarse;
@@ -60,6 +65,23 @@ const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.t
 
 /** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
 const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
+
+/** The `n`th block in the page as the core's for_each_block walks it (a block, its children, a table's
+ *  cells' blocks): where 反向引用's lines and search hits point. */
+export function blockAtPlace(api: EditorApi, n: number): BlockId | null {
+  let k = 0, found: BlockId | null = null;
+  const walk = (ids: BlockId[]): boolean => {
+    for (const id of ids) {
+      if (k++ === n) { found = id; return true }
+      const b = api.session.block(id);
+      if (walk(b.children)) return true;
+      if (b.kind.t === "table") for (const r of b.kind.rows) for (const c of r) if (walk(c.blocks)) return true;
+    }
+    return false;
+  };
+  walk(api.session.roots());
+  return found;
+}
 
 export function Editor({ session, backend = null, docPath = null, dark = false, look = "feishu", lang = "zh-CN", input = attachInput, keyBar, hooks, onChange, remote, className }: EditorProps) {
   const store = useMemo(() => new EditorStore(session), [session]);
@@ -92,6 +114,12 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const [emoji, setEmoji] = useState<{ target: BlockId | null; el: Element } | null>(null);
   // 添加封面's panel, under the button
   const [coverPick, setCoverPick] = useState<Element | null>(null);
+  // the @ panel (links.rs Mention): 「@」 at `trigger`, the query from `start`
+  const [mention, setMention] = useState<MentionState | null>(null);
+  // 查找和替换: open, on which tab; `nonce` re-focuses it when the shortcut comes again
+  const [find, setFind] = useState<{ replace: boolean; nonce: number } | null>(null);
+  // after the last block: L3's 全文评论
+  const PageEnd = useSyncExternalStore(registry.subscribe, registry.pageEnd);
   const [slash, setSlash] = useState<{ block: BlockId; offset: number; anchor: HangOn; index: number; q?: string } | null>(null);
   const [link, setLink] = useState<{ anchor: HangOn; initial: string } | null>(null);
   /** A block's element, what a menu on it moves with (follow). */
@@ -137,8 +165,12 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     if (!root || composing() || dragging.current || store.extra || inField()) return;
     const s = getSelection();
     if (!s?.rangeCount || !root.contains(s.anchorNode)) return;
+    // the caret on a picture, a file, a divider (a block with no text: the browser can't show it there)
+    // stays: the browser's selection is where it was left, not where the core is (an image clicked, then ⌘C)
+    const cur = session.selection();
+    if (holdsCaret()) return;
     const dom = readDomSelection(root);
-    if (dom && !same(dom, session.selection())) applyChange(session.exec({ op: "select", selection: dom, extra: null }), { keepSelection: true });
+    if (dom && !same(dom, cur)) applyChange(session.exec({ op: "select", selection: dom, extra: null }), { keepSelection: true });
   };
   /** Does the block's DOM text already show the core's spans, one element per span as renderSpans
    *  draws them? Then the browser's typing stands and nothing is redrawn. */
@@ -250,6 +282,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     selectBlocks(ids) { exec({ op: "select", selection: session.selection(), extra: { blocks: ids } }) },
     caretTo(p) { exec({ op: "select", selection: { anchor: p, head: p }, extra: null }) },
     focus() { rootRef.current?.focus({ preventScroll: true }); decorate(session.selection(), true) },
+    command(name) { const f = registry.command(name); f?.(this as EditorApi); return !!f },
+    openFind(replace) { setSlash(null); setMention(null); setFind(f => ({ replace, nonce: (f?.nonce ?? 0) + 1 })) },
     openEmoji(target, el) { setEmoji(e => e && e.el === el ? null : { target, el }) },
     redraw(ids) {
       ctl.current?.flush();
@@ -271,12 +305,16 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       // a block selection stays until the pointer or a key moves the caret (focusing the root
       // to keep the keys puts a DOM caret somewhere: that one doesn't count)
       if (store.extra && !pointerSel.current) return;
+      // a press on a picture, a file, a divider: the block takes the caret itself (its own select); the
+      // browser's caret that the press put beside it doesn't count (else ⌘C copies nothing)
+      if (holdsCaret()) return;
       pointerSel.current = false;
-      if (same(dom, cur) && !store.extra) { updateBar(); checkSlash(); noteCaret(); return }
+      if (same(dom, cur) && !store.extra) { updateBar(); checkSlash(); checkMention(); noteCaret(); return }
       // a selection that runs out of a table cell stays the cell's
       applyChange(session.exec({ op: "select", selection: dom, extra: null }), { keepSelection: true });
       updateBar();
       checkSlash();
+      checkMention();
       noteCaret();
     };
     document.addEventListener("selectionchange", onSel);
@@ -303,6 +341,18 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   };
   // hide the bar while the mouse is still selecting
   const mouseDown = useRef(false);
+  // the last press was on an object block (no text of its own): see onSel
+  const pressedObject = useRef(false);
+  /** A press on a picture, a file (a caret stop with no text), and then the caret on it: the browser's
+   *  selection is where the press left it, not where the core is (an image clicked, then ⌘C), and
+   *  isn't read back until the caret moves off or the pointer presses elsewhere. */
+  const holdsCaret = () => {
+    if (!pressedObject.current) return false;
+    // still held: the block selects itself on release
+    if (mouseDown.current) return true;
+    const c = session.selection(), root = rootRef.current;
+    return !!root && collapsed(c) && c.head.block !== TITLE && !textEl(root, c.head.block);
+  };
   const pointerSel = useRef(false);
 
   // —— slash menu ——
@@ -317,6 +367,37 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       // view.rs sync_slash: two spaces, a new line or an address typed close it
       if (/\s{2}$|\n/.test(q) || /^(https?:\/\/|www\.)/i.test(q)) return null;
       return q === (cur.q ?? "") ? cur : { ...cur, q, index: 0 };
+    });
+  };
+  // —— @ 文档 (links.rs) ——
+  const mentionDocs = () => api.mentionDocs?.() ?? [];
+  const checkMention = () => {
+    setMention(cur => {
+      if (!cur) return cur;
+      const sel = session.selection();
+      const q = mentionQuery(cur, blockText(api, cur.block), sel.head, collapsed(sel) && !store.extra, mentionDocs);
+      if (q === null) return null;
+      if (q === cur.q) return cur;
+      // a new query: its first match
+      return { ...cur, q, selected: 0 };
+    });
+  };
+  /** links.rs maybe_open_mention: 「@」 just typed in a text block other than code or the title. */
+  const maybeOpenMention = (h: { block: BlockId; offset: number }, txt: string) => {
+    if (!api.mentionDocs || api.readOnly) return;
+    const c = txt[h.offset - 1];
+    if (c !== "@" && c !== "＠") return;
+    const k = session.block(h.block).kind.t;
+    if (k === "code" || ["table", "divider", "image", "file", "equation", "board", "columns", "column", "embed"].includes(k)) return;
+    requestAnimationFrame(() => { const r = caretRect(); if (r) setMention({ block: h.block, trigger: h.offset - 1, start: h.offset, selected: 0, anchor: follow(rectOf(r), blockEl(h.block)), q: "" }) });
+  };
+  const pickMention = (d: { id: string; title: string }) => {
+    const m = mention; if (!m) return;
+    setMention(null);
+    const head = session.selection().head;
+    api.group(() => {
+      exec({ op: "select", selection: { anchor: { block: m.block, offset: m.trigger }, head }, extra: null });
+      exec({ op: "insertInline", object: { t: "docLink", id: d.id, title: d.title } });
     });
   };
   // view.rs maybe_open_slash: "/" or "、" just typed at a line's start or after a space, in a text block
@@ -336,6 +417,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     // (the caret noted may already be past it: the browser moves it before the text is read back)
     const n = txt.length - (was?.len ?? 0);
     if (!was || was.block !== h.block || n <= 0 || h.offset - n < 0) return;
+    maybeOpenMention(h, txt);
     let at = -1;
     for (let k = h.offset - n; k < h.offset; k++) if ((txt[k] === "/" || txt[k] === "、") && (k === 0 || /\s/.test(txt[k - 1]!))) { at = k; break }
     if (at < 0 || /\s{2}|\n/.test(txt.slice(at + 1, h.offset))) return;
@@ -373,8 +455,9 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       posFromDom: (n, o) => domToPos(root, n, o),
       domFromPos: p => posToDom(root, p),
       readText: id => { const el = textEl(root, id); return el ? readText(el) : "" },
-      apply: (c, o) => { applyChange(c, o); if (!o?.keepSelection) scrollCaretIntoView(); updateBar(); checkSlash(); maybeOpenSlash() },
+      apply: (c, o) => { applyChange(c, o); if (!o?.keepSelection) scrollCaretIntoView(); updateBar(); checkSlash(); checkMention(); maybeOpenSlash() },
       editable: id => !!textEl(root, id),
+      holdsCaret,
     };
     // window.__qtrace = console.log before the page loads prints what the input layer sees
     const c = input(host, { paste: false, trace: (window as unknown as { __qtrace?: (l: string) => void }).__qtrace });
@@ -420,9 +503,17 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     syncFromDom();
     // where typing starts from, for the slash menu (the core's caret, before what the key types)
     if (!typedAt.current) noteCaret();
+    if (mention) {
+      const sel = session.selection();
+      const q = mentionQuery(mention, blockText(api, mention.block), sel.head, true, mentionDocs) ?? mention.q;
+      const found = docMatches(mentionDocs(), q), n = Math.max(1, found.length);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { done(); setMention({ ...mention, selected: (mention.selected + (e.key === "ArrowDown" ? 1 : n - 1)) % n }); return }
+      if (e.key === "Enter" && !e.isComposing) { done(); const d = found[mention.selected]; if (d) pickMention(d); else setMention(null); return }
+      if (e.key === "Escape") { done(); setMention(null); return }
+    }
     if (slash) {
       const sel = session.selection();
-      const flat = slashItems(sel.head.block === slash.block ? blockText(api, slash.block).slice(slash.offset + 1, sel.head.offset) : "", api.markdown).flat;
+      const flat = slashItems(sel.head.block === slash.block ? blockText(api, slash.block).slice(slash.offset + 1, sel.head.offset) : "", api.markdown, !!api.newDataTable).flat;
       const n = flat.length;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { done(); setSlash({ ...slash, index: (slash.index + (e.key === "ArrowDown" ? 1 : n - 1)) % Math.max(1, n) }); return }
       if (e.key === "Enter") { done(); const a = flat[slash.index]; if (a) pickSlash(a); return }
@@ -431,6 +522,40 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     for (const h of registry.keyHandlers()) if (h(api, e)) { e.preventDefault(); e.stopPropagation(); updateBar(); return }
     if (handleKey(e, { api, openLink, openSlash: () => {}, plainPaste: () => { plainNext.current = true } })) { done(); updateBar(); return }
   };
+  // the page's commands for the shell's 文档 menu and routes (EditorHooks.onCommands)
+  useEffect(() => {
+    const on = hooksRef.current?.onCommands;
+    if (!on) return;
+    on({
+      pageComment: () => { api.command("pageComment") },
+      commentHistory: () => { api.command("commentHistory") },
+      find: replace => api.openFind(!!replace && !api.readOnly),
+      // the block in view, centred, the caret at its start (an object: the block selected)
+      reveal: block => {
+        const id = typeof block === "number" ? blockAtPlace(api, block) : Number(block);
+        if (id == null || Number.isNaN(id)) return;
+        const el = rootRef.current?.querySelector<HTMLElement>(`[data-block="${id}"]`);
+        if (el && textElOf(el)) api.caretTo({ block: id, offset: 0 }); else api.selectBlocks([id]);
+        requestAnimationFrame(() => rootRef.current?.querySelector(`[data-block="${id}"]`)?.scrollIntoView({ block: "center" }));
+      },
+    });
+    return () => on(null);
+  }, [api]);
+  // ⌘F 查找, ⌘⇧H (Windows Ctrl+H too) and ⌘⌥F 查找和替换: the window's keys while this page shows (app.rs
+  // FindInDoc / ReplaceInDoc), not only with the caret in it
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      const wrap = wrapRef.current;
+      if (!wrap || !wrap.getClientRects().length || e.isComposing) return;
+      const k = keyName(e);
+      const replace = k === "Mod-Shift-h" || k === "Mod-Alt-f" || (!isMac && k === "Mod-h") ? true : k === "Mod-f" ? false : null;
+      if (replace === null) return;
+      e.preventDefault(); e.stopPropagation();
+      api.openFind(replace && !api.readOnly);
+    };
+    window.addEventListener("keydown", f, true);
+    return () => window.removeEventListener("keydown", f, true);
+  }, [api]);
   useEffect(() => {
     const wrap = wrapRef.current!, root = rootRef.current!;
     const f = (e: KeyboardEvent) => { if (root.contains(e.target as Node) && !inField()) onKeyDown(e) };
@@ -566,9 +691,65 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     return null;
   };
 
+  // —— 框选 (view.rs Marquee, Feishu's): a drag that starts in the page's margin, beside every top-level
+  // block as drawn, draws a box; the blocks from the one nearest the press to the one under the pointer
+  // are selected, for 删除, 拖动, 复制 as a handle's are ——
+  const [marquee, setMarquee] = useState<{ x: number; y: number; at: [number, number] } | null>(null);
+  /** The top-level block drawn at height `y`, or the nearest one above or below (view.rs top_block_near). */
+  const topBlockNear = (y: number): BlockId | null => {
+    let best: BlockId | null = null, d0 = Infinity;
+    for (const id of session.roots()) {
+      const r = rootRef.current?.querySelector(`.q-root > .q-blocks > [data-block="${id}"]`)?.getBoundingClientRect();
+      if (!r || !r.height) continue;
+      const d = Math.max(0, r.top - y, y - r.bottom);
+      if (d < d0) { d0 = d; best = id }
+    }
+    return best;
+  };
+  const besideColumn = (x: number) => {
+    let l = Infinity, r = -Infinity;
+    rootRef.current?.querySelectorAll(".q-root > .q-blocks > [data-block]").forEach(el => { const b = el.getBoundingClientRect(); l = Math.min(l, b.left); r = Math.max(r, b.right) });
+    return l <= r && (x < l - 4 || x > r + 4);
+  };
+  const onPointerDownWrap = (e: React.PointerEvent) => {
+    if (e.button !== 0 || e.shiftKey || e.pointerType === "touch" || api.readOnly) return;
+    const t = e.target as Element;
+    // the handles, the header, the cover, a popup, anything to press
+    if (t.closest(".q-handle, .q-plus, .q-header, .q-cover, [data-raised], button, a, input, textarea, [role=button], [data-resize]") || !wrapRef.current?.contains(t)) return;
+    if (!besideColumn(e.clientX)) return;
+    const anchor = topBlockNear(e.clientY), root = rootRef.current;
+    if (anchor === null || !root) return;
+    // the press doesn't put the caret down or start the browser's text drag
+    e.preventDefault();
+    const top0 = root.getBoundingClientRect().top, x0 = e.clientX, y0 = e.clientY - top0;
+    let on = false;
+    const order = () => session.roots();
+    const move = (ev: PointerEvent) => {
+      if (!on && Math.hypot(ev.clientX - x0, ev.clientY - (y0 + root.getBoundingClientRect().top)) <= 4) return;
+      on = true;
+      setMarquee({ x: x0, y: y0, at: [ev.clientX, ev.clientY] });
+      const head = topBlockNear(ev.clientY);
+      if (head === null) return;
+      const ids = order(), a = ids.indexOf(anchor), b = ids.indexOf(head);
+      if (a < 0 || b < 0) return;
+      root.focus({ preventScroll: true });
+      api.selectBlocks(ids.slice(Math.min(a, b), Math.max(a, b) + 1));
+    };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); setMarquee(null) };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  const marqueeBox = (() => {
+    if (!marquee || !rootRef.current) return null;
+    const fy = marquee.y + rootRef.current.getBoundingClientRect().top, [ax, ay] = marquee.at;
+    return { left: Math.min(marquee.x, ax), top: Math.min(fy, ay), width: Math.abs(ax - marquee.x), height: Math.abs(ay - fy) };
+  })();
+
   // —— column widths ——
   const onPointerDownRoot = (e: React.PointerEvent) => {
     pointerSel.current = true;
+    { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-block]"), id = b ? +b.dataset.block! : NaN;
+      // a caret stop of its own (session.units: a picture, a file — not a column's gap, a table's edge)
+      pressedObject.current = !!b && !textEl(rootRef.current!, id) && !(e.target as HTMLElement).closest("[data-text]") && session.units().includes(id) }
     const r = (e.target as HTMLElement).closest<HTMLElement>("[data-resize]");
     mouseDown.current = true;
     if (!r) return;
@@ -610,8 +791,11 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     const files = Array.from(e.dataTransfer.files);
     if (!files.length) return;
     e.preventDefault();
-    const pos = caretAt(e.clientX, e.clientY);
-    if (pos) exec({ op: "select", selection: { anchor: pos, head: pos } , extra: null });
+    // where it was let go; off the text (the title, the margin, above the page) the nearest block's start,
+    // as the desktop's drop lands by the nearest block
+    let pos = caretAt(e.clientX, e.clientY);
+    if (!pos || pos.block === TITLE) { const id = topBlockNear(e.clientY); pos = id === null ? pos : firstCaret([id]) ?? pos }
+    if (pos && pos.block !== TITLE) exec({ op: "select", selection: { anchor: pos, head: pos }, extra: null });
     void insertFiles(api, files);
   };
   const caretAt = (x: number, y: number): Pos | null => {
@@ -637,8 +821,10 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
   return (
     <Ctx.Provider value={api}>
-      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
+      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={room ? { paddingRight: room } : undefined} onPointerDown={onPointerDownWrap} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
+        {find && <FindBar api={api} replace={find.replace} nonce={find.nonce} changed={changed.current} exec={exec} onClose={() => setFind(null)} />}
         <DocCover api={api} />
+        {marqueeBox && <div className="q-marquee" style={marqueeBox} />}
         {outline.node}
         <TextMenu api={api} openLink={openLink} sync={syncFromDom}>
         <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
@@ -662,6 +848,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
             </div>
           </div>
           <BlockList key={rootKey} ids={roots} depth={0} />
+          {PageEnd && <PageEnd editor={api} />}
+          <RefsList api={api} changed={changed.current} />
         </div>
         </TextMenu>
         {hover && !drag && (hover.empty
@@ -681,6 +869,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         {drag && <div className="q-drag-card" style={{ left: drag.x + 12, top: drag.y + 8, width: 280 }}>{drag.label}</div>}
         {fileOver && <div className="q-file-over" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />}
         {menu && <BlockMenu api={api} ids={menu.ids} anchor={menu.anchor} onClose={() => { setMenu(null); setHover(null) }} />}
+        {mention && <MentionPanel api={api} m={mention} docs={docMatches(mentionDocs(), mention.q)} onPick={pickMention}
+          onHover={i => setMention(x => x && { ...x, selected: i })} onClose={() => setMention(null)} />}
         {slash && <SlashMenu api={api} anchor={slash.anchor} query={slashQuery} index={slash.index} setIndex={i => setSlash(s => s && { ...s, index: i })} onPick={pickSlash} onClose={() => setSlash(null)} />}
         {link && <LinkField api={api} anchor={link.anchor} initial={link.initial} onClose={() => setLink(null)} />}
         {coverPick && coverPick.isConnected && <CoverPanel api={api} anchor={coverPick} onClose={() => setCoverPick(null)} />}

@@ -33,6 +33,8 @@ impl Library {
             "folder": e.meta.folder.is_some(), "parent": e.meta.parent, "pinned": e.meta.pinned, "created": e.meta.created * 1000, "modified": e.meta.modified * 1000,
             // Its place among its siblings as the sidebar sorts them (`Meta::place`): 0 never placed by hand.
             "order": e.meta.place().1, "note": e.note, "tags": e.tags, "path": e.meta.rel,
+            // 显示引用列表 off for this page (its meta, synced: app.rs `set_refs_hidden`)
+            "refsHidden": e.meta.refs_hidden,
         })
     }
 
@@ -40,6 +42,28 @@ impl Library {
     pub fn list(&mut self) -> Value {
         let es = self.store.list();
         Value::Array(es.iter().map(|e| self.entry(e)).collect())
+    }
+
+    /// 反向引用 (app.rs `sync_links`, editor/links.rs): the pages whose @文档 mentions, or whose 数据表
+    /// 笔记 cells, point at `id`, in the library's order, each with its lines (one per block, `block` its
+    /// place in `for_each_block` order, for opening it there). Mentions are by id, so a renamed page is
+    /// still found, and the titles inside a line are the pages' titles now (what the mention saved when
+    /// a page is gone). `snippet` is the first line.
+    pub fn backlinks(&mut self, id: &str) -> Value {
+        let es = self.store.list();
+        let titles: std::collections::HashMap<&str, &str> = es.iter().map(|e| (e.id.as_str(), e.title.as_str())).collect();
+        Value::Array(es.iter().filter(|e| e.id != id).filter_map(|e| {
+            let lines: Vec<Value> = e.links.iter().filter(|l| l.target == id).map(|l| {
+                let parts: Vec<Value> = l.line.iter().map(|(seg, link)| {
+                    let text = link.as_deref().and_then(|t| titles.get(t)).map_or_else(|| seg.clone(), |t| t.to_string());
+                    json!({ "text": text, "link": link })
+                }).collect();
+                let text: String = parts.iter().filter_map(|p| p["text"].as_str()).collect();
+                json!({ "block": l.block, "text": text, "parts": parts })
+            }).collect();
+            if lines.is_empty() { return None }
+            Some(json!({ "id": e.id, "title": e.title, "icon": e.icon, "kind": kind_name(self.store.kind(&e.id)), "snippet": lines[0]["text"], "lines": lines }))
+        }).collect())
     }
 
     /// Titles first (also by their pinyin), then bodies; at most `limit`.
@@ -131,6 +155,18 @@ impl Library {
         }
     }
 
+    /// 斜杠菜单 › 数据库 (the desktop's editor/view.rs `new_table_file`): a blank table (`table::blank_base`:
+    /// `name`, five `column n` columns) as `<uuid>.sqlite` in this library's assets, the src a 数据表 block
+    /// names it by (`paths::portable_in` from the library's top, as the desktop's, `.assets/<uuid>.sqlite`).
+    pub fn new_table_asset(&mut self, name: &str, column: &str) -> Result<String, String> {
+        let dir = fdl_core::store::Store::assets_in(self.store.top_dir());
+        fdl_core::vfs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let path = dir.join(format!("{}.sqlite", uuid::Uuid::new_v4()));
+        let base = fdl_core::table::model::Base::blank_named(fdl_core::time::now_ms() as i64, name, column);
+        fdl_core::table::sqlite::create(&path, &base).map_err(err)?;
+        fdl_core::paths::portable_in(&path, self.store.top_dir()).ok_or_else(|| "the assets are outside the library".to_string())
+    }
+
     /// A new page's name when it has no title (`model::untitled`), in the interface's language:
     /// the desktop sets it from its settings, the web from its strings.
     pub fn set_untitled(name: &str) {
@@ -156,6 +192,8 @@ impl Library {
     pub fn rename(&mut self, id: &str, title: &str) -> Result<(), String> { self.store.rename(id, title).map(|_| ()).map_err(err) }
     pub fn set_parent(&mut self, id: &str, parent: Option<&str>) -> Result<(), String> { self.store.set_parent(id, parent).map(|_| ()).map_err(err) }
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.set_pinned(id, on).map_err(err) }
+    /// 显示引用列表 / its ×: the page's `refs_hidden`, in its meta as the desktop's app.rs `set_refs_hidden` keeps it.
+    pub fn set_refs_hidden(&mut self, id: &str, hidden: bool) -> Result<(), String> { self.store.update_meta(id, |m| m.refs_hidden = hidden).map_err(err) }
     pub fn trash(&mut self, id: &str) -> Result<(), String> { self.store.delete(id, None).map_err(err) }
     pub fn restore(&mut self, id: &str) -> Result<bool, String> { self.store.restore(id).map_err(err) }
     pub fn purge(&mut self, id: &str) -> Result<(), String> { self.store.purge(id).map_err(err) }
@@ -178,6 +216,73 @@ impl Library {
         let doc = self.store.restore_version(id, name).map_err(err)?;
         self.store.save(id, &doc).map_err(err)?;
         Ok(fdl_core::docxml::serialize(&doc))
+    }
+
+    // ---- 设置 › 编辑 › 版本历史 (settings.rs `history_rows`): this top-level folder's settings, as the desktop's
+
+    /// 保存本机历史版本: on unless turned off.
+    pub fn keeps_history(&self) -> bool { self.store.settings().keeps_history() }
+    /// Off keeps what is there (「已经保存的版本会留着，可以在这里手动清除」): only new ones stop.
+    pub fn set_keeps_history(&mut self, on: bool) -> Result<(), String> {
+        let mut s = self.store.settings();
+        s.set_keeps_history(on);
+        self.store.save_settings(&s).map_err(err)
+    }
+    /// 保留份数, 1–30 (20 unless set).
+    pub fn history_limit(&self) -> u32 { self.store.settings().history_limit() }
+    /// Clamped to 1–30. Fewer: each page's versions past it go now (`Store::trim_history`; the desktop's
+    /// 空间回收 does it in the background, which a browser has not), the newest kept.
+    pub fn set_history_limit(&mut self, n: u32) -> Result<u32, String> {
+        let mut s = self.store.settings();
+        let fewer = fdl_core::versions::clamp_limit(n) < s.history_limit();
+        s.set_history_limit(n);
+        self.store.save_settings(&s).map_err(err)?;
+        if fewer { self.store.trim_history().map_err(err)?; }
+        Ok(s.history_limit())
+    }
+    /// What 清除本机历史版本 would delete (its dialog's 「{n} 个版本（{size}）将被删除」).
+    pub fn history_usage(&self) -> Value { let (n, bytes) = self.store.history_usage(); json!({ "count": n, "bytes": bytes }) }
+    /// 清除本机历史版本: every snapshot, named ones too; the pages and the cloud's history stay.
+    pub fn clear_history(&mut self) -> Result<(), String> { self.store.clear_history().map_err(err) }
+
+    /// 导入最新的开始指南 (transfer.rs `import_guides`, `Store::import_guides`): `bundle` (the web's
+    /// /guides/{lang}.bin: a u32 LE length, a JSON list of [path, size], the bytes) as a new folder
+    /// `title` (「Quiet 指南」/「Quiet Guide」, numbered when taken) first at this library's top; what is
+    /// here stays as it was. The folder's id.
+    pub fn import_guides(&mut self, bundle: &[u8], title: &str) -> Result<String, String> {
+        let bad = || "not a guides bundle".to_string();
+        let n = u32::from_le_bytes(bundle.get(..4).ok_or_else(bad)?.try_into().map_err(|_| bad())?) as usize;
+        let list: Vec<(String, usize)> = serde_json::from_slice(bundle.get(4..4 + n).ok_or_else(bad)?).map_err(|_| bad())?;
+        let mut at = 4 + n;
+        let mut files: Vec<(&str, std::borrow::Cow<'_, [u8]>)> = vec![];
+        for (p, size) in &list {
+            files.push((p.as_str(), std::borrow::Cow::Borrowed(bundle.get(at..at + size).ok_or_else(bad)?)));
+            at += size;
+        }
+        self.store.import_guides(&files, title).map_err(err)
+    }
+
+    /// 删除 a version (history.rs `delete_selected_version`): gone from the list; the present is not touched.
+    pub fn delete_version(&mut self, id: &str, name: &str) -> Result<(), String> { self.store.delete_version(id, name).map_err(err) }
+
+    /// What 转换为 Markdown would drop (docmenu.rs `ask_convert`, `markdown::losses`), as keys (`iconCover`,
+    /// `colors`, … `frontMatter`; the labels in @quiet/core's `CONVERT_LOSSES`): none, convert straight
+    /// away; some, ask first. To a Quiet document nothing is lost (front matter becomes its 属性).
+    pub fn convert_losses(&mut self, id: &str, markdown: bool) -> Result<Value, String> {
+        if !markdown { return Ok(json!([])) }
+        let doc = self.store.load(id).map_err(err)?;
+        Ok(Value::Array(fdl_core::markdown::losses(&doc).iter().map(|l| {
+            let n = format!("{l:?}");
+            Value::String(n[..1].to_lowercase() + &n[1..])
+        }).collect()))
+    }
+
+    /// 转换为 Markdown / 转换为 Quiet 文档 (`Store::convert`, as docmenu.rs `convert_doc`): the page written in
+    /// the other format beside it, keeping its id (its place, settings and history); its text before kept as
+    /// a version, the old file in the 回收站. `warnings`: what the desktop toasts instead of 「已转换为 …」.
+    pub fn convert(&mut self, id: &str, markdown: bool) -> Result<Value, String> {
+        self.store.convert(id, markdown).map_err(err)?;
+        Ok(json!({ "warnings": std::mem::take(&mut self.store.warnings) }))
     }
 
     pub fn warnings(&mut self) -> Vec<String> { std::mem::take(&mut self.store.warnings) }

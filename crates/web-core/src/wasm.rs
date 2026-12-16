@@ -39,6 +39,27 @@ impl WasmLibrary {
     }
     pub fn list(&mut self) -> String { self.0.list().to_string() }
     pub fn search(&mut self, q: &str, limit: u32) -> String { self.0.search(q, limit as usize).to_string() }
+    #[wasm_bindgen(js_name = keepsHistory)]
+    pub fn keeps_history(&self) -> bool { self.0.keeps_history() }
+    #[wasm_bindgen(js_name = setKeepsHistory)]
+    pub fn set_keeps_history(&mut self, on: bool) -> Result<(), JsError> { self.0.set_keeps_history(on).map_err(js) }
+    #[wasm_bindgen(js_name = historyLimit)]
+    pub fn history_limit(&self) -> u32 { self.0.history_limit() }
+    #[wasm_bindgen(js_name = setHistoryLimit)]
+    pub fn set_history_limit(&mut self, n: u32) -> Result<u32, JsError> { self.0.set_history_limit(n).map_err(js) }
+    #[wasm_bindgen(js_name = historyUsage)]
+    pub fn history_usage(&self) -> String { self.0.history_usage().to_string() }
+    #[wasm_bindgen(js_name = clearHistory)]
+    pub fn clear_history(&mut self) -> Result<(), JsError> { self.0.clear_history().map_err(js) }
+    #[wasm_bindgen(js_name = importGuides)]
+    pub fn import_guides(&mut self, bundle: &[u8], title: &str) -> Result<String, JsError> { self.0.import_guides(bundle, title).map_err(js) }
+    #[wasm_bindgen(js_name = deleteVersion)]
+    pub fn delete_version(&mut self, id: &str, name: &str) -> Result<(), JsError> { self.0.delete_version(id, name).map_err(js) }
+    #[wasm_bindgen(js_name = convertLosses)]
+    pub fn convert_losses(&mut self, id: &str, markdown: bool) -> Result<String, JsError> { self.0.convert_losses(id, markdown).map(|v| v.to_string()).map_err(js) }
+    pub fn convert(&mut self, id: &str, markdown: bool) -> Result<String, JsError> { self.0.convert(id, markdown).map(|v| v.to_string()).map_err(js) }
+    /// 反向引用: the pages pointing at `id` (JSON, `Library::backlinks`).
+    pub fn backlinks(&mut self, id: &str) -> String { self.0.backlinks(id).to_string() }
     #[wasm_bindgen(js_name = openDoc)]
     pub fn open_doc(&mut self, id: &str) -> Result<String, JsError> { self.0.open_doc(id).map(|v| v.to_string()).map_err(js) }
     #[wasm_bindgen(js_name = saveDoc)]
@@ -66,6 +87,10 @@ impl WasmLibrary {
     pub fn set_untitled(name: &str) { Library::set_untitled(name) }
     #[wasm_bindgen(js_name = setPinned)]
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), JsError> { self.0.set_pinned(id, on).map_err(js) }
+    #[wasm_bindgen(js_name = newTableAsset)]
+    pub fn new_table_asset(&mut self, name: &str, column: &str) -> Result<String, JsError> { self.0.new_table_asset(name, column).map_err(js) }
+    #[wasm_bindgen(js_name = setRefsHidden)]
+    pub fn set_refs_hidden(&mut self, id: &str, hidden: bool) -> Result<(), JsError> { self.0.set_refs_hidden(id, hidden).map_err(js) }
     pub fn trash(&mut self, id: &str) -> Result<(), JsError> { self.0.trash(id).map_err(js) }
     pub fn restore(&mut self, id: &str) -> Result<bool, JsError> { self.0.restore(id).map_err(js) }
     pub fn purge(&mut self, id: &str) -> Result<(), JsError> { self.0.purge(id).map_err(js) }
@@ -184,6 +209,8 @@ impl DocSession {
     pub fn set_typing(&mut self, json: &str) { if let Ok(v) = serde_json::from_str(json) { self.0.set_typing(&v) } }
     #[wasm_bindgen(js_name = wordAt)]
     pub fn word_at(&self, id: f64, offset: u32) -> String { self.0.word_at(id as u64, offset as usize).to_string() }
+    #[wasm_bindgen(js_name = vimVisualRange)]
+    pub fn vim_visual_range(&self, id: f64) -> String { self.0.vim_visual_range(id as u64).to_string() }
 }
 
 // ---- boards, exports, 数据表
@@ -220,6 +247,18 @@ pub fn plain_text(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsErr
 pub fn markdown_to_docxml(md: &str) -> String { extras::markdown_to_docxml(md) }
 #[wasm_bindgen(js_name = htmlToDocxml)]
 pub fn html_to_docxml(html: &str) -> String { extras::html_to_docxml(html) }
+#[wasm_bindgen(js_name = propsParse)]
+pub fn props_parse(yaml: &str) -> String { extras::props_parse(yaml).to_string() }
+#[wasm_bindgen(js_name = propsSet)]
+pub fn props_set(yaml: &str, key: &str, value: &str) -> Result<String, JsError> { extras::props_set(yaml, key, value).map_err(js) }
+#[wasm_bindgen(js_name = propsRemove)]
+pub fn props_remove(yaml: &str, key: &str) -> String { extras::props_remove(yaml, key) }
+#[wasm_bindgen(js_name = propsRename)]
+pub fn props_rename(yaml: &str, from: &str, to: &str) -> String { extras::props_rename(yaml, from, to) }
+#[wasm_bindgen(js_name = propsMove)]
+pub fn props_move(yaml: &str, key: &str, to: usize) -> String { extras::props_move(yaml, key, to) }
+#[wasm_bindgen(js_name = propsFreeKey)]
+pub fn props_free_key(yaml: &str, base: &str) -> String { extras::props_free_key(yaml, base) }
 #[wasm_bindgen(js_name = tableBlank)]
 pub fn table_blank(name: &str, column: &str) -> Vec<u8> { extras::table_blank(name, column) }
 #[wasm_bindgen(js_name = tableQuery)]

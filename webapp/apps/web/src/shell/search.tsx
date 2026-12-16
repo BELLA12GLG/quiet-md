@@ -100,6 +100,8 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
     if (ev.key === "ArrowDown") { ev.preventDefault(); setSel((x) => Math.min(rows.length - 1, x + 1)); }
     else if (ev.key === "ArrowUp") { ev.preventDefault(); setSel((x) => Math.max(0, x - 1)); }
     else if (ev.key === "Enter" && !ev.nativeEvent.isComposing) { ev.preventDefault(); go(sel, ev.metaKey || ev.ctrlKey); }
+    // a phone's page has no dialog to take Esc (a tablet's keyboard): as 取消
+    else if (ev.key === "Escape" && c.ui.narrow && !ev.nativeEvent.isComposing) { ev.preventDefault(); c.ui.search(false); }
   };
   useEffect(() => { list.current?.querySelector(`[data-index="${sel}"]`)?.scrollIntoView({ block: "nearest" }); }, [sel]);
 

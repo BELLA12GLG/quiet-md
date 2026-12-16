@@ -42,6 +42,8 @@ const keyHandlers: ((editor: EditorApi, e: KeyboardEvent) => boolean)[] = [];
 let aside: ComponentType<AsideProps> | null = null;
 let commenter: ((editor: EditorApi, at: { blocks?: BlockId[] }) => boolean) | null = null;
 let markClass: ((editor: EditorApi, comments: string[]) => string | null) | null = null;
+const commands = new Map<string, (editor: EditorApi) => void>();
+let pageEnd: ComponentType<{ editor: EditorApi }> | null = null;
 const listeners = new Set<() => void>();
 
 /** Draw blocks of kind `t` (RenderBlock.kind.t) with `C`. The editor wraps it in a non-editable
@@ -63,6 +65,10 @@ export function registerAside(C: ComponentType<AsideProps>) { aside = C; for (co
 /** Start a comment (the block menu's 评论: on `blocks`; else on the selection): L3's startComment.
  *  False: nothing to comment on. Without one the editor sends a "q-comment" event from its root. */
 export function registerCommenter(f: (editor: EditorApi, at: { blocks?: BlockId[] }) => boolean) { commenter = f; for (const l of listeners) l() }
+/** What follows the last block, before 子文档 / 反向引用 (render.rs: L3's 全文评论, `page_comments`). */
+export function registerPageEnd(C: ComponentType<{ editor: EditorApi }>) { pageEnd = C; for (const l of listeners) l() }
+/** A command a menu outside the page runs by name (`EditorApi.command`): L3's "pageComment", "commentHistory". */
+export function registerCommand(name: string, f: (editor: EditorApi) => void) { commands.set(name, f) }
 export function registerFormatTool(C: ComponentType<FormatToolProps>) { if (!tools.includes(C)) tools.push(C); for (const l of listeners) l() }
 
 export const registry = {
@@ -72,10 +78,12 @@ export const registry = {
   markClass: () => markClass,
   aside: () => aside,
   commenter: () => commenter,
+  command: (name: string) => commands.get(name),
+  pageEnd: () => pageEnd,
   keyHandlers: () => keyHandlers as readonly ((editor: EditorApi, e: KeyboardEvent) => boolean)[],
   formatTools: () => tools as readonly ComponentType<FormatToolProps>[],
   subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l) } },
 };
 
 /** What L3's `install` takes. */
-export const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler, registerAside, registerCommenter };
+export const slots = { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler, registerAside, registerCommenter, registerCommand, registerPageEnd };

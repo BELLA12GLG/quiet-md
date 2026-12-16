@@ -69,6 +69,7 @@ test.describe('侧栏 (SB)', () => {
   });
 
   test('SB-006 点击侧栏顶部「新建文件夹」创建文件夹并内联命名', async ({ page }) => {
+    test.skip(isPhone(page), '手机的侧栏抽屉没有「新建文件夹」：从「＋」› 文件夹新建（SB-012、SB-014 走那条）');
     await openApp(page);
     // 手机抽屉里没有顶部的按钮，newFolder 走顶层文件夹标题的 ⋯；改名框要接住焦点（菜单关闭不把焦点抢回 ⋯）
     await newFolder(page, '测试目录');
@@ -142,7 +143,7 @@ test.describe('侧栏 (SB)', () => {
     expect(pinnedCount).toBeGreaterThanOrEqual(2);
     const firstRow = page.getByTestId('tree-row').filter({ hasText: '欢迎使用 Quiet' }).first();
     await openRowMenu(page, firstRow);
-    await page.getByRole('menuitem', { name: '取消置顶' }).click();
+    await page.getByRole('menuitem', { name: /从“置顶”移除|取消置顶/ }).click(); // docmenu.rs: 添加到“置顶” / 从“置顶”移除
     await page.waitForTimeout(500);
     const afterCount = await page.getByTestId('tree-row').filter({ hasText: '欢迎使用 Quiet' }).count();
     expect(afterCount).toBe(1);
@@ -168,7 +169,7 @@ test.describe('侧栏 (SB)', () => {
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: '删除' }).click();
     const ok = page.getByTestId('confirm-ok').or(page.getByRole('button', { name: /删除|确定/ }).last());
-    if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) {
+    if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) {
       await ok.click();
     }
     await page.waitForTimeout(600);
@@ -208,7 +209,7 @@ test.describe('侧栏 (SB)', () => {
     await openRowMenu(page, row);
     await page.getByRole('menuitem', { name: '转换为 Markdown' }).click();
     const ok = page.getByTestId('confirm-ok');
-    if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click();
+    if (await ok.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await ok.click();
     await page.waitForTimeout(700);
     const row2 = await treeRow(page, '格式转换测试');
     await openRowMenu(page, row2);
@@ -306,5 +307,66 @@ test.describe('侧栏 (SB)', () => {
 
   test.skip('SB-026 侧栏「添加文件夹」（⌘⇧O）原位打开本地磁盘目录', async () => {
     // 依赖桌面原生文件系统原位挂载，浏览器沙箱无法直接挂载任意磁盘目录
+  });
+  test('SB-027 文档「…」›「视图」›「显示引用列表」隐藏、不再提示、再显示', async ({ page }) => {
+    // app.rs ask_refs: asked either way, hiding's 「不再提示」 kept; the page's meta (refs_hidden), so a reload keeps it
+    await openApp(page);
+    await newBlankDoc(page, '引用列表开关');
+    await waitForSave(page, 800);
+    const view = async () => {
+      await page.getByTestId('doc-more').last().click();
+      await page.getByRole('menuitem', { name: '视图' }).click();
+      return page.getByRole('menuitemcheckbox', { name: '显示引用列表' });
+    };
+    let item = await view();
+    await expect(item).toHaveAttribute('aria-checked', 'true');
+    await item.click();
+    await expect(page.getByTestId('confirm')).toContainText('是否隐藏引用列表？');
+    await page.getByTestId('confirm-ok').click();
+    await page.waitForTimeout(600);
+    await page.reload();
+    await page.locator('.q-root').first().waitFor({ state: 'visible', timeout: 15_000 });
+    item = await view();
+    await expect(item).toHaveAttribute('aria-checked', 'false');
+    await item.click();
+    await expect(page.getByTestId('confirm')).toContainText('是否显示引用列表？');
+    await expect(page.getByTestId('confirm-no-ask')).toHaveCount(0); // 不再提示 is hiding's only
+    await page.getByTestId('confirm-ok').click();
+    await page.waitForTimeout(600);
+    item = await view();
+    await expect(item).toHaveAttribute('aria-checked', 'true');
+    await item.click();
+    await page.getByTestId('confirm-no-ask').click();
+    await page.getByTestId('confirm-ok').click();
+    await page.waitForTimeout(600);
+    item = await view();
+    await expect(item).toHaveAttribute('aria-checked', 'false');
+    // showing still asks; hiding again then goes through without the dialog
+    await item.click();
+    await expect(page.getByTestId('confirm')).toContainText('是否显示引用列表？');
+    await page.getByTestId('confirm-ok').click();
+    await page.waitForTimeout(600);
+    item = await view();
+    await expect(item).toHaveAttribute('aria-checked', 'true');
+    await item.click();
+    await page.waitForTimeout(800);
+    await expect(page.getByTestId('confirm')).toHaveCount(0);
+    item = await view();
+    await expect(item).toHaveAttribute('aria-checked', 'false');
+  });
+
+  test('SB-028 地址里的页面已不在库中时打开它的顶层文件夹页', async ({ page }) => {
+    // the restored tabs drop pages that are gone (tabs.rs restore_tabs); the address does the same
+    await openApp(page);
+    await ensureSidebar(page);
+    await page.getByTestId('tree-row').filter({ hasText: '欢迎使用 Quiet' }).first().click();
+    await expect(page).toHaveURL(/\/d\//);
+    const at = new URL(page.url());
+    const gone = at.pathname.replace(/\/[^/]+$/, '/missing-page-id');
+    await page.goto(at.origin + gone);
+    await page.waitForTimeout(3000);
+    await expect(page.getByText(/无法打开这篇文档/)).toHaveCount(0);
+    await expect(page).not.toHaveURL(/missing-page-id/);
+    await expect(page.locator('[data-page-item]').first()).toBeVisible(); // the folder's page, its cards
   });
 });

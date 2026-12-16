@@ -83,6 +83,7 @@ struct Shadow {
     title: RichText,
     icon: Option<String>,
     cover: Option<String>,
+    props: Option<String>,
 }
 
 pub struct Session {
@@ -96,6 +97,12 @@ pub struct Session {
     shadow: Shadow,
     /// 设置 › 编辑 › 中英文之间自动加空格.
     pub cjk_spacing: bool,
+    /// Vim 编辑模式 (设置 › 编辑, `setTyping`'s `vim`; the desktop's src/editor/vim.rs): its state machine,
+    /// one per page, and whether it is on.
+    vim: fdl_core::editor::vim::VimState,
+    vim_on: bool,
+    /// A vim op's outcome, for the next Change (`vim`).
+    vim_out: Option<Value>,
     /// formatJson's outcome, for the next Change (`json`).
     json: Option<Value>,
 }
@@ -121,7 +128,7 @@ impl Session {
         let doc = parse(bytes, kind, name)?;
         let mut core = Core::new(doc.clone());
         core.markdown = kind == Kind::Md;
-        let mut s = Session { core, kind, name: name.into(), original: String::from_utf8_lossy(bytes).into(), base: doc, shadow: Shadow::default(), cjk_spacing: false, json: None };
+        let mut s = Session { core, kind, name: name.into(), original: String::from_utf8_lossy(bytes).into(), base: doc, shadow: Shadow::default(), cjk_spacing: false, vim: Default::default(), vim_on: false, vim_out: None, json: None };
         s.diff();
         Ok(s)
     }
@@ -202,17 +209,21 @@ impl Session {
         let cover = doc.cover.as_ref().map(|c| format!("{}|{}|{}", c.src, c.x, c.y));
         let title = self.shadow.title != doc.title || self.shadow.icon != doc.icon || self.shadow.cover != cover;
         if title { self.shadow.title = doc.title.clone(); self.shadow.icon = doc.icon.clone(); self.shadow.cover = cover; }
+        let props = self.shadow.props != doc.props;
+        if props { self.shadow.props = doc.props.clone(); }
         let mut out = json!({
             "blocks": changed.iter().map(|b| b.0).collect::<Vec<_>>(),
             "removed": removed.iter().map(|b| b.0).collect::<Vec<_>>(),
             "structure": structure,
             "title": title,
+            "props": props,
             "selection": self.selection(),
             "extra": self.extra(),
             "generation": self.core.generation,
         });
         if let Some(n) = self.core.notice.take() { out["notice"] = n.into(); }
         if let Some(j) = self.json.take() { out["json"] = j; }
+        if let Some(v) = self.vim_out.take() { out["vim"] = v; }
         out
     }
 
@@ -491,6 +502,14 @@ impl Session {
             }
             // the icon is outside the edit history, as the desktop's (core.rs `keep_outside_history`)
             "setIcon" => { self.core.doc.icon = s("icon").filter(|i| !i.is_empty()); self.core.generation += 1; self.core.dirty = true; }
+            // 文档属性: the front matter becomes `yaml` (written with `propsSet` and kin), one undo step
+            // (editor/props.rs through `Core::set_props`)
+            "setProps" => {
+                let yaml = s("yaml").ok_or("setProps needs `yaml`")?;
+                let was = self.core.doc.props.clone();
+                self.core.set_props(yaml);
+                if self.core.doc.props != was { self.core.generation += 1; self.core.dirty = true; }
+            }
             // 封面: set, changed (another picture, or moved: x, y) or removed (null), one undo step (editor/cover.rs `set_cover`)
             "setCover" => {
                 let c = &op["cover"];
@@ -518,8 +537,9 @@ impl Session {
                 });
             }
             "selectAll" => self.core.select_all(),
-            "undo" => { self.core.undo(); }
-            "redo" => { self.core.redo(); }
+            "undo" => { self.core.undo(); if self.vim_on { self.vim.after_undo(&mut self.core) } }
+            "redo" => { self.core.redo(); if self.vim_on { self.vim.after_undo(&mut self.core) } }
+            "vim" | "vimMode" | "vimNote" | "vimFlash" => self.vim_op(name, op)?,
             "beginGroup" => self.core.begin_group(),
             "endGroup" => self.core.end_group(),
             "breakCoalescing" => self.core.break_coalescing(),
@@ -658,12 +678,136 @@ impl Session {
         if let Some(n) = v["codeIndent"].as_u64() { t.code_indent = n as u8 }
         self.core.backspace_to_title = b("backspaceToTitle", self.core.backspace_to_title);
         self.cjk_spacing = b("cjkSpacing", self.cjk_spacing);
+        // Vim 编辑模式 on or off: start in Normal, or drop what was pending (vim.rs `vim_pref_changed`)
+        if let Some(on) = v["vim"].as_bool() && on != self.vim_on { self.vim_on = on; self.vim_reset(); }
+        // 设置 › 编辑 › 代码块 › 自动换行: new and pasted code blocks wrap (model.rs `code_wrap`, read
+        // process-wide, as the desktop's settings set it)
+        if let Some(w) = v["codeWrap"].as_bool() { fdl_core::model::set_code_wrap(w) }
     }
 
     /// The word round UTF-16 offset `off` of block `id`, as UTF-16 offsets (double-click).
     pub fn word_at(&self, id: u64, off: usize) -> Value {
         let Some(t) = self.text(BlockId(id)) else { return Value::Null };
         let r = fdl_core::editor::core::word_at(t, to8(t, off));
+        json!([to16(t, r.start), to16(t, r.end)])
+    }
+}
+
+// ---- Vim 编辑模式 (the desktop's src/editor/vim.rs over fdl_core::editor::vim): the page hands it its keys
+// outside Insert; what it edits goes through `Core` as every op's, so undo, the other pane and the
+// selection follow as for any op. The view does what only it can (`view`: rows, half pages, find, Flash).
+
+impl Session {
+    /// An Insert left open ends as one undo step; the state starts again, in Normal when on.
+    fn vim_reset(&mut self) {
+        self.core.end_group();
+        self.vim = Default::default();
+        if self.vim_on { self.vim.enter_normal(&mut self.core); }
+    }
+
+    fn vim_state(&self) -> Value {
+        use fdl_core::editor::vim::VimMode;
+        let mode = match self.vim.mode { VimMode::Normal => "normal", VimMode::Insert => "insert", VimMode::VisualChar => "visual", VimMode::VisualLine => "visualLine" };
+        json!({ "mode": mode, "badge": self.vim.mode_badge_text(), "pending": self.vim.pending_display(), "flashActive": self.vim.flash.active })
+    }
+
+    fn vim_op(&mut self, name: &str, op: &Value) -> Result<(), String> {
+        use fdl_core::editor::vim::{FlashKeyResult, InsertKey, VimKey, VimViewCmd};
+        let mut out = match name {
+            "vim" => {
+                let k = &op["key"];
+                let ctrl = k["ctrl"].as_bool().unwrap_or(false);
+                let mut key = match (k["ch"].as_str().and_then(|c| c.chars().next()), k["named"].as_str()) {
+                    (Some(c), _) => if ctrl { VimKey::ctrl_char(c) } else { VimKey::char(c) },
+                    (None, Some(n)) => VimKey::named(n),
+                    _ => return Err("vim needs `key.ch` or `key.named`".into()),
+                };
+                key.ctrl = ctrl;
+                if !self.vim_on {
+                    json!({ "consumed": false, "view": null })
+                } else if self.vim.flash.active {
+                    let r = self.vim.handle_flash_key(&mut self.core, &key);
+                    let (flash, changed) = match r {
+                        FlashKeyResult::Ignored => ("ignored", false),
+                        FlashKeyResult::Stay => ("stay", false),
+                        FlashKeyResult::Cancelled => ("cancelled", false),
+                        FlashKeyResult::Refresh => ("refresh", false),
+                        FlashKeyResult::Jumped { changed } => ("jumped", changed),
+                    };
+                    json!({ "consumed": r != FlashKeyResult::Ignored, "view": null, "flash": flash, "changed": changed })
+                } else {
+                    let o = self.vim.handle_key(&mut self.core, key);
+                    let view = o.view_cmd.map(|c| match c {
+                        VimViewCmd::MoveVertical { count, down, extend } => json!({ "t": "moveVertical", "count": count, "down": down, "extend": extend }),
+                        VimViewCmd::HalfPage { down } => json!({ "t": "halfPage", "down": down }),
+                        VimViewCmd::OpenFind => json!({ "t": "openFind" }),
+                        VimViewCmd::FindNext(forward) => json!({ "t": "findNext", "forward": forward }),
+                        VimViewCmd::StartFlash => json!({ "t": "startFlash" }),
+                        VimViewCmd::JumpHistory { forward } => json!({ "t": "jumpHistory", "forward": forward }),
+                        VimViewCmd::OpenBufferSwitcher => json!({ "t": "openBufferSwitcher" }),
+                        VimViewCmd::ToggleCatalogue => json!({ "t": "toggleCatalogue" }),
+                        VimViewCmd::ToggleSidebar => json!({ "t": "toggleSidebar" }),
+                        VimViewCmd::ToggleShortcuts => json!({ "t": "toggleShortcuts" }),
+                    });
+                    json!({ "consumed": o.consumed, "view": view, "changed": o.changed })
+                }
+            }
+            "vimMode" => {
+                match op["to"].as_str().unwrap_or_default() {
+                    "normal" => self.vim.enter_normal(&mut self.core),
+                    "reset" => self.vim_reset(),
+                    "insertMoved" => self.vim.insert_moved(&mut self.core),
+                    "postVertical" => self.vim.post_vertical_move(&mut self.core),
+                    "afterUndo" => self.vim.after_undo(&mut self.core),
+                    "clamp" => self.vim.clamp_normal_caret(&mut self.core),
+                    t => return Err(format!("vimMode: no such `to` {t:?}")),
+                }
+                json!({ "consumed": true, "view": null })
+            }
+            // What Insert typed, for `.` and a count (`3ia<Esc>`): the page's own typing and Enter / Backspace
+            "vimNote" => {
+                if let Some(t) = op["text"].as_str() { self.vim.note_inserted_text(t) }
+                match op["key"].as_str() {
+                    Some("enter") => self.vim.note_inserted_key(InsertKey::Enter),
+                    Some("backspace") => self.vim.note_inserted_key(InsertKey::Backspace),
+                    Some(k) => return Err(format!("vimNote: no such key {k:?}")),
+                    None => {}
+                }
+                json!({ "consumed": true, "view": null })
+            }
+            // Flash: the text in view, `[{block, from, to}]` in UTF-16; its targets back, each with its label
+            "vimFlash" => {
+                let mut visible: Vec<(BlockId, &RichText, std::ops::Range<usize>)> = vec![];
+                for v in op["visible"].as_array().ok_or("vimFlash needs `visible`")? {
+                    let b = BlockId(v["block"].as_u64().ok_or("vimFlash: a range needs `block`")?);
+                    let Some(rt) = self.core.text_of(b) else { continue };
+                    let (f, t) = (to8(&rt.text, v["from"].as_u64().unwrap_or(0) as usize), to8(&rt.text, v["to"].as_u64().unwrap_or(0) as usize));
+                    if f <= t { visible.push((b, rt, f..t)); }
+                }
+                let caret = self.core.sel.head;
+                let mut vim = std::mem::take(&mut self.vim);
+                vim.update_flash(&visible, caret);
+                self.vim = vim;
+                let targets: Vec<Value> = self.vim.flash.targets.iter().map(|t| {
+                    let s = self.text(t.block).unwrap_or_default();
+                    json!({ "block": t.block.0, "offset": to16(s, t.range.start), "to": to16(s, t.range.end), "label": t.label })
+                }).collect();
+                json!({ "consumed": true, "view": null, "targets": targets })
+            }
+            _ => unreachable!(),
+        };
+        let st = self.vim_state();
+        for (k, v) in st.as_object().unwrap() { out[k] = v.clone(); }
+        self.vim_out = Some(out);
+        Ok(())
+    }
+
+    /// The Visual selection's part of block `id` (vim.rs `visual_range_in`), UTF-16; null outside Visual.
+    pub fn vim_visual_range(&self, id: u64) -> Value {
+        if !self.vim_on || self.vim.flash.active { return Value::Null }
+        let units = self.core.units();
+        let Some(r) = self.vim.visual_range_in(&self.core, BlockId(id), &units) else { return Value::Null };
+        let t = self.text(BlockId(id)).unwrap_or_default();
         json!([to16(t, r.start), to16(t, r.end)])
     }
 }

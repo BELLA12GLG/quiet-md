@@ -19,11 +19,13 @@ export interface CommentState {
   draft: Draft | null;
   /** Bumped on every comment change, for what reads `threads()`. */
   rev: number;
+  /** 历史评论 open (comments.rs `cm.history`): from the pane's head or the 文档 menu, the pane shown or not. */
+  history: boolean;
 }
 
 type Store = { s: CommentState; ls: Set<() => void> };
 const stores = new WeakMap<BlockHost, Store>();
-const store = (e: BlockHost) => { let s = stores.get(e); if (!s) stores.set(e, (s = { s: { active: null, hover: null, draft: null, rev: 0 }, ls: new Set() })); return s };
+const store = (e: BlockHost) => { let s = stores.get(e); if (!s) stores.set(e, (s = { s: { active: null, hover: null, draft: null, rev: 0, history: false }, ls: new Set() })); return s };
 
 export function getCommentState(e: BlockHost): CommentState { return store(e).s }
 export function setCommentState(e: BlockHost, patch: Partial<CommentState>) {

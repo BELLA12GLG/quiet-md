@@ -1,7 +1,7 @@
 // @quiet/editor: the document editor view (L2). See docs/design/web-stack.md.
 export { Editor, type EditorProps } from "./Editor";
-export { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler, registerAside, registerCommenter, slots, type BlockSlotProps, type InlineSlotProps, type CodeSlotProps, type FormatToolProps, type AsideProps, type Highlighter } from "./registry";
-export type { EditorApi, EditorHooks } from "./api";
+export { registerBlock, registerInline, registerHighlighter, registerFormatTool, registerMarkClass, registerKeyHandler, registerAside, registerCommenter, registerCommand, registerPageEnd, slots, type BlockSlotProps, type InlineSlotProps, type CodeSlotProps, type FormatToolProps, type AsideProps, type Highlighter } from "./registry";
+export type { Backlink, DocPrefs, EditorApi, EditorCommands, EditorHooks, MentionDoc } from "./api";
 export * as input from "./input";
 export { setStrings } from "./strings";
 export { ReadView, readSession, snapshot, fromSnapshot, type ReadDoc, type DocSnapshot, type ReadViewProps } from "./read";

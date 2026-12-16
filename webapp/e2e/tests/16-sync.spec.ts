@@ -57,7 +57,7 @@ test.describe('同步和 E2EE (SY)', () => {
     // the other device opens the account's folders as it signs in; one it hasn't is among the cloud's
     // other folders, opened here from there (page.rs elsewhere_row)
     const fold = b.getByTestId('sync-fold-elsewhere');
-    if (await fold.isVisible({ timeout: 3000 }).catch(() => false)) {
+    if (await fold.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
       await fold.click();
       await b.getByTestId('elsewhere-row').filter({ hasText: '云端同步夹' }).getByTestId('elsewhere-open').click();
     }

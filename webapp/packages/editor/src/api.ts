@@ -19,7 +19,7 @@ export interface EditorApi extends EditorHooks {
   caretTo(p: Pos): void;
   focus(): void;
   readonly dark: boolean;
-  readonly look: "feishu" | "craft";
+  readonly look: "feishu" | "craft" | "notion" | "obsidian";
   /** `docPath` as L3's BlockHost names it ("" for none). */
   readonly path: string;
   /** Redraws of one block (store.subscribeBlock). */
@@ -30,6 +30,10 @@ export interface EditorApi extends EditorHooks {
   redraw(ids?: BlockId[]): void;
   /** The emoji picker on `el`: the page's icon (null) or a callout's emoji (its id). */
   openEmoji(target: BlockId | null, el: Element): void;
+  /** 查找 (⌘F) or 查找和替换 (⌘⇧H): the box at the page's top right (find.rs `open_find`); the 文档 menu's items too. */
+  openFind(replace: boolean): void;
+  /** Run a command the blocks registered (`registerCommand`): false when there is none. */
+  command(name: string): boolean;
   /** Interface strings, keyed by the Chinese source. */
   t(zh: string): string;
   /** The interface language (BCP 47, "zh-CN" by default): for third-party UI such as Excalidraw's. */
@@ -37,6 +41,35 @@ export interface EditorApi extends EditorHooks {
 }
 
 /** What only the app shell knows, handed through the editor to the blocks (L3's BlockHost): all optional. */
+/** A document @ can link to (links.rs DocRef). */
+export interface MentionDoc {
+  /** What the link keeps (`InlineObject` docLink's id), given back to `openDoc` / `docTitle`. */
+  id: string;
+  title: string;
+  icon: string | null;
+  /** A folder rather than a document. */
+  folder?: boolean;
+  /** A top-level folder: listed after the rest, seldom what is mentioned. */
+  top?: boolean;
+  modified: number;
+  /** When it was last opened here: the empty query lists the most recent first. */
+  opened?: number;
+  /** Its 属性 aliases: @ finds it by them too. */
+  aliases?: string[];
+  /** The folders it is in, as one line (「工作 › 招商」). */
+  path?: string;
+}
+
+/** A document linking to this one, with the paragraphs that do (links.rs Backlink). */
+export interface Backlink {
+  id: string;
+  /** Its title when the backlinks were read (`docTitle` gives the live one). */
+  title?: string;
+  /** Each paragraph that links here: its block in that document (for `openDocAt`) and its text as runs,
+   *  a run that is a link carrying the document it names (shown by that document's live title). */
+  lines: { block: number; line: [text: string, link: string | null][] }[];
+}
+
 export interface EditorHooks extends OutlineHooks {
   openDoc?(id: string): void;
   docTitle?(id: string): string | null;
@@ -45,6 +78,20 @@ export interface EditorHooks extends OutlineHooks {
   openLink?(href: string): void;
   revealBlock?(id: BlockId): void;
   subPages?(): { id: string; title: string; icon: string | null }[];
+  /** The documents 「@」 offers, this page left out (links.rs `set_links`). Without it @ is plain text. */
+  mentionDocs?(): MentionDoc[];
+  /** 反向引用: the documents linking to this page (the engine's link index). Not given: none. */
+  backlinks?(): Backlink[] | Promise<Backlink[]>;
+  /** 数据库 from the slash menu (view.rs new_table_file): a blank table file made for this page, its `src`
+   *  as the desktop writes it in `<datatable src>` (`portable_in` the library); null when it couldn't.
+   *  Not given: the slash menu has no 数据库. */
+  newDataTable?(): Promise<string | null>;
+  /** Open a document at one of its blocks (反向引用's paragraphs); without it, `openDoc`. */
+  openDocAt?(id: string, block: number): void;
+  /** 设置 › 编辑 › 显示引用列表 off: the list at the page's end isn't drawn. */
+  readonly refsHidden?: boolean;
+  /** The list's ×: turns 显示引用列表 off. */
+  hideRefs?(): void;
   readonly user?: string;
   focusComment?(id: string | null): void;
   readonly readOnly?: boolean;
@@ -58,8 +105,64 @@ export interface EditorHooks extends OutlineHooks {
    *  退格回到标题): the engine does them (`editor::core::Typing`), given them for this page's session as
    *  they change. Left out, the engine's defaults. */
   readonly typing?: Typing;
+  /** The page's commands for the shell's menus and keys (docmenu.rs: 全文评论 `start_page_comment`, 历史评论
+   *  `toggle_history`; 文档内查找 ⌘F, 查找和替换 ⌘⇧H), given once the editor is up and null as it goes. */
+  onCommands?(cmds: EditorCommands | null): void;
+  /** 设置 › 外观 › 文档 and 设置 › 编辑, as the desktop's Preferences keeps them (settings.rs): every page
+   *  alike, given as they change. Left out, the theme's and the desktop's defaults. */
+  readonly doc?: DocPrefs;
   /** 我的配色 (设置 › 编辑): ⌃⌥1–8 apply them in order; none set, the keys do nothing. */
   colorPresets?(): { text: string | null; bg: string | null }[];
   /** The colours last applied, kept with the preferences (⌘⌥H); without it this browser keeps them. */
   readonly lastColors?: { get(): { text: string | null; bg: string | null } | null; set(c: { text: string | null; bg: string | null }): void };
+}
+
+/** EditorHooks.doc: what the shell's 设置 holds for the editor to draw and do (themes.rs, settings.rs). */
+export interface DocPrefs {
+  /** 正文字号: "" the theme's body, "small" / "large" / "xlarge" that −1 / +2 / +4 pt (themes::doc_step),
+   *  or a size in pt ("17", 12–28); headings, code and tables scale with it (themes::doc_len). */
+  readonly size: string;
+  /** 行高: "" the theme's, "compact" 1.4, "loose" 1.85, or a multiple ("1.7", 1.2–2.5) of the body size
+   *  (themes::line_factor, body_line_for); headings, code and tables keep the theme's. */
+  readonly line: string;
+  /** 段间距: "" the theme's gap, "compact" two fifths of it, "loose" it plus 0.6 body, or pt ("12", 0–40)
+   *  (themes::gap_for); between text blocks. */
+  readonly gap: string;
+  /** 默认页宽 (a page's own from its 「…」 aside): standard 820, wide, full. */
+  readonly width: "standard" | "wide" | "full";
+  /** 文档字体 / 代码字体: a family put before the theme's, "" the theme's alone. */
+  readonly font: string;
+  readonly codeFont: string;
+  /** 标题: "" the theme's, "small", "hidden" (shown only with the caret in it). */
+  readonly title: "" | "small" | "hidden";
+  /** 文档信息 (created, modified under the title) / 文档属性 (the properties panel), both off by default. */
+  readonly info: boolean;
+  readonly props: boolean;
+  /** 编辑: 代码块自动换行 for new and pasted blocks, 粘贴 as text alone, 平滑光标, 打字机模式, 段落聚焦, Vim (⌘⇧J). */
+  readonly codeWrap: boolean;
+  readonly pastePlain: boolean;
+  readonly smoothCaret: boolean;
+  readonly typewriter: boolean;
+  readonly paraFocus: boolean;
+  readonly vim: boolean;
+  /** Pictures put in: their width ("" as they are, "25", "half", "75", "fit" — of the page) and place ("" centred, "left"). */
+  readonly imageWidth: "" | "25" | "half" | "75" | "fit";
+  readonly imageAlign: "" | "left";
+  /** 评论栏: "" always shown beside a page with comments, "demand" opened from the top bar's button. */
+  readonly commentPane: "" | "demand";
+  /** Turned on or off by the editor (Vim's ⌘⇧J): written back to 设置. */
+  set?(change: Partial<Pick<DocPrefs, "vim" | "typewriter" | "paraFocus">>): void;
+}
+
+/** EditorHooks.onCommands: what the shell asks of the page in front. */
+export interface EditorCommands {
+  /** 全文评论: the box for a comment on the whole page, focused. */
+  pageComment(): void;
+  /** 历史评论: the page's solved comments, shown or hidden. */
+  commentHistory(): void;
+  /** 文档内查找 / 查找和替换. */
+  find(replace?: boolean): void;
+  /** Scroll to a block and put the caret there: a number is its place in the page (for_each_block order, as
+   *  反向引用's lines and search hits give it), a string its id. The shell calls it for a route's `?block=`. */
+  reveal(block: number | string): void;
 }

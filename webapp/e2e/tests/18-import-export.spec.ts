@@ -155,7 +155,7 @@ test.describe('导入导出 (IE)', () => {
   async function boardMore(page: Page) {
     for (let i = 0; i < 4; i++) {
       await openDocMore(page);
-      if (await page.getByRole('menuitem', { name: /^导出$/ }).first().isVisible({ timeout: 1500 }).catch(() => false)) return;
+      if (await page.getByRole('menuitem', { name: /^导出$/ }).first().waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) return;
       await page.keyboard.press('Escape').catch(() => {});
     }
   }
@@ -230,11 +230,16 @@ test.describe('导入导出 (IE)', () => {
     await expect(page.getByText(/已复制 3 篇思源笔记文档/).first()).toBeVisible({ timeout: 30_000 });
     const main = page.getByRole('main');
     await expect(main).toContainText('思源笔记导入报告', { timeout: 15_000 });
-    // 数据库：库 Worker 里没有数据表引擎（sqlite），core 退回静态表格，报告照实写（桌面是「导入成数据表的数据库」）
-    await expect(main).toContainText(/导入成数据表的数据库|转成静态表格的数据库/);
+    // 数据库：和桌面一样成数据表（库 Worker 里的 SQLite 写 .sqlite），不是静态表格
+    await expect(main).toContainText('导入成数据表的数据库');
+    await expect(main).not.toContainText('转成静态表格的数据库');
     await expect(main).toContainText('书单');
     await ensureSidebar(page);
     await expect(page.getByTestId('tree')).toContainText('读书笔记');
+    // the page that showed it shows the 数据表 itself (the table package's grid, its file read back)
+    await openDoc(page, '引用与嵌入');
+    await expect(page.getByRole('main').getByTestId('table-grid').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('main').getByTestId('table-grid').first()).toContainText('三体');
   });
 
   test('IE-016 导入 Obsidian 仓库保留 [[双链]] 与附件路径', async ({ page }) => {
