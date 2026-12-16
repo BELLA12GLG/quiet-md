@@ -130,9 +130,9 @@ async function fromSync(m: ToLib) {
 const toSync = (m: FromLib, transfer: Transferable[] = []) => sync?.postMessage(m, transfer);
 
 /** What the library wrote since the last look: to the sync worker (cloud and this browser's), or back to the folder on this computer. */
-function pump() {
+function pump(): string[] {
   const journal = Library.journal();
-  if (!journal.length) return;
+  if (!journal.length) return journal;
   const edits: WireFile[] = [], transfer: ArrayBuffer[] = [];
   const outs = new Map<string, string[]>();
   for (const path of journal) {
@@ -149,6 +149,7 @@ function pump() {
   }
   if (edits.length) toSync({ t: "edits", files: edits }, transfer);
   for (const [root, paths] of outs) void writeBack(root, paths);
+  return journal;
 }
 
 // ---- the folders
@@ -177,8 +178,8 @@ function folder(root: string): Folder {
 const libOf = (root: string) => folder(root).lib!;
 
 /** Files the sync worker (or this computer) changed: the pages among them, to the page. */
-function changed(files: Set<string>) {
-  const paths: string[] = [];
+function changed(files: Set<string>, pages: string[] = []) {
+  const paths: string[] = [...pages];
   for (const [root, f] of folders) {
     if (![...files].some((p) => p.startsWith(root + "/"))) continue;
     if (!f.lib) { paths.push(root); continue; }
@@ -194,10 +195,16 @@ function kindOf(e: LibEntry): Entry["kind"] { return e.folder ? "folder" : e.kin
 // `order` beyond the contract, as the shell reads it (apps/web shell/backend.ts): the sidebar and a
 // folder's page list siblings in the library's places, as the desktop does.
 function entry(root: string, e: LibEntry): Entry {
-  return { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, refsHidden: e.refsHidden, reading: e.reading, infoRow: e.infoRow, icon: e.icon, gen: e.modified,
+  return { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, refsHidden: e.refsHidden, reading: e.reading, infoRow: e.infoRow, icon: e.icon, gen: genOf(root, e),
     // the contract's: its place among its siblings, a folder's 正文, its tags, its file from the top-level folder
     order: e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path };
 }
+/** Pages whose file was written past the library (a pick on a conflict record: conflict::settle), by
+ *  when: the library's `modified` stays as it was, and the page's gen has to move for an open view to
+ *  take the file in (docs.ts `outside`). Gone at the page's next save. */
+const stamped = new Map<string, number>();
+const genOf = (root: string, e: LibEntry) => Math.max(e.modified, stamped.get(pathOf(root, e.id)) ?? 0);
+
 function find(root: string, id: string): LibEntry {
   const e = libOf(root).list().find((x) => x.id === id);
   if (!e) throw new Error(`no page ${id} in ${root}`);
@@ -392,11 +399,12 @@ const api: Record<string, (...a: any[]) => unknown> = {
   open(path: string) {
     const { root, id } = split(path);
     const d = libOf(root).openDoc(id!);
-    return { bytes: new TextEncoder().encode(d.docxml), gen: find(root, id!).modified, kind: "xml" as const, title: d.title, markdown: d.markdown, docKind: d.kind };
+    return { bytes: new TextEncoder().encode(d.docxml), gen: genOf(root, find(root, id!)), kind: "xml" as const, title: d.title, markdown: d.markdown, docKind: d.kind };
   },
   save(path: string, bytes: Uint8Array, _gen: number) {
     const { root, id } = split(path);
     const s = libOf(root).saveDoc(id!, new TextDecoder().decode(bytes));
+    stamped.delete(path);
     pump();
     folder(root).seen.set(id!, s.modified);
     return { gen: s.modified, merged: s.merged };
@@ -570,8 +578,11 @@ const api: Record<string, (...a: any[]) => unknown> = {
     const f = [...folders.values()].find((x) => x.kind === "cloud" && record.includes(`/roots/${x.key}/`));
     if (!f) throw new Error("that folder isn't open here");
     Library.settle(f.path, record, pick);
-    pump();
-    changed(new Set([f.path + "/"]));
+    // the file it wrote, past the library: its page named, its gen moved, so an open view takes it in
+    const written = new Set(pump());
+    const pages = libOf(f.path).list().filter((e) => written.has(`${f.path}/${e.path}`)).map((e) => pathOf(f.path, e.id));
+    for (const p of pages) stamped.set(p, Date.now());
+    changed(new Set([f.path + "/"]), pages);
   },
   read(path: string) { return Library.read(path); },
   files(dir: string) { return filesUnder(dir); },
