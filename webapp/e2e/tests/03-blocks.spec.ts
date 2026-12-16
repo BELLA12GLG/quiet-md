@@ -525,6 +525,11 @@ test.describe('编辑器各类 block (BK)', () => {
     await openColors();
     await expect(page.getByTestId('color-custom-text').getByRole('button', { name: '#3377ff' })).toBeVisible();
     await expect(page.getByTestId('color-presets').locator('.q-preset')).toHaveCount(1);
+    // in the shell's preferences (preferences.json's custom_colors, color_presets, last_colors), not the editor's own
+    const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('quiet.shell.prefs') ?? '{}'));
+    expect(prefs.customColors).toContain('#3377ff');
+    expect(prefs.colorPresets).toHaveLength(1);
+    expect(prefs.lastColors?.text).toBe('#3377ff');
   });
 
   test('BK-040 按钮块：通过斜杠菜单插入并编辑文字、颜色与动作', async ({ page }) => {
