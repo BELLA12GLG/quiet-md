@@ -20,6 +20,12 @@ export interface Entry {
   modified: number;
   created: number;
   pinned: boolean;
+  /** 置顶's own order, as the library keeps it (fdl_core pins.rs: the meta's `pin_order`, a fractional key,
+   *  synced with the library): null, a pin not placed yet; absent, a backend that doesn't say (the shell
+   *  keeps an order of its own). */
+  pinOrder?: string | null;
+  /** When it was pinned (ms; the meta's `pinned_at`): unplaced pins come newest first. */
+  pinnedAt?: number;
   /** 显示引用列表 turned off for this page (the desktop's meta `refs_hidden`, synced). */
   refsHidden?: boolean;
   /** 阅读模式 kept for this page (the desktop's meta `reading`, synced): it opens in reading mode. */
@@ -105,6 +111,10 @@ export interface Backend {
   move(paths: Path[], to: Path, before?: Path): Promise<void>;
   trash(paths: Path[]): Promise<void>;
   pin(path: Path, on: boolean): Promise<void>;
+  /** 置顶 dragged into the order `paths` (every pin, across the top-level folders), written to the library as
+   *  the desktop does (pins.rs `keys_for`: the moved pin alone, mostly), so it syncs; false where the library
+   *  can't keep it yet (the shell keeps the order itself then). */
+  setPinOrder?(paths: Path[]): Promise<boolean>;
   /** 显示引用列表 off (the list's ×, 「不再提示」 being the page's own) or on again (its page menu), as
    *  the desktop's app.rs `set_refs_hidden`: in the page's meta, synced; the entry's `refsHidden` after. */
   setRefsHidden?(path: Path, hidden: boolean): Promise<void>;

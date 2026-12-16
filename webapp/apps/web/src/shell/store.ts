@@ -224,7 +224,18 @@ export class ShellStore {
     while (e) { out.unshift(e); e = this.entry(e.parent); }
     return out;
   }
-  pinned(): ShellEntry[] { return byHand([...this.byPath.values()].filter((e) => e.pinned && !this.isNote(e)), (e) => e.path, this.prefs.pinOrder); }
+  /** 置顶, in its order: the library's (pins.rs `cmp`: placed by key, the rest newest first) where the backend
+   *  gives it, else the one dragged here (prefs). */
+  pinned(): ShellEntry[] {
+    const pins = [...this.byPath.values()].filter((e) => e.pinned && !this.isNote(e));
+    if (!pins.some((e) => e.pinOrder !== undefined)) return byHand(pins, (e) => e.path, this.prefs.pinOrder);
+    return pins.sort((a, b) => {
+      const x = a.pinOrder ?? null, y = b.pinOrder ?? null;
+      if (x !== null && y !== null && x !== y) return x < y ? -1 : 1;
+      if ((x === null) !== (y === null)) return x === null ? 1 : -1;
+      return (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) || b.modified - a.modified || (a.path < b.path ? -1 : 1);
+    });
+  }
   /** The top-level folders in the order `now` (a heading dragged among the others). */
   arrangeTops(now: Path[]) { this.setPrefs((p) => { p.topOrder = now; }); this.roots = byHand(this.roots, (r) => r.path, now); this.emit(); }
   folderPrefs(p: Path): FolderPrefs { return this.prefs.folders[p] ?? {}; }

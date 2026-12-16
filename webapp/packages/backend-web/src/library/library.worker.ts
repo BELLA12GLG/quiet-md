@@ -206,11 +206,18 @@ function changed(files: Set<string>, pages: string[] = []) {
   if (paths.length) emit({ ev: "change", paths });
 }
 
+function pinPlace(e: LibEntry): Pick<Entry, "pinOrder" | "pinnedAt"> {
+  const x = e as LibEntry & { pinOrder?: string | null; pinnedAt?: number };
+  return x.pinOrder === undefined ? {} : { pinOrder: x.pinOrder, pinnedAt: x.pinnedAt ?? 0 };
+}
+
 function kindOf(e: LibEntry): Entry["kind"] { return e.folder ? "folder" : e.kind === "doc" ? (e.markdown ? "md" : "doc") : e.kind; }
 // `order` beyond the contract, as the shell reads it (apps/web shell/backend.ts): the sidebar and a
 // folder's page list siblings in the library's places, as the desktop does.
 function entry(root: string, e: LibEntry): Entry {
   return { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, refsHidden: e.refsHidden, reading: e.reading, infoRow: e.infoRow, icon: e.icon, gen: genOf(root, e),
+    // 置顶's order where the wasm gives it (pins.rs: pin_order, pinned_at)
+    ...pinPlace(e),
     // the contract's: its place among its siblings, a folder's 正文, its tags, its file from the top-level folder
     order: e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path };
 }
@@ -544,6 +551,18 @@ const api: Record<string, (...a: any[]) => unknown> = {
   restore(path: string) { const { root, id } = split(path); const r = libOf(root).restore(id!); pump(); return r; },
   purge(path: string) { const { root, id } = split(path); libOf(root).purge(id!); pump(); },
   pin(path: string, on: boolean) { const { root, id } = split(path); libOf(root).pin(id!, on); pump(); },
+  // 置顶's order in the libraries (pins.rs): the keys for the order wanted, worked out once across every
+  // top-level folder, each written to its own; false while the wasm has no way to (an older build)
+  setPinOrder(paths: string[]) {
+    const keysFor = (Library as unknown as { pinKeysFor?: (order: string) => string }).pinKeysFor;
+    const lib = (root: string) => libOf(root) as unknown as { setPinKey?: (id: string, key: string) => void; list(): LibEntry[] };
+    if (!keysFor || paths.some((p) => !lib(split(p).root).setPinKey)) return false;
+    const keyOf = (p: string) => { const { root, id } = split(p); return (lib(root).list().find((e) => e.id === id) as (LibEntry & { pinOrder?: string | null }) | undefined)?.pinOrder ?? null; };
+    const writes = JSON.parse(keysFor(JSON.stringify(paths.map((p) => [p, keyOf(p)])))) as [string, string][];
+    for (const [p, key] of writes) { const { root, id } = split(p); lib(root).setPinKey!(id!, key); }
+    if (writes.length) pump();
+    return true;
+  },
   newTableAsset(page: string) {
     const { root } = split(page);
     const zh = lang.startsWith("zh");

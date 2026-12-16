@@ -451,7 +451,9 @@ function landPin(c: ReturnType<typeof useCtx>, cr: Carry) {
   const d = cr.drop;
   if (d?.t !== "pin") return;
   const now = placeIn(c.store.pinned().map((e) => e.path), cr.paths[0]!, d.path, d.place);
+  // in the library, synced as the desktop's (pins.rs); where it can't keep it, here
   c.store.setPrefs((p) => { p.pinOrder = now; });
+  void c.backend.setPinOrder?.(now).then((ok) => { if (ok) void c.store.refresh(); }).catch(() => {});
 }
 
 export async function land(c: ReturnType<typeof useCtx>, cr: Carry) {

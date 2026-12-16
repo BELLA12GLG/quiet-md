@@ -246,6 +246,7 @@ export class WebBackend implements Backend {
   adopt(file: string) { return this.rpc.call<Path>("adopt", file); }
   trash(paths: Path[]) { return this.rpc.call<void>("trash", paths); }
   pin(path: Path, on: boolean) { return this.rpc.call<void>("pin", path, on); }
+  setPinOrder(paths: Path[]) { return this.rpc.call<boolean>("setPinOrder", paths); }
   newTableAsset(page: Path) { return this.rpc.call<string>("newTableAsset", page); }
   setReading(path: Path, on: boolean) { return this.rpc.call<void>("setReading", path, on); }
   docInfo(path: Path) { return this.rpc.call<DocInfo>("docInfo", path); }
