@@ -1,0 +1,18 @@
+// The new web client as app.quiet.md's (and staging.app.quiet.md's) client: the build, from worker.ts
+// without CLOUD, on no address of its own. cloud/web's Worker (quiet-web, quiet-web-staging) passes
+// it the site's pages and files with WEB_NEXT "1" (cloud/web/wrangler.jsonc, NEXT), and keeps the
+// service, signing in, the account and the legal pages itself. Deploy this first, from
+// feat/web-stack: `npm run deploy:app -- --env staging|prod` in apps/web. No --env names no Worker
+// the site uses.
+{
+  "name": "quiet-web-next-app-no-env",
+  "main": "worker.ts",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": false,
+  "assets": { "directory": "../dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": true },
+  "observability": { "enabled": true },
+  "env": {
+    "staging": { "name": "quiet-web-next-app-staging", "workers_dev": false },
+    "prod": { "name": "quiet-web-next", "workers_dev": false }
+  }
+}

@@ -4,7 +4,11 @@
 // (cloud/web, staging.app.quiet.md) as vite's dev proxy does: the Origin rewritten to that site so
 // its same-origin checks pass, its session cookie (host-only) kept by the browser for this one.
 // Its own Worker: it never touches app.quiet.md, staging.app.quiet.md's Worker or the api's.
-interface Env { ASSETS: { fetch(r: Request): Promise<Response> }; CLOUD: string }
+//
+// The same Worker without CLOUD is the site's client itself (wrangler.app.jsonc: quiet-web-next for
+// app.quiet.md, quiet-web-next-app-staging for staging.app.quiet.md): only the build, reached only
+// through that site's Worker (cloud/web, WEB_NEXT), which keeps `/v1`, `/auth` and the rest itself.
+interface Env { ASSETS: { fetch(r: Request): Promise<Response> }; CLOUD?: string }
 
 const PASSED = /^\/(v1|auth)(\/|$)|^\/(terms|privacy)$/;
 const TYPES: Record<string, string> = { js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", wasm: "application/wasm" };
@@ -36,7 +40,7 @@ async function asset(req: Request, env: Env, url: URL): Promise<Response> {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (!PASSED.test(url.pathname)) return (await precompressed(req, env, url)) ?? asset(req, env, url);
+    if (!env.CLOUD || !PASSED.test(url.pathname)) return (await precompressed(req, env, url)) ?? asset(req, env, url);
     const to = new URL(url.pathname + url.search, env.CLOUD);
     const headers = new Headers(req.headers);
     if (headers.has("origin")) headers.set("origin", to.origin);
