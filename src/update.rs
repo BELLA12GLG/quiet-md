@@ -28,7 +28,8 @@
 //!
 //! 强制更新 (docs/UPDATES.md): `latest/policy.json`, signed with the same key,
 //! may say this version is too old (`min_version`, per platform if need be).
-//! It is read at launch and hourly whether or not 自动检查更新 is on; when it
+//! It is read at launch and hourly while 自动检查更新 is on (#771: with it off,
+//! Quiet does not go online for updates at all, policy and 日活 included); when it
 //! applies, the newest package downloads at once (same verification) and a
 //! dialog that cannot be dismissed offers 立即重启更新. Until the package is
 //! there (offline, a failed download) only a banner shows and the notes stay
@@ -146,7 +147,7 @@ pub fn init(cx: &mut App) {
     cx.background_executor().spawn(async { tidy_renamed() }).detach();
     #[cfg(target_os = "windows")]
     std::thread::spawn(tidy_moved_aside);
-    // The policy, regardless of 自动检查更新: soon after launch, then whenever it is due.
+    // The policy, while 自动检查更新 is on (#771): soon after launch, then whenever it is due.
     cx.spawn(async |cx| {
         cx.background_executor().timer(Duration::from_secs(3)).await;
         loop {
@@ -497,7 +498,12 @@ const POLICY_RETRY: Duration = Duration::from_secs(600);
 fn policy_due(cx: &App) -> bool {
     let Some(u) = cx.try_global::<Updater>() else { return false };
     let waiting = u.forced.is_some() && !matches!(u.state, State::Downloading(_) | State::Ready(..) | State::Installing(_));
-    !u.policy_busy && u.policy_last.is_none_or(|t| t.elapsed() >= if waiting { POLICY_RETRY } else { POLICY_EVERY })
+    policy_due_of(crate::settings::prefs().auto_update, u.policy_busy, waiting, u.policy_last.map(|t| t.elapsed()))
+}
+
+/// #771: with 自动检查更新 off the policy is never read on its own, so neither is the 日活 ping that rides on it.
+fn policy_due_of(auto_update: bool, busy: bool, waiting: bool, since_last: Option<Duration>) -> bool {
+    auto_update && !busy && since_last.is_none_or(|d| d >= if waiting { POLICY_RETRY } else { POLICY_EVERY })
 }
 
 /// 重试 in the banner: read the policy again now.
@@ -549,8 +555,8 @@ fn check_policy(cx: &mut App) {
 /// 日活 the way Brave counts it (docs/design/TELEMETRY.md 第 11 节): the first policy read of a UTC day
 /// also asks for `latest/a/<platform>/<flags>/policy.json`, `flags` saying whether this is the copy's
 /// first today (`d`), this ISO week (`w`), this month (`m`). The download site rewrites it to
-/// `latest/policy.json` and its analytics count the paths. No id; everyone sends it (the policy is read
-/// whether or not 自动检查更新 is on). Kept: only the day of the last ping the server answered, so a
+/// `latest/policy.json` and its analytics count the paths. No id; sent by every copy that reads the policy,
+/// that is with 自动检查更新 on (#771). Kept: only the day of the last ping the server answered, so a
 /// failed one is sent again an hour later and never twice.
 fn active_ping(base: &str, platform: &str) {
     let file = active_file();
@@ -1524,6 +1530,20 @@ mod tests {
         let set = Route { from: Source::Setting, ..env.clone() };
         assert_eq!(curl_proxy_of(&set, Some("example.com".into())).unwrap().bypass, "localhost,127.0.0.1,::1");
         assert!(curl_proxy_of(&Route::direct(), None).is_none());
+    }
+
+    #[test]
+    fn policy_is_never_due_with_automatic_updates_off() {
+        use super::{policy_due_of, POLICY_EVERY, POLICY_RETRY};
+        use std::time::Duration;
+        for waiting in [false, true] { for since in [None, Some(Duration::ZERO), Some(POLICY_EVERY * 24)] {
+            assert!(!policy_due_of(false, false, waiting, since), "#771: off means no policy read nor 日活 ping");
+        } }
+        assert!(policy_due_of(true, false, false, None));
+        assert!(!policy_due_of(true, true, false, None));
+        assert!(!policy_due_of(true, false, false, Some(POLICY_RETRY)));
+        assert!(policy_due_of(true, false, true, Some(POLICY_RETRY)));
+        assert!(policy_due_of(true, false, false, Some(POLICY_EVERY)));
     }
 
     #[test]
