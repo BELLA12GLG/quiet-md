@@ -222,6 +222,44 @@ export function askRefs(c: ShellCtx, path: Path, show: boolean) {
         action: t("隐藏", "Hide"), noAsk: false, run: (no) => { if (no) c.store.setPrefs((p) => { p.refsHideNoAsk = true; }); set(); } });
 }
 
+/** 批量操作's most at once (sidebar.rs BATCH_LIMIT). */
+export const BATCH_LIMIT = 50;
+
+/** 批量操作's rows: the tree's, in its order, every folder open (sidebar.rs `Tree::rows(|_| true)`), under
+ *  `top` alone when it is given; a top-level folder itself is not one. */
+export function batchScope(c: ShellCtx, top: Path | null): Path[] {
+  const out: Path[] = [];
+  const walk = (p: Path) => { for (const e of c.store.sorted(p)) { out.push(e.path); if (e.kind === "folder") walk(e.path); } };
+  for (const r of c.store.roots) if (!top || r.path === top) walk(r.path);
+  return out;
+}
+
+/** The checked rows without the ones inside another checked one (tree.rs `outermost`): what a copy, a move
+ *  or a delete takes. */
+export function outermost(c: ShellCtx, paths: Path[]): Path[] {
+  const here = paths.filter((p) => c.store.entry(p));
+  return here.filter((p) => !here.some((q) => q !== p && c.store.isUnder(p, q)));
+}
+
+/** 移到最前 / 移到最后 in 批量操作 (tree.rs `batch_to_end`): the checked rows to the start or the end of the
+ *  rows they are among, one group per parent; only in 手动排序. */
+export function batchToEnd(c: ShellCtx, paths: Path[], last: boolean) {
+  const ids = outermost(c, paths);
+  const parentOf = (p: Path) => c.store.entry(p)?.parent ?? rootOf(p);
+  const parents = [...new Set(ids.map(parentOf))];
+  if (parents.some((p) => c.store.orderOf(p).sort !== "manual")) {
+    toast(t("当前按自动顺序排列", "Pages are sorted automatically"), { description: t("在文件夹页的「显示」里选「手动排序」后可以拖动", "Choose Manual order in a folder's View menu to drag them") });
+    return;
+  }
+  for (const parent of parents) {
+    const rows = c.store.sorted(parent).map((e) => e.path);
+    const group = rows.filter((p) => ids.includes(p));
+    const before = last ? undefined : rows.find((p) => !ids.includes(p));
+    if (!last && !before) continue;
+    c.store.place(group, parent, before);
+  }
+}
+
 export async function duplicate(c: ShellCtx, path: Path) {
   const e = c.store.entry(path);
   if (!e || !c.engine) return;

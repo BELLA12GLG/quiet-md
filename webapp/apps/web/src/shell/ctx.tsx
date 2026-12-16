@@ -28,6 +28,11 @@ export interface ShellUi {
   /** 批量管理 on a folder's page: what is checked (none yet: []), null when it is off. */
   batch: string[] | null;
   setBatch(b: string[] | null): void;
+  /** 批量管理 from a top-level folder's menu (local_folders.rs rr-batch, `batch_top`): only its rows check; null,
+   *  every row (a folder page's 批量管理, Shift-click). */
+  batchTop: string | null;
+  /** Into 批量管理 with nothing checked, on `top`'s rows (null: all). */
+  startBatch(top: string | null, first?: string[]): void;
   narrow: boolean;
 }
 

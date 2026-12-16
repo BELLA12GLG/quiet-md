@@ -92,6 +92,7 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded
   const [exporting, setExporting] = useState<Path | null>(null);
   const [shortcuts, setShortcuts] = useState(false);
   const [batch, setBatch] = useState<Path[] | null>(null);
+  const [batchTop, setBatchTop] = useState<Path | null>(null);
 
   useEffect(() => { void store.start(); return () => store.dispose(); }, [store]);
   useEffect(() => { if (embedded) return; const f = () => setNarrow(innerWidth < NARROW); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [embedded]);
@@ -115,7 +116,9 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded
 
   const ui: ShellUi = {
     search: (open, q) => setSearch({ open, q }), drawer: setDrawer, rename: setRenaming, renaming,
-    confirm: setConfirm, moveTo: setMoving, info: setInfo, history: setHistory, exportMd: setExporting, batch, setBatch, narrow,
+    confirm: setConfirm, moveTo: setMoving, info: setInfo, history: setHistory, exportMd: setExporting, batch, narrow,
+    setBatch: (b) => { setBatch(b); if (!b) setBatchTop(null); },
+    batchTop, startBatch: (top, first = []) => { setBatchTop(top); setBatch(first); },
     shortcuts: setShortcuts,
   };
   const ctx: ShellCtx = { store, docs, engine, backend, ui, syncPanel, Editor, FileView };

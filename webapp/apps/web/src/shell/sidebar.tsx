@@ -5,14 +5,14 @@
 // them. 置顶 above; at the foot who is signed in (NavUser, 设置 in its menu) or 登录, on a phone 设置 over it;
 // in 设置 the list is 设置's pages.
 import { useEffect, useRef, useState } from "react";
-import { Avatar, Button, ContextMenu, Notice, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Spinner, StatusDot, Tip, cn } from "@quiet/ui";
+import { Avatar, Button, Checkbox, ContextMenu, Notice, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Spinner, StatusDot, Tip, cn } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { Glyph } from "./glyph";
 import { canKeep } from "./storage";
 import { useCtx } from "./ctx";
 import { useShell } from "./store";
-import { askNewFolder, KIND_GLYPH, make, move, rename, routeFor } from "./actions";
+import { askDelete, askNewFolder, BATCH_LIMIT, batchScope, batchToEnd, duplicate, KIND_GLYPH, make, move, outermost, rename, routeFor } from "./actions";
 import { createRows, MenuRows, rowRows, type MenuRow } from "./menus";
 import { ownSortRow } from "./viewmenu";
 import { aimAt, pressToCarry, useCarry, type Carry } from "./drag";
@@ -33,6 +33,7 @@ export function Sidebar({ drawer = false }: { drawer?: boolean }) {
   return (
     <nav ref={keys.ref} tabIndex={-1} onKeyDown={keys.down} onMouseDown={keys.mouse} className="flex h-full min-h-0 flex-col outline-none select-none" aria-label={t("侧栏", "Sidebar")} data-testid="sidebar">
       <Header drawer={drawer} />
+      {c.ui.batch && <BatchHead />}
       {pinned.length > 0 && (
         <div className="flex flex-none flex-col px-[14px]">
           <Section id="pinned" title={t("置顶", "Pinned")} />
@@ -46,6 +47,58 @@ export function Sidebar({ drawer = false }: { drawer?: boolean }) {
       <Footer />
     </nav>
   );
+}
+
+/** 批量操作's head over the tree (sidebar.rs `section` in batch): 全选 (partly, when some are), 已选 N 项, and
+ *  退出批量操作; Esc leaves it too. */
+function BatchHead() {
+  const c = useCtx();
+  // what is checked and still here (a delete or a move leaves the rest checked)
+  const sel = (c.ui.batch ?? []).filter((p) => c.store.entry(p));
+  const scope = batchScope(c, c.ui.batchTop).slice(0, BATCH_LIMIT);
+  const n = sel.length;
+  const all = n > 0 && n >= scope.length;
+  useEffect(() => {
+    const f = (ev: KeyboardEvent) => { if (ev.key === "Escape" && !document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) c.ui.setBatch(null); };
+    addEventListener("keydown", f); return () => removeEventListener("keydown", f);
+  }, [c.ui]);
+  return (
+    <div className="flex h-[34px] flex-none items-center pt-1.5 pr-[18px] pl-[18px]" data-testid="sb-batch">
+      <span className="ml-1.5 flex size-5 items-center justify-center">
+        <Checkbox checked={all ? true : n > 0 ? "indeterminate" : false} aria-label={t("全选", "Select all")} data-testid="sb-batch-all"
+          onCheckedChange={() => c.ui.setBatch(all ? [] : scope)} />
+      </span>
+      <span className="ml-2 min-w-0 flex-1 truncate text-[length:var(--ui-font)] leading-5 text-[var(--q-text)]" data-testid="sb-batch-count">{t("已选 {0} 项", "Selected: {0}", [n])}</span>
+      <Tip label={t("退出批量操作", "Exit batch mode")}>
+        <Button variant="ghost" size="icon-xs" className="mr-1 ml-2" aria-label={t("退出批量操作", "Exit batch mode")} data-testid="sb-batch-exit" onClick={() => c.ui.setBatch(null)}>
+          <Glyph name="x" size={14} />
+        </Button>
+      </Tip>
+    </div>
+  );
+}
+
+/** 批量操作's menu on a row (sidebar.rs `render_row_menu` with `m.batch`): 已选 N 项 over 创建副本, 移动到, 移到最前,
+ *  移到最后 and 删除. */
+function batchRows(c: ReturnType<typeof useCtx>): MenuRow[] {
+  const sel = () => outermost(c, c.ui.batch ?? []);
+  return [
+    { heading: t("已选 {0} 项", "Selected: {0}", [(c.ui.batch ?? []).length]) },
+    { label: t("创建副本", "Duplicate"), icon: "copy", testid: "bm-copy", run: () => { for (const p of sel()) void duplicate(c, p); c.ui.setBatch([]); } },
+    { label: t("移动到", "Move To"), icon: "folder-input", testid: "bm-move", run: () => c.ui.moveTo(sel()) },
+    { label: t("移到最前", "Move to Top"), icon: "move-top", testid: "bm-top", run: () => batchToEnd(c, sel(), false) },
+    { label: t("移到最后", "Move to Bottom"), icon: "move-bottom", testid: "bm-bottom", run: () => batchToEnd(c, sel(), true) },
+    { label: t("删除", "Delete"), icon: "bin", testid: "bm-delete", run: () => askDelete(c, sel()) },
+  ];
+}
+
+/** Check `path` in 批量操作 (sidebar.rs `toggle_check`), or uncheck it; false when 50 are checked already. */
+function toggleCheck(c: ReturnType<typeof useCtx>, path: Path): boolean {
+  const sel = c.ui.batch ?? [];
+  if (sel.includes(path)) { c.ui.setBatch(sel.filter((p) => p !== path)); return true; }
+  if (sel.length >= BATCH_LIMIT) return false;
+  c.ui.setBatch([...sel, path]);
+  return true;
 }
 
 function Header({ drawer }: { drawer: boolean }) {
@@ -152,7 +205,8 @@ function rootRows(c: ReturnType<typeof useCtx>, path: Path): MenuRow[] {
   return [
     { label: t("新建文档", "New Document"), icon: "doc", run: () => void make(c, c.store.prefs.quickNew === "md" ? "md" : "doc", path) },
     { label: t("新建文件夹", "New Folder"), icon: "folder", run: () => void make(c, "folder", path) },
-    { label: t("批量管理", "Select documents"), icon: "batch", run: () => { c.store.open({ t: "folder", path }); setTimeout(() => c.ui.setBatch([]), 0); } },
+    // 批量管理 here, on this top-level folder's rows alone, the folder open (local_folders.rs rr-batch)
+    { label: t("批量管理", "Select documents"), icon: "batch", testid: "rr-batch", run: () => { c.ui.startBatch(path); c.store.setPrefs((p) => { p.folded = p.folded.filter((x) => x !== path); }); } },
     { label: t("查看评论", "View Comments"), icon: "comment", run: () => c.store.open({ t: "comments", root: path }) },
     { label: t("图片与附件", "Pictures & files"), icon: "image", run: () => c.store.open({ t: "assets", root: path }) },
     ...(c.backend.renameRoot ? [{ label: t("重命名", "Rename"), icon: "pen-line", run: () => c.ui.rename(path) }] : []),
@@ -256,8 +310,18 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
   const carry = useCarry();
   const drop = carry?.drop?.t === "row" && carry.drop.path === e.path && !pinnedRow ? carry.drop.place : null;
   const renaming = c.ui.renaming === e.path && !pinnedRow;
+  // 批量操作 (sidebar.rs 645-654, 892-904): a checkbox before each row of its scope; a click checks the row,
+  // Shift-click starts it; 50 at most
+  const batch = c.ui.batch;
+  const inScope = !pinnedRow && (!c.ui.batchTop || rootOf(e.path) === c.ui.batchTop);
+  const checked = !!batch && inScope && batch.includes(e.path);
+  const blocked = !!batch && inScope && !checked && batch.length >= BATCH_LIMIT;
   const go = (ev: React.MouseEvent) => {
     if (renaming) return;
+    if (!pinnedRow && (batch ? inScope : ev.shiftKey)) {
+      if (!batch) c.ui.startBatch(null, [e.path]); else toggleCheck(c, e.path);
+      return;
+    }
     if (ev.metaKey || ev.ctrlKey) { s.open(target, { newTab: true, background: true }); return; }
     // a folder (sidebar_drag.rs folder_click): its page opens when another is shown, and every click flips
     // its fold, as Obsidian's (#470), unless 点击文件夹名时展开 is off; a page (one with children too) opens
@@ -275,15 +339,27 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
     ? <span className="text-[length:var(--ui-font)] leading-5">{e.icon}</span>
     : <Glyph name={folder ? (drop === "into" ? "folder-input" : "folder") : KIND_GLYPH[e.kind]} size={18} className="text-[var(--q-icon)]" />;
   return (
-    <ContextMenu onOpenChange={setMenu}>
-      <ContextMenuTrigger render={<div data-row-path={pinnedRow ? undefined : e.path} data-row-folder={hasKids ? "1" : "0"} data-row-open={open ? "1" : "0"} data-depth={depth + 1} data-testid="tree-row" data-title={e.title} data-selected={selected || undefined}
+    // in 批量操作 a right-click checks the row first, then the batch's menu (sidebar.rs on_mouse_down Right)
+    <ContextMenu onOpenChange={(o) => { setMenu(o); if (o && batch && inScope && !checked) toggleCheck(c, e.path); }}>
+      <ContextMenuTrigger render={<div data-row-path={pinnedRow ? undefined : e.path} data-checked={checked || undefined} data-row-folder={hasKids ? "1" : "0"} data-row-open={open ? "1" : "0"} data-depth={depth + 1} data-testid="tree-row" data-title={e.title} data-selected={selected || undefined}
           className={cn("group relative flex w-full cursor-default items-center pr-1", ROW,
-            selected || drop === "into" || menu ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
+            selected || checked || drop === "into" || menu ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
           style={{ paddingLeft: 6 + 14 * depth }}
           onClick={go} onAuxClick={(ev) => { if (ev.button === 1) s.open(target, { newTab: true, background: true }); }}
-          onPointerDown={(ev) => !renaming && !pinnedRow && pressToCarry(ev, () => ({ paths: [e.path], label: e.title || t("未命名", "Untitled"), icon: folder ? "folder" : KIND_GLYPH[e.kind] }), (x, y) => aimAt(x, y, [e.path]), (cr) => void land(c, cr))} />}>
+          onPointerDown={(ev) => {
+            if (renaming || pinnedRow) return;
+            // a checked row carries the other checked ones with it (sidebar.rs `batch_press`)
+            const paths = checked ? outermost(c, batch!) : [e.path];
+            pressToCarry(ev, () => ({ paths, label: paths.length > 1 ? t("{0} 项", "{0} items", [paths.length]) : e.title || t("未命名", "Untitled"), icon: folder ? "folder" : KIND_GLYPH[e.kind] }), (x, y) => aimAt(x, y, paths), (cr) => void land(c, cr));
+          }} />}>
           {drop === "before" && <span className="pointer-events-none absolute -top-px right-1 left-1 h-0.5 rounded bg-[var(--q-primary)]" />}
           {drop === "after" && <span className="pointer-events-none absolute right-1 -bottom-px left-1 h-0.5 rounded bg-[var(--q-primary)]" />}
+          {batch && inScope && (
+            <span className="mr-1 flex size-5 flex-none items-center justify-center" data-testid="row-check"
+              title={blocked ? t("无法选中，选择的页面数已到达上限", "Can't select more: the limit is reached") : undefined}>
+              <Checkbox checked={checked} disabled={blocked} tabIndex={-1} className="pointer-events-none" aria-label={e.title || t("未命名", "Untitled")} />
+            </span>
+          )}
           <span className={cn("relative flex size-5 flex-none items-center justify-center", hasKids && !pinnedRow && "rounded-[5px] hover:bg-[var(--q-sidebar-hover)]")}
             onClick={hasKids && !pinnedRow ? (ev) => { ev.stopPropagation(); s.toggleExpanded(e.path); } : undefined} data-testid={hasKids ? "row-fold" : undefined}>
             <span className={cn("flex items-center justify-center transition-opacity", hasKids && !pinnedRow && "group-hover:opacity-0")}>{glyph}</span>
@@ -293,9 +369,9 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
           {renaming ? <RenameField path={e.path} title={e.title} /> :
             <span className={cn("min-w-0 flex-1 truncate pl-[9px] text-[length:var(--ui-font)] leading-[30px] transition-[margin]", selected ? "text-[var(--q-sidebar-text-on)]" : "text-[var(--q-sidebar-text)]",
               menu ? (folder ? "mr-[52px]" : "mr-7") : folder ? "group-hover:mr-[52px]" : "group-hover:mr-7", selected && !folder && "mr-7")}>{e.title || t("未命名", "Untitled")}</span>}
-          {!renaming && <RowButtons path={e.path} folder={folder} menuOpen={menu} setMenu={setMenu} />}
+          {!renaming && !(batch && inScope) && <RowButtons path={e.path} folder={folder} menuOpen={menu} setMenu={setMenu} />}
         </ContextMenuTrigger>
-      <MenuRows kind="context" rows={rowRows(c, e.path)} />
+      <MenuRows kind="context" rows={batch && inScope ? batchRows(c) : rowRows(c, e.path)} />
     </ContextMenu>
   );
 }
@@ -370,6 +446,24 @@ export async function land(c: ReturnType<typeof useCtx>, cr: Carry) {
   else s.split(d.zone, r, d.pane);
 }
 
+/** 批量操作's toolbar in the footer's place (sidebar.rs 404-411): 创建副本 | 移动到 | 删除, ghost icons, off
+ *  while nothing is checked. */
+function BatchTools() {
+  const c = useCtx();
+  const sel = outermost(c, c.ui.batch ?? []);
+  const none = sel.length === 0;
+  const tool = (icon: string, label: string, run: () => void, testid: string) => (
+    <Tip label={label}><Button variant="ghost" className="h-8 w-9" disabled={none} aria-label={label} data-testid={testid} onClick={run}><Glyph name={icon} size={18} /></Button></Tip>
+  );
+  return (
+    <div className="flex h-[46px] items-center gap-1 pl-[3px]" data-testid="sb-batch-tools">
+      {tool("copy", t("创建副本", "Duplicate"), () => { for (const p of sel) void duplicate(c, p); c.ui.setBatch([]); }, "bt-copy")}
+      {tool("folder-input", t("移动到", "Move To"), () => c.ui.moveTo(sel), "bt-move")}
+      {tool("bin", t("删除", "Delete"), () => askDelete(c, sel), "bt-delete")}
+    </div>
+  );
+}
+
 function Footer() {
   const c = useCtx();
   const sync = c.store.sync;
@@ -396,8 +490,10 @@ function Footer() {
       </Notice>}
       {/* a phone's drawer: 设置 over who is signed in, two rows of one list (one tap rather than two through
           the menu, #624); a wider window only the account, 设置 in its menu (sidebar.rs footer) */}
-      {c.ui.narrow && <FooterRow icon="settings-gear" label={t("设置", "Settings")} onClick={() => c.store.open({ t: "settings", page: "general" })} testid="open-settings" />}
-      <AccountRow />
+      {c.ui.batch ? <BatchTools /> : <>
+        {c.ui.narrow && <FooterRow icon="settings-gear" label={t("设置", "Settings")} onClick={() => c.store.open({ t: "settings", page: "general" })} testid="open-settings" />}
+        <AccountRow />
+      </>}
     </div>
   );
 }

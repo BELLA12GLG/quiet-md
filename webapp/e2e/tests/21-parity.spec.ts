@@ -19,6 +19,68 @@ async function fromNew(page: Page, kind: string | RegExp) {
 const selectedRow = (page: Page) => page.locator('[data-testid=tree-row][data-selected=true]').first();
 
 test.describe('GPUI 行为对照 (PR)', () => {
+  test('PR-002 批量操作在侧栏里：顶层文件夹菜单进入，行前复选框，已选 N 项，底部工具栏，批量右键菜单', async ({ page }) => {
+    await openApp(page);
+    await ensureSidebar(page);
+    const at = page.url();
+    const head = page.getByTestId('root-heading').first();
+    await openRowMenu(page, head);
+    await page.getByTestId('rr-batch').click();
+    await page.waitForTimeout(300);
+    await ensureSidebar(page);
+    // in the sidebar, the page stays (local_folders.rs rr-batch: no folder page)
+    await expect(page.getByTestId('sb-batch')).toBeVisible();
+    expect(page.url()).toBe(at);
+    await expect(page.getByTestId('sb-batch-count')).toHaveText('已选 0 项');
+    await expect(page.getByTestId('sb-batch-tools')).toBeVisible();
+    await expect(page.getByTestId('account').or(page.getByTestId('sign-in'))).toHaveCount(0);
+    await expect(page.getByTestId('bt-delete')).toBeDisabled();
+    // a click checks a row (a folder too) instead of opening it
+    const welcome = page.getByTestId('tree-row').filter({ hasText: '欢迎使用 Quiet' }).first();
+    const folder = page.locator('[data-testid=tree-row][data-title="画板"]').first();
+    await welcome.click();
+    await folder.click();
+    await expect(welcome).toHaveAttribute('data-checked', 'true');
+    await expect(folder).toHaveAttribute('data-checked', 'true');
+    await expect(page.getByTestId('sb-batch-count')).toHaveText('已选 2 项');
+    expect(page.url()).toBe(at);
+    await folder.click();
+    await expect(page.getByTestId('sb-batch-count')).toHaveText('已选 1 项');
+    // 全选 then none
+    await page.getByTestId('sb-batch-all').click();
+    const all = Number((await page.getByTestId('sb-batch-count').innerText()).match(/\d+/)![0]);
+    expect(all).toBeGreaterThan(2);
+    expect(all).toBeLessThanOrEqual(50);
+    await page.getByTestId('sb-batch-all').click();
+    await expect(page.getByTestId('sb-batch-count')).toHaveText('已选 0 项');
+    // 删除 from the footer's toolbar
+    await welcome.click();
+    await page.getByTestId('bt-delete').click();
+    await page.getByTestId('confirm-ok').click();
+    await expect(page.getByTestId('tree-row').filter({ hasText: '欢迎使用 Quiet' })).toHaveCount(0);
+    await expect(page.getByTestId('sb-batch-count')).toHaveText('已选 0 项');
+    await page.getByTestId('sb-batch-exit').click();
+    await expect(page.getByTestId('sb-batch')).toHaveCount(0);
+    await expect(page.getByTestId('row-check')).toHaveCount(0);
+    if (isPhone(page)) return;
+    // Shift-click starts it with that row; a right-click checks the row and opens the batch's menu
+    const rows = page.locator('[data-testid=tree-row][data-depth="1"]');
+    const first = await rows.nth(0).getAttribute('data-title');
+    const second = await rows.nth(1).getAttribute('data-title');
+    await rows.nth(0).click({ modifiers: ['Shift'] });
+    await expect(page.getByTestId('sb-batch-count')).toHaveText('已选 1 项');
+    await rows.nth(1).click({ button: 'right' });
+    const menu = page.getByRole('menu');
+    await expect(menu).toContainText('已选 2 项');
+    for (const name of ['创建副本', '移动到', '移到最前', '移到最后', '删除']) await expect(menu.getByRole('menuitem', { name, exact: true })).toBeVisible();
+    await menu.getByRole('menuitem', { name: '移到最后', exact: true }).click();
+    const titles = await page.locator('[data-testid=tree-row][data-depth="1"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-title')));
+    expect(titles.slice(-2), '移到最后: the two at the end, in their order').toEqual([first, second]);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('sb-batch'), 'Esc leaves it').toHaveCount(0);
+  });
+
   test('PR-003 点文件夹名：打开它的页面，每点一次展开或收起；关掉「点击文件夹名时展开」后只打开', async ({ page }) => {
     await openApp(page);
     await ensureSidebar(page);
