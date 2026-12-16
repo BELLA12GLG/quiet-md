@@ -269,6 +269,8 @@ export interface DocSession {
   serialize(): Uint8Array;
   /** The document as DocxXML whatever its file is: what `Library.saveDoc` takes. */
   docxml(): string;
+  /** `xml`, a `docxml()` of it, is now the file: the base the next `receive` merges against (as `serialize` makes it). */
+  saved?(xml: string): void;
   /** Another device's (or the sync's) version arrived: three-way merged in by the core. */
   receive(bytes: Uint8Array): Change;
   dispose(): void;

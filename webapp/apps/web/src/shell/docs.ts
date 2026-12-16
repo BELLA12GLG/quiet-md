@@ -85,12 +85,19 @@ export class Docs {
     if (!d || d.status === "saved") return;
     clearTimeout(this.timers.get(path));
     d.status = "saving";
-    const ext = d.session as DocSession & { docxml?: () => string };
-    const bytes = ext.docxml ? new TextEncoder().encode(ext.docxml()) : d.session.serialize();
-    try { d.gen = await this.backend.save(path, bytes, d.gen); d.status = "saved"; d.error = undefined; }
-    catch (e) {
+    const session = d.session;
+    const xml = session.docxml?.();
+    const bytes = xml != null ? new TextEncoder().encode(xml) : session.serialize();
+    // typed in while it went: still unsaved, its timer saves that too
+    const done = () => { if (d.status === "saving") d.status = "saved"; };
+    try {
+      d.gen = await this.backend.save(path, bytes, d.gen); d.error = undefined;
+      // what was saved is what the next change from elsewhere merges against (a clean page takes it whole)
+      if (xml != null && d.session === session) session.saved?.(xml);
+      done();
+    } catch (e) {
       const c = (e as { conflict?: { bytes: Uint8Array; gen: number } }).conflict;
-      if (c) { d.session.receive(c.bytes); d.gen = c.gen; d.rev++; d.status = "saved"; for (const l of this.listeners) l(path, null); }
+      if (c) { d.session.receive(c.bytes); d.gen = c.gen; d.rev++; done(); for (const l of this.listeners) l(path, null); }
       else { d.status = "failed"; d.error = String((e as Error).message ?? e); }
     }
   }

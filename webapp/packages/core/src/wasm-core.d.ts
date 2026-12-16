@@ -11,6 +11,7 @@ export class DocSession {
     copy(): string;
     cover(): string;
     docxml(): string;
+    saved(xml: string): void;
     exec(op: string): string;
     extra(): string;
     generation(): number;

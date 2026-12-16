@@ -172,6 +172,21 @@ fn receive_merges_other_edits() {
     assert!(x.contains("<p>one!</p>") && x.contains("<p>two?</p>"), "{x}");
 }
 
+/// A page saved through `docxml` (the web's save) takes in the file another device wrote over that save
+/// whole: what was saved is the base, not what was opened (SY-006: A's page kept its own paragraph).
+#[test]
+fn receive_after_a_docxml_save_takes_the_other_version() {
+    let mut s = open("<title>T</title><p>one</p><p>two</p>");
+    let r = s.roots();
+    run(&mut s, json!({ "op": "select", "selection": { "anchor": { "block": r[1], "offset": 3 }, "head": { "block": r[1], "offset": 3 } } }));
+    run(&mut s, json!({ "op": "insertText", "text": " from A" }));
+    let x = s.docxml();
+    s.saved(&x).unwrap();
+    s.receive("<title>T</title><p>one</p><p>two from B</p>".as_bytes()).unwrap();
+    let now = s.docxml();
+    assert!(now.contains("<p>two from B</p>") && !now.contains("from A"), "{now}");
+}
+
 #[test]
 fn markdown_files_round_trip() {
     let md = "---\ntags: [a]\n---\n# Title\n\nSome *text* and `code`.\n\n- [ ] todo\n- [x] done\n\n```rust\nfn main() {}\n```\n";
