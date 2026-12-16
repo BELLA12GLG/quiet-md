@@ -983,3 +983,40 @@ fn search_tags_and_folder_pins_as_the_desktop() {
     let again = Library::open(dir.path().to_str().unwrap()).unwrap().list();
     assert_eq!(again.as_array().unwrap().iter().find(|e| e["id"] == a.as_str()).unwrap()["folderPinned"], true, "kept in the meta");
 }
+
+/// 瀑布流's pictures (src/masonry/scan.rs): a folder's own, deep under it too (not hidden folders),
+/// sizes from the headers, less those a page shows.
+#[test]
+fn a_folders_pictures_as_the_masonry_lists_them() {
+    use crate::library::Library;
+    let dir = fdl_core::vfs::TestDir::new("web-core-pictures");
+    let root = dir.path().to_path_buf();
+    let mut lib = Library::open(root.to_str().unwrap()).unwrap();
+    let png = |w: u32, h: u32| [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".as_slice(), &w.to_be_bytes(), &h.to_be_bytes(), &[8, 6, 0, 0, 0]].concat();
+    let folder = lib.create("folder", "相册", None).unwrap();
+    let at = root.join("相册");
+    for (p, b) in [("wide.png", png(30, 10)), ("sub/tall.PNG", png(10, 40)), (".hidden/x.png", png(5, 5)), ("broken.jpg", b"nope".to_vec()), ("note.txt", b"x".to_vec())] {
+        fdl_core::vfs::create_dir_all(at.join(p).parent().unwrap()).unwrap();
+        fdl_core::vfs::write(at.join(p), b).unwrap();
+    }
+    // a page's own picture, beside it in the folder: not the folder's
+    let page = lib.create("doc", "游记", Some(&folder)).unwrap();
+    fdl_core::vfs::write(at.join("shown.png"), png(2, 2)).unwrap();
+    // as the editor gives it (the picture's place resolved, `load_for_edit`), written back relative
+    lib.save_doc(&page, &format!("<title>游记</title><img href=\"{}\"/>", at.join("shown.png").display())).unwrap();
+    assert!(lib.open_doc(&page).unwrap()["docxml"].as_str().unwrap().contains("shown.png"));
+    let names = |v: &Value| { let mut n: Vec<String> = v.as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap().to_string()).collect(); n.sort(); n };
+    let top = lib.pictures(Some(&folder), false).unwrap();
+    assert_eq!(names(&top), ["broken.jpg", "wide.png"], "{top}");
+    let wide = top.as_array().unwrap().iter().find(|p| p["name"] == "wide.png").unwrap();
+    assert_eq!((wide["path"].clone(), wide["w"].clone(), wide["h"].clone()), (json!("相册/wide.png"), json!(30), json!(10)));
+    assert!(wide["modified"].as_u64().unwrap() > 1_700_000_000 && wide["created"].as_u64().unwrap() <= wide["modified"].as_u64().unwrap());
+    let broken = top.as_array().unwrap().iter().find(|p| p["name"] == "broken.jpg").unwrap();
+    assert_eq!((broken["w"].clone(), broken["h"].clone()), (json!(0), json!(0)), "unread: shown square");
+    let deep = lib.pictures(Some(&folder), true).unwrap();
+    assert_eq!(names(&deep), ["broken.jpg", "tall.PNG", "wide.png"]);
+    assert_eq!(deep.as_array().unwrap().iter().find(|p| p["name"] == "tall.PNG").unwrap()["path"], "相册/sub/tall.PNG");
+    assert_eq!(names(&lib.pictures(None, true).unwrap()), ["broken.jpg", "tall.PNG", "wide.png"], "from the top-level folder");
+    assert_eq!(lib.pictures(None, false).unwrap(), json!([]));
+    assert!(lib.pictures(Some(&page), false).is_err(), "a page is not a folder");
+}

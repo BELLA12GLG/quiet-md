@@ -257,6 +257,26 @@ impl Library {
     pub fn rename(&mut self, id: &str, title: &str) -> Result<(), String> { self.store.rename(id, title).map(|_| ()).map_err(err) }
     pub fn set_parent(&mut self, id: &str, parent: Option<&str>) -> Result<(), String> { self.store.set_parent(id, parent).map(|_| ()).map_err(err) }
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.set_pinned(id, on).map_err(err) }
+    /// 瀑布流's pictures (src/masonry: `scan` and the page's `pictures`): those in folder `folder` (None:
+    /// the top-level folder) and, `deep` (显示子文件夹里的图片), in the folders under it a library scan goes
+    /// into (`shown::skips_dir`, 12 deep, none starting with `.`), at most 20,000; less those a page
+    /// shows (its own, `Store::pictures_used`). Each: its `path` from the top-level folder, `name`, its
+    /// size in pixels from its header (`w`, `h`; 0 when unread, shown square), `modified` and `created`
+    /// in seconds as `Meta`'s. In no order (the page sorts as its 排序 says).
+    pub fn pictures(&mut self, folder: Option<&str>, deep: bool) -> Result<Value, String> {
+        let dir = self.store.folder_dir(folder).ok_or("not a folder")?;
+        let top = self.store.top_dir().to_path_buf();
+        // a page's pictures are its own, not the folder's (the list read first: what the pages show)
+        self.store.list();
+        let used: std::collections::HashSet<PathBuf> = self.store.pictures_used().into_iter().map(|r| top.join(r)).collect();
+        let mut out = vec![];
+        walk_pictures(&dir, deep, 0, &mut out);
+        Ok(Value::Array(out.into_iter().filter(|p| !used.contains(&p.0)).map(|(path, name, (w, h), modified, created)| {
+            let rel = path.strip_prefix(&top).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+            json!({ "path": rel, "name": name, "w": w, "h": h, "modified": modified, "created": created })
+        }).collect()))
+    }
+
     /// 在文件夹内置顶 on or off (#735, app.rs `toggle_folder_pin`): `Meta::folder_pinned`, synced.
     pub fn set_folder_pinned(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.set_folder_pinned(id, on).map_err(err) }
 
@@ -439,6 +459,54 @@ impl Library {
     pub fn templates(&mut self) -> Vec<String> { self.store.templates() }
 
     pub fn warnings(&mut self) -> Vec<String> { std::mem::take(&mut self.store.warnings) }
+}
+
+/// More pictures than this in one listing stop the walk (src/masonry/scan.rs `LIMIT`).
+const PICTURES_AT_MOST: usize = 20_000;
+
+/// Sizes read before, by file, with the length and time they were read at (scan.rs `SIZES`).
+static SIZES: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (u64, u64, (u32, u32))>>> = std::sync::Mutex::new(None);
+
+/// A picture's pixel size from its header (`picture::pixel_size`), more of it read for a JPEG whose frame
+/// comes later; (0, 0) when unread. Remembered by its length and time.
+fn picture_size(path: &std::path::Path, len: u64, modified: u64) -> (u32, u32) {
+    let seen = |s: &mut Option<std::collections::HashMap<PathBuf, (u64, u64, (u32, u32))>>| s.get_or_insert_with(Default::default).get(path).filter(|(l, t, _)| (*l, *t) == (len, modified)).map(|e| e.2);
+    if let Some(size) = SIZES.lock().ok().and_then(|mut s| seen(&mut s)) { return size }
+    let mut n = fdl_core::picture::HEAD;
+    let size = loop {
+        let Ok(head) = fdl_core::vfs::read_head(path, n) else { break (0, 0) };
+        match fdl_core::picture::pixel_size(&head) {
+            Some(size) => break size,
+            None if head.len() == n && head.starts_with(&[0xff, 0xd8]) && n < 16 << 20 => n *= 8,
+            None => break (0, 0),
+        }
+    };
+    if let Ok(mut s) = SIZES.lock() { s.get_or_insert_with(Default::default).insert(path.to_path_buf(), (len, modified, size)); }
+    size
+}
+
+/// scan.rs `walk`: (path, name, size, modified, created) of each picture in `dir`, then under it.
+fn walk_pictures(dir: &std::path::Path, deep: bool, depth: usize, out: &mut Vec<(PathBuf, String, (u32, u32), u64, u64)>) {
+    let Ok(rd) = fdl_core::vfs::read_dir(dir) else { return };
+    let items: Vec<(String, fdl_core::vfs::DirEntry)> = rd.flatten().filter_map(|e| Some((e.file_name().into_string().ok()?, e))).collect();
+    let names: Vec<String> = items.iter().map(|(n, _)| n.clone()).collect();
+    let parent = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let mut subdirs = vec![];
+    for (name, e) in &items {
+        if name.starts_with('.') || out.len() >= PICTURES_AT_MOST { continue }
+        let Ok(kind) = e.file_type() else { continue };
+        if kind.is_dir() {
+            if deep && depth < 12 && !fdl_core::shown::skips_dir(name, parent, &names) { subdirs.push(e.path()); }
+        } else if fdl_core::shown::is_picture(name) && let Ok(meta) = e.metadata() {
+            let path = e.path();
+            let modified = fdl_core::vfs::modified_secs(&meta);
+            // made where the system keeps it (none in the browser: its change), never after its change
+            let created = fdl_core::vfs::file_times(&path).map_or(modified, |(made, _)| made).min(modified.max(1));
+            let size = picture_size(&path, meta.len(), modified);
+            out.push((path, name.clone(), size, modified, created));
+        }
+    }
+    for d in subdirs { walk_pictures(&d, deep, depth + 1, out); }
 }
 
 fn info_row(i: &fdl_core::store::InfoRow) -> Value { json!({ "hidden": i.hidden, "created": i.created, "modified": i.modified }) }

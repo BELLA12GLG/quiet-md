@@ -21,7 +21,7 @@ import { CLOUD, DATA, DEVICE, LOCAL, OPFS_ROOT, deviceName } from "../protocol";
 import { basename, dirname, isPicture, mime, normalize, pathOf, split } from "./paths";
 import type { Entry, Root } from "@quiet/backend";
 
-declare const self: DedicatedWorkerGlobalScope & { quietRead?: (key: string) => Uint8Array | null };
+declare const self: DedicatedWorkerGlobalScope & { quietRead?: (key: string) => Uint8Array | null; quietReadHead?: (key: string, n: number) => Uint8Array | null };
 
 interface Folder { path: string; name: string; kind: Root["kind"]; key: string; lib: Library | null; seen: Map<string, number> }
 interface Device { handle: FileSystemDirectoryHandle; stamps: Map<string, string> }
@@ -51,6 +51,12 @@ self.quietRead = (key) => {
   const f = kept.get(key);
   if (!f) return null;
   try { return new Uint8Array(new FileReaderSync().readAsArrayBuffer(f)); } catch (e) { console.warn("opfs read", key, e); return null; }
+};
+// A picture's header (瀑布流's sizes, `Library.pictures`): its first `n` bytes, not the whole file.
+self.quietReadHead = (key, n) => {
+  const f = kept.get(key);
+  if (!f) return null;
+  try { return new Uint8Array(new FileReaderSync().readAsArrayBuffer(f.slice(0, n))); } catch (e) { console.warn("opfs read", key, e); return null; }
 };
 
 // ---- the in-memory file system
