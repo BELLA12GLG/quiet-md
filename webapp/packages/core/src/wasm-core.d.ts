@@ -11,7 +11,6 @@ export class DocSession {
     copy(): string;
     cover(): string;
     docxml(): string;
-    saved(xml: string): void;
     exec(op: string): string;
     extra(): string;
     generation(): number;
@@ -19,6 +18,7 @@ export class DocSession {
     props(): string | undefined;
     receive(bytes: Uint8Array): string;
     roots(): Float64Array;
+    saved(xml: string): void;
     selection(): string;
     serialize(): Uint8Array;
     setTyping(json: string): void;
@@ -155,6 +155,7 @@ export interface InitOutput {
     readonly docsession_props: (a: number, b: number) => void;
     readonly docsession_receive: (a: number, b: number, c: number, d: number) => void;
     readonly docsession_roots: (a: number, b: number) => void;
+    readonly docsession_saved: (a: number, b: number, c: number, d: number) => void;
     readonly docsession_selection: (a: number, b: number) => void;
     readonly docsession_serialize: (a: number, b: number) => void;
     readonly docsession_setTyping: (a: number, b: number, c: number) => void;
