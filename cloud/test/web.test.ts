@@ -183,8 +183,9 @@ describe("web", () => {
 
   it("is the new web client with WEB_NEXT, from its own Worker; the service, signing in and the account stay", async () => {
     const seen: string[] = [];
+    const conds: (string | null)[] = [];
     const NEXT = { fetch: async (r: Request) => {
-      const u = new URL(r.url); seen.push(u.pathname + u.search);
+      const u = new URL(r.url); seen.push(u.pathname + u.search); conds.push(r.headers.get("If-None-Match"));
       if (u.pathname.startsWith("/assets/")) return new Response("br", { headers: { "content-type": "text/javascript", "content-encoding": "br" } });
       if (u.pathname === "/sw.js") return new Response("// next sw", { headers: { "content-type": "text/javascript", "cache-control": "no-cache" } });
       return new Response("<!doctype html><title>Quiet next</title><script type=module src=/assets/index-x.js></script><script>warm()</script>", { headers: { "content-type": "text/html", "cache-control": "no-cache" } });
@@ -202,6 +203,11 @@ describe("web", () => {
     expect(csp).toContain(`script-src 'self' 'sha256-${hash}' 'wasm-unsafe-eval'`);
     expect(r.headers.get("X-Quiet-Shell")).toBeNull();
     expect(await (await get("/some/route", undefined, env)).text()).toContain("Quiet next");
+    // a page is always asked for whole (its inline script hashed); a build file as the browser asks
+    const cond = (path: string) => web.fetch(new Request(`${SITE}${path}`, { headers: { "If-None-Match": '"x"' } }), env);
+    await cond("/"); await cond("/assets/index-x.js");
+    expect(conds.slice(-2)).toEqual([null, '"x"']);
+    seen.splice(-2);
     expect((await get("/assets/index-x.js", undefined, env)).headers.get("content-encoding")).toBe("br");
     // the GPUI client's service worker (registered as sw.js?editor=…) gets the new one in its place
     expect(await (await get("/sw.js?editor=gl", undefined, env)).text()).toBe("// next sw");

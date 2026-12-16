@@ -461,6 +461,9 @@ const next = (env: Env) => env.WEB_NEXT === "1" && !!env.NEXT;
  *  its page with the site's headers and its own policy (NEXT_SECURITY), the page's inline script (the
  *  library worker started early, vite.config.ts) allowed by its hash, which each build changes. */
 async function nextClient(req: Request, env: Env): Promise<Response> {
+  // A page (not a build file) always whole: a 304 has no script to hash, and its CSP would replace the kept page's.
+  const file = /\.[a-z0-9]+$/i.test(new URL(req.url).pathname);
+  if (!file) { req = new Request(req); req.headers.delete("If-None-Match"); req.headers.delete("If-Modified-Since"); }
   const r = await env.NEXT!.fetch(req);
   if (!(r.headers.get("content-type") ?? "").startsWith("text/html")) return r;
   const html = req.method === "HEAD" ? "" : await r.text();
