@@ -85,17 +85,18 @@ export function TrashPage({ root, paneFirst }: { root: Path; paneFirst: boolean 
       toast(t("恢复成功", "Restored"), moved ? { description: t("原位置已删除的文档放在了“我的文档”", "Pages whose folder is gone are in My documents") } : {}, "success");
     },
   });
-  // trash.rs Confirm::Purge and Confirm::EmptyTrash, as the desktop's words
-  const purge = (xs: Trashed[]) => c.ui.confirm({
-    title: xs.length > 1 ? t("确认清空回收站？", "Empty the Trash?") : t("确认彻底删除？", "Delete permanently?"),
-    body: xs.length > 1 ? t("回收站中的 {0} 项将被彻底删除，无法恢复", "The {0} items in the Trash will be deleted permanently. This cannot be undone.", [xs.length])
+  // trash.rs Confirm::Purge (a row's 彻底删除) and Confirm::EmptyTrash (清空回收站), as the desktop's words:
+  // which one by where it was asked, not by how many it takes (one page left is still 清空)
+  const purge = (xs: Trashed[], all: boolean) => c.ui.confirm({
+    title: all ? t("确认清空回收站？", "Empty the Trash?") : t("确认彻底删除？", "Delete permanently?"),
+    body: all ? t("回收站中的 {0} 项将被彻底删除，无法恢复", "The {0} item(s) in the Trash will be deleted permanently. This cannot be undone.", [xs.length])
       : t("彻底删除后，该页面及其子页面将无法恢复", "Once deleted, the page and its subpages can't be recovered"),
-    action: xs.length > 1 ? t("清空", "Empty") : t("删除", "Delete"), destructive: true,
-    run: async () => { for (const x of xs) await c.backend.purge?.(x.path); setRev((r) => r + 1); toast(xs.length > 1 ? t("已清空回收站", "Trash emptied") : t("已彻底删除", "Deleted"), {}, "success"); },
+    action: all ? t("清空", "Empty") : t("删除", "Delete"), destructive: true,
+    run: async () => { for (const x of xs) await c.backend.purge?.(x.path); setRev((r) => r + 1); toast(all ? t("已清空回收站", "Trash emptied") : t("已彻底删除", "Deleted"), {}, "success"); },
   });
   const rowMenu = (x: Trashed): MenuRow[] => [
     { label: t("恢复", "Restore"), icon: "restore", run: () => void restore(x) },
-    { label: t("彻底删除", "Delete Permanently"), icon: "bin", destructive: true, run: () => purge([x]) },
+    { label: t("彻底删除", "Delete Permanently"), icon: "bin", destructive: true, run: () => purge([x], false) },
   ];
   const actions = <>
     <DropdownMenu>
@@ -103,7 +104,7 @@ export function TrashPage({ root, paneFirst }: { root: Path; paneFirst: boolean 
       <MenuRows kind="dropdown" align="end" rows={[{ label: t("{0} 天后", "After {0} days", [TRASH_DAYS]), checked: true, run: () => {} }, { label: t("在网页版里由文件夹所在的设备决定", "Set by the folder's own device"), disabled: true }]} />
     </DropdownMenu>
     {/* trash.rs: 自动删除, then 清空回收站, then 搜索 (the global one: the trash has no search of its own) */}
-    {list && list.length > 0 && <Button variant="ghost" size="sm" className="mr-1" onClick={() => purge(list)} data-testid="trash-empty"><Glyph name="bin" size={16} />{t("清空回收站", "Empty Trash")}</Button>}
+    {list && list.length > 0 && <Button variant="ghost" size="sm" className="mr-1" onClick={() => purge(list, true)} data-testid="trash-empty"><Glyph name="bin" size={16} />{t("清空回收站", "Empty Trash")}</Button>}
     <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} />
   </>;
   return (

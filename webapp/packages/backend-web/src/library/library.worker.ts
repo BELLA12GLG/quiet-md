@@ -206,6 +206,24 @@ function changed(files: Set<string>, pages: string[] = []) {
   if (paths.length) emit({ ev: "change", paths });
 }
 
+// L1's pins (pins.rs) on the library, feature-detected until every build has them
+type PinEntry = LibEntry & { pinOrder?: string | null; pinnedAt?: number };
+type PinLib = { setPinKey?: (id: string, key: string) => void };
+type PinStatics = { pinKeysFor?: (order: [string, string | null][]) => [string, string][]; pinTopKey?: (keys: (string | null)[]) => string };
+/** Every top-level folder's pins, each library listed once, in 置顶's order (pins.rs cmp: keyed first by
+ *  key, then pinned_at, then modified, newest first, then id). */
+function pinsInOrder(): { path: string; e: PinEntry }[] {
+  const out: { path: string; e: PinEntry }[] = [];
+  for (const [root, f] of folders) if (f.lib) for (const e of f.lib.list() as PinEntry[]) if (e.pinned) out.push({ path: pathOf(root, e.id), e });
+  return out.sort(({ e: a }, { e: b }) => {
+    const ka = a.pinOrder ?? null, kb = b.pinOrder ?? null;
+    const id = a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    if (ka !== null && kb !== null) return ka < kb ? -1 : ka > kb ? 1 : id;
+    if ((ka === null) !== (kb === null)) return ka === null ? 1 : -1;
+    return (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) || b.modified - a.modified || id;
+  });
+}
+
 function pinPlace(e: LibEntry): Pick<Entry, "pinOrder" | "pinnedAt"> {
   const x = e as LibEntry & { pinOrder?: string | null; pinnedAt?: number };
   return x.pinOrder === undefined ? {} : { pinOrder: x.pinOrder, pinnedAt: x.pinnedAt ?? 0 };
@@ -550,16 +568,24 @@ const api: Record<string, (...a: any[]) => unknown> = {
   listTrash(root: string) { return libOf(root).listTrash().map((t) => ({ ...t, path: pathOf(root, t.id), parent: t.parent ? pathOf(root, t.parent) : null })); },
   restore(path: string) { const { root, id } = split(path); const r = libOf(root).restore(id!); pump(); return r; },
   purge(path: string) { const { root, id } = split(path); libOf(root).purge(id!); pump(); },
-  pin(path: string, on: boolean) { const { root, id } = split(path); libOf(root).pin(id!, on); pump(); },
+  // 置顶 puts the page on top of the list, as the desktop's toggle_pin (pins.rs top_key); an older wasm,
+  // the library's own pin
+  pin(path: string, on: boolean) {
+    const { root, id } = split(path);
+    const lib = libOf(root) as PinLib, top = (Library as unknown as PinStatics).pinTopKey;
+    if (on && top && lib.setPinKey) lib.setPinKey(id!, top(pinsInOrder().map((x) => x.e.pinOrder ?? null)));
+    else libOf(root).pin(id!, on);
+    pump();
+  },
   // 置顶's order in the libraries (pins.rs): the keys for the order wanted, worked out once across every
   // top-level folder, each written to its own; false while the wasm has no way to (an older build)
   setPinOrder(paths: string[]) {
-    const keysFor = (Library as unknown as { pinKeysFor?: (order: string) => string }).pinKeysFor;
-    const lib = (root: string) => libOf(root) as unknown as { setPinKey?: (id: string, key: string) => void; list(): LibEntry[] };
-    if (!keysFor || paths.some((p) => !lib(split(p).root).setPinKey)) return false;
-    const keyOf = (p: string) => { const { root, id } = split(p); return (lib(root).list().find((e) => e.id === id) as (LibEntry & { pinOrder?: string | null }) | undefined)?.pinOrder ?? null; };
-    const writes = JSON.parse(keysFor(JSON.stringify(paths.map((p) => [p, keyOf(p)])))) as [string, string][];
-    for (const [p, key] of writes) { const { root, id } = split(p); lib(root).setPinKey!(id!, key); }
+    const keysFor = (Library as unknown as PinStatics).pinKeysFor;
+    if (!keysFor || paths.some((p) => !(libOf(split(p).root) as PinLib).setPinKey)) return false;
+    // every library listed once, not once a pin
+    const keys = new Map(pinsInOrder().map((x) => [x.path, x.e.pinOrder ?? null] as const));
+    const writes = keysFor(paths.map((p) => [p, keys.get(p) ?? null]));
+    for (const [p, key] of writes) { const { root, id } = split(p); (libOf(root) as PinLib).setPinKey!(id!, key); }
     if (writes.length) pump();
     return true;
   },

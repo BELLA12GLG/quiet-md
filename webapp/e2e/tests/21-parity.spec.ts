@@ -138,6 +138,16 @@ test.describe('GPUI 行为对照 (PR)', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('[data-pin-path]').nth(1).waitFor({ timeout: 30_000 });
     expect(await page.locator('[data-pin-path]').evaluateAll((els) => els.map((e) => e.getAttribute('data-title')))).toEqual(now);
+    // in the library, as the desktop keeps it (pins.rs pin_order), not this browser's prefs: they go, the order stays
+    await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.includes('prefs')) { const v = JSON.parse(localStorage.getItem(k)!); delete v.pinOrder; localStorage.setItem(k, JSON.stringify(v)); } });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('[data-pin-path]').nth(1).waitFor({ timeout: 30_000 });
+    expect(await page.locator('[data-pin-path]').evaluateAll((els) => els.map((e) => e.getAttribute('data-title')))).toEqual(now);
+    // a new pin goes on top (app.rs toggle_pin, pins.rs top_key)
+    await openRowMenu(page, page.locator(`[data-testid=tree-row][data-title="数据库"]`).first());
+    await page.getByRole('menuitem', { name: /置顶/ }).first().click();
+    await expect(page.locator('[data-pin-path]')).toHaveCount(3);
+    expect(await page.locator('[data-pin-path]').evaluateAll((els) => els.map((e) => e.getAttribute('data-title')))).toEqual(['数据库', ...now]);
   });
 
   test('PR-009 自动排序时只改同级顺序的拖动弹回原位，并提示「当前按自动顺序排列」', async ({ page }) => {
@@ -247,7 +257,13 @@ test.describe('GPUI 行为对照 (PR)', () => {
     await expect(dialog).toContainText('彻底删除后，该页面及其子页面将无法恢复');
     await expect(page.getByTestId('confirm-ok')).toHaveText('删除');
     await page.getByTestId('confirm-cancel').click();
-    // 57: the count
+    // 56 for real on 措辞乙: 彻底删除 is the row's, whatever is left
+    await page.getByTestId('trash-row').filter({ hasText: '措辞乙' }).first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: '彻底删除' }).click();
+    await expect(dialog).toContainText('确认彻底删除？');
+    await page.getByTestId('confirm-ok').click();
+    await expect(page.getByTestId('trash-row').filter({ hasText: '措辞乙' })).toHaveCount(0);
+    // 57: 清空回收站 is the button's, one page left or many (trash.rs Confirm::EmptyTrash), and the count
     const n = await page.getByTestId('trash-row').count();
     await page.getByTestId('trash-empty').click();
     await expect(dialog).toContainText('确认清空回收站？');
