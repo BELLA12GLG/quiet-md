@@ -628,6 +628,27 @@ await check("SR-015", "全部替换跨段落，⌘Z 一次撤销全部", async P
   await has(p, "苹果 香蕉 苹果"); await has(p, "苹果派");
 });
 
+await check("SR-061", "搜索命中打开：选中命中所在行的那一处并滚到中间（revealHit）；不在正文里什么都不做", async P => {
+  const p = P(await page("long", { noFocus: true }));
+  const hit = a => p.evaluate(a => { window.__cmds.revealHit(a) }, a);
+  const picked = () => p.evaluate(() => ({ s: window.__q.session.selection(), text: String(getSelection()) }));
+  await hit({ term: "第 200 节", line: "第 200 节", nth: 0 }); await p.waitForTimeout(150);
+  let r = await picked();
+  expect(r.text === "第 200 节", `selected ${JSON.stringify(r)}`);
+  expect(r.s.anchor.offset === 0 && r.s.head.offset === 7, JSON.stringify(r.s));
+  const mid = await p.evaluate(() => { const b = getSelection().getRangeAt(0).getBoundingClientRect(); return b.top + b.height / 2 - innerHeight / 2 });
+  expect(Math.abs(mid) < 80, `off the middle by ${mid}`);
+  // the nth on its line: 「待办 37」's 「3」 is its first, 「7」 none; the 2nd 「7」 on 「待办 77」
+  await hit({ term: "7", line: "待办 77", nth: 1 }); await p.waitForTimeout(150);
+  r = await picked();
+  const blockText = await p.evaluate(b => window.__q.session.block(b).text ?? null, r.s.anchor.block);
+  expect(r.text === "7" && r.s.anchor.offset === 4, `2nd 7 on 待办 77: ${JSON.stringify(r)} ${blockText}`);
+  // not in the text: the selection stays
+  const before = JSON.stringify((await picked()).s);
+  await hit({ term: "不存在的词", line: "", nth: 0 }); await p.waitForTimeout(100);
+  expect(JSON.stringify((await picked()).s) === before, "moved for a term not there");
+});
+
 await browser.close();
 console.log(`${passed} passed, ${failed} failed${fails.length ? ": " + fails.join(" ") : ""}`);
 process.exit(failed ? 1 : 0);
