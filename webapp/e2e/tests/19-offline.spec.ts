@@ -45,17 +45,24 @@ test.describe('离线 (OF)', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await ensureSidebar(page);
     // a computer: the sidebar's 新建文件夹 (a top-level folder); a phone's drawer has none: the folder's ⋯ › 新建文件夹
-    if (await page.getByTestId('new-folder').isVisible().catch(() => false)) await page.getByTestId('new-folder').click();
-    else {
+    const dialog = await page.getByTestId('new-folder').isVisible().catch(() => false);
+    if (dialog) {
+      // named in its dialog (local_folders.rs new_folder_dialog)
+      await page.getByTestId('new-folder').click();
+      await page.getByTestId('confirm-field').fill('离线新建夹');
+      await page.getByTestId('confirm-field').press('Enter');
+    } else {
       await page.getByTestId('root-heading').first().getByTestId('row-more').click();
       await page.getByRole('menuitem', { name: '新建文件夹' }).first().click();
     }
     // a new folder opens its name for editing (sidebar.rs), however long the library takes to make it
-    const field = page.getByTestId('rename-field');
-    await field.waitFor({ state: 'visible', timeout: 15_000 });
-    await field.fill('离线新建夹');
-    // Enter, or the field already gone (it saves as it loses focus, as a phone's drawer can make it)
-    if (await field.isVisible().catch(() => false)) await page.keyboard.press('Enter');
+    if (!dialog) {
+      const field = page.getByTestId('rename-field');
+      await field.waitFor({ state: 'visible', timeout: 15_000 });
+      await field.fill('离线新建夹');
+      // Enter, or the field already gone (it saves as it loses focus, as a phone's drawer can make it)
+      if (await field.isVisible().catch(() => false)) await page.keyboard.press('Enter');
+    }
     await expect(page.getByTestId('tree')).toContainText('离线新建夹', { timeout: 10_000 });
     await closeDrawer(page);
     await newBlankDoc(page, '离线新建文档');

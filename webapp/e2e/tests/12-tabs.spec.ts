@@ -9,6 +9,14 @@ import {
   treeRow,
 } from './helpers';
 
+/** The open page beside itself, from its sidebar row's 在右侧打开: the web binds no key to a split (app.rs:
+ *  ⌘\\ is the sidebar's, 向右分屏 the 窗口 menu's). */
+async function splitRight(page: import('@playwright/test').Page) {
+  const title = (await page.locator('.q-title').first().innerText()).trim();
+  await openRowMenu(page, await treeRow(page, title));
+  await page.getByRole('menuitem', { name: '在右侧打开' }).click();
+}
+
 test.describe('标签页和分屏 (TS)', () => {
   test('TS-001 ⌘-点击侧栏文档在新标签页中打开 @smoke', async ({ page }) => {
     test.skip(isPhone(page), '手机宽度无桌面标签栏');
@@ -124,11 +132,11 @@ test.describe('标签页和分屏 (TS)', () => {
     expect(await page.getByTestId('tab').count()).toBeLessThan(before);
   });
 
-  test('TS-010 右键「在右侧打开」或快捷键向右分屏 @smoke', async ({ page }) => {
+  test('TS-010 标签页右键「向右分屏」 @smoke', async ({ page }) => {
     test.skip(isPhone(page), '手机宽度不支持左右分屏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await page.keyboard.press(`${MOD}+\\`);
+    await splitRight(page);
     await page.waitForTimeout(800);
     await expect(page.getByTestId('pane')).toHaveCount(2);
     await expect(page.getByTestId('split-divider')).toHaveCount(1);
@@ -138,7 +146,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度不支持左右分屏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await page.keyboard.press(`${MOD}+\\`);
+    await splitRight(page);
     await page.waitForTimeout(800);
     const div = page.getByTestId('split-divider');
     const box = (await div.boundingBox())!;
@@ -155,7 +163,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度不支持左右分屏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await page.keyboard.press(`${MOD}+\\`);
+    await splitRight(page);
     await page.waitForTimeout(800);
     const div = page.getByTestId('split-divider');
     const box = (await div.boundingBox())!;
@@ -174,7 +182,7 @@ test.describe('标签页和分屏 (TS)', () => {
     test.skip(isPhone(page), '手机宽度不支持左右分屏');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
-    await page.keyboard.press(`${MOD}+\\`);
+    await splitRight(page);
     await page.waitForTimeout(900);
     const leftTitle = page.getByTestId('pane').nth(0).locator('.q-title').first();
     await leftTitle.click();

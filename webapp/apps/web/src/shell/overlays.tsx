@@ -15,12 +15,15 @@ import { counts, diff, lines, textOf, type Op } from "./text";
 import { rootOf } from "./routes";
 import { when } from "./search";
 
-/** `noAsk`: a 「不再提示」 box under the text (trash.rs: 隐藏引用列表), its state given to `run`. */
-export interface Confirm { title: string; body?: string; action: string; destructive?: boolean; noAsk?: boolean; run(noAsk: boolean): void }
+/** `noAsk`: a 「不再提示」 box under the text (trash.rs: 隐藏引用列表), its state given to `run`. `field`: a
+ *  text field under it (the web's 新建文件夹: 文件夹名称), its text given to `run`; ↩ in it is the action. */
+export interface Confirm { title: string; body?: string; action: string; destructive?: boolean; noAsk?: boolean; field?: { placeholder: string; value?: string }; run(noAsk: boolean, text: string): void }
 
 export function ConfirmDialog({ ask, close }: { ask: Confirm | null; close(): void }) {
   const [noAsk, setNoAsk] = useState(false);
-  useEffect(() => { setNoAsk(false); }, [ask]);
+  const [text, setText] = useState("");
+  useEffect(() => { setNoAsk(false); setText(ask?.field?.value ?? ""); }, [ask]);
+  const ok = () => { ask?.run(noAsk, text); close(); };
   return (
     <AlertDialog open={!!ask} onOpenChange={(v) => !v && close()}>
       <AlertDialogContent data-testid="confirm">
@@ -28,12 +31,14 @@ export function ConfirmDialog({ ask, close }: { ask: Confirm | null; close(): vo
           <AlertDialogTitle>{ask?.title}</AlertDialogTitle>
           {ask?.body && <AlertDialogDescription>{ask.body}</AlertDialogDescription>}
         </AlertDialogHeader>
+        {ask?.field && <Input autoFocus value={text} placeholder={ask.field.placeholder} aria-label={ask.field.placeholder} data-testid="confirm-field"
+          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); ok(); } }} />}
         <AlertDialogFooter>
           {ask?.noAsk !== undefined && <label className="mr-auto flex items-center gap-1.5 text-sm text-foreground">
             <Checkbox checked={noAsk} onCheckedChange={(v) => setNoAsk(!!v)} data-testid="confirm-no-ask" />{t("不再提示", "Don't ask again")}
           </label>}
           <AlertDialogCancel>{t("取消", "Cancel")}</AlertDialogCancel>
-          <AlertDialogAction variant={ask?.destructive ? "destructive" : "primary"} data-testid="confirm-ok" onClick={() => { ask?.run(noAsk); close(); }}>{ask?.action}</AlertDialogAction>
+          <AlertDialogAction variant={ask?.destructive ? "destructive" : "primary"} data-testid="confirm-ok" onClick={ok}>{ask?.action}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
