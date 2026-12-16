@@ -47,7 +47,7 @@ import tablesZh from "../../../../shared-mock/guides/src/zh/03-tables.xml?raw";
 const q = new URLSearchParams(location.search);
 type Engine = { open(bytes: Uint8Array, kind: "xml" | "md", name: string): DocSession; highlight(code: string, lang: string): { from: number; to: number; cls: string }[] };
 const enginePromise: Promise<Engine> = (q.get("engine") === "mock" ? Promise.resolve(mockEngine) : loadEngine().catch(e => { console.warn("wasm engine unavailable, on the mock", e); return mockEngine }))
-  .then(e => { if (q.get("blocks") !== "0") { install(slots, { engine: e }); installBoard(slots) } return e });
+  .then(e => { ENGINE = e; if (q.get("blocks") !== "0") { install(slots, { engine: e }); installBoard(slots) } return e });
 const DOCS: Record<string, () => string> = {
   "all-blocks": () => allBlocks,
   extra: () => extra,
@@ -132,6 +132,7 @@ const DOC_PREFS = (() => {
   return d as unknown as DocPrefs;
 })();
 
+let ENGINE: Engine | null = null;
 let INFO_ROW: InfoRow = { hidden: false, created: false, modified: true };
 
 const HOOKS = {
@@ -140,6 +141,8 @@ const HOOKS = {
   // 文档信息: made three days ago, changed yesterday; what the row shows kept here as the shell keeps it in meta
   docInfo: () => ({ created: Math.floor(Date.now() / 1000) - 3 * 86400, modified: Math.floor(Date.now() / 1000) - 86400, row: INFO_ROW }),
   setInfoRow: (r: InfoRow) => { INFO_ROW = r; console.info("setInfoRow", JSON.stringify(r)) },
+  // 文档属性 edited through the wasm engine's props:: (the mock has none: read-only)
+  engine: () => ENGINE as never,
   openDoc: (id: string) => console.info("openDoc", id),
   docTitle: (id: string) => ({ "d-guide": "入门指南（实时标题）", p1: "会议纪要", p2: "读书笔记", f1: "工作" } as Record<string, string>)[id] ?? null,
   docIcon: (id: string) => (id === "d-guide" ? "📘" : null),

@@ -28,7 +28,7 @@ import { RefsList } from "./refs";
 import { docVars, themeType } from "./prefs";
 import { InfoLine, shownAgain, useDocInfo } from "./info";
 import { VimBadge, useModes } from "./modes";
-import { PropsPanel } from "./props";
+import { PropsPanel, addProp } from "./props";
 import { FindBar } from "./overlays/Find";
 import { textElOf } from "./input/dom";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
@@ -152,7 +152,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         if (p.dataset.kind === "code" || p.dataset.kind === "column") { p.classList.add("q-focus"); focusEls.current.push(p) }
       }
     }
-    if (!moveDom || composing()) return;
+    // 文档属性's fields keep the focus through their own edits (a list's next item)
+    if (!moveDom || composing() || document.activeElement?.closest(".q-props")) return;
     if (ids.length) {
       const s = getSelection();
       if (s && root.contains(s.anchorNode)) s.removeAllRanges();
@@ -277,8 +278,13 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   // (model::set_code_wrap; a key the engine doesn't know yet is passed over)
   const typing = liveHooks.typing, codeWrap = liveHooks.doc?.codeWrap;
   useEffect(() => { if (typing || codeWrap !== undefined) session.setTyping({ ...typing, ...(codeWrap !== undefined && { codeWrap }) } as typeof typing & {}) }, [session, typing, codeWrap]);
+  // 阅读模式: the shell's (meta.reading) once it says, else switched here for the page
+  const [readingHere, setReadingHere] = useState<boolean | null>(null);
+  useEffect(() => setReadingHere(null), [liveHooks.reading]);
+  const reading = readingHere ?? !!liveHooks.reading;
   const api: EditorApi = useMemo(() => ({
     ...liveHooks,
+    readOnly: liveHooks.readOnly || reading,
     store, session, backend, docPath, dark, look, path: docPath ?? "", t, lang,
     subscribe: (id, l) => store.subscribeBlock(id, l),
     parentOf: id => store.parents.get(id) ?? null,
@@ -298,7 +304,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       if (rootRef.current?.contains(document.activeElement)) decorate(session.selection(), true);
       for (const l of changed.current) l();
     },
-  }), [store, session, backend, docPath, dark, look, lang, exec, decorate, liveHooks]);
+  }), [store, session, backend, docPath, dark, look, lang, exec, decorate, liveHooks, reading]);
 
   // —— selection from the DOM ——
   useEffect(() => {
@@ -827,7 +833,38 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const inTitle = useSyncExternalStore(l => store.subscribeSelection(l), () => session.selection().head.block === TITLE);
   const titleHidden = doc?.title === "hidden" && titleSpans.length > 0 && !inTitle;
   const [info, setInfoRow] = useDocInfo(api, changed.current);
+  // 文档属性 (设置 › 外观): the header's 添加属性 / 移除属性 (cover.rs header_entries)
+  const propsOn = !!api.doc?.props && !!session.props;
+  const readHasProps = () => propsOn && !!(session.props?.() ?? "").trim();
+  const [hasProps, setHasProps] = useState(readHasProps);
+  useEffect(() => {
+    const f = () => setHasProps(readHasProps());
+    f(); changed.current.add(f);
+    return () => { changed.current.delete(f) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, propsOn]);
   const modes = useModes(api, wrapRef, rootRef);
+  // 阅读模式 ⌃⌥V, 编辑模式 ⌃⌥E, and E alone while reading (modes.rs; keymap.rs ToggleRead)
+  useEffect(() => {
+    if (liveHooks.readOnly) return;
+    const set = (on: boolean) => {
+      if (on === reading) return;
+      setReadingHere(on);
+      api.setReading?.(on);
+      api.toast?.(t(on ? "已切换为阅读模式" : "已切换为编辑模式"), "info");
+      if (!on) requestAnimationFrame(() => api.focus());
+    };
+    const f = (e: KeyboardEvent) => {
+      const wrap = wrapRef.current, a = document.activeElement;
+      // this page's keys: its own focus, or nothing focused while it is read
+      if (!wrap || !(wrap.contains(a) || ((!a || a === document.body) && reading)) || inField()) return;
+      const k = e.code === "KeyV" ? "v" : e.code === "KeyE" ? "e" : "";
+      if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && k) { e.preventDefault(); e.stopPropagation(); set(k === "v") }
+      else if (reading && k === "e" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); set(false) }
+    };
+    window.addEventListener("keydown", f, true);
+    return () => window.removeEventListener("keydown", f, true);
+  }, [api, reading, liveHooks.readOnly]);
   const infoHidden = !!info?.row.hidden && !!hooks?.setInfoRow;
   const titleContent = useStableText(api, TITLE, () => <>{renderSpans(titleSpans, TITLE, undefined, api)}{!titleSpans.length && <br data-skip="" />}</>);
   const onlyEmpty = roots.length === 1 && session.block(roots[0]!).kind.t === "text" && session.block(roots[0]!).spans.length === 0;
@@ -836,21 +873,24 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
 
   return (
     <Ctx.Provider value={api}>
-      <div ref={wrapRef} className={`q-editor q-look-${look}${dark ? " q-dark" : ""}${modes.typewriter && !api.readOnly ? " q-typewriter" : ""}${modes.paraFocus && !api.readOnly ? " q-paraf" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} data-scaled={docStyle["--q-k"] ? "" : undefined} style={{ ...docStyle, ...(room ? { paddingRight: room } : null) } as React.CSSProperties} onPointerDown={onPointerDownWrap} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
+      <div ref={wrapRef} className={`q-editor q-width-${liveHooks.doc?.width ?? "standard"} q-look-${look}${dark ? " q-dark" : ""}${modes.typewriter && !api.readOnly ? " q-typewriter" : ""}${modes.paraFocus && !api.readOnly ? " q-paraf" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} data-scaled={docStyle["--q-k"] ? "" : undefined} style={{ ...docStyle, ...(room ? { paddingRight: room } : null) } as React.CSSProperties} onPointerDown={onPointerDownWrap} onMouseMove={onMouseMove} onMouseLeave={() => !menu && setHover(null)}>
         {find && <FindBar api={api} replace={find.replace} nonce={find.nonce} changed={changed.current} exec={exec} onClose={() => setFind(null)} />}
         <DocCover api={api} />
         {marqueeBox && <div className="q-marquee" style={marqueeBox} />}
         {outline.node}
         <TextMenu api={api} openLink={openLink} sync={syncFromDom}>
-        <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} contentEditable suppressContentEditableWarning spellCheck={false} translate="no"
+        <div ref={rootRef} className={`q-root${onlyEmpty ? " q-only-empty" : ""}`} style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} contentEditable={!reading} suppressContentEditableWarning spellCheck={false} data-reading={reading || undefined} tabIndex={reading ? -1 : undefined} translate="no"
           role="textbox" aria-multiline aria-label={t("文档")}
           onCopy={onCopyE} onCut={onCutE} onPaste={onPasteE} onPointerDown={onPointerDownRoot}
           onDragOver={onDragOver} onDragLeave={() => setFileOver(false)} onDrop={onDrop}>
           <div className="q-header">
             {/* 添加图标 on hover (cover.rs header_entries); a Markdown file has none */}
-            {!api.readOnly && !api.markdown && (!session.icon() || !cover || infoHidden) && <div className="q-header-entries" contentEditable={false} data-on={coverPick ? "" : undefined}>
-              {!session.icon() && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={addIcon}><Icon name="smile-plus" size={16} />{t("添加图标")}</Button>}
-              {!cover && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={e => { const el = e.currentTarget; setCoverPick(p => p ? null : el) }}><Icon name="image" size={16} />{t("添加封面")}</Button>}
+            {!api.readOnly && ((!api.markdown && (!session.icon() || !cover)) || infoHidden || propsOn) && <div className="q-header-entries" contentEditable={false} data-on={coverPick ? "" : undefined}>
+              {!session.icon() && !api.markdown && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={addIcon}><Icon name="smile-plus" size={16} />{t("添加图标")}</Button>}
+              {!cover && !api.markdown && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={e => { const el = e.currentTarget; setCoverPick(p => p ? null : el) }}><Icon name="image" size={16} />{t("添加封面")}</Button>}
+              {/* 文档属性 on: 添加属性, or once there are some 移除属性 (all of them, one undo step) */}
+              {propsOn && !hasProps && <Button variant="ghost" size="tool" className="q-header-entry" data-testid="add-doc-props" onMouseDown={e => e.preventDefault()} onClick={() => addProp(api)}><Icon name="list" size={16} />{t("添加属性")}</Button>}
+              {propsOn && hasProps && <Button variant="ghost" size="tool" className="q-header-entry" data-testid="remove-doc-props" onMouseDown={e => e.preventDefault()} onClick={() => exec({ op: "setProps", yaml: "" } as Op)}><Icon name="list" size={16} />{t("移除属性")}</Button>}
               {infoHidden && <Button variant="ghost" size="tool" className="q-header-entry" onMouseDown={e => e.preventDefault()} onClick={() => setInfoRow(shownAgain(info!.row))}><Icon name="doc-info" size={16} />{t("展示文档信息")}</Button>}
             </div>}
             <div className="q-title-row" data-block={TITLE} data-hidden={titleHidden || undefined}>
@@ -863,14 +903,14 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
               </div>
             </div>
             <InfoLine api={api} info={info} set={setInfoRow} />
-            <PropsPanel api={api} />
+            <PropsPanel api={api} changed={changed.current} />
           </div>
           <BlockList key={rootKey} ids={roots} depth={0} />
           {PageEnd && <PageEnd editor={api} />}
           <RefsList api={api} changed={changed.current} />
         </div>
         </TextMenu>
-        <VimBadge vim={modes.vim} />
+        <VimBadge vim={modes.vim} flash={modes.flash} root={rootRef.current} />
         {hover && !drag && (hover.empty
           ? <button type="button" className="q-plus" style={{ left: hover.left, top: hover.top }} aria-label={t("插入")} onMouseDown={e => e.preventDefault()} onClick={e => {
               api.caretTo({ block: hover.id, offset: 0 });

@@ -125,7 +125,14 @@ test.describe('斜杠菜单 (SL)', () => {
     await page.waitForTimeout(300);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(500);
-    await expect(page.locator('.q-db, [data-kind="table-embed"], [data-testid="database"]').first()).toBeVisible();
+    // the 数据表 block (@quiet/table): its grid, a blank table's 「文本 1」… (view.rs new_table_file, table::blank_base)
+    const grid = page.getByTestId('table-grid').first();
+    await expect(grid).toBeVisible({ timeout: 20_000 });
+    await expect(grid).toContainText('文本 1');
+    // kept: its file in the library's assets, there again when the page opens again
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await expect(page.getByTestId('table-grid').first()).toBeVisible({ timeout: 20_000 });
   });
 
   test('SL-013 斜杠菜单插入日期提醒、倒计时、按钮与公式', async ({ page }) => {

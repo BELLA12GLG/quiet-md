@@ -98,9 +98,17 @@ export interface EditorHooks extends OutlineHooks {
   docInfo?(): { created: number; modified: number; row: InfoRow } | null;
   /** 选择要展示的文档信息 / 隐藏文档信息 / the header's 展示文档信息: this page's row, saved in its meta. */
   setInfoRow?(row: InfoRow): void;
+  /** The engine's props:: functions (文档属性 edited in place); left out, the panel is read-only. */
+  engine?(): import("./props").PropsEngine | null;
+  /** Vim's keys for the window (vim.rs: Ctrl+O / Ctrl+I 后退 / 前进, Space b 搜索文档, Space e 侧栏, Space ? 快捷键). */
+  vimView?(view: import("@quiet/core").VimView): void;
   readonly user?: string;
   focusComment?(id: string | null): void;
   readonly readOnly?: boolean;
+  /** 阅读模式 (modes.rs, the page's meta.reading): read, not typed into; ⌃⌥V / ⌃⌥E and E switch it, through
+   *  `setReading` (the shell keeps it, with the toast's 已切换为阅读模式 the editor shows). */
+  readonly reading?: boolean;
+  setReading?(on: boolean): void;
   toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }, description?: string): void;
   /** The page is a Markdown file: what Markdown can't keep isn't offered (menus.rs markdown_ok) — colours,
    *  alignment, 高亮块, objects without a Markdown form. */
