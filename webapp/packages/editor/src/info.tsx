@@ -29,7 +29,11 @@ export function useDocInfo(api: EditorApi, changed: Set<() => void>): [Info | nu
   const [info, setInfo] = useState<Info | null>(() => hooks?.docInfo?.() ?? null);
   useEffect(() => setInfo(hooks?.docInfo?.() ?? null), [hooks]);
   useEffect(() => {
-    const touch = () => setInfo(i => i && { ...i, modified: Math.floor(Date.now() / 1000) });
+    // the row names a day: within it, nothing to redraw (the page isn't drawn again a key)
+    const touch = () => setInfo(i => {
+      const now = Math.floor(Date.now() / 1000);
+      return !i || new Date(i.modified * 1000).toDateString() === new Date(now * 1000).toDateString() ? i : { ...i, modified: now };
+    });
     changed.add(touch);
     return () => { changed.delete(touch) };
   }, [changed]);

@@ -24,6 +24,18 @@ export function onCopy(e: ClipboardEvent, api: EditorApi, cut: boolean) {
   if (cut) api.exec({ op: "backspace" });
 }
 
+/** A new picture (dropped, pasted or picked) takes 设置 › 编辑 › 插入图片的默认宽度 and 对齐方式 (image.rs
+ *  size_new_image): its own size, or 25 / 50 / 75 / 100% of the page's text column as a share, so it
+ *  shows so on every device; centred unless set to the left. */
+export function newImageAttrs(api: EditorApi): string {
+  const align = api.doc?.imageAlign === "left" ? "left" : "center";
+  const part = ({ "25": 0.25, half: 0.5, "75": 0.75, fit: 1 } as Record<string, number>)[api.doc?.imageWidth ?? ""];
+  const root = api.root();
+  if (!part || !root) return ` align="${align}"`;
+  const cs = getComputedStyle(root), page = root.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  return ` width="${Math.round(page * part)}" width-ratio="${part}" align="${align}"`;
+}
+
 export async function insertFiles(api: EditorApi, files: File[]) {
   for (const f of files) {
     const bytes = new Uint8Array(await f.arrayBuffer());
@@ -33,7 +45,7 @@ export async function insertFiles(api: EditorApi, files: File[]) {
     const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
     const local = !/^(blob:|https?:)/.test(src);
     const docxml = f.type.startsWith("image/")
-      ? `<img ${local ? "path" : "href"}="${esc(src)}" align="left"/>`
+      ? `<img ${local ? "path" : "href"}="${esc(src)}"${newImageAttrs(api)}/>`
       : `<file ${local ? "path" : "href"}="${esc(src)}" name="${esc(f.name)}"/>`;
     api.exec({ op: "insertBlocks", docxml });
   }
@@ -52,6 +64,9 @@ export function onPaste(e: ClipboardEvent, api: EditorApi, plain: boolean) {
   const html = d.getData("text/html");
   if (!docxml && html) { const m = new RegExp(`<!--${MARK}([A-Za-z0-9+/=]+)-->`).exec(html); if (m) docxml = unb64(m[1]!) }
   if (docxml) { api.exec({ op: "insertBlocks", docxml }); return }
+  // 设置 › 编辑 › 粘贴其他应用的内容 › 只保留文字 (view.rs paste_with text_only): another app's text as ⌘⇧V's;
+  // our own copies, pictures and files as ever
+  if (api.doc?.pastePlain && text && !files.length) { api.exec({ op: "paste", text }); return }
   if (html) { api.exec({ op: "paste", html, text }); return }
   if (files.length) { void insertFiles(api, files); return }
   // Markdown-looking text goes through the Markdown reader

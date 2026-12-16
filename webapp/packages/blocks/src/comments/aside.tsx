@@ -10,7 +10,12 @@ import { tr } from "../host";
 export function CommentsAside({ editor, tops, setRoom }: { editor: BlockHost; tops: Map<string, number>; setRoom(px: number): void }) {
   const count = useOpenCount(editor);
   const narrow = useNarrow();
-  const [folded, setFolded] = useState(false);
+  // 评论栏 需要时打开 (comments.rs on_demand): the page opens with the pane folded and no marks in its
+  // margin; picking commented words or writing a comment opens it (select_thread, open_draft)
+  const demand = editor.doc?.commentPane === "demand";
+  const [folded, setFolded] = useState(demand);
+  const active = getCommentState(editor).active;
+  useEffect(() => { if (active) setFolded(false) }, [active]);
   const column = count > 0 && !narrow && !folded;
   useEffect(() => { setRoom(column ? COLUMN : 0) }, [column, setRoom]);
   // a new comment unfolds the pane (飞书)
@@ -30,11 +35,11 @@ export function CommentsAside({ editor, tops, setRoom }: { editor: BlockHost; to
       editor.toast?.(tr(editor, "评论的原文已删除"), "info", { label: tr(editor, "撤销"), run: () => editor.exec({ op: "undo" }) }, tr(editor, "评论仍保留，在文件夹「…」菜单的「查看评论」里。"));
   }, [threads, anchors, editor]);
   // a phone has no column listing them: a tap in commented words opens its thread in the sheet, one
-  // beside them lets it go (飞书; the demo's onClickPage)
+  // beside them lets it go (飞书; the demo's onClickPage); a folded pane opens on its thread (select_thread)
   const mark = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const page = mark.current?.closest(".q-aside")?.parentElement;
-    if (!narrow || !page) return;
+    if ((!narrow && !folded) || !page) return;
     const tap = (e: MouseEvent) => {
       if (getSelection()?.isCollapsed === false || (e.target as HTMLElement).closest(".q-aside")) return;
       const el = (e.target as HTMLElement).closest<HTMLElement>("[data-comments]");
@@ -43,7 +48,7 @@ export function CommentsAside({ editor, tops, setRoom }: { editor: BlockHost; to
     };
     page.addEventListener("click", tap);
     return () => page.removeEventListener("click", tap);
-  }, [narrow, editor]);
+  }, [narrow, folded, editor]);
   const marker = <>
     <span ref={mark} hidden />
     {(!column) && <HistoryFloat editor={editor} />}
