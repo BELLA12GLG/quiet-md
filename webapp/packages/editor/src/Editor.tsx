@@ -36,7 +36,7 @@ import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoj
 import { Button, Tip } from "@quiet/ui";
 import { follow, Icon, type Anchor, type HangOn } from "./ui";
 import { t } from "./strings";
-import { attachInput, KeyBar, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
+import { attachInput, keepCaretVisible, KeyBar, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
 import { pickFiles } from "./overlays/actions";
 import { registry } from "./registry";
 import type { Action } from "./overlays/actions";
@@ -346,11 +346,10 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const scrollCaretIntoView = () => {
     const s = getSelection();
     if (!s?.rangeCount || !rootRef.current?.contains(s.focusNode)) return;
-    const r = s.getRangeAt(0).getClientRects()[0];
-    if (!r) return;
-    const margin = 40;
-    if (r.bottom > window.innerHeight - margin) window.scrollBy(0, r.bottom - window.innerHeight + margin);
-    else if (r.top < margin) window.scrollBy(0, r.top - margin);
+    // 40 clear of the page's edges (render.rs Reveal::Caret), in whatever scrolls the page (the app's
+    // pane, not the window) and above a phone's keyboard bar
+    const bar = document.querySelector<HTMLElement>("[data-keybar]")?.getBoundingClientRect();
+    keepCaretVisible(rootRef.current, bar && bar.height > 0 ? bar.height : 0, 40);
   };
 
   // the format bar follows a non-empty text selection (not in code, not a block selection)
