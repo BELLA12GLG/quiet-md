@@ -874,3 +874,7 @@ input.q-props-item { margin: 0; flex: 0 1 120px; height: 22px; }
 }
 ::highlight(q-find) { background-color: color-mix(in srgb, #ffc53d 45%, transparent); }
 ::highlight(q-find-current) { background-color: #ff9a2e; color: #1f2329; }
+
+/* 回到标记 (place.rs place_el): a popover-like bar at the page's lower right, while the mark is out of view */
+.q-place-dock { position: sticky; bottom: 40px; height: 0; display: flex; justify-content: flex-end; align-items: flex-end; padding-right: 34px; pointer-events: none; z-index: 4; }
+.q-place { pointer-events: auto; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--radius-lg, 10px); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-popover, 0 0 0 .5px rgb(0 0 0 / .1), 0 4px 16px rgb(0 0 0 / .08)); }

@@ -117,12 +117,11 @@ export class ShellStore {
    *  over the page's own (its meta's `reading`, Entry.reading) until the list brings the saved one. */
   view: { width: "standard" | "wide" | "full" | null; reading: Map<Path, boolean>; focus: boolean } = { width: null, reading: new Map(), focus: false };
   setView(f: (v: ShellStore["view"]) => void) { f(this.view); this.view = { ...this.view, reading: new Map(this.view.reading) }; this.emit(); }
-  reading(p: Path) { return this.view.reading.get(p) ?? !!(this.entry(p) as { reading?: boolean } | null)?.reading; }
+  reading(p: Path) { return this.view.reading.get(p) ?? !!this.entry(p)?.reading; }
   /** 阅读模式 for a page: kept in its meta where the backend can (store::Meta.reading), this window's meanwhile. */
   setReading(p: Path, on: boolean) {
     this.setView((v) => { v.reading.set(p, on); });
-    const b = this.backend as { setReading?(path: Path, on: boolean): Promise<void> };
-    void b.setReading?.(p, on).catch(() => {});
+    void this.backend.setReading?.(p, on).catch(() => {});
   }
 
   /** The title of a page with unsaved edits (Shell: docs.pendingTitle). */

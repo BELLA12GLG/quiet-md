@@ -143,6 +143,9 @@ const HOOKS = {
   setInfoRow: (r: InfoRow) => { INFO_ROW = r; console.info("setInfoRow", JSON.stringify(r)) },
   // 文档属性 edited through the wasm engine's props:: (the mock has none: read-only)
   engine: () => ENGINE as never,
+  // the page's commands, for tests (window.__cmds); ?ro=1 the page in 阅读模式 (E: back, here a reload)
+  onCommands: (c: unknown) => { (window as unknown as { __cmds: unknown }).__cmds = c },
+  ...(q.get("ro") === "1" && { reading: true, setReading: (on: boolean) => { if (!on) location.search = location.search.replace("ro=1", "ro=0") } }),
   openDoc: (id: string) => console.info("openDoc", id),
   docTitle: (id: string) => ({ "d-guide": "入门指南（实时标题）", p1: "会议纪要", p2: "读书笔记", f1: "工作" } as Record<string, string>)[id] ?? null,
   docIcon: (id: string) => (id === "d-guide" ? "📘" : null),
