@@ -64,13 +64,23 @@ const SUB_ALIGN = -4;
 type PositionerProps = Pick<M.Positioner.Props, "side" | "align" | "sideOffset" | "alignOffset" | "collisionPadding" | "collisionAvoidance" | "anchor" | "positionMethod" | "sticky">;
 interface ContentProps extends M.Popup.Props, PositionerProps { width?: MenuWidth }
 
-function Floating({ P, slot, width = "sm", className, side, align, sideOffset, alignOffset, collisionPadding, collisionAvoidance, anchor, positionMethod, sticky, ...props }: ContentProps & { P: typeof M.Positioner | typeof CM.Positioner; slot: string }) {
+function Floating({ P, slot, width = "sm", className, side, align, sideOffset, alignOffset, collisionPadding, collisionAvoidance, anchor, positionMethod, sticky, root = false, ...props }: ContentProps & { P: typeof M.Positioner | typeof CM.Positioner; slot: string; root?: boolean }) {
   const room = useRoom();
+  // A closed menu gives focus back to its trigger once its exit has played, unless focus has gone on
+  // meanwhile (another menu's 「⋯」 tapped right after Esc, a field a row opened): taking it then would
+  // close that menu as it opens. Where focus is still the menu's, the caller's finalFocus decides.
+  const own = React.useRef<HTMLDivElement>(null);
+  const ff = props.finalFocus;
+  const back = React.useCallback((how: Parameters<Extract<NonNullable<typeof ff>, (...a: never[]) => unknown>>[0]) => {
+    const a = document.activeElement;
+    if (a && a !== document.body && !own.current?.contains(a)) return false;
+    return typeof ff === "function" ? ff(how) : ff && typeof ff === "object" ? ff.current : ff ?? true;
+  }, [ff]);
   return (
     <M.Portal container={usePortalBox()}>
       <P className="isolate z-50 outline-none" side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset}
         collisionPadding={collisionPadding ?? room} collisionAvoidance={collisionAvoidance} anchor={anchor} positionMethod={positionMethod} sticky={sticky}>
-        <M.Popup data-slot={slot} data-raised="" className={cn(menuSurface, widths[width], className as string)} {...props}>
+        <M.Popup ref={own} data-slot={slot} data-raised="" className={cn(menuSurface, widths[width], className as string)} {...props} finalFocus={root ? back : ff}>
           <Drill>{props.children as React.ReactNode}</Drill>
         </M.Popup>
       </P>
@@ -191,7 +201,7 @@ export const DropdownMenuPortal = M.Portal;
 /** The trigger: a menu's trigger never sinks when pressed (`aria-haspopup`), so the menu opens where it rests. */
 export const DropdownMenuTrigger = (props: M.Trigger.Props) => <M.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 export function DropdownMenuContent({ side = "bottom", align = "start", sideOffset = 4, alignOffset = 0, ...props }: ContentProps) {
-  return <Floating P={M.Positioner} slot="dropdown-menu-content" side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} {...props} />;
+  return <Floating P={M.Positioner} slot="dropdown-menu-content" root side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} {...props} />;
 }
 export const DropdownMenuGroup = MenuGroup;
 export const DropdownMenuRadioGroup = MenuRadioGroup;
@@ -210,7 +220,7 @@ export const ContextMenu = (props: CM.Root.Props) => <CM.Root data-slot="context
 /** The area that opens it (a div unless `render` gives the element: `render={<button …/>}`). */
 export const ContextMenuTrigger = (props: CM.Trigger.Props) => <CM.Trigger data-slot="context-menu-trigger" {...props} />;
 export function ContextMenuContent({ side = "right", align = "start", sideOffset = 0, alignOffset = 0, ...props }: ContentProps) {
-  return <Floating P={CM.Positioner} slot="context-menu-content" side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} {...props} />;
+  return <Floating P={CM.Positioner} slot="context-menu-content" root side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} {...props} />;
 }
 export const ContextMenuGroup = MenuGroup;
 export const ContextMenuRadioGroup = MenuRadioGroup;
