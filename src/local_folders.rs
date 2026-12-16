@@ -389,7 +389,9 @@ impl Workspace {
                     cx.notify();
                 }))))
                 // as a folder's: its page in a window of its own
-                .when(!cfg!(any(target_family = "wasm", mobile)), |m| m.child(row("rr-window", "copy", crate::l10n::text("在新窗口中打开")).on_click(cx.listener(move |w, _, window, cx| w.open_in_new_window(win.clone(), window, cx)))))
+                .child(row("rr-tab", "plus", tr("在新标签页中打开", "Open in New Tab")).on_click(cx.listener({ let id = win.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_in(&id, crate::tabs::OpenIn::Tab, window, cx); } })))
+                .child(row("rr-side", "page-width", tr("在右侧打开", "Open to the Side")).on_click(cx.listener({ let id = win.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_in(&id, crate::tabs::OpenIn::Side, window, cx); } })))
+                .when(!cfg!(any(target_family = "wasm", mobile)), |m| m.child(row("rr-window", "copy", crate::l10n::text("在新窗口中打开")).on_click(cx.listener(move |w, _, window, cx| { w.open_in(&win, crate::tabs::OpenIn::Window, window, cx); }))))
                 // 所有评论 in it (comments.md 6)
                 .child(row("rr-comments", "comment", tr("查看评论", "Comments")).on_click(cx.listener(move |w, _, window, cx| w.open_comments_page(Some(cm.clone()), window, cx))))
                 // its pictures and attachments, the documents using them and what nothing uses (#586)

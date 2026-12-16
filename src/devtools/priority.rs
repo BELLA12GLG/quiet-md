@@ -24,7 +24,7 @@ pub(super) fn step(phase: &str, ws: &mut Workspace, window: &mut Window, cx: &mu
                 .flat_map(|b| &b.text.runs).filter_map(|r| r.marks.link.as_deref())
                 .find(|s| s.starts_with("quiet-wiki:") == (phase == "wiki")).unwrap().to_owned();
             // Dispatch the editor's internal navigation event. No system URL handler.
-            ws.editor.as_ref().unwrap().update(cx, |_, cx| cx.emit(crate::editor::view::EditorEvent::OpenRelative(link)));
+            ws.editor.as_ref().unwrap().update(cx, |_, cx| cx.emit(crate::editor::view::EditorEvent::OpenRelative(link, crate::tabs::OpenIn::Here)));
         }
         "target" => {
             let path = ws.current.as_ref().and_then(|id| ws.store.file_path(id)).unwrap();

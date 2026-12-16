@@ -1639,6 +1639,23 @@ impl Editor {
         Some((f32::from(y - view.top()), f32::from(view.size.height), f32::from(view.top())))
     }
 
+    /// devtools `clicktext`: where `needle` is drawn in the page (window coordinates), as last laid
+    /// out; `@<title>` an @文档 so titled.
+    #[cfg(feature = "devtools")]
+    pub fn text_probe(&self, needle: &str) -> Option<Bounds<Pixels>> {
+        let cache = self.cache.borrow();
+        for u in self.core.units() {
+            let (Some(l), Some(t)) = (cache.get(&u.id), self.core.text_of(u.id)) else { continue };
+            let range = match needle.strip_prefix('@') {
+                Some(title) => t.text.char_indices().filter(|(_, c)| *c == '\u{fffc}').map(|(i, _)| i)
+                    .find(|&i| self.core.doc_link_at(super::core::Pos::new(u.id, i)).is_some_and(|d| d.title == title)).map(|i| i..i + '\u{fffc}'.len_utf8()),
+                None => t.text.find(needle).map(|i| i..i + needle.len()),
+            };
+            if let Some(r) = range && let Some(b) = l.rects_for(r).into_iter().next() { return Some(b) }
+        }
+        None
+    }
+
     /// devtools `sel`: the caret's unit (in document order), offset, x and y on the page, the
     /// text just after it, and the goal column `j`/`k` keep.
     #[cfg(feature = "devtools")]
@@ -2187,6 +2204,8 @@ impl Editor {
                     .cursor(CursorStyle::IBeam)
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
                     .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_click))
+                    // a link to a page: a tab behind, as a browser's middle click
+                    .on_mouse_up(MouseButton::Middle, cx.listener(|e, ev: &MouseUpEvent, _, cx| e.middle_click(ev.position, cx)))
                     // Off the page (the sidebar, the 评论 pane, out of the window): no move
                     // reaches the editor, so the handle would stay where the pointer last was.
                     .on_hover(cx.listener(|ed, on: &bool, window, cx| if !*on { ed.hover_left(window.mouse_position(), cx) }))

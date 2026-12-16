@@ -1405,7 +1405,8 @@ impl Workspace {
                     .hover(row_hover)
                     .on_hover(cx.listener(move |w, on: &bool, _, cx| if w.folder_page.hover_row(&key, *on) { cx.notify() }))
                     .when(menu_on, |d| d.bg(Theme::fill_hover()).rounded(px(ROW_RADIUS)))
-                    .on_click(cx.listener(move |w, ev: &ClickEvent, window, cx| if ev.modifiers().secondary(cx) && w.batch.is_none() { w.open_in_new_tab(&id, false, window, cx) } else { w.card_click(&id, window, cx) }))
+                    .on_mouse_up(MouseButton::Middle, cx.listener({ let id = id.clone(); move |w, _, window, cx| if w.batch.is_none() { w.open_in(&id, crate::tabs::OpenIn::Behind, window, cx); } }))
+                    .on_click(cx.listener(move |w, ev: &ClickEvent, window, cx| if ev.modifiers().secondary(cx) && w.batch.is_none() { w.open_in(&id, crate::tabs::OpenIn::Behind, window, cx); } else { w.card_click(&id, window, cx) }))
                     .when(check.is_none(), |d| d.on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
@@ -1564,7 +1565,8 @@ impl Workspace {
                     .cursor_control()
                     // Inset as the folder card's shadow box is (6 a side, 10 from the top).
                     .child(div().absolute().left(px(6.)).right(px(6.)).top(px(10.)).bottom_0().rounded(px(radius * 0.6)).shadow(crate::design::shadow::sheet()))
-                    .on_click(cx.listener(move |w, ev: &ClickEvent, window, cx| if ev.modifiers().secondary(cx) && w.batch.is_none() { w.open_in_new_tab(&id, false, window, cx) } else { w.card_click(&id, window, cx) }))
+                    .on_mouse_up(MouseButton::Middle, cx.listener({ let id = id.clone(); move |w, _, window, cx| if w.batch.is_none() { w.open_in(&id, crate::tabs::OpenIn::Behind, window, cx); } }))
+                    .on_click(cx.listener(move |w, ev: &ClickEvent, window, cx| if ev.modifiers().secondary(cx) && w.batch.is_none() { w.open_in(&id, crate::tabs::OpenIn::Behind, window, cx); } else { w.card_click(&id, window, cx) }))
                     .when(check.is_none(), |d| d.on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |w, ev: &MouseDownEvent, _, cx| {

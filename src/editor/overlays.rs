@@ -406,14 +406,17 @@ impl Editor {
         let mut out = vec![];
         if self.read_only {
             // Only the right-click menu's 复制 / 全选.
-            if let Some(Menu::Ctx { pos, kind: kind @ CtxKind::ReadOnly { .. }, sub }) = self.menu.clone() {
-                out.extend(self.ctx_menu(pos, kind, sub, cx));
+            match self.menu.clone() {
+                Some(Menu::Ctx { pos, kind: kind @ CtxKind::ReadOnly { .. }, sub }) => out.extend(self.ctx_menu(pos, kind, sub, cx)),
+                Some(Menu::OpenLink { pos, to }) => out.extend(self.open_link_menu(pos, to, cx)),
+                _ => {}
             }
             out.extend(self.touch_layers(window, cx));
             return out;
         }
         let menu_el = match self.menu.clone() {
             Some(Menu::Ctx { pos, kind, sub }) => self.ctx_menu(pos, kind, sub, cx),
+            Some(Menu::OpenLink { pos, to }) => self.open_link_menu(pos, to, cx),
             Some(Menu::OrderedNumber { block, pos, edit, depth }) => self.ordered_number_menu(block, pos, edit, depth, cx),
             Some(Menu::Block { block, sub }) => self.block_menu(block, sub, window, cx),
             Some(Menu::Link { block, range, only_link }) => self.link_panel(block, range, only_link, window, cx),
@@ -461,7 +464,7 @@ impl Editor {
         match &self.menu {
             // A right-click menu brings no handle: the pointer is not there
             // to drag anything.
-            Some(Menu::Ctx { .. }) => None,
+            Some(Menu::Ctx { .. } | Menu::OpenLink { .. }) => None,
             // Touch: only where the margin has room for it, never over the text.
             Some(Menu::Block { block, .. }) | Some(Menu::Add { block, .. }) => Some(*block).filter(|id| !self.touch.on || self.handle_fits(*id)),
             // No hover on a touch screen: the block a tap was in.

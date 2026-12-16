@@ -93,11 +93,12 @@ impl R<'_> {
                     .child(div().flex_1().min_w_0().text_size(px(15.)).line_height(px(22.)).text_color(Theme::text()).line_clamp(2).child(display_title(&p.title)))
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |_, _, _, cx| {
+                        cx.listener({ let doc = doc.clone(); move |_, ev: &MouseDownEvent, _, cx| {
                             cx.stop_propagation();
-                            cx.emit(EditorEvent::OpenDoc(doc.clone()));
-                        }),
-                    ),
+                            cx.emit(EditorEvent::OpenDoc(doc.clone(), crate::tabs::OpenIn::click(&ev.modifiers)));
+                        } }),
+                    )
+                    .map(|d| super::link::page_link(d, super::link::LinkTo::Doc(doc.clone()), cx)),
             );
         }
         div().max_w(px(720.)).child(header).child(content).into_any_element()

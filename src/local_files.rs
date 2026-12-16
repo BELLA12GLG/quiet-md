@@ -96,7 +96,10 @@ impl Workspace {
 
     /// A `quietmd://` link another program handed over (`quiet open`): what it names is
     /// shown here, or a toast says why not. Links only navigate (`fdl_core::app_url`).
-    pub(crate) fn open_link(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_link(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) { self.open_link_in(url, crate::tabs::OpenIn::Here, window, cx) }
+
+    /// `open_link`, the page it names where `how` says (a link in a note ⌘-clicked: a tab behind).
+    pub(crate) fn open_link_in(&mut self, url: &str, how: crate::tabs::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
         use fdl_core::app_url::Target;
         crate::logging::write(&format!("link {url}"));
         // The Home Screen's long-press menu (`home_shortcuts`), which no link can name.
@@ -107,7 +110,7 @@ impl Workspace {
             Ok(Target::Doc { doc, block, comment, element, .. }) => {
                 // By id, which is unique across the top-level folders (W14).
                 if !self.entries.iter().any(|e| e.id == doc && e.meta.folder.is_none()) { return missing(self, tr("找不到这篇文档：它可能已被移走或删除，或者所在的文件夹不在侧栏里", "Document not found: it may have been moved or deleted, or its folder isn't in the sidebar"), cx) }
-                if !self.try_open(&doc, window, cx) { return }
+                if !self.open_in(&doc, how, window, cx) { return }
                 // 评论's 复制链接: the thread picked in the pane, or 历史评论 opened on a solved one
                 if let Some(c) = comment {
                     let found = self.editor.clone().is_some_and(|ed| ed.update(cx, |e, cx| e.show_comment_link(&c, cx)));
@@ -136,7 +139,7 @@ impl Workspace {
                     Some(_) => return missing(self, tr("找不到这个文件夹：它可能已被移走或删除", "Folder not found: it may have been moved or deleted"), cx),
                     None => crate::shared_store::top_row(&top),
                 };
-                self.open_folder(&id, window, cx);
+                self.open_in(&id, how, window, cx);
             }
             Ok(Target::Trash) => self.show_view(crate::shell::View::Trash, cx),
             // A connection link (a QR code scanned): Settings › Sync asks before connecting.
@@ -174,7 +177,7 @@ impl Workspace {
     /// `[[page]]`): a document of the library, or a Markdown file, opens
     /// here; any other file opens in its app, a folder in the system's file
     /// manager, and a file that would run a program asks first (`external_link`).
-    pub(crate) fn open_relative(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_relative(&mut self, url: &str, how: crate::tabs::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
         let Some(source) = self.current.as_deref().and_then(|id| self.store.file_path(id)) else { return };
         // A move may have just rewritten the link on disk.
         let url = &self.follow_moved_links(cx).and_then(|m| m.get(url).cloned()).unwrap_or_else(|| url.to_string());
@@ -194,13 +197,13 @@ impl Workspace {
                 (if name.is_empty() { source.clone() } else { dir.join(&name) }, crate::markdown::percent_decode(anchor))
             }
         };
-        self.open_local_path(&path, &anchor, window, cx);
+        self.open_local_path(&path, &anchor, how, window, cx);
     }
 
 }
 
 /// A `quietmd://` link (`fdl_core::app_url`), as the system hands it over.
-fn is_link(s: &str) -> bool { s.get(..fdl_core::app_url::SCHEME.len() + 3).is_some_and(|p| p.eq_ignore_ascii_case(&format!("{}://", fdl_core::app_url::SCHEME))) }
+pub(crate) fn is_link(s: &str) -> bool { s.get(..fdl_core::app_url::SCHEME.len() + 3).is_some_and(|p| p.eq_ignore_ascii_case(&format!("{}://", fdl_core::app_url::SCHEME))) }
 
 /// Opening it would run something (an app, a script, an installer): a link
 /// in a note someone sent must not do so unasked (`external_link`), and an
@@ -406,8 +409,8 @@ fn show_opened(id: String, here: AnyWindowHandle, to: Landing, cx: &mut App) {
     }
     let Some(h) = here.downcast::<Workspace>() else { return };
     let _ = h.update(cx, |w, window, cx| match to {
-        Landing::Tab => { w.open_in_new_tab(&id, true, window, cx); bring_forward(window, cx); }
-        Landing::Here => { if w.try_open(&id, window, cx) { w.focus_page(window, cx); } bring_forward(window, cx); }
+        Landing::Tab => { w.open_in(&id, crate::tabs::OpenIn::Tab, window, cx); bring_forward(window, cx); }
+        Landing::Here => { if w.open_in(&id, crate::tabs::OpenIn::Here, window, cx) { w.focus_page(window, cx); } bring_forward(window, cx); }
         Landing::Window => cx.defer(move |cx| { let opener = main_opener(here, cx); crate::quick_note::open_document(Some(id), opener, cx) }),
     });
 }

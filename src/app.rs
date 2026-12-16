@@ -477,6 +477,8 @@ pub struct Workspace {
     pub search: Entity<TextField>,
     /// Keyboard highlight inside search results.
     pub search_sel: Option<usize>,
+    /// A search result's right-click menu: its row and where the pointer was (在新标签页中打开…).
+    pub search_menu: Option<(usize, Point<Pixels>)>,
     pub sidebar_open: bool,
     /// The sidebar sliding open or shut (`sidebar_slide`); None at rest.
     pub(crate) slide: Option<crate::sidebar_slide::Slide>,
@@ -791,7 +793,13 @@ impl Workspace {
                     TextFieldEvent::Down => this.move_search_sel(1, cx),
                     TextFieldEvent::Submit => {
                         if let Some(ix) = this.search_sel {
-                            this.pick_search(ix, window, cx)
+                            this.pick_search(ix, crate::tabs::OpenIn::Here, window, cx)
+                        }
+                    }
+                    // ⌘Enter (Ctrl+Enter): in a new tab (Obsidian's 快速切换)
+                    TextFieldEvent::SecondarySubmit => {
+                        if let Some(ix) = this.search_sel {
+                            this.pick_search(ix, crate::tabs::OpenIn::Tab, window, cx)
                         }
                     }
                     TextFieldEvent::Cancel => this.close_search(window, cx),
@@ -881,6 +889,7 @@ impl Workspace {
             editor: None,
             search,
             search_sel: None,
+            search_menu: None,
             // A phone starts on its page; the sidebar is a drawer it opens.
             sidebar_open: sidebar_open && !theme::compact(f32::from(window.viewport_size().width)),
             slide: None,
@@ -1159,8 +1168,9 @@ impl Workspace {
         crate::search::clean_query(&self.search.read(cx).text, false)
     }
 
+    /// A page asked for, in the tab in front (a pinned one keeps its page: `open_in`).
     pub fn open(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_here(id, window, cx);
+        self.open_in(id, crate::tabs::OpenIn::Here, window, cx);
     }
 
     /// `open` after an operation on the sidebar or a folder's page (创建副本, 删除): with the keys there
@@ -1379,12 +1389,13 @@ impl Workspace {
                 this.search.update(cx, |s, cx| s.set_text(q, cx));
                 this.search_sel = this.default_search_sel(cx);
             }
-            EditorEvent::OpenRelative(url) => this.open_relative(url, window, cx),
+            EditorEvent::OpenRelative(url, how) => this.open_relative(url, *how, window, cx),
+            EditorEvent::FollowLink(url, how) => this.follow_link(url, *how, window, cx),
             EditorEvent::OpenFile(path) => this.open_attachment(path, window, cx),
-            EditorEvent::OpenPath(path) => this.open_local_path(path, "", window, cx),
+            EditorEvent::OpenPath(path) => this.open_local_path(path, "", crate::tabs::OpenIn::Here, window, cx),
             EditorEvent::FolderOps(dir, state, ops) => this.base_table_ops(dir, state, ops.clone(), window, cx),
-            EditorEvent::OpenDoc(id) => this.open(id, window, cx),
-            EditorEvent::OpenDocAt(id, ordinal) => this.open_at(id, *ordinal, window, cx),
+            EditorEvent::OpenDoc(id, how) => { this.open_in(id, *how, window, cx); }
+            EditorEvent::OpenDocAt(id, ordinal, how) => this.open_at(id, *ordinal, *how, window, cx),
             EditorEvent::HideRefs => this.ask_refs(false, cx),
             // from inside the editor's own update: leave once that finishes
             EditorEvent::FocusEscape => cx.defer_in(window, |w, window, cx| w.leave_focus(window, cx)),
@@ -2285,8 +2296,8 @@ impl Workspace {
     }
 
     /// A 反向引用 line: open that document at its `ordinal`th block.
-    fn open_at(&mut self, id: &str, ordinal: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.try_open(id, window, cx) {
+    fn open_at(&mut self, id: &str, ordinal: usize, how: crate::tabs::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.open_in(id, how, window, cx) {
             return;
         }
         let Some(ed) = self.editor.clone() else { return };

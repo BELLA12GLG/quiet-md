@@ -4,7 +4,11 @@
 //!   wait <ms> | key <keystroke> | type <text> | type @<file> | move x y | click x y |
 //!   dclick x y | rclick x y | drag x1 y1 x2 y2 | shot <name> | burst <name> n |
 //!   nav back | nav forward (a mouse's back / forward side button) |
-//!   rdown x y | rdragto x y | rup x y (the right button pressed, dragged, released) |
+//!   rdown x y | rdragto x y | rup x y (the right button pressed, dragged, released) | mclick x y (the middle button) |
+//!   clicktext / rclicktext / mclicktext <text> (click, right-click or middle-click the middle of that text in the
+//!   open page; `@<title>` an @文档 so titled; not there: exit code 3) |
+//!   pin (pins or unpins the tab in front) | tabbar <tabs> (the window's tabs, left to right, are these: each tab's
+//!   title, `*` before the one in front, `^` before a pinned one, e.g. `tabbar ^Alpha *Bravo`; else exit code 3) |
 //!   mods shift|cmd|alt|ctrl… (held for the mouse steps after it; `mods none` lets go) |
 //!   mark <text> (IME composition) | commit <text> | nkey <keystroke> (a native
 //!   key press through AppKit, so the active input method sees it) |
@@ -246,6 +250,35 @@ pub fn start(window: &mut Window, cx: &mut App) {
                             std::process::exit(3);
                         }
                     }
+                }
+                "clicktext" | "rclicktext" | "mclicktext" => {
+                    let needle = rest.trim().to_string();
+                    let at = handle.update(cx, |root, window, cx| {
+                        window.refresh();
+                        window.draw(cx).clear(cx);
+                        let ws = root.downcast::<crate::app::Workspace>().ok()?;
+                        ws.read(cx).editor.as_ref()?.read(cx).text_probe(&needle)
+                    }).ok().flatten();
+                    match at {
+                        Some(b) => {
+                            let (x, y) = (f32::from(b.center().x).round(), f32::from(b.center().y).round());
+                            eprintln!("devtools: {cmd} {needle:?} at {x} {y}");
+                            resolved = format!("{x} {y}");
+                            (match cmd { "rclicktext" => "rclick", "mclicktext" => "mclick", _ => "click" }, resolved.as_str())
+                        }
+                        None => { eprintln!("devtools: {cmd}: no {needle:?} in the open page"); std::process::exit(3); }
+                    }
+                }
+                "pin" => {
+                    let _ = handle.update(cx, |root, _, cx| if let Ok(ws) = root.downcast::<crate::app::Workspace>() { ws.update(cx, |w, cx| { let t = w.tabs.front(); w.toggle_tab_pin(t, cx); }) });
+                    continue
+                }
+                "tabbar" => {
+                    let want = rest.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let have = handle.update(cx, |root, _, cx| root.downcast::<crate::app::Workspace>().ok().map(|ws| ws.read(cx).tabbar_probe())).ok().flatten().unwrap_or_default();
+                    if have == want { eprintln!("devtools: tabbar {have}"); continue }
+                    eprintln!("devtools: tabbar: wanted {want:?}, shown {have:?}");
+                    std::process::exit(3);
                 }
                 // `bounds <name>`: logs where a tracked control is drawn in a fresh frame,
                 // `devtools: bounds "<name>" <x> <y> <w> <h>` (points), for a script to compare.
@@ -1483,6 +1516,16 @@ fn run(cmd: &str, rest: &str, window: &mut Window, cx: &mut App) {
         // Synthesized right-button NSEvents report buttonNumber 0, so GPUI would
         // read them as left clicks; feed the right click to GPUI directly.
         "forget-uploads" => eprintln!("devtools: forgot {} uploads", crate::editor::image::forget_uploads(window, cx)),
+        "mclick" => {
+            let n = nums(rest);
+            if n.len() >= 2 {
+                let position = point(px(n[0]), px(n[1]));
+                let modifiers = Modifiers::default();
+                window.dispatch_event(PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: None, modifiers }), cx);
+                window.dispatch_event(PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Middle, position, modifiers, click_count: 1, first_mouse: false }), cx);
+                window.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Middle, position, modifiers, click_count: 1 }), cx);
+            }
+        }
         "rclick" => {
             let n = nums(rest);
             if n.len() >= 2 {

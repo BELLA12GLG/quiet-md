@@ -35,13 +35,16 @@ pub enum EditorEvent {
     Search(String),
     /// 展开目录 / 收起目录, remembered per document.
     Catalogue(bool),
-    /// A 子页面列表 item or an @文档 link was clicked.
-    OpenDoc(String),
-    OpenRelative(String),
+    /// A 子页面列表 item or an @文档 link was clicked, where the click asks (`OpenIn`).
+    OpenDoc(String, crate::tabs::OpenIn),
+    /// A relative link or a `[[wiki link]]`, from this page's file.
+    OpenRelative(String, crate::tabs::OpenIn),
+    /// A page's own link (复制链接) or a path, ⌘-clicked or from the link's menu.
+    FollowLink(String, crate::tabs::OpenIn),
     /// An attachment Quiet edits itself (`local_files::opens_here`): in a window of its own.
     OpenFile(std::path::PathBuf),
     /// A 反向引用 line: that document, scrolled to its nth block.
-    OpenDocAt(String, usize),
+    OpenDocAt(String, usize, crate::tabs::OpenIn),
     /// The reference list's close button.
     HideRefs,
     /// Switch to 阅读模式 (true) / 编辑模式 (false), e.g. "E" while reading.
@@ -127,6 +130,8 @@ pub enum Menu {
     Add { block: BlockId, selected: usize },
     /// Right-click; `pos` is the page-local point the menu hangs from.
     Ctx { pos: Point<Pixels>, kind: CtxKind, sub: Option<CtxSub> },
+    /// Right-click on a link to a page (in the text, an @文档, a 反向引用 or 子文档 row): 在新标签页中打开….
+    OpenLink { pos: Point<Pixels>, to: super::link::LinkTo },
     /// Handle click.
     Block { block: BlockId, sub: Option<BlockSub> },
     /// Toolbar dropdowns.
@@ -3232,6 +3237,7 @@ impl Editor {
         self.hide_link_card(cx);
         self.link_ui.target = None;
         self.link_ui.click = None;
+        self.link_ui.click_in = crate::tabs::OpenIn::click(&ev.modifiers);
         self.btn_press_reset();
         self.gap_press = None;
         self.marquee = None;
@@ -3323,6 +3329,11 @@ impl Editor {
         self.marked = None;
         self.hide_link_card(cx);
         self.cm.ctx_thread = None;
+        // a link to a page: where to open it (Obsidian's link menu)
+        if let Some(to) = self.link_to_at(ev.position) {
+            self.menu = Some(Menu::OpenLink { pos: self.rel(ev.position), to });
+            return cx.notify();
+        }
         if self.read_only {
             // Nothing to change, but what is selected can still be copied.
             let Some((pos, _)) = self.pos_at(ev.position) else { return cx.notify() };

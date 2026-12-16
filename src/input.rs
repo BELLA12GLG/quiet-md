@@ -14,7 +14,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 actions!(
     field,
-    [Backspace, DeleteToHome, Delete, DeleteWordBack, DeleteWordForward, Left, Right, SelectLeft, SelectRight, WordLeft, WordRight, SelectWordLeft, SelectWordRight, Home, End, SelectAll, Copy, Cut, Paste, Submit, ShiftSubmit, Cancel, Up, Down, Undo, Redo, Tab, ShiftTab]
+    [Backspace, DeleteToHome, Delete, DeleteWordBack, DeleteWordForward, Left, Right, SelectLeft, SelectRight, WordLeft, WordRight, SelectWordLeft, SelectWordRight, Home, End, SelectAll, Copy, Cut, Paste, Submit, ShiftSubmit, SecondarySubmit, Cancel, Up, Down, Undo, Redo, Tab, ShiftTab]
 );
 
 /// `r` inside `s` on character boundaries: an input method's offsets can be stale (#505), and a
@@ -52,6 +52,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-v", Paste, c),
         KeyBinding::new("enter", Submit, c),
         KeyBinding::new("shift-enter", ShiftSubmit, c),
+        KeyBinding::new("cmd-enter", SecondarySubmit, c),
         KeyBinding::new("escape", Cancel, c),
         KeyBinding::new("up", Up, c),
         KeyBinding::new("down", Down, c),
@@ -71,6 +72,8 @@ pub enum TextFieldEvent {
     Submit,
     /// Shift+Enter (查找: previous match).
     ShiftSubmit,
+    /// ⌘Enter (Ctrl+Enter): 搜索 opens the result in a new tab.
+    SecondarySubmit,
     Cancel,
     Up,
     Down,
@@ -493,6 +496,11 @@ impl TextField {
         cx.emit(TextFieldEvent::Submit);
     }
 
+    fn secondary_submit(&mut self, _: &SecondarySubmit, _: &mut Window, cx: &mut Context<Self>) {
+        if self.multiline { return cx.propagate() }
+        cx.emit(TextFieldEvent::SecondarySubmit);
+    }
+
     fn shift_submit(&mut self, _: &ShiftSubmit, _: &mut Window, cx: &mut Context<Self>) {
         if self.multiline {
             return self.replace(self.sel.clone(), "\n", cx);
@@ -900,6 +908,7 @@ impl Render for TextField {
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::submit))
             .on_action(cx.listener(Self::shift_submit))
+            .on_action(cx.listener(Self::secondary_submit))
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(Self::up))
             .on_action(cx.listener(Self::down))

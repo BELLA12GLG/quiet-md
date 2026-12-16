@@ -5,7 +5,7 @@ use crate::design::{MenuItem, Popover};
 use crate::ui::ToastKind;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use crate::modes::{DRAWER_W, MARKDOWN, STANDARD, caps, row, rows, section, vim_rows};
+use crate::modes::{DRAWER_W, MARKDOWN, STANDARD, caps, row, rows, section, seq, vim_rows};
 
 impl Workspace {
     /// The open document is in 阅读模式.
@@ -123,6 +123,9 @@ impl Workspace {
                         .child(section(crate::l10n::text("键盘快捷键")))
                         .children(crate::shortcuts::rows(cx).into_iter().map(|(_, title, key)| row(title, None, caps(&key))))
                         .children(rows(STANDARD))
+                        // a link, a row, a card or a result: where it opens (tabs.rs `OpenIn`)
+                        .child(row(crate::l10n::tr("在后台标签页中打开", "Open in background tab"), None, seq(crate::shortcuts::keys(crate::l10n::tr("⌘ + 点击 / 中键点击", "⌘ + Click / Middle-click")))))
+                        .child(row(crate::l10n::tr("在新标签页中打开搜索结果", "Open search result in new tab"), None, seq(crate::shortcuts::keys("⌘ + Enter"))))
                         .child(crate::design::Separator::new().my(px(16.)))
                         .child(section("Markdown"))
                         .child(
