@@ -1,6 +1,6 @@
 # 和 shadcn/ui 逐项对照
 
-2026-11-23 起，组件的细节完全照 shadcn/ui 还原（维护者要求）。**2026-12-16 起参照的是 shadcn 的 Base UI 版**（用户定）：结构看 `registry/bases/base/ui/*.tsx`，行为看 `@base-ui/react` 1.9 的源码；Radix 版（`bases/radix`、`new-york-v4`）不再参照，下表凡是原来照 Radix 写的都已按 Base UI 重核（Progress、ScrollArea、日历的翻月按钮三处 Radix 和 Base UI 不同，已改）。允许保留的偏差只有三类，原因写在 [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)「和 shadcn 的偏差」一节：
+2026-11-23 起，组件的细节完全照 shadcn/ui 还原（维护者要求）。**2026-12-16 起参照的是 shadcn 的 Base UI 版**（用户定）：结构看 `registry/bases/base/ui/*.tsx`，行为看 `@base-ui/react` 1.9 的源码；Radix 版（`bases/radix`、`new-york-v4`）不再参照，下表凡是原来照 Radix 写的都已按 Base UI 重核（Progress、ScrollArea、日历的翻月按钮三处 Radix 和 Base UI 不同；Progress 和日历已改，ScrollArea 维护者定暂不改）。允许保留的偏差只有三类，原因写在 [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)「和 shadcn 的偏差」一节：
 
 - **A 边缘**：弹层、卡片、对话框用 `shadow::popover()` / `frame()` / `dialog()`，代替 `ring-1 ring-foreground/10` 加 `shadow-*`。
 - **B 圆角**：R 是 12（Vega 10）；档位是我们的加减法（R − 4 / − 2 / 0 / + 4 / + 8），shadcn 现行 `globals.css` 是乘法（×0.6 / 0.8 / 1 / 1.4 / 1.8），R = 10 时相同、R = 12 时差 0.4–1.6，留给维护者定（DESIGN_SYSTEM.md「圆角」）；macOS 上画成连续圆角（补丁 0047）。下表「shadcn」一列的圆角是 R = 10 时的值，「我们」一列是 R = 12 时的值。
@@ -20,7 +20,7 @@
 |---|---|---|---|
 | 圆角 | `.cn-button` rounded-md（8） | 10 | 一致（R 保留 B） |
 | 字号 | text-sm（14） | 14 | 一致 |
-| 字重 | font-medium（500） | 400 | 保留 C（GPUI 系统字体 500 与 400 一样，第 3 批另做） |
+| 字重 | font-medium（500） | 400 | 保留（维护者 2026-12-16 定：按钮、标签、徽章、分段继续 400） |
 | 不可用 | `disabled:opacity-50` | 整体 50% | 一致 |
 | 按下 | `active:not-aria-[haspopup]:translate-y-px` | 按下时下移 1pt（菜单触发器 `selected` 时、调用方绝对定位时不移） | 改（新增） |
 | 图标颜色 | `[&_svg]` 继承 `currentColor` | 和文字同色 | 改（原来是 `muted-foreground`） |
@@ -159,7 +159,7 @@
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
 | 尺寸 | `.cn-badge` h-5 gap-1 rounded-4xl px-2 py-0.5 text-xs，透明 1px 边 | 20、4、胶囊、8、12 | 改（间距原来 2，没有透明边） |
-| 字重 | font-medium | 400 | 保留 C |
+| 字重 | font-medium | 400 | 保留（维护者 2026-12-16 定） |
 | 变体 | default / secondary / outline / destructive / ghost / link | `Badge::primary`（default）、`secondary`、`outline`、`destructive` | 新增三种；ghost、link 没用到，未加 |
 | 宽度 | `w-fit`，不限宽 | 不限宽；要收住的调用方自己加 `max_w`（数据表的选项、关联、正文属性里的选项、搜索的标签 180） | 改（原来组件里写死 180） |
 | secondary 字色 | secondary-foreground | `color::secondary_foreground()` | 改（原来 foreground） |
@@ -330,11 +330,11 @@
 | 属性 | shadcn | 我们 | 处理 |
 |---|---|---|---|
 | 占位 | ScrollArea 的滚动条浮在内容上，不占宽度，会压住行的右端 | 框内容超高时，右边让出一条通道（`ScrollBar::room`：滑块 1 + 7，再离内容 4），显示、藏起都留着，内容不左右跳；定宽的菜单整体加宽这一条，行的宽度不变；本来就离右边够远的（侧栏 14、设置页 32）不加 | 有意不同：用户 2026-11-25「滚动条会和菜单里面的元素重叠……hover 区域被挡住了一部分，这个不对」 |
-| 出现 | Base UI：`ScrollArea.Scrollbar` 只在内容超高时渲染（`keepMounted` 默认 false，`hiddenState`）；shadcn 的 Base 版（`scroll-area.tsx`、`.cn-scroll-area-scrollbar`）没有按 `data-hovering` / `data-scrolling` 藏的类，所以超高时一直显示 | `ScrollBar`（菜单、弹层、侧栏、设置等跟着 `ScrollHandle` 的框）：超高就一直显示 | 改（原来照 Radix 的 `type="hover"`：指针在框上、滚动中、拖动中显示，离开 600ms 后藏；触屏上首次出现闪 1 秒的做法一并去掉） |
+| 出现 | Base UI：`ScrollArea.Scrollbar` 只在内容超高时渲染（`keepMounted` 默认 false，`hiddenState`）；shadcn 的 Base 版（`scroll-area.tsx`、`.cn-scroll-area-scrollbar`）没有按 `data-hovering` / `data-scrolling` 藏的类，所以超高时一直显示 | `ScrollBar`（菜单、弹层、侧栏、设置等跟着 `ScrollHandle` 的框）：指针在框上、滚动中、拖动中显示，离开 600ms 后藏；触屏上首次出现闪 1 秒 | 保留（维护者 2026-12-16 定：暂时不改成一直显示） |
 | 出现（页面、宽表格、标签栏） | 这些在网页里是原生的 `overflow`，不是 ScrollArea：macOS 的 overlay 滚动条滚动时出现 | 文档页（`editor/scrollbar.rs`）、数据表网格（`Thumb`）、标签栏：仍是指针在上面或滚动时显示，600ms 后藏（`Fade`、`HIDE`） | 一致（对应原生滚动条，不是 ScrollArea） |
 | 显隐 | 直接切换 | 出现时 150ms 淡入；页面等原生滚动条那几处淡入淡出 | 有意不同（总控 2026-11-25 要的淡入淡出） |
 | 宽度 | 条 w-2.5（10），p-px，透明 border-l：滑块 7 | 滑块 7，条 10 接指针 | 一致；shadcn 没有悬停加粗，也不加 |
-| 最短滑块 | Base UI `MIN_THUMB_SIZE` 16 | `scroll::MIN` 16 | 改（原来 24） |
+| 最短滑块 | Base UI `MIN_THUMB_SIZE` 16 | `scroll::MIN` 24 | 保留（和上面「出现」一起暂不改） |
 | viewport 焦点 | `ScrollArea.Viewport` 超高时 `tabIndex=0`，`focus-visible:ring-[3px] ring-ring/50` | 滚动的框不进 Tab 顺序，没有焦点环 | 没改：`ScrollBar` 只是挂在调用方框里的一条滚动条，框本身是调用方的 `div`（三十多处），要接焦点得逐个改调用方的框，这批没做 |
 | 留白 | p-px：四周 1，上下贴到框的两端，圆角容器靠裁切 | 侧边 1；上下各让出整个圆角再加 1（`ends_for(r) = r + 1`，方框 1），按所在面的实际圆角算（菜单 10、弹窗 16；顶端和底端可以不同，`ScrollBar::corners`），滑块到头也只走在直边上；贴着窗口角的框（文档页、设置页、主页列表、版本历史、记录面板）底端按窗口圆角让（`WINDOW_R`：macOS 18，Windows 8） | 有意不同：用户 2026-11-25「滚动条只能从直线的部分开始」。之前的 `ends_for` 只让圆头不出界（圆角 12 时 4.5），仍然伸进弧线 |
 | 颜色 | thumb `bg-border`，rounded-full | 同（`thumb_color`） | 一致；页面、宽表格原来的 22% 黑和悬停加深去掉 |
