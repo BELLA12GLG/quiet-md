@@ -45,7 +45,7 @@ const rootPage = async (p) => { const h = p.getByTestId("root-heading").first();
 const cardTitles = async (p) => p.locator("[data-page-item]").evaluateAll((xs) => xs.map((x) => x.dataset.title ?? ""));
 /** A new page in the open folder (⌥N), its title typed. */
 async function mkDoc(p, title) {
-  await p.keyboard.press("Alt+n"); await wait(p, 1200);
+  await p.keyboard.press("Alt+Meta+n"); await wait(p, 1200);
   await p.keyboard.type(title, { delay: 20 }); await wait(p, 900);
 }
 async function mkFolder(p, name) {
@@ -88,9 +88,10 @@ test("SB-005", "拖动侧栏边缘改宽度", async (p) => {
   expect(w1 >= w0 + 70, `${w0} → ${w1}`);
 });
 test("SB-006", "侧栏「新建文件夹」并命名", async (p) => {
+  // 新建文件夹 asks its name first (keys-parity: askNewFolder, the desktop's naming dialog)
   await p.getByTestId("new-folder").click(); await wait(p, 600);
-  const f = p.getByTestId("rename-field");
-  if (await f.count()) { await f.fill("测试目录"); await f.press("Enter"); await wait(p, 700); }
+  const f = p.getByTestId("confirm-field").or(p.getByTestId("rename-field")).first();
+  if (await f.count()) { await f.fill("测试目录"); await f.press("Enter"); await wait(p, 900); }
   expect((await tree(p)).some((x) => x.includes("测试目录")) || (await p.getByTestId("root-heading").allInnerTexts()).some((x) => x.includes("测试目录")));
 });
 test("SB-007", "折叠箭头只折叠不跳转", async (p) => {
@@ -157,7 +158,9 @@ test("SB-018", "侧栏键盘导航", async (p) => {
   const at = await p.locator("[data-testid=tree] [data-key-ring]").getAttribute("data-row-path");
   await p.keyboard.press("Enter"); await wait(p, 1200);
   expect(decodeURIComponent(p.url()).includes(at.split("#").pop()) || p.url().includes("/d/") || p.url().includes("/f/"), p.url());
-  await p.keyboard.press("F6"); await wait(p, 200); await p.keyboard.press("F2"); await wait(p, 300);
+  // a folder's page has no editor: the keys stay in the tree, where F6 would move them on (Shell.tsx focusPart's cycle)
+  if (!(await p.evaluate(() => !!document.activeElement?.closest("[data-testid=sidebar]")))) { await p.keyboard.press("F6"); await wait(p, 200); }
+  await p.keyboard.press("F2"); await wait(p, 300);
   expect(await p.getByTestId("rename-field").count() === 1, "F2 didn't rename");
 });
 test("SB-019", "⌘⇧B 在侧栏中定位", async (p) => {
@@ -590,14 +593,14 @@ test("TS-010", "在右侧打开分屏", async (p) => {
 });
 const panesW = (p) => p.getByTestId("pane").evaluateAll((xs) => xs.map((x) => Math.round(x.getBoundingClientRect().width)));
 test("TS-011", "拖分屏线", async (p) => {
-  await row(p, "欢迎使用 Quiet").click(); await wait(p, 900); await p.keyboard.press("Meta+\\"); await wait(p, 1200);
+  await row(p, "欢迎使用 Quiet").click(); await wait(p, 900); await ctxMenu(p, row(p, "欢迎使用 Quiet"), "在右侧打开"); await wait(p, 1200);
   const d = await p.getByTestId("split-divider").boundingBox();
   await p.mouse.move(d.x + 1, d.y + 300); await p.mouse.down(); await p.mouse.move(d.x - 150, d.y + 300, { steps: 6 }); await p.mouse.up(); await wait(p, 300);
   const w = await panesW(p);
   expect(w[0] < w[1], w.join("/"));
 });
 test("TS-012", "双击分屏线等分", async (p) => {
-  await row(p, "欢迎使用 Quiet").click(); await wait(p, 900); await p.keyboard.press("Meta+\\"); await wait(p, 1200);
+  await row(p, "欢迎使用 Quiet").click(); await wait(p, 900); await ctxMenu(p, row(p, "欢迎使用 Quiet"), "在右侧打开"); await wait(p, 1200);
   const d = await p.getByTestId("split-divider").boundingBox();
   await p.mouse.move(d.x + 1, d.y + 300); await p.mouse.down(); await p.mouse.move(d.x - 150, d.y + 300, { steps: 6 }); await p.mouse.up(); await wait(p, 300);
   await p.getByTestId("split-divider").dblclick(); await wait(p, 400);
@@ -605,7 +608,7 @@ test("TS-012", "双击分屏线等分", async (p) => {
   expect(Math.abs(w[0] - w[1]) < 12, w.join("/"));
 });
 test("TS-013", "同一文档两屏同步", async (p) => {
-  await row(p, "欢迎使用 Quiet").click(); await wait(p, 1200); await p.keyboard.press("Meta+\\"); await wait(p, 1500);
+  await row(p, "欢迎使用 Quiet").click(); await wait(p, 1200); await ctxMenu(p, row(p, "欢迎使用 Quiet"), "在右侧打开"); await wait(p, 1500);
   await p.getByTestId("pane").first().locator("[contenteditable=true]").first().click(); await p.keyboard.press("Meta+ArrowUp"); await p.keyboard.press("End");
   await p.keyboard.type("实时同步测试", { delay: 40 }); await wait(p, 900);
   expect((await p.getByTestId("pane").nth(1).locator("[contenteditable=true]").first().innerText()).includes("实时同步测试"));
@@ -639,7 +642,7 @@ test("TS-016", "⌘[ ⌘] 前后与 ⌘↑ 上层文件夹", async (p) => {
 });
 test("TS-017", "刷新后恢复标签页与分屏", async (p) => {
   await row(p, "欢迎使用 Quiet").click(); await wait(p, 900);
-  await row(p, "文档").click({ modifiers: ["Meta"] }); await wait(p, 900); await p.keyboard.press("Meta+\\"); await wait(p, 1200);
+  await row(p, "文档").click({ modifiers: ["Meta"] }); await wait(p, 900); await ctxMenu(p, row(p, "欢迎使用 Quiet"), "在右侧打开"); await wait(p, 1200);
   const n = await tabs(p), panes = await p.getByTestId("pane").count();
   await p.goto(p.url().replace(/[?&]fresh=1/, "")); await p.getByTestId("shell").waitFor(); await wait(p, 2500);
   expect(await tabs(p) === n && await p.getByTestId("pane").count() === panes, `${n},${panes} → ${await tabs(p)},${await p.getByTestId("pane").count()}`);
@@ -838,7 +841,7 @@ test("ST-013", "快捷新建默认类型 Markdown", async (p) => {
   const opt = p.getByRole("option", { name: "Markdown" });
   if (await opt.count()) { await opt.click(); await wait(p, 300); }
   await p.getByTestId("settings-back").click(); await wait(p, 600); await rootPage(p);
-  await p.keyboard.press("Alt+n"); await wait(p, 1200);
+  await p.keyboard.press("Alt+Meta+n"); await wait(p, 1200);
   expect((await p.locator("[data-testid=tree-row][data-selected]").getAttribute("data-title")) !== null && await p.locator("[data-testid=tree-row][data-selected] svg").count() >= 0);
 });
 skip("ST-014", "图片默认宽度与对齐", "编辑器会话：编辑器还没开参数");
