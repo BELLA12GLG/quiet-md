@@ -3,7 +3,7 @@
 // worker, and keeps what the sync worker says of the account, the folders' sync and end-to-end
 // encryption, for the shell and Settings › Sync (`WebState`, `onState`). Signing in is the site's
 // (cloud/web `/auth/*`, the session cookie); signing out clears this browser's copies first.
-import type { Backend, Backlink, Conflict, DocInfo, Entry, InfoRow, LocalHistory, Opened, Path, Root, RootSync, SiyuanImport, SyncState, Trashed, Version } from "@quiet/backend";
+import type { Backend, Backlink, Conflict, Copied, DocInfo, Entry, InfoRow, LocalHistory, Opened, Path, Root, RootSync, SiyuanImport, SyncState, Trashed, Version } from "@quiet/backend";
 import { Rpc } from "./rpc";
 import { stateText } from "./words";
 import { t } from "@quiet/ui/i18n";
@@ -234,6 +234,11 @@ export class WebBackend implements Backend {
   importGuides(root?: Path) { return this.rpc.call<Path>("importGuides", root); }
   deleteVersion(path: Path, id: string) { return this.rpc.call<void>("deleteVersion", path, id); }
   convertLosses(path: Path, markdown: boolean) { return this.rpc.call<string[]>("convertLosses", path, markdown); }
+  duplicate(path: Path, title: string) { return this.rpc.call<Copied>("duplicate", path, title); }
+  saveAsTemplate(path: Path, folderName: string) { return this.rpc.call<Copied>("saveAsTemplate", path, folderName); }
+  fromTemplate(template: Path, parent: Path, zh: boolean) { return this.rpc.call<Copied>("fromTemplate", template, parent, zh); }
+  templatesFolder(root: Path, make?: string) { return this.rpc.call<Path | null>("templatesFolder", root, make); }
+  templates(root: Path) { return this.rpc.call<Path[]>("templates", root); }
   convert(path: Path, markdown: boolean) { return this.rpc.call<{ warnings: string[] }>("convert", path, markdown); }
   /** 从 CSV 新建: where a new 数据库 named `name` goes in `folder`, and, once the table engine has
    *  written it there, the page it became. */

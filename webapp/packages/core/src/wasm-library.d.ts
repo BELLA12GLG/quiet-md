@@ -18,6 +18,11 @@ export class Library {
     create(kind_: string, title: string, parent: string): string;
     deleteVersion(id: string, name: string): void;
     docInfo(id: string): string;
+    duplicate(id: string, title: string): string;
+    /**
+     * `now`: unix seconds (a JS number: whole seconds stay exact far past any date a page has).
+     */
+    fromTemplate(id: string, parent: string, now: number, zh: boolean): string;
     historyLimit(): number;
     historyUsage(): string;
     importGuides(bundle: Uint8Array, title: string): string;
@@ -41,6 +46,7 @@ export class Library {
     rename(id: string, title: string): void;
     restoreVersion(id: string, name: string): string;
     restore(id: string): boolean;
+    saveAsTemplate(id: string, folder_name: string): string;
     saveDoc(id: string, docxml: string): string;
     saveVersion(id: string): boolean;
     search(q: string, limit: number): string;
@@ -55,6 +61,11 @@ export class Library {
      * A new page's name when it has no title, in the interface's language (every library in this Worker).
      */
     static setUntitled(name: string): void;
+    /**
+     * "" when there is none (and `make` is "").
+     */
+    templatesFolder(make: string): string;
+    templates(): string[];
     trash(id: string): void;
     version(id: string, name: string): string;
     versions(id: string): string;
@@ -135,6 +146,8 @@ export interface InitOutput {
     readonly library_create: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly library_deleteVersion: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_docInfo: (a: number, b: number, c: number, d: number) => void;
+    readonly library_duplicate: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly library_fromTemplate: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly library_historyLimit: (a: number) => number;
     readonly library_historyUsage: (a: number, b: number) => void;
     readonly library_importGuides: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
@@ -152,6 +165,7 @@ export interface InitOutput {
     readonly library_rename: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_restore: (a: number, b: number, c: number, d: number) => void;
     readonly library_restoreVersion: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly library_saveAsTemplate: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_saveDoc: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_saveVersion: (a: number, b: number, c: number, d: number) => void;
     readonly library_search: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -163,6 +177,8 @@ export interface InitOutput {
     readonly library_setReading: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_setRefsHidden: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_setUntitled: (a: number, b: number) => void;
+    readonly library_templates: (a: number, b: number) => void;
+    readonly library_templatesFolder: (a: number, b: number, c: number, d: number) => void;
     readonly library_trash: (a: number, b: number, c: number, d: number) => void;
     readonly library_version: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_versions: (a: number, b: number, c: number, d: number) => void;

@@ -849,3 +849,51 @@ fn a_synced_replacement_is_kept_as_a_version() {
     assert!(lib.keep_replaced_at(&path, "<title>页</title><p>别的</p>"));
     assert_eq!(lib.versions(&id).as_array().unwrap().len(), before + 1, "本机版本历史 off: none kept");
 }
+
+/// 创建副本, 存为模板 and 从模板新建 as the core makes them (folders.rs): a folder whole, what its pages
+/// mention of each other pointing at the copies; a template's names and pages with placeholders filled.
+#[test]
+fn copies_and_templates_as_the_core_makes_them() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-copies");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let folder = lib.create("folder", "周报 {{date}}", None).unwrap();
+    let a = lib.create("doc", "甲", Some(&folder)).unwrap();
+    let b = lib.create("doc", "乙", Some(&folder)).unwrap();
+    lib.save_doc(&a, &format!("<title>甲</title><p>见 <cite type=\"doc\" doc-id=\"{b}\" file-type=\"docx\">乙</cite>，{{{{星期}}}}</p>")).unwrap();
+    let kids = |lib: &mut crate::library::Library, f: &str| -> Vec<(String, String)> {
+        lib.list().as_array().unwrap().iter().filter(|e| e["parent"] == f).map(|e| (e["id"].as_str().unwrap().to_string(), e["title"].as_str().unwrap().to_string())).collect()
+    };
+    let id_of = |v: &[(String, String)], t: &str| v.iter().find(|(_, x)| x == t).map(|(i, _)| i.clone()).unwrap();
+    // 创建副本: the folder with both pages, 甲's copy mentioning 乙's copy
+    let r = lib.duplicate(&folder, "周报 副本").unwrap();
+    let copy = r["id"].as_str().unwrap().to_string();
+    assert_eq!(r["warnings"], json!([]));
+    let inside = kids(&mut lib, &copy);
+    assert_eq!(inside.len(), 2, "{inside:?}");
+    let (a2, b2) = (id_of(&inside, "甲"), id_of(&inside, "乙"));
+    let xml = lib.open_doc(&a2).unwrap()["docxml"].as_str().unwrap().to_string();
+    assert!(xml.contains(&format!("doc-id=\"{b2}\"")) && !xml.contains(&format!("doc-id=\"{b}\"")), "relinked: {xml}");
+    assert!(xml.contains("{{星期}}"), "a copy leaves placeholders as they are");
+    // 存为模板: the 模板 folder made, the copy under its own name
+    assert_eq!(lib.templates_folder(None).unwrap(), None);
+    let t = lib.save_as_template(&folder, "模板").unwrap()["id"].as_str().unwrap().to_string();
+    let tf = lib.templates_folder(None).unwrap().expect("made");
+    assert_eq!(lib.templates(), vec![t.clone()]);
+    assert!(lib.save_as_template(&tf, "模板").is_err(), "模板文件夹不能存为模板");
+    lib.save_doc(&b, "<title>乙 {{date:MM/DD}}</title><p>{{weekday}}</p>").unwrap();
+    let page = lib.save_as_template(&b, "模板").unwrap()["id"].as_str().unwrap().to_string();
+    assert_eq!(lib.templates().len(), 2, "in the same folder");
+    // 从模板新建 at 2026-12-16 12:00 local: the folder's name and the pages filled, links to the copies
+    let now = (fdl_core::time::local_to_unix(2026, 12, 16, 12, 0)) as u64;
+    let made = lib.from_template(&t, None, now, true).unwrap()["id"].as_str().unwrap().to_string();
+    let e = lib.list().as_array().unwrap().iter().find(|e| e["id"] == made.as_str()).unwrap().clone();
+    assert_eq!(e["title"], "周报 2026-12-16", "{e}");
+    let inside = kids(&mut lib, &made);
+    let (a3, b3) = (id_of(&inside, "甲"), id_of(&inside, "乙"));
+    let xml = lib.open_doc(&a3).unwrap()["docxml"].as_str().unwrap().to_string();
+    assert!(xml.contains("星期三") && xml.contains(&format!("doc-id=\"{b3}\"")), "{xml}");
+    let one = lib.from_template(&page, Some(&folder), now, false).unwrap()["id"].as_str().unwrap().to_string();
+    let xml = lib.open_doc(&one).unwrap()["docxml"].as_str().unwrap().to_string();
+    assert!(xml.contains("Wednesday") && xml.contains("<title>乙 12/16</title>"), "a page's title and text filled: {xml}");
+    assert!(lib.from_template("nope", None, now, true).is_err());
+}
