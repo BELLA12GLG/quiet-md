@@ -26,6 +26,9 @@ export interface LibEntry {
   pinOrder: string | null;
   /** When it was pinned (ms; 0: not known), ordering the pins without a key: newest first, then `modified`, then id. */
   pinnedAt: number;
+  /** 在文件夹内置顶 (#735, `Meta::folder_pinned`): first among its siblings whatever the order, in that
+   *  order among themselves (the desktop's folder_page.rs `Order::cmp`; `list()` doesn't sort by it). */
+  folderPinned: boolean;
   /** Its 文档信息 row's settings (meta `info`). */
   infoRow: InfoRow;
   /** Milliseconds since 1970, as every time here. */
@@ -47,7 +50,25 @@ export interface Saved {
   /** The page was changed outside since it was opened and the two were merged: the editor takes this (`receive`). */
   merged: string | null;
 }
-export interface Hit { id: DocId; title: string; icon: string | null; snippet: string; in: "title" | "body" }
+/** UTF-16 `[start, end)` ranges of a text to mark as hits. */
+export type Marks = [number, number][];
+/** Where the editor finds a body hit (`search::hit_anchor`): pass to `DocSession.bodyHit` once the page is open. */
+export interface HitAnchor { term: string; line: string; nth: number }
+/** 搜索's toggles (区分大小写, 全词匹配, 只搜标题), and `propKeys`: every searched library's `propKeys()`
+ *  when several are searched as one. */
+export interface SearchOptions { case?: boolean; word?: boolean; titleOnly?: boolean; propKeys?: string[] }
+/** A 搜索 result (the desktop's dialog, `fdl_core::search`): `in` "title" (every term in its title, 拼音 or
+ *  alias) or "body" (it opens at `anchor`, its first body hit); `snippet` the summary ("" for none) with
+ *  its `hits`; `lines`, up to three further hits on later lines (#467), each opening at its `anchor`. */
+export interface Hit {
+  id: DocId; title: string; icon: string | null; in: "title" | "body";
+  snippet: string; hits: Marks;
+  lines: { text: string; hits: Marks; anchor: HitAnchor | null }[];
+  anchor: HitAnchor | null;
+  tags: string[];
+}
+/** A chip of the 标签 line (#592): the tag searched for, what it reads, how many pages, whether tags are under it. */
+export interface TagChip { tag: string; label: string; count: number; nested: boolean }
 /** What 转换为 Markdown cannot keep (`markdown::Loss`) and the desktop's words for it (docmenu.rs
  *  `loss_label`), for its dialog: 「转换为 Markdown？」 「转换后会丢失：{、-joined}。原文件会移到回收站，可以从那里恢复。」 [转换]. */
 export const CONVERT_LOSSES = {
@@ -113,7 +134,23 @@ export class Library {
     return new Library(w.Library.open(root, settings));
   }
   list(): LibEntry[] { return JSON.parse(this.lib.list()) }
-  search(q: string, limit = 50): Hit[] { return JSON.parse(this.lib.search(q, limit)) }
+  /** 搜索 as the desktop's dialog: `q` as typed (`tag:读书`, `#读书`, `状态:在读` narrow), titles first, then
+   *  bodies; at most `limit`. Several top-level folders: merge their title hits, then their body hits. */
+  search(q: string, limit = 50, options: SearchOptions = {}): Hit[] { return JSON.parse(this.lib.search(q, limit, JSON.stringify(options))) }
+  /** The 属性 names its pages use (a `key:value` word is a filter where some page has that 属性). */
+  propKeys(): string[] { return this.lib.propKeys() }
+  /** Each page's tags, for the 标签 line and `#…` completion over every top-level folder at once. */
+  pageTags(): string[][] { return JSON.parse(this.lib.pageTags()) }
+  /** The tags with how many pages carry each, most used first (`pages`: every library's `pageTags()` together). */
+  static tagCounts(pages: string[][]): { tag: string; count: number }[] { return JSON.parse(w.Library.tagCounts(JSON.stringify(pages))) }
+  /** The 标签 line over the results for the field's text `raw` (search.rs `search_tags`): with nothing typed
+   *  the top level; after `tag:读书 ` what is nested under it (`under`, the path 标签 › 读书); while `#…` /
+   *  `tag:…` is typed, what it completes to. At most 12 chips; null: no line. */
+  static tagLine(pages: string[][], raw: string): { under: string | null; chips: TagChip[] } | null { return JSON.parse(w.Library.tagLine(JSON.stringify(pages), raw)) }
+  /** A chip picked, or Tab on the first (`tagPrefix` not null): the field's next text (`tag:读书 `…). */
+  static pickTag(raw: string, tag: string): string { return w.Library.pickTag(raw, tag) }
+  /** The tag being typed at the end of the field (`#读` → "读"; "" just after `#`); null when none. */
+  static tagPrefix(raw: string): string | null { return w.Library.tagPrefix(raw) ?? null }
   /** 反向引用 (the desktop's app.rs `sync_links`): the pages whose @文档 mentions or 数据表 笔记 cells point
    *  at `id`, in the library's order. Found by id, so a renamed page still is; a line's titles are the
    *  pages' titles now. `lines`: one per block (`block`: its place in the page, to open it there). */
@@ -132,6 +169,8 @@ export class Library {
    *  pictures and attachments they use. */
   moveAcross(to: Library, id: DocId, parent: DocId | null, before?: DocId | null): void { this.lib.moveAcross(to.lib, id, parent ?? "", before ?? "") }
   pin(id: DocId, on: boolean): void { this.lib.setPinned(id, on) }
+  /** 在文件夹内置顶 on or off (#735), in its meta, synced. */
+  setFolderPinned(id: DocId, on: boolean): void { this.lib.setFolderPinned(id, on) }
   /** A pin's place in 置顶 (pin_drag.rs: `set_pin(id, Some(Some(key)))`), pinning it if it was not. */
   setPinKey(id: DocId, key: string): void { this.lib.setPinKey(id, key) }
   /** The keys to write for 置顶 in the order wanted (`pins::keys_for`): `order` is every top-level folder's

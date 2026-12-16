@@ -250,7 +250,7 @@ fn library_in_a_temporary_folder() {
     run(&mut s, json!({ "op": "select", "selection": { "anchor": { "block": p, "offset": 0 }, "head": { "block": p, "offset": 0 } } }));
     run(&mut s, json!({ "op": "insertText", "text": "正文里的词" }));
     lib.save_doc(&id, &s.docxml()).unwrap();
-    let hits = lib.search("正文", 10);
+    let hits = lib.search("正文", 10, &json!({}));
     assert_eq!(hits[0]["id"], id, "{hits}");
     let folder = lib.create("folder", "资料", None).unwrap();
     lib.set_parent(&id, Some(&folder)).unwrap();
@@ -927,4 +927,59 @@ fn pins_keep_their_order_in_the_library() {
     let new = Library::pin_top_key(&[None, Some("bad key".into()), Some(top.clone())]);
     assert!(new < top, "a new pin goes on top: {new} {top}");
     assert!(Library::pin_keys_for(&json!({"no": 1})).is_err());
+}
+
+/// 搜索 as the desktop's dialog (`fdl_core::search`): terms, titles first, a summary with its hits,
+/// further hits on later lines found again in the open page, tags and their line, 在文件夹内置顶.
+#[test]
+fn search_tags_and_folder_pins_as_the_desktop() {
+    use crate::library::Library;
+    let dir = fdl_core::vfs::TestDir::new("web-core-search");
+    let mut lib = Library::open(dir.path().to_str().unwrap()).unwrap();
+    let a = lib.create("doc", "苹果笔记", None).unwrap();
+    let b = lib.create("md", "Notes", None).unwrap();
+    lib.save_doc(&a, "<title>苹果笔记</title><p>只有标题</p>").unwrap();
+    lib.save_doc(&b, "<title>Notes</title><properties><property name=\"tags\" type=\"list\"><item>读书/科幻</item></property><property name=\"状态\">在读</property></properties><p>一个苹果 here</p><p>no fruit</p><p>苹果 pie 苹果</p><p>big 苹果</p><p>苹果</p><p>苹果 again</p>").unwrap();
+    let hits = lib.search("  苹果 ", 50, &json!({}));
+    let h = hits.as_array().unwrap();
+    assert_eq!((h[0]["id"].clone(), h[0]["in"].clone(), h[1]["id"].clone(), h[1]["in"].clone()), (json!(a), json!("title"), json!(b), json!("body")), "{hits}");
+    assert_eq!(h[0]["snippet"], "", "no hit in its body: no summary");
+    let s = h[1]["snippet"].as_str().unwrap();
+    assert!(s.starts_with("一个苹果 here"), "{s}");
+    assert_eq!(h[1]["hits"][0], json!([2, 4]), "UTF-16");
+    let lines = h[1]["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 3, "up to three further lines: {lines:?}");
+    assert_eq!(lines[0]["text"], "苹果 pie 苹果");
+    assert_eq!(lines[0]["hits"], json!([[0, 2], [7, 9]]));
+    assert_eq!(lines[1]["anchor"], json!({ "term": "苹果", "line": "big 苹果", "nth": 0 }));
+    assert_eq!(h[1]["anchor"]["line"], "一个苹果 here");
+    assert_eq!(h[1]["tags"], json!(["读书/科幻"]));
+    // opened at a further hit: its block and range
+    let doc = lib.open_doc(&b).unwrap();
+    let sess = Session::open(doc["docxml"].as_str().unwrap().as_bytes(), Kind::Xml, "Notes").unwrap();
+    let at = sess.body_hit("苹果", Some("big 苹果"), 0);
+    assert_eq!((at["start"].clone(), at["end"].clone()), (json!(4), json!(6)), "{at}");
+    assert_eq!(sess.block(at["block"].as_u64().unwrap())["spans"][0]["text"], "big 苹果");
+    assert_eq!(sess.body_hit("苹果", None, 0)["start"], 2, "the first");
+    assert!(sess.body_hit("梨", None, 0).is_null());
+    // the toggles, tags and 属性 filters
+    assert_eq!(lib.search("苹果", 50, &json!({ "titleOnly": true })).as_array().unwrap().len(), 1);
+    assert_eq!(lib.search("PIE", 50, &json!({ "case": true })), json!([]));
+    assert_eq!(lib.search("#读书", 50, &json!({}))[0]["id"], b.as_str());
+    assert_eq!(lib.search("tag:读书/科幻 here", 50, &json!({}))[0]["id"], b.as_str());
+    assert_eq!(lib.search("tag:工作", 50, &json!({})), json!([]));
+    assert_eq!(lib.prop_keys(), ["tags", "状态"]);
+    assert_eq!(lib.search("状态:在读", 50, &json!({}))[0]["id"], b.as_str());
+    assert_eq!(lib.search("状态:在读", 50, &json!({ "propKeys": ["owner"] })), json!([]), "another library's keys: text then");
+    let pages = lib.page_tags();
+    assert_eq!(pages, vec![vec!["读书/科幻".to_string()]]);
+    assert_eq!(Library::tag_counts(&pages), json!([{ "tag": "读书/科幻", "count": 1 }]));
+    assert_eq!(Library::tag_line(&pages, ""), json!({ "under": null, "chips": [{ "tag": "读书", "label": "读书", "count": 1, "nested": true }] }));
+    assert_eq!(Library::tag_line(&pages, "tag:读书 ")["under"], "读书");
+    assert!(Library::tag_line(&pages, "nothing").is_null());
+    // 在文件夹内置顶
+    assert_eq!(lib.list().as_array().unwrap().iter().find(|e| e["id"] == a.as_str()).unwrap()["folderPinned"], false);
+    lib.set_folder_pinned(&a, true).unwrap();
+    let again = Library::open(dir.path().to_str().unwrap()).unwrap().list();
+    assert_eq!(again.as_array().unwrap().iter().find(|e| e["id"] == a.as_str()).unwrap()["folderPinned"], true, "kept in the meta");
 }

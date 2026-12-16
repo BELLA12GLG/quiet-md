@@ -106,6 +106,17 @@ console.log(`edits: ${n} scripts match the desktop's Core; contract checks pass`
   console.log("edits: vim / codeWrap pass");
 }
 
+// a 搜索 hit opened: its block and range (the desktop's reveal_body_hit)
+{
+  const s = engine.open(new TextEncoder().encode("<title>T</title><p>一个苹果</p><p>big 苹果</p>"), "xml", "t");
+  const at = s.bodyHit("苹果", "big 苹果", 0);
+  assert.deepEqual([at.start, at.end], [4, 6]);
+  assert.equal(s.block(at.block).spans[0].text, "big 苹果");
+  assert.equal(s.bodyHit("苹果").start, 2);
+  assert.equal(s.bodyHit("梨"), null);
+  console.log("edits: bodyHit pass");
+}
+
 // 文档信息's counts of an open page; the colour panels' swatches
 {
   const s = engine.open(new TextEncoder().encode("<title>T</title><p>one two</p>"), "xml", "t");

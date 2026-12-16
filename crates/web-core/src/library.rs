@@ -8,7 +8,11 @@ use fdl_core::store::{DocKind, Entry, Place, Store};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
-pub struct Library { pub store: Store }
+pub struct Library {
+    pub store: Store,
+    /// 搜索's index (`fdl_core::search::Index`): the pages' text folded once, the last query's hits.
+    index: fdl_core::search::Index,
+}
 
 fn err(e: impl std::fmt::Display) -> String { e.to_string() }
 
@@ -16,15 +20,23 @@ fn kind_name(k: DocKind) -> &'static str {
     match k { DocKind::Doc => "doc", DocKind::Board => "board", DocKind::Table => "table" }
 }
 
-/// Up to `n` characters round the first place `q` is in `body`.
-fn snippet(body: &str, at: usize, n: usize) -> String {
-    let start = body[..at].char_indices().rev().nth(n / 3).map_or(0, |(i, _)| i);
-    body[start..].chars().take(n).collect::<String>().replace('\n', " ")
+/// Byte ranges of `s` as UTF-16 `[start, end]` pairs, for the page to mark.
+fn ranges16(s: &str, rs: &[std::ops::Range<usize>]) -> Value {
+    Value::Array(rs.iter().map(|r| json!([crate::utf16::to16(s, r.start), crate::utf16::to16(s, r.end)])).collect())
+}
+
+/// Where the editor finds a body hit (`search::hit_anchor`): for `DocSession.bodyHit`.
+fn anchor(a: Option<(String, String, usize)>) -> Value { a.map_or(Value::Null, |(term, line, nth)| json!({ "term": term, "line": line, "nth": nth })) }
+
+/// 搜索's toggles from the page: `{ case, word, titleOnly }`, each left out for off.
+pub fn search_options(o: &Value) -> fdl_core::search::SearchOptions {
+    let on = |k: &str| o[k].as_bool().unwrap_or(false);
+    fdl_core::search::SearchOptions { case: on("case"), word: on("word"), title_only: on("titleOnly"), here: false }
 }
 
 impl Library {
     pub fn open(root: &str) -> Result<Library, String> {
-        Ok(Library { store: Store::open_at(PathBuf::from(root)).map_err(err)? })
+        Ok(Library { store: Store::open_at(PathBuf::from(root)).map_err(err)?, index: Default::default() })
     }
 
     fn entry(&self, e: &Entry) -> Value {
@@ -40,6 +52,8 @@ impl Library {
             // 置顶's own order (`pins::cmp`): its fractional key (`Meta::pin_order`; null: placed by when), and
             // when it was pinned (ms, as `Meta::pinned_at` already is), for the pins without a key
             "pinOrder": e.meta.pin_order, "pinnedAt": e.meta.pinned_at,
+            // 在文件夹内置顶 (#735, `Meta::folder_pinned`): first among its siblings whatever the order
+            "folderPinned": e.meta.folder_pinned,
             // 文档信息 row under the title (`store::InfoRow`, its meta, synced): hidden, or which times it shows
             "infoRow": info_row(&e.meta.info),
         })
@@ -73,26 +87,70 @@ impl Library {
         }).collect())
     }
 
-    /// Titles first (also by their pinyin), then bodies; at most `limit`.
-    pub fn search(&mut self, q: &str, limit: usize) -> Value {
-        let q = q.trim();
+    /// 搜索 as the desktop's dialog (src/search.rs over `fdl_core::search`): `raw` as typed, its terms each
+    /// found in the title (its 拼音, an alias) or the body, `tag:读书` / `#读书` and `key:value` (属性)
+    /// narrowing; titles first, then bodies, in list order; at most `limit`. `o`: the toggles
+    /// (`{ case, word, titleOnly }`) and `propKeys`, every searched library's `propKeys()` when several
+    /// are searched as one (a `key:value` word is a filter where some page has that 属性).
+    /// Each hit: `in` ("title", or "body": it opens at `anchor`, its first body hit), `snippet` (the
+    /// summary, "" for none) and its `hits` (UTF-16 ranges to mark), `lines` (up to three further hits
+    /// on later lines, #467: `text`, `hits`, `anchor`), and the page's `tags`.
+    pub fn search(&mut self, raw: &str, limit: usize, o: &Value) -> Value {
+        use fdl_core::search::{body_hit, hit_anchor, hit_line, snippet_folded};
+        let opts = search_options(o);
+        let q = if opts.case { raw.trim().to_string() } else { raw.trim().to_lowercase() };
         if q.is_empty() { return json!([]) }
-        let lower = q.to_lowercase();
+        let keys = o["propKeys"].as_array().map(|a| {
+            let mut k: Vec<String> = a.iter().filter_map(|v| v.as_str().map(str::to_lowercase)).collect();
+            k.sort_unstable();
+            k.dedup();
+            std::rc::Rc::new(k)
+        });
         let es = self.store.list();
-        let mut titles = vec![];
-        let mut bodies = vec![];
-        for e in &es {
-            if e.title.to_lowercase().contains(&lower) || fdl_core::spell::matches(&e.title, q) {
-                titles.push(json!({ "id": e.id, "title": e.title, "icon": e.icon, "snippet": snippet(&e.body, 0, 80), "in": "title" }));
-            } else if let Some(at) = e.body.to_lowercase().find(&lower) {
-                // `to_lowercase` can move offsets in a few scripts: find the place again in the original if it moved.
-                let at = if e.body.is_char_boundary(at) { at } else { 0 };
-                bodies.push(json!({ "id": e.id, "title": e.title, "icon": e.icon, "snippet": snippet(&e.body, at, 80), "in": "body" }));
-            }
+        let hits = self.index.rows(&es, &q, opts, vec![], keys);
+        let (rows, items) = (hits.rows.clone(), hits.items.clone());
+        let mut out = vec![];
+        for &i in rows.iter().take(limit) {
+            let (e, d) = (&es[i], &self.index.docs[i]);
+            let in_body = body_hit(e, &q, opts);
+            let (text, marks) = snippet_folded(&d.body, d.body_l(), &q, opts).unwrap_or_default();
+            let lines: Vec<Value> = items.iter().filter_map(|&(j, at)| at.filter(|_| j == i)).map(|at| {
+                let (text, hits) = hit_line(&e.body, at, &q, opts);
+                json!({ "text": text, "hits": ranges16(&text, &hits), "anchor": anchor(hit_anchor(&e.body, at, &q, opts)) })
+            }).collect();
+            out.push(json!({ "id": e.id, "title": e.title, "icon": e.icon, "in": if in_body { "body" } else { "title" },
+                "snippet": text, "hits": ranges16(&text, &marks), "lines": lines,
+                "anchor": if in_body { anchor(hit_anchor(&e.body, 0, &q, opts)) } else { Value::Null }, "tags": e.tags }));
         }
-        titles.extend(bodies);
-        titles.truncate(limit);
-        Value::Array(titles)
+        Value::Array(out)
+    }
+
+    /// The 属性 names this library's pages use (lowercase, sorted): `search`'s `propKeys` when several
+    /// libraries are searched as one.
+    pub fn prop_keys(&mut self) -> Vec<String> {
+        let es = self.store.list();
+        self.index.sync(&es);
+        self.index.prop_keys.as_ref().clone()
+    }
+
+    /// Each page's tags (`#读书`, nested `读书/科幻`; a folder's 正文 is its folder's page), for the 标签
+    /// line and `#…` completion over every top-level folder at once (`tag_counts`, `tag_line`).
+    pub fn page_tags(&mut self) -> Vec<Vec<String>> {
+        self.store.list().into_iter().filter(|e| e.note.is_none() && !e.tags.is_empty()).map(|e| e.tags).collect()
+    }
+
+    /// The library's tags with how many pages carry each (`search::tag_counts`): most used first, a
+    /// tag differing only in case one. `pages`: every searched library's `page_tags`.
+    pub fn tag_counts(pages: &[Vec<String>]) -> Value {
+        Value::Array(fdl_core::search::tag_counts(pages.iter().map(Vec::as_slice)).into_iter().map(|(tag, count)| json!({ "tag": tag, "count": count })).collect())
+    }
+
+    /// The 标签 line over the results for the field's text `raw` (`search::tag_line`): `under`, the tag
+    /// they are nested under (the path over the chips, `标签 › 读书`), and the chips (`tag` searched for,
+    /// `label` shown, `count`, `nested`: tags under it). null: no line.
+    pub fn tag_line(pages: &[Vec<String>], raw: &str) -> Value {
+        fdl_core::search::tag_line(pages.iter().map(Vec::as_slice), raw).map_or(Value::Null, |(under, chips)| json!({ "under": under,
+            "chips": chips.into_iter().map(|c| json!({ "tag": c.tag, "label": c.label, "count": c.n, "nested": c.nested })).collect::<Vec<_>>() }))
     }
 
     /// A page for the editor: DocxXML, whether its file is Markdown, its title and kind.
@@ -199,6 +257,9 @@ impl Library {
     pub fn rename(&mut self, id: &str, title: &str) -> Result<(), String> { self.store.rename(id, title).map(|_| ()).map_err(err) }
     pub fn set_parent(&mut self, id: &str, parent: Option<&str>) -> Result<(), String> { self.store.set_parent(id, parent).map(|_| ()).map_err(err) }
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.set_pinned(id, on).map_err(err) }
+    /// 在文件夹内置顶 on or off (#735, app.rs `toggle_folder_pin`): `Meta::folder_pinned`, synced.
+    pub fn set_folder_pinned(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.set_folder_pinned(id, on).map_err(err) }
+
     /// A pin's place in 置顶 (pin_drag.rs: `Store::set_pin(id, Some(Some(key)))`), pinning it if it was not.
     pub fn set_pin_key(&mut self, id: &str, key: &str) -> Result<(), String> { self.store.set_pin(id, Some(Some(key.to_string()))).map_err(err) }
 
