@@ -5,18 +5,22 @@
 // worker's (OPFS).
 import type { Plugin } from "vite";
 import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { swSource } from "./sw-source";
 
 export function quietOffline(o: { scope?: string; ignore?: RegExp } = {}): Plugin {
   return {
     name: "quiet-offline",
     apply: "build",
-    generateBundle(_, bundle) {
+    // Once the bundle is final: a chunk vite drops late (a CSS-only one, katex.min-*.js) listed here
+    // was a 404 the worker's install failed on, so it never took over.
+    writeBundle(out, bundle) {
       const files = Object.keys(bundle).filter((f) => !/\.map$/.test(f) && !(o.ignore?.test(f)) && f !== "sw.js");
       const h = createHash("sha256");
       for (const f of files.sort()) { const b = bundle[f]!; h.update(f); h.update(b.type === "chunk" ? b.code : typeof b.source === "string" ? b.source : Buffer.from(b.source)); }
       const version = h.digest("hex").slice(0, 12);
-      this.emitFile({ type: "asset", fileName: "sw.js", source: swSource(version, files, o.scope ?? "/") });
+      writeFileSync(join(out.dir!, "sw.js"), swSource(version, files, o.scope ?? "/"));
     },
   };
 }
