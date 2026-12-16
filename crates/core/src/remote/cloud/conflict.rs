@@ -197,8 +197,13 @@ fn moot(c: &Conflict, own: &[String]) -> bool {
     let own_meta = |id: &String| c.path.strip_prefix(".quiet/meta/").and_then(|r| r.strip_prefix(id.as_str())).is_some_and(|r| r.starts_with('/') || r == ".json")
         || c.path.strip_prefix(".quiet/comments/").and_then(|r| r.strip_prefix(id.as_str())).is_some_and(|r| r.starts_with('/'));
     crate::remote::engine::merges_itself(&c.path) || own.contains(&c.theirs_device_id) || own.iter().any(own_meta)
-        || (!c.outside && !c.unkept && !c.theirs_device.is_empty() && c.theirs_device == crate::store::device().label())
+        || (!c.outside && !c.unkept && same_computer(&c.theirs_device, &crate::store::device().label(), cfg!(target_family = "wasm")))
 }
+
+/// Whether a device named `theirs` is another app on this computer, named `ours`, by name. Never in a
+/// browser: its name is the browser's and the system's (`Chrome on macOS`), the same on every Mac with
+/// Chrome, and two browsers of one account are two devices (SY-006 in a real browser, 12-17).
+pub fn same_computer(theirs: &str, ours: &str, browser: bool) -> bool { !browser && !theirs.is_empty() && theirs == ours }
 
 fn read_dir_records(d: &Path, own: &[String]) -> Vec<(PathBuf, Conflict)> {
     crate::vfs::read_dir(d).into_iter().flatten().flatten()

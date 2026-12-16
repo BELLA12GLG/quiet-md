@@ -1260,3 +1260,12 @@ fn a_recovery_password_lets_a_new_device_in() {
     assert!(!a.has_password());
     assert!(recover_with_password(&api, "correct horse battery staple", DeviceKeys::generate("dev-Y"), "Y").is_err(), "off");
 }
+
+/// By name another app on this computer, never in a browser: `Chrome on macOS` is every Mac's Chrome.
+#[test]
+fn browsers_of_one_name_are_not_one_computer() {
+    assert!(conflict::same_computer("sida-m5-pro", "sida-m5-pro", false));
+    assert!(!conflict::same_computer("Chrome on macOS", "Chrome on macOS", true));
+    assert!(!conflict::same_computer("", "", false));
+    assert!(!conflict::same_computer("PC", "Mac", false));
+}
