@@ -78,6 +78,10 @@ export interface Conflict { conflict: Opened; saved?: boolean }
 
 export interface Backend {
   readonly host: "web" | "mobile" | "panel";
+  /** Whether what is written is kept (the web: OPFS with sync access handles, as the backend actually
+   *  writes; false: memory only, lost with the tab, 「不能本地保存」). Absent: always kept (a disk). On
+   *  the web undefined until the backend has started (`ready()` doesn't wait for it: watch its state). */
+  readonly persistent?: boolean;
   ready(): Promise<void>;
   roots(): Promise<Root[]>;
   list(root: Path): Promise<Entry[]>;

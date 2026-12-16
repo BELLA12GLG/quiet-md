@@ -30,6 +30,9 @@ export interface WebBackendOptions {
 /** Everything Settings › Sync, the sign-in page and the shell show (beyond the contract's `SyncState`). */
 export interface WebState {
   started: boolean;
+  /** Whether what is written here is kept in this browser (OPFS, as the sync worker writes it); false: in
+   *  memory only, gone with the tab. Unknown (undefined) until the sync worker is ready. */
+  persistent?: boolean;
   /** Who is signed in; null signed out; `undefined` not known yet (the folders are already open). */
   user: User | null | undefined;
   usage: Usage | null;
@@ -89,6 +92,8 @@ const canAddFolder = () => typeof window !== "undefined" && "showDirectoryPicker
 
 export class WebBackend implements Backend {
   readonly host = "web" as const;
+  /** What the sync worker found it can write with (`Backend.persistent`); undefined until it is ready. */
+  get persistent(): boolean | undefined { return this.state.persistent; }
   private sync_!: Worker;
   private libw!: Worker;
   private rpc!: Rpc;
@@ -143,7 +148,7 @@ export class WebBackend implements Backend {
         else if (m.t === "ready" && !m.early && !user) p.user = null;
         const usage = j<Usage>(m.usage); if (usage) p.usage = usage;
         const libs = j<CloudLibrary[]>(m.libraries); if (libs) p.libraries = libs;
-        if (m.t === "ready") { p.device = j(m.device) ?? null; p.server = j(m.server) ?? null; }
+        if (m.t === "ready") { p.device = j(m.device) ?? null; p.server = j(m.server) ?? null; p.persistent = m.persistent; }
         this.set(p);
         if (user) { saveUser(user); if (!this.state.devices.length) void this.refreshAccount(); }
         break;
