@@ -662,6 +662,14 @@ impl Session {
     /// The document as DocxXML whatever its file is (the library's save path takes it so).
     pub fn docxml(&self) -> String { fdl_core::docxml::serialize(&self.core.doc) }
 
+    /// `xml` (a `docxml` of this session) is now the file: the base a later `receive` merges against, as
+    /// `serialize` makes it. Without it a page saved through `docxml` kept the base it was opened with, and
+    /// another device's change to a paragraph saved here since merged as a clash, the page keeping its own.
+    pub fn saved(&mut self, xml: &str) -> Result<(), String> {
+        self.base = fdl_core::docxml::parse(xml).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     /// Another version of the file arrived: merged with the edits made since the base, as one
     /// undo step.
     pub fn receive(&mut self, bytes: &[u8]) -> Result<Value, String> {

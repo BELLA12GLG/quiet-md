@@ -117,12 +117,9 @@ test.describe('同步和 E2EE (SY)', () => {
     // B back online: it keeps its own, and A comes round to it
     await b.context().setOffline(false);
     await expect(bBody).toContainText('B 离线改', { timeout: 60_000 });
-    // (A's open page isn't redrawn with the change that came in: reloaded, it reads the file)
-    await expect(async () => {
-      await page.goto('/?r=' + Date.now(), { waitUntil: 'domcontentloaded' });
-      await openCloudDoc(page, '冲突夹', '冲突文档');
-      await expect(aBody).toContainText('B 离线改', { timeout: 8_000 });
-    }).toPass({ timeout: 120_000 });
+    // A's page, open all along, takes B's version in as it arrives (saved, its own was the base: docs.ts `saved`)
+    await expect(aBody).toContainText('B 离线改', { timeout: 90_000 });
+    await expect(aBody).not.toContainText('A 在线改');
     await expect(bBody).not.toContainText('A 在线改');
     // 设置 › 同步 › 待确认的改动: one record each, B's a pick (A's version waits), A's the reverse one
     const records = async (p: Page) => {

@@ -206,6 +206,7 @@ impl DocSession {
     pub fn threads(&self) -> String { self.0.threads().to_string() }
     pub fn serialize(&mut self) -> Vec<u8> { self.0.serialize().into_bytes() }
     pub fn docxml(&self) -> String { self.0.docxml() }
+    pub fn saved(&mut self, xml: &str) -> Result<(), JsError> { self.0.saved(xml).map_err(js) }
     pub fn receive(&mut self, bytes: &[u8]) -> Result<String, JsError> { self.0.receive(bytes).map(|c| c.to_string()).map_err(js) }
     #[wasm_bindgen(js_name = setTyping)]
     pub fn set_typing(&mut self, json: &str) { if let Ok(v) = serde_json::from_str(json) { self.0.set_typing(&v) } }

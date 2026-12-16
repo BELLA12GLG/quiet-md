@@ -36,6 +36,7 @@ class Session implements DocSession {
   generation(): number { return this.s.generation() }
   serialize(): Uint8Array { return this.s.serialize() }
   docxml(): string { return this.s.docxml() }
+  saved(xml: string): void { this.s.saved(xml) }
   receive(bytes: Uint8Array): Change { return JSON.parse(this.s.receive(bytes)) }
   setTyping(t: Typing): void { this.s.setTyping(JSON.stringify(t)) }
   wordAt(block: BlockId, offset: number): [number, number] | null { return JSON.parse(this.s.wordAt(block, offset)) }
