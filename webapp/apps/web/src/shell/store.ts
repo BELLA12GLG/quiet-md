@@ -72,8 +72,15 @@ export class ShellStore {
   async start() {
     await this.backend.ready();
     await this.refresh();
-    this.loaded = true;
     const url = this.browser ? location.pathname + location.search : "/";
+    // a reload can find the library's list not there yet (the last page's worker still letting go of the
+    // files): an address naming a page or folder waits for it a little, not sent to 设置 for want of a root
+    for (let i = 0; i < 20 && !this.roots.length && /^\/(d|f)\//.test(url); i++) {
+      await new Promise((r) => setTimeout(r, 150));
+      await this.refresh();
+    }
+    if (this.browser && !this.roots.length && /^\/(d|f)\//.test(url)) console.warn("quiet: no folders at start", url);
+    this.loaded = true;
     let asked = fromUrl(url, this.roots);
     // a page the address names that the library no longer has (gone from this browser, or from another
     // device): its top-level folder's page instead of 「无法打开这篇文档」, as the restored tabs drop theirs
