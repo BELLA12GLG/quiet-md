@@ -7,8 +7,8 @@
 //! go out at most once an hour, in a background `quiet` that posts them with
 //! `curl` (as the app's update check fetches) and forgets them once accepted.
 //! Off with `quiet telemetry off`, `DO_NOT_TRACK` or `QUIET_NO_TELEMETRY`,
-//! in CI, and when 匿名使用统计 is off in the app's 设置 › 通用 (untouched, it
-//! follows 自动检查更新): then nothing is written either.
+//! in CI, and when 匿名使用统计 is off in the app's 设置 › 网络与隐私 (its own switch, #771;
+//! missing from an older file, 自动检查更新's value): then nothing is written either.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -46,8 +46,8 @@ fn blocked() -> Option<&'static str> {
     if env("DO_NOT_TRACK") { return Some("DO_NOT_TRACK is set"); }
     if env("QUIET_NO_TELEMETRY") { return Some("QUIET_NO_TELEMETRY is set"); }
     if env("CI") { return Some("running in CI"); }
-    // The app's 设置 › 通用 › 匿名使用统计 off; untouched, it follows
-    // 自动检查更新 (off: the user wants the app to stay offline).
+    // The app's 设置 › 网络与隐私 › 匿名使用统计 off. Its own switch (#771); missing only from a file the
+    // app has not opened since, where it is what the app will fix it to: 自动检查更新's value then.
     // 应用级设置 since there are several top-level folders; before, the library's `.quiet/`.
     let prefs = [fdl_core::store::Store::settings_dir(), fdl_core::store::Store::legacy_dir().join(".quiet")].map(|d| d.join("preferences.json"));
     if let Some(p) = prefs.iter().find_map(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
