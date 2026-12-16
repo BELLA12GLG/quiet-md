@@ -260,7 +260,7 @@ pub(crate) fn row_face(e: &Entry) -> Div {
             None => d.child(icon("doc", crate::sidebar::ROW_ICON, Theme::icon())),
         }))
         .child(div().pl(px(9.)).flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_size(px(13.))
-            .child(ui_text(crate::settings::display_title(&e.title))))
+            .child(ui_text(crate::settings::display_title(&e.title)).strut()))
 }
 
 pub(crate) fn faded(shadows: Vec<BoxShadow>, a: f32) -> Vec<BoxShadow> {

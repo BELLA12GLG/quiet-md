@@ -822,10 +822,13 @@ impl Workspace {
                 .text_color(if heading { Theme::sidebar_section() } else if drop_target || selected { Theme::sidebar_text_on() } else { Theme::sidebar_text() })
                 .when(heading, |d| d.font_weight(FontWeight::SEMIBOLD))
                 // 在文件夹内置顶 (#735): a small pin after the name, in the tree (置顶's own list has none)
+                // On the name's own font's baseline (`strut`): GPUI's follows the tallest font in the part
+                // shown, so a name cut just before or after a full-width bracket (PingFang) or a Latin
+                // letter jumped half a point up or down as a hover moved the cut (the user, 2026-12-16).
                 .when(key == "doc" && e.meta.folder_pinned, |d| d.flex().items_center().gap(px(4.))
-                    .child(div().min_w_0().overflow_hidden().text_ellipsis().child(ui_text(display_title(&e.title))))
+                    .child(div().min_w_0().overflow_hidden().text_ellipsis().child(ui_text(display_title(&e.title)).strut()))
                     .child(icon("pin", 12., Theme::icon_muted()).flex_none()))
-                .when(!(key == "doc" && e.meta.folder_pinned), |d| d.child(ui_text(display_title(&e.title))))
+                .when(!(key == "doc" && e.meta.folder_pinned), |d| d.child(ui_text(display_title(&e.title)).strut()))
                 .into_any_element(),
         };
         // A group heading stands out to the left of its rows (Codex's Projects): its name starts
@@ -845,7 +848,7 @@ impl Workspace {
                 .overflow_hidden().whitespace_nowrap().text_ellipsis().text_color(Theme::sidebar_section()).font_weight(FontWeight::SEMIBOLD)
                 .when(coming, |d| d.opacity(0.35 + 0.5 * crate::cloud::ui::mobile::shimmer(0.))
                     .child(canvas(|_, _, _| {}, |_, _, window, _| window.request_animation_frame()).absolute().size_0()))
-                .child(ui_text(display_title(&e.title)));
+                .child(ui_text(display_title(&e.title)).strut());
             div().flex_1().min_w_0().mr(px(give)).flex().items_center()
                 .child(match sync_tip { Some(t) => name.id(SharedString::from(format!("sync-name-{}", e.id))).tip(&t, None).into_any_element(), None => name.into_any_element() })
                 // Others of the same name (several `Notes`): where each is, faint, after the name (#561).
