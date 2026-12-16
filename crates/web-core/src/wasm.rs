@@ -89,6 +89,8 @@ impl WasmLibrary {
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), JsError> { self.0.set_pinned(id, on).map_err(js) }
     #[wasm_bindgen(js_name = newTableAsset)]
     pub fn new_table_asset(&mut self, name: &str, column: &str) -> Result<String, JsError> { self.0.new_table_asset(name, column).map_err(js) }
+    #[wasm_bindgen(js_name = keepReplaced)]
+    pub fn keep_replaced(&mut self, path: &str, previous: &str) -> bool { self.0.keep_replaced_at(path, previous) }
     #[wasm_bindgen(js_name = docInfo)]
     pub fn doc_info(&mut self, id: &str) -> Result<String, JsError> { self.0.doc_info(id).map(|v| v.to_string()).map_err(js) }
     #[wasm_bindgen(js_name = setInfoRow)]

@@ -4,6 +4,7 @@ import {
   expect,
   newBlankDoc,
   openApp,
+  openDocMore,
   waitForSave,
 } from './helpers';
 import { closeDrawer, confirmAsk, freshEmail, needsSignIn, newCloudFolder, openSyncSettings, secondDevice, showTree, signIn, afterSignOut, cloudDoc, openCloudDoc, cliDevice } from './platform';
@@ -122,6 +123,22 @@ test.describe('同步和 E2EE (SY)', () => {
     await expect(aBody).toContainText('B 离线改', { timeout: 90_000 });
     await expect(aBody).not.toContainText('A 在线改');
     await expect(bBody).not.toContainText('A 在线改');
+    // A's own version, written over by B's, kept in A's 版本历史 first (Store::keep_replaced, as the
+    // desktop's objects::before_sync): a row there shows 「A 在线改」
+    await openDocMore(page);
+    await page.getByRole('menuitem', { name: /版本历史/ }).first().click();
+    await expect(async () => {
+      const rows = page.getByTestId('history-row');
+      const n = await rows.count();
+      let found = false;
+      for (let i = 0; i < n && !found; i++) {
+        await rows.nth(i).click();
+        found = await page.getByTestId('history-view').getByText('A 在线改').first().isVisible().catch(() => false);
+      }
+      expect(found).toBe(true);
+    }).toPass({ timeout: 30_000 });
+    await page.getByTestId('history').getByRole('button', { name: '关闭' }).click();
+    await expect(page.getByTestId('history')).toHaveCount(0, { timeout: 5_000 });
     // 设置 › 同步 › 待确认的改动: one record each, B's a pick (A's version waits), A's the reverse one
     const records = async (p: Page) => {
       await openSyncSettings(p);

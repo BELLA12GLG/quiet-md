@@ -108,6 +108,9 @@ async function fromSync(m: ToLib) {
   let top = 0;
   const lazy: WireFile[] = [];
   const touched = new Set<string>();
+  // What sync is about to write over, kept as a version first (the desktop's `objects::before_sync`):
+  // every change taken in, not only clashes; the library writes the version (`pump` sends it on).
+  for (const f of m.files) if (f.bytes && !f.dir && !f.lazy) keepReplaced(f.path, f.bytes);
   quietly(() => {
     for (const f of m.files) {
       top = Math.max(top, f.gen);
@@ -128,6 +131,18 @@ async function fromSync(m: ToLib) {
 }
 
 const toSync = (m: FromLib, transfer: Transferable[] = []) => sync?.postMessage(m, transfer);
+
+/** A page's file about to take `bytes` from sync: what it holds now, when it holds something else,
+ *  kept as a version by its folder's library (`Store::keep_replaced`: within 本机版本历史's switch and
+ *  保留份数; a 数据表 or a picture let be). */
+function keepReplaced(path: string, bytes: Uint8Array) {
+  if (!/\.(xml|md)$/i.test(path)) return;
+  const root = [...folders.keys()].find((r) => path.startsWith(r + "/"));
+  if (!root) return;
+  const old = Library.read(path);
+  if (!old?.length || (old.length === bytes.length && old.every((b, i) => b === bytes[i]))) return;
+  try { libOf(root).keepReplaced(path, new TextDecoder().decode(old)); } catch (e) { console.warn("keep replaced", path, e); }
+}
 
 /** What the library wrote since the last look: to the sync worker (cloud and this browser's), or back to the folder on this computer. */
 function pump(): string[] {
