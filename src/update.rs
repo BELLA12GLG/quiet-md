@@ -546,6 +546,55 @@ fn check_policy(cx: &mut App) {
     }).detach();
 }
 
+/// 日活 the way Brave counts it (docs/design/TELEMETRY.md 第 11 节): the first policy read of a UTC day
+/// also asks for `latest/a/<platform>/<flags>/policy.json`, `flags` saying whether this is the copy's
+/// first today (`d`), this ISO week (`w`), this month (`m`). The download site rewrites it to
+/// `latest/policy.json` and its analytics count the paths. No id; everyone sends it (the policy is read
+/// whether or not 自动检查更新 is on). Kept: only the day of the last ping the server answered, so a
+/// failed one is sent again an hour later and never twice.
+fn active_ping(base: &str, platform: &str) {
+    let file = active_file();
+    let today = (fdl_core::time::now() / 86400) as i64;
+    let last = std::fs::read_to_string(&file).ok().and_then(|s| s.trim().parse::<i64>().ok());
+    let flags = active_flags(last, today);
+    if flags.is_empty() { return }
+    let url = format!("{}/a/{platform}/{flags}/policy.json", base.trim_end_matches('/'));
+    let testing = override_url().is_some() || cfg!(test);
+    let proxy = curl_proxy();
+    let run = |p: Option<&CurlProxy>| curl_via(testing, p).args(["--max-time", "20", "-o"]).arg(if cfg!(windows) { "NUL" } else { "/dev/null" }).arg(&url)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().ok().and_then(|s| s.code());
+    let mut code = run(proxy.as_ref());
+    if matches!(code, Some(5 | 7 | 97)) && proxy.as_ref().is_some_and(|p| p.direct) { code = run(None) }
+    // 0, or 22: the server answered (with an error status: counted all the same).
+    if matches!(code, Some(0 | 22)) {
+        if let Some(dir) = file.parent() { let _ = std::fs::create_dir_all(dir); }
+        let _ = std::fs::write(&file, today.to_string());
+    }
+}
+
+fn active_file() -> PathBuf { updates_dir().with_file_name("active-day") }
+
+/// `d`, `w`, `m` for a first look today, this ISO week (Monday to Sunday), this month (UTC), given the
+/// day (since 1970) of the last one; empty when today was counted already.
+fn active_flags(last: Option<i64>, today: i64) -> String {
+    let monday = |d: i64| d - (d + 3).rem_euclid(7);
+    let month = |d: i64| { let (y, m, _) = civil(d); y * 12 + m };
+    let Some(last) = last.filter(|&l| l <= today) else { return "dwm".into() };
+    [(last != today, 'd'), (monday(last) != monday(today), 'w'), (month(last) != month(today), 'm')].iter().filter(|f| f.0).map(|f| f.1).collect()
+}
+
+/// Year, month, day of `days` since 1970-01-01.
+fn civil(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
+}
+
 fn policy_comment(policy: &str) -> String {
     use sha2::Digest;
     let hash = sha2::Sha256::digest(policy.as_bytes());
@@ -582,6 +631,7 @@ fn fetch_required() -> Result<Required, Error> {
     let platform = platform().unwrap();
     let key = public_key().ok_or(Error::Unsupported)?;
     let base = override_url().unwrap_or_else(|| BASE.into());
+    active_ping(&base, platform);
     let policy = match curl(&["--max-time", "20", &format!("{}/policy.json", base.trim_end_matches('/'))]) {
         Ok(bytes) => {
             let policy = verify_policy(&bytes, &key);
@@ -1452,6 +1502,24 @@ fn start_installer(_: &Path) -> Result<(), String> { Err("unsupported".into()) }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn active_flags_mark_the_first_look_of_a_day_week_and_month() {
+        use super::{active_flags, civil};
+        let day = |y: i64, m: i64, d: i64| (0..30000).find(|&n| civil(n) == (y, m, d)).unwrap();
+        assert_eq!(civil(0), (1970, 1, 1));
+        // 2026-12-16 is a Wednesday.
+        let wed = day(2026, 12, 16);
+        assert_eq!(active_flags(None, wed), "dwm");
+        assert_eq!(active_flags(Some(wed), wed), "");
+        assert_eq!(active_flags(Some(day(2026, 12, 14)), wed), "d"); // Monday, same week
+        assert_eq!(active_flags(Some(day(2026, 12, 13)), wed), "dw"); // Sunday before
+        assert_eq!(active_flags(Some(day(2026, 11, 30)), day(2026, 12, 1)), "dm"); // Mon 30 Nov → Tue 1 Dec
+        assert_eq!(active_flags(Some(day(2026, 12, 31)), day(2027, 1, 1)), "dm"); // Thu → Fri, same ISO week
+        assert_eq!(active_flags(Some(day(2027, 1, 3)), day(2027, 1, 4)), "dw"); // Sunday → Monday
+        // A clock set back: count it as new rather than never again.
+        assert_eq!(active_flags(Some(wed + 5), wed), "dwm");
+    }
+
     use super::{backoff, drop_newer, every, stale, toast_due, woke, EVERY, LOOK_EVERY, download_verified, newer, newest_staged, offers, part_name, policy_comment, required_version, signed, stage_package, tidy_in, uncached, validate, verified, verify_policy, Manifest, Policy};
     use std::time::Duration;
 
