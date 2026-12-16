@@ -7,6 +7,7 @@ import { t } from "@quiet/ui/i18n";
 import { SignIn, SyncSettings, tableNow } from "./shell/lazy";
 import { EditorSlot, FileSlot, Shell } from "./shell";
 import type { ShellStore } from "./shell/store";
+import { EnvBanner, useTestEnvironment } from "./env-banner";
 
 const SIGN_IN = "/sign-in";
 /** Opened as `/?signed-out=elsewhere`: the service ended the session (read once, as the page loads). */
@@ -28,6 +29,11 @@ export function App({ backend }: { backend: WebBackend }) {
   const store = useRef<ShellStore | null>(null);
   const onStore = useCallback((s: ShellStore) => { store.current = s; }, []);
   const open = useCallback((p: string) => store.current?.open({ t: "doc", path: p }), []);
-  if (path === SIGN_IN) return <SignIn backend={backend} onSkip={() => go("/")} onServer={() => go("/settings/sync")} />;
-  return <Shell backend={backend} Editor={EditorSlot} FileView={FileSlot} syncPanel={<SyncSettings backend={backend} onSignIn={() => go(`${SIGN_IN}?with=email`)} onOpen={open} />} onStore={onStore} />;
+  const test = useTestEnvironment();
+  const page = path === SIGN_IN
+    ? <SignIn backend={backend} onSkip={() => go("/")} onServer={() => go("/settings/sync")} />
+    : <Shell backend={backend} Editor={EditorSlot} FileView={FileSlot} syncPanel={<SyncSettings backend={backend} onSignIn={() => go(`${SIGN_IN}?with=email`)} onOpen={open} />} onStore={onStore} />;
+  if (!test) return page;
+  // a test site: its strip on top, the page (the shell's h-dvh made the rest) under it
+  return <div className="flex h-dvh flex-col"><EnvBanner /><div className="relative min-h-0 flex-1 overflow-auto [&_.q-shell]:h-full">{page}</div></div>;
 }
