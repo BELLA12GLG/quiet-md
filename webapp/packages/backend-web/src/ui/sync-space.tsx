@@ -89,6 +89,14 @@ export function SpacePage({ backend, s, ask, onOpen }: { backend: WebBackend; s:
   );
 }
 
+/** 清空「X」的回收站？ in GPUI's words (trash.rs Confirm::EmptyTrashOf): how many go, and that the pictures and
+ *  attachments nothing uses any more are offered afterwards. */
+function emptyTrashAsk(backend: WebBackend, name: string, root: string, n: number): Ask {
+  return { title: t("清空「{}」的回收站？", "Empty the Trash of “{}”?", [name]),
+    text: t("回收站中的 {n} 项将被彻底删除，无法恢复。之后会检查哪些图片和附件不再被使用，由你决定是否移除。", "The {n|one:# item|other:# items} in its Trash will be deleted permanently. This cannot be undone. Afterwards, the pictures and attachments nothing uses any more are listed for you to remove.", { n }),
+    button: t("清空", "Empty"), destructive: true, run: () => emptyTrash(backend, root) };
+}
+
 /** 快速释放: what frees space now, the most first, each with how much and one button. */
 function Quick({ backend, s, sp, ask }: { backend: WebBackend; s: WebState; sp: Space; ask: (a: Ask) => void }) {
   const items: [number, React.ReactNode][] = [];
@@ -97,7 +105,7 @@ function Quick({ backend, s, sp, ask }: { backend: WebBackend; s: WebState; sp: 
     const trash = l.types?.trash;
     const o = here(s, l.id);
     if (o && trash && trash.bytes > 0) items.push([trash.bytes, <Item key={`t${l.id}`} data-testid="quick-trash" title={t("回收站", "Trash")} description={`${l.name} · ${t("{n} 个文件 · 可省 {size}", "{n|one:# file|other:# files} · frees {size}", { n: trash.files, size: sizeExact(trash.bytes) })}`}
-      actions={<Button variant="outline" size="sm" onClick={() => ask({ title: t("清空「{}」的回收站？", "Empty the Trash of “{}”?", [l.name]), text: t("回收站里的文件会永久删除，无法找回。", "The files in the Trash are deleted for good and can’t be restored."), button: t("清空", "Empty"), destructive: true, run: () => emptyTrash(backend, o.path) })}>{t("清空…", "Empty…")}</Button>} />]);
+      actions={<Button variant="outline" size="sm" onClick={() => ask(emptyTrashAsk(backend, l.name, o.path, trash.files))}>{t("清空…", "Empty…")}</Button>} />]);
     const hd = l.history_deleted;
     if (hd && hd.bytes > 0) items.push([hd.bytes, <Item key={`d${l.id}`} data-testid="quick-deleted" title={t("已删除文件的历史版本", "History of deleted files")} description={`${l.name} · ${t("{n} 个文件 · 可省 {size}", "{n|one:# file|other:# files} · frees {size}", { n: hd.files, size: sizeExact(hd.bytes) })}`}
       actions={<Button variant="outline" size="sm" disabled={busy} onClick={() => ask(clearAsk(backend, l, { deleted: true }, hd.bytes, hd.files))}>{t("清除…", "Clear…")}</Button>} />]);
@@ -149,7 +157,7 @@ function Folder({ backend, s, sp, l, ask, open, toggle, onOpen }: { backend: Web
   const stored = l.current.bytes * storedShare(sp);
   if (stored + 1024 < l.current.bytes) parts.push(t("相同内容只存一份，实占 {}", "the same contents stored once: {} in all", [sizeExact(stored)]));
   const items: { label: string; run: () => unknown }[] = [];
-  if (o && ty.trash && ty.trash.files > 0) items.push({ label: t("清空回收站…", "Empty Trash…"), run: () => ask({ title: t("清空「{}」的回收站？", "Empty the Trash of “{}”?", [l.name]), text: t("回收站里的文件会永久删除，无法找回。", "The files in the Trash are deleted for good and can’t be restored."), button: t("清空", "Empty"), destructive: true, run: () => emptyTrash(backend, o.path) }) });
+  if (o && ty.trash && ty.trash.files > 0) items.push({ label: t("清空回收站…", "Empty Trash…"), run: () => ask(emptyTrashAsk(backend, l.name, o.path, ty.trash!.files)) });
   const age = l.history_age ?? {};
   for (const [d, b] of [[90, age.d90 ?? 0], [30, age.d30 ?? 0], [7, age.d7 ?? 0]] as const) if (b > 0) items.push({ label: t("清除 {} 天前的历史版本…", "Clear History Older Than {} Days…", [String(d)]), run: () => ask(clearAsk(backend, l, days(d), b, 0, d)) });
   if (l.history_deleted && l.history_deleted.bytes > 0) { const hd = l.history_deleted; items.push({ label: t("清除已删除文件的历史版本…", "Clear History of Deleted Files…"), run: () => ask(clearAsk(backend, l, { deleted: true }, hd.bytes, hd.files)) }); }
@@ -211,7 +219,7 @@ function FileList({ backend, l, root, ask, onOpen, unsupported }: { backend: Web
     if (right > 0) out.push(<Plain key="internal" glyph={<SettingsGearIcon className="size-4" />} name={t("索引和设置", "Index and settings")} line={t("Quiet 记下的置顶、评论、格式等信息", "Pins, comments, formats and similar records Quiet keeps")} right={sizeExact(right)}
       act={hist && hist.bytes > 0 ? <More danger items={[{ label: t("清除它们的历史版本…", "Clear Their History…"), run: () => ask(clearAsk(backend, l, { internal: true }, hist.bytes, hist.files)) }]} /> : null} />);
     const tr = l.types?.trash;
-    if (list === "files" && tr && tr.bytes > 0) out.push(<Plain key="trash" glyph={<BinIcon className="size-4" />} name={t("回收站", "Trash")} line={t("{n} 个文件", "{n|one:# file|other:# files}", { n: tr.files })} right={sizeExact(tr.bytes)} act={root ? <More danger items={[{ label: t("清空回收站…", "Empty Trash…"), run: () => ask({ title: t("清空「{}」的回收站？", "Empty the Trash of “{}”?", [l.name]), text: t("回收站里的文件会永久删除，无法找回。", "The files in the Trash are deleted for good and can’t be restored."), button: t("清空", "Empty"), destructive: true, run: () => emptyTrash(backend, root) }) }]} /> : null} />);
+    if (list === "files" && tr && tr.bytes > 0) out.push(<Plain key="trash" glyph={<BinIcon className="size-4" />} name={t("回收站", "Trash")} line={t("{n} 个文件", "{n|one:# file|other:# files}", { n: tr.files })} right={sizeExact(tr.bytes)} act={root ? <More danger items={[{ label: t("清空回收站…", "Empty Trash…"), run: () => ask(emptyTrashAsk(backend, l.name, root, tr.files)) }]} /> : null} />);
   }
   const shown = rows.length;
   return (
