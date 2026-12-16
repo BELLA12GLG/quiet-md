@@ -208,6 +208,7 @@ mod tests {
     /// Trailing ASCII spaces hang past `wrap_width` instead of pulling the preceding
     /// word/character onto a new line (vendor patch 0132, #764).
     #[test]
+    #[cfg(any(target_os = "macos", target_os = "linux"))] // gpui_renderer_wgpu is a dev-dependency there only
     fn trailing_spaces_hang_without_pulling_last_word() {
         use gpui::PlatformTextSystem;
         use std::{borrow::Cow, sync::Arc};
