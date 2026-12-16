@@ -5,6 +5,8 @@ import type { EditorStore } from "./store";
 import type { OutlineHooks } from "./outline";
 
 export interface EditorApi extends EditorHooks {
+  /** readOnly on the editable page: 阅读模式, which keeps the comments (a page only shown doesn't). */
+  readonly reading?: boolean;
   readonly store: EditorStore;
   readonly session: DocSession;
   readonly backend: Backend | null;

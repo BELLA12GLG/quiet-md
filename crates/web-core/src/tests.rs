@@ -783,3 +783,20 @@ fn vim_keys_through_exec() {
     s.set_typing(&json!({ "vim": false }));
     assert_eq!(ch(&mut s, "x")["vim"]["consumed"], false);
 }
+
+/// 页面设置 › 全文首行缩进 (view.rs `indent_all_paragraphs`): one undo step, the counts for its toast.
+#[test]
+fn indent_all_with_its_counts() {
+    let mut s = open("<title>T</title><p>一</p><p>二</p><h1>标题</h1><p></p>");
+    let c = s.exec(&json!({ "op": "indentAll" })).unwrap();
+    assert_eq!((c["indented"].clone(), c["paraIndents"].clone()), (json!(2), json!(2)), "{c}");
+    assert_eq!(c["blocks"].as_array().unwrap().len(), 2, "drawn again");
+    let again = s.exec(&json!({ "op": "indentAll" })).unwrap();
+    assert_eq!((again["indented"].clone(), again["paraIndents"].clone()), (json!(0), json!(2)), "所有正文段落已有首行缩进");
+    s.exec(&json!({ "op": "undo" })).unwrap();
+    assert_eq!(s.exec(&json!({ "op": "indentAll" })).unwrap()["indented"], 2, "one step undone");
+    let mut none = open("<title>T</title><h1>只有标题</h1>");
+    let c = none.exec(&json!({ "op": "indentAll" })).unwrap();
+    assert_eq!((c["indented"].clone(), c["paraIndents"].clone()), (json!(0), json!(0)), "文档中没有可缩进的正文段落");
+    assert!(none.exec(&json!({ "op": "insertText", "text": "x" })).unwrap().get("indented").is_none(), "only after indentAll");
+}

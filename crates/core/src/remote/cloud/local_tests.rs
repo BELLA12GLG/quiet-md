@@ -288,6 +288,30 @@ fn a_clash_with_no_history_here_is_a_record() {
     assert!(b.files()["周报.xml"].contains("two (PC, offline)"));
 }
 
+/// Two apps on one computer (the CLI and the app, a preview beside the installed one) with no
+/// 版本历史 here: the version that loses can't go to the history, so it isn't let go — a record,
+/// as between two computers (SY-006's corner, 12-17).
+#[test]
+fn two_apps_on_one_computer_with_no_history_keep_a_record() {
+    let cloud = Arc::new(FakeCloud::new());
+    let (a, b) = (Pc::with_id(&cloud, "sida-m5-pro", "app"), Pc::with_id(&cloud, "sida-m5-pro", "cli"));
+    a.write("周报.xml", &xml(&["one", "two"]));
+    let lib = a.on(None).library;
+    a.sync().unwrap();
+    b.on(Some(&lib));
+    b.sync().unwrap();
+    assert!(!crate::objects::recording(&b.root));
+    b.write("周报.xml", &xml(&["one", "two (cli)"]));
+    b.age("周报.xml", 60);
+    a.write("周报.xml", &xml(&["one", "two (app)"]));
+    a.sync().unwrap();
+    let (_, out) = b.sync().unwrap();
+    let f = b.files()["周报.xml"].clone();
+    let rec: Vec<String> = crate::remote::cloud::conflict::all(&b.home.data, "k").into_iter().map(|(_, c)| String::from_utf8_lossy(&c.theirs).into_owned()).collect();
+    // Neither paragraph is gone from this computer: one in the file, the other in a record.
+    assert!(f.contains("two (cli)") && rec.iter().any(|t| t.contains("two (app)")) || f.contains("two (app)") && rec.iter().any(|t| t.contains("two (cli)")), "{out:?}\n{f}\n{rec:?}");
+}
+
 /// Two apps on one computer (the installed one and a preview: the same name, ids of their own) are
 /// one person's edits one after the other: never a record, even apart for long and changing much.
 #[test]

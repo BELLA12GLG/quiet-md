@@ -29,6 +29,7 @@ import { docVars, themeType } from "./prefs";
 import { InfoLine, shownAgain, useDocInfo } from "./info";
 import { VimBadge, useModes } from "./modes";
 import { PropsPanel, addProp } from "./props";
+import { PlaceButton, markPlace } from "./place";
 import { FindBar } from "./overlays/Find";
 import { textElOf } from "./input/dom";
 import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoji";
@@ -68,6 +69,9 @@ export interface EditorProps {
 const rectOf = (r: DOMRect): Anchor => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
 
 /** A form field inside the page (a code block's name, a link field) has the focus: its caret and keys are its own. */
+/** What 阅读模式 lets through: the selection, folds, the comments. */
+const READ_OK = new Set(["select", "selectAll", "toggleFold", "beginGroup", "endGroup", "breakCoalescing", "addComment", "addPageComment",
+  "replyComment", "editReply", "deleteReply", "deleteComment", "reactComment", "solveComment"]);
 const inField = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") };
 
 /** The `n`th block in the page as the core's for_each_block walks it (a block, its children, a table's
@@ -104,6 +108,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const focusEls = useRef<HTMLElement[]>([]);
   /** Called after every redraw (the aside measures its anchors again). */
   const changed = useRef(new Set<() => void>());
+  const readOnlyRef = useRef(!!hooks?.readOnly);
   /** The session's generation this view last drew: one it didn't (another pane on the same session
    *  changed it, and the shell rendered this one again) redraws everything. */
   const drawnGen = useRef(session.generation());
@@ -245,6 +250,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   useEffect(() => remote?.(applyRemote), [remote, applyRemote]);
   const noChange = (): Change => ({ blocks: [], removed: [], structure: false, title: false, selection: session.selection(), extra: store.extra, generation: session.generation() });
   const exec = useCallback((op: Op): Change => {
+    // 阅读模式: seen, selected, folded and commented on, nothing else written (modes.rs set_read_only)
+    if (readOnlyRef.current && !READ_OK.has(op.op)) return noChange();
     // Through the input layer, which first commits what the browser typed and keeps its pending
     // marks; a block selection or a caret move goes straight to the core.
     if (ctl.current && op.op !== "select" && !store.extra) {
@@ -282,6 +289,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
   const [readingHere, setReadingHere] = useState<boolean | null>(null);
   useEffect(() => setReadingHere(null), [liveHooks.reading]);
   const reading = readingHere ?? !!liveHooks.reading;
+  readOnlyRef.current = !!hooks?.readOnly || reading;
   const api: EditorApi = useMemo(() => ({
     ...liveHooks,
     readOnly: liveHooks.readOnly || reading, reading,
@@ -542,6 +550,17 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       pageComment: () => { api.command("pageComment") },
       commentHistory: () => { api.command("commentHistory") },
       find: replace => api.openFind(!!replace && !api.readOnly),
+      // 视图 › 标记阅读位置 (place.rs)
+      markPlace: () => { if (rootRef.current) markPlace(api, rootRef.current) },
+      // 页面设置 › 全文首行缩进: the engine's indent_all_paragraphs, one undo step, its count told (view.rs)
+      indentAll: () => {
+        if (api.readOnly) return;
+        let c: Change & { indented?: number; paraIndents?: number };
+        try { c = api.exec({ op: "indentAll" } as unknown as Op) } catch { return }
+        const n = c.indented ?? 0;
+        if (n > 0) api.toast?.(t("已为 {} 段正文添加首行缩进").replace("{}", String(n)), "success");
+        else api.toast?.(t((c.paraIndents ?? 0) > 0 ? "所有正文段落已有首行缩进" : "文档中没有可缩进的正文段落"), "info");
+      },
       // the block in view, centred, the caret at its start (an object: the block selected)
       reveal: block => {
         const id = typeof block === "number" ? blockAtPlace(api, block) : Number(block);
@@ -844,7 +863,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, propsOn]);
   const modes = useModes(api, wrapRef, rootRef);
-  // 阅读模式 ⌃⌥V, 编辑模式 ⌃⌥E, and E alone while reading (modes.rs; keymap.rs ToggleRead)
+  // 阅读模式 ⌃⌥V, 编辑模式 ⌃⌥E (the shell's while the page hasn't the focus), and E alone while reading (modes.rs)
   useEffect(() => {
     if (liveHooks.readOnly) return;
     const set = (on: boolean) => {
@@ -856,11 +875,10 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
     };
     const f = (e: KeyboardEvent) => {
       const wrap = wrapRef.current, a = document.activeElement;
-      // this page's keys: its own focus, or nothing focused while it is read
-      if (!wrap || !(wrap.contains(a) || ((!a || a === document.body) && reading)) || inField()) return;
+      if (!wrap || !(wrap.contains(a) || ((!a || a === document.body) && reading)) || inField() || e.isComposing) return;
       const k = e.code === "KeyV" ? "v" : e.code === "KeyE" ? "e" : "";
       if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && k) { e.preventDefault(); e.stopPropagation(); set(k === "v") }
-      else if (reading && k === "e" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); set(false) }
+      else if (reading && k === "e" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); set(false) }
     };
     window.addEventListener("keydown", f, true);
     return () => window.removeEventListener("keydown", f, true);
@@ -910,6 +928,7 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
           <RefsList api={api} changed={changed.current} />
         </div>
         </TextMenu>
+        <PlaceButton api={api} root={rootRef.current} />
         <VimBadge vim={modes.vim} flash={modes.flash} root={rootRef.current} />
         {hover && !drag && (hover.empty
           ? <button type="button" className="q-plus" style={{ left: hover.left, top: hover.top }} aria-label={t("插入")} onMouseDown={e => e.preventDefault()} onClick={e => {

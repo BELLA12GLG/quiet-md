@@ -89,6 +89,9 @@ export interface Change {
   props?: boolean;
   /** A vim op's outcome. */
   vim?: VimOutcome;
+  /** After `indentAll`: the paragraphs it indented, and how many are indented now. */
+  indented?: number;
+  paraIndents?: number;
   selection: Selection;
   extra: Extra;
   /** Bumped on every change; the view and the save loop compare it. */
@@ -142,6 +145,10 @@ export type Op =
   | { op: "vimMode"; to: "normal" | "reset" | "insertMoved" | "postVertical" | "afterUndo" | "clamp" }
   /** Vim: what Insert typed the page's own way, for `.` and counts (`3ia<Esc>`). */
   | { op: "vimNote"; text?: string; key?: "enter" | "backspace" }
+  /** 页面设置 › 全文首行缩进: every plain paragraph indented, one undo step; `Change.indented` and
+   *  `paraIndents` say which toast (view.rs: 「已为 {n} 段正文添加首行缩进」, n 0 and paraIndents > 0
+   *  「所有正文段落已有首行缩进」, both 0 「文档中没有可缩进的正文段落」). */
+  | { op: "indentAll" }
   /** Vim's Flash: the text in view (UTF-16 ranges); `Change.vim.targets` back. */
   | { op: "vimFlash"; visible: { block: BlockId; from: number; to: number }[] }
   /** 文档属性: the front matter becomes `yaml` (made with `Engine.propsSet` and kin), one undo step. */

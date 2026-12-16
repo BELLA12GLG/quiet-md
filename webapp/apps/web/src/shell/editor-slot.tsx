@@ -50,7 +50,7 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
     // 显示引用列表 (the page's meta): the list's × asks to hide it
     refsHidden,
     hideRefs: () => askRefs(c, path, false),
-    // 阅读模式 (modes.rs, the page's meta.reading): the editor takes ⌃⌥V / ⌃⌥E and E, with its toast
+    // 阅读模式 (modes.rs, the page's meta.reading): in the page the editor takes ⌃⌥V / ⌃⌥E and E, with its toast
     reading,
     setReading: (on) => s.setReading(path, on),
     // Vim's window keys (vim.rs view_cmd): ⌃O / ⌃I, Space b, Space e, Space ?

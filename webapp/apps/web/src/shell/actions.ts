@@ -246,3 +246,10 @@ export async function download(c: ShellCtx, path: Path) {
   const a = document.createElement("a"); a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+/** 阅读模式 on or off for a page (⌃⌥V / ⌃⌥E, 视图 › 阅读模式, its E): kept in its meta, with the desktop's toast. */
+export function switchReading(c: ShellCtx, path: Path, on: boolean) {
+  if (c.store.reading(path) === on) return;
+  c.store.setReading(path, on);
+  toast.success(on ? t("已切换为阅读模式", "Switched to reading mode") : t("已切换为编辑模式", "Switched to edit mode"));
+}

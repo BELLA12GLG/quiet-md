@@ -5,7 +5,7 @@
 // browser's back walks the app's own history (store.ts). The app mounts `<Shell backend={…} />`;
 // `Editor` is L2's editor in a wrapper (EditorSlotProps), `syncPanel` L6's 同步 settings.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Toaster, TooltipProvider, cn, setLook, toast } from "@quiet/ui";
+import { Button, Toaster, TooltipProvider, cn, setLook } from "@quiet/ui";
 import { getLang, setLang, preferredLang, strings, t, useT, type Lang } from "@quiet/ui/i18n";
 import { stack } from "./fonts";
 import type { Engine } from "@quiet/core";
@@ -21,7 +21,7 @@ import { ExportMdDialog } from "./transfer";
 import { ConfirmDialog, HistoryView, InfoDialog, MoveToDialog, type Confirm } from "./overlays";
 import { ShortcutsPanel, overlayOpen } from "./shortcuts-panel";
 import { SHORTCUTS, match, type Action } from "./keys";
-import { copyMarkdown, make, routeFor } from "./actions";
+import { copyMarkdown, make, routeFor, switchReading } from "./actions";
 import { useCarry } from "./drag";
 import { Glyph } from "./glyph";
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_MIN_CONTENT } from "./prefs";
@@ -224,12 +224,7 @@ function useKeys(c: ShellCtx) {
       edit: () => reading(false),
       focus: () => ref.current.store.setView((v) => { v.focus = !v.focus; }),
     };
-    const reading = (on: boolean) => {
-      const c = ref.current, r = c.store.current();
-      if (r?.t !== "doc" || c.store.reading(r.path) === on) return;
-      c.store.setReading(r.path, on);
-      toast.success(on ? t("已切换为阅读模式", "Switched to reading mode") : t("已切换为编辑模式", "Switched to edit mode"));
-    };
+    const reading = (on: boolean) => { const r = ref.current.store.current(); if (r?.t === "doc") switchReading(ref.current, r.path, on); };
     const down = (e: KeyboardEvent) => {
       const c = ref.current;
       // ⌃⌥V / ⌃⌥E in the page: the editor's

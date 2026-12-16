@@ -103,6 +103,8 @@ pub struct Session {
     vim_on: bool,
     /// A vim op's outcome, for the next Change (`vim`).
     vim_out: Option<Value>,
+    /// 全文首行缩进's counts, for the next Change (`indented`, `paraIndents`).
+    indent_out: Option<(usize, usize)>,
     /// formatJson's outcome, for the next Change (`json`).
     json: Option<Value>,
 }
@@ -128,7 +130,7 @@ impl Session {
         let doc = parse(bytes, kind, name)?;
         let mut core = Core::new(doc.clone());
         core.markdown = kind == Kind::Md;
-        let mut s = Session { core, kind, name: name.into(), original: String::from_utf8_lossy(bytes).into(), base: doc, shadow: Shadow::default(), cjk_spacing: false, vim: Default::default(), vim_on: false, vim_out: None, json: None };
+        let mut s = Session { core, kind, name: name.into(), original: String::from_utf8_lossy(bytes).into(), base: doc, shadow: Shadow::default(), cjk_spacing: false, vim: Default::default(), vim_on: false, vim_out: None, indent_out: None, json: None };
         s.diff();
         Ok(s)
     }
@@ -224,6 +226,7 @@ impl Session {
         if let Some(n) = self.core.notice.take() { out["notice"] = n.into(); }
         if let Some(j) = self.json.take() { out["json"] = j; }
         if let Some(v) = self.vim_out.take() { out["vim"] = v; }
+        if let Some((n, all)) = self.indent_out.take() { out["indented"] = n.into(); out["paraIndents"] = all.into(); }
         out
     }
 
@@ -540,6 +543,9 @@ impl Session {
             "undo" => { self.core.undo(); if self.vim_on { self.vim.after_undo(&mut self.core) } }
             "redo" => { self.core.redo(); if self.vim_on { self.vim.after_undo(&mut self.core) } }
             "vim" | "vimMode" | "vimNote" | "vimFlash" => self.vim_op(name, op)?,
+            // 页面设置 › 全文首行缩进 (docmenu.rs IndentAll, view.rs `indent_all_paragraphs`): every plain
+            // paragraph, one undo step; the counts for its toast (indented now; how many are indented)
+            "indentAll" => { let n = self.core.indent_all_paragraphs(); self.indent_out = Some((n, self.core.para_indent_count())); }
             "beginGroup" => self.core.begin_group(),
             "endGroup" => self.core.end_group(),
             "breakCoalescing" => self.core.break_coalescing(),
