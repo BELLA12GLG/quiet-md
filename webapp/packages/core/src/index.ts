@@ -85,6 +85,10 @@ export interface Change {
   removed: BlockId[];
   structure: boolean;
   title: boolean;
+  /** The front matter changed (`props()`): the 文档属性 panel reads it again. */
+  props?: boolean;
+  /** A vim op's outcome. */
+  vim?: VimOutcome;
   selection: Selection;
   extra: Extra;
   /** Bumped on every change; the view and the save loop compare it. */
@@ -128,6 +132,20 @@ export type Op =
   | { op: "setTitle"; text: string } | { op: "setIcon"; icon: string | null }
   /** 封面: set or changed (x, y: its position, 0…1 as the desktop's `Cover`), or removed (null); one undo step. */
   | { op: "setCover"; cover: { src: string; x?: number; y?: number } | null }
+  /** Vim 编辑模式 (the desktop's src/editor/vim.rs): one key to its state machine; the outcome in
+   *  `Change.vim` (`consumed` false: not Vim's, or Vim off in `setTyping`). `named`: escape, enter,
+   *  backspace, tab, left, right, up, down. In Flash the key goes to its labels (`vim.flash`). */
+  | { op: "vim"; key: { ch?: string; named?: string; ctrl?: boolean } }
+  /** Vim: Normal (`normal`), start again (`reset`), Insert's caret moved by a click (`insertMoved`),
+   *  after the page moved the caret by rows (`postVertical`), after undo (`afterUndo`; undo and redo do it
+   *  themselves), the caret back on a character (`clamp`). */
+  | { op: "vimMode"; to: "normal" | "reset" | "insertMoved" | "postVertical" | "afterUndo" | "clamp" }
+  /** Vim: what Insert typed the page's own way, for `.` and counts (`3ia<Esc>`). */
+  | { op: "vimNote"; text?: string; key?: "enter" | "backspace" }
+  /** Vim's Flash: the text in view (UTF-16 ranges); `Change.vim.targets` back. */
+  | { op: "vimFlash"; visible: { block: BlockId; from: number; to: number }[] }
+  /** 文档属性: the front matter becomes `yaml` (made with `Engine.propsSet` and kin), one undo step. */
+  | { op: "setProps"; yaml: string }
   /** 格式化 JSON / 压缩 JSON (editor::Core `format_json_selection`): the selection, across paragraphs or table
    *  cells or in one code block; with only the caret in a code block, the whole block. The outcome: `Change.json`. */
   | { op: "formatJson"; format: "pretty" | "compact" }
@@ -186,7 +204,36 @@ export interface Typing {
   backspaceToTitle?: boolean;
   /** 中英文之间自动加空格. */
   cjkSpacing?: boolean;
+  /** Vim 编辑模式 on (Normal at once) or off (what was pending dropped, an Insert ended as one step). */
+  vim?: boolean;
+  /** 代码块自动换行: new and pasted code blocks wrap (model.rs `set_code_wrap`; every page at once). */
+  codeWrap?: boolean;
 }
+
+/** What Vim made of an op (`Change.vim`). `view`: what only the page does (rows by layout, half a page,
+ *  the find bar, `n`/`N`, Flash's targets, history, the switcher, 目录, sidebar, 快捷键); `badge` the
+ *  mode as the desktop shows it (`NORMAL · 2d`), `pending` the keys waiting. */
+export interface VimOutcome {
+  consumed: boolean;
+  changed?: boolean;
+  view: VimView | null;
+  mode: "normal" | "insert" | "visual" | "visualLine";
+  badge: string;
+  pending: string;
+  flashActive: boolean;
+  /** In Flash: ignored (not taken), stay, cancelled, refresh (send `vimFlash` again), jumped. */
+  flash?: "ignored" | "stay" | "cancelled" | "refresh" | "jumped";
+  /** After `vimFlash`: each match in view and its label. */
+  targets?: { block: BlockId; offset: number; to: number; label: string }[];
+}
+export type VimView =
+  | { t: "moveVertical"; count: number; down: boolean; extend: boolean }
+  | { t: "halfPage"; down: boolean }
+  | { t: "openFind" }
+  | { t: "findNext"; forward: boolean }
+  | { t: "startFlash" }
+  | { t: "jumpHistory"; forward: boolean }
+  | { t: "openBufferSwitcher" } | { t: "toggleCatalogue" } | { t: "toggleSidebar" } | { t: "toggleShortcuts" };
 
 export interface Copied { text: string; html: string; docxml: string }
 
@@ -212,6 +259,9 @@ export interface DocSession {
   /** The word round `offset` (double-click), UAX #29: a run of 汉字 is a word a character, so use
    *  `wordAt` from @quiet/core/segment (Intl.Segmenter) for Chinese and Japanese. */
   wordAt(block: BlockId, offset: number): [number, number] | null;
+  /** Vim's Visual selection in `block` (vim.rs `visual_range_in`: inclusive of the character under the
+   *  caret, whole lines in `V`), UTF-16; null outside Visual or with Vim off. */
+  vimVisualRange?(block: BlockId): [number, number] | null;
   /** Blocks in document order that a caret can stop in (`editor::core::units`). */
   units(): BlockId[];
   generation(): number;
@@ -233,4 +283,29 @@ export interface Engine {
   /** 代码块: highlight.rs's tokens, UTF-16 ranges; `cls` is comment, keyword, literal, string, number,
    *  builtin, type, title, tag or attr (colours from --doc-syntax-*). */
   highlight(code: string, lang: string): { from: number; to: number; cls: string }[];
+  // 文档属性 (the desktop's editor/props.rs over fdl_core::props): read the front matter (`props()`) as
+  // properties, write it back with these, then `{op:"setProps", yaml}`. Optional: an engine without them
+  // (the playground's mock) shows the panel read-only
+  /** The properties in order; a YAML the panel doesn't edit has `kind` null and its lines as `value`. */
+  propsParse?(yaml: string): Prop[];
+  /** `key` set to `value`, in its place or added last. Throws on an unknown kind. */
+  propsSet?(yaml: string, key: string, value: PropValue): string;
+  propsRemove?(yaml: string, key: string): string;
+  propsRename?(yaml: string, from: string, to: string): string;
+  /** `key` to position `to` (0 first). */
+  propsMove?(yaml: string, key: string, to: number): string;
+  /** A key not in `yaml` yet: `base`, else `base 1`, `base 2`… */
+  propsFreeKey?(yaml: string, base: string): string;
 }
+
+/** A property's value by kind (props::Value); a number as written (`4.50`), a date `YYYY-MM-DD`, a
+ *  date and time `YYYY-MM-DDTHH:MM[:SS]`. */
+export type PropValue =
+  | { kind: "text"; value: string }
+  | { kind: "list"; value: string[] }
+  | { kind: "number"; value: string }
+  | { kind: "checkbox"; value: boolean }
+  | { kind: "date"; value: string }
+  | { kind: "datetime"; value: string }
+  | { kind: null; value: string };
+export type Prop = { key: string } & PropValue;

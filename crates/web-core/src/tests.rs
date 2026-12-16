@@ -649,3 +649,116 @@ fn refs_hidden_in_the_meta() {
     again.set_refs_hidden(&id, false).unwrap();
     assert_eq!(hidden(&mut again), false);
 }
+
+/// 斜杠菜单 › 数据库: a blank table in the assets, named as the desktop's `new_table_file` names it.
+#[test]
+fn a_new_table_asset() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-table-asset");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let src = lib.new_table_asset("未命名数据库", "文本").unwrap();
+    assert!(src.starts_with(".assets/") && src.ends_with(".sqlite"), "{src}");
+    let path = dir.path().join(&src);
+    let base = fdl_core::table::sqlite::load(&path).unwrap();
+    assert_eq!(base.tables.len(), 1);
+    assert_eq!(base.tables[0].name, "未命名数据库");
+    assert!(base.tables[0].fields.iter().any(|f| f.name.starts_with("文本")));
+    // not a page of its own
+    assert!(!lib.list().as_array().unwrap().iter().any(|e| e["kind"] == "table"));
+    assert_ne!(lib.new_table_asset("未命名数据库", "文本").unwrap(), src);
+}
+
+/// 文档属性: the props functions and `setProps` (one undo step, `props` in the Change), as editor/props.rs.
+#[test]
+fn props_panel_round_trip() {
+    use crate::extras::*;
+    let yaml = "title: 周报\ntags: [a, b]\ncount: 4.50\ndone: true\nday: 2026-12-16\nat: 2026-12-16T09:30\nnested:\n  x: 1\n";
+    let p = props_parse(yaml);
+    let kinds: Vec<_> = p.as_array().unwrap().iter().map(|x| x["kind"].clone()).collect();
+    assert_eq!(kinds, vec![json!("text"), json!("list"), json!("number"), json!("checkbox"), json!("date"), json!("datetime"), Value::Null]);
+    assert_eq!(p[1]["value"], json!(["a", "b"]));
+    assert_eq!(p[2]["value"], "4.50", "as written");
+    assert_eq!(p[6]["value"], "nested:\n  x: 1");
+    let y = props_set(yaml, "done", r#"{"kind":"checkbox","value":false}"#).unwrap();
+    assert_eq!(props_parse(&y)[3]["value"], false);
+    let y = props_set(&y, "new", r#"{"kind":"list","value":["x"]}"#).unwrap();
+    assert_eq!(props_parse(&y).as_array().unwrap().last().unwrap()["key"], "new");
+    assert!(props_set(&y, "k", r#"{"kind":"nope","value":1}"#).is_err());
+    let y = props_rename(&y, "title", "名称");
+    let y = props_move(&y, "名称", 2);
+    assert_eq!(props_parse(&y)[2]["key"], "名称");
+    let y = props_remove(&y, "nested");
+    assert!(!y.contains("nested"));
+    assert_eq!(props_free_key(&y, "tags"), "tags 1");
+    assert_eq!(props_free_key(&y, "属性"), "属性");
+    // on a page: one step, drawn again in the other pane
+    let mut s = Session::open("---\ntags: [a]\n---\n# T\n\nx\n".as_bytes(), Kind::Md, "Note").unwrap();
+    s.exec(&json!({ "op": "insertText", "text": "" })).ok();
+    let before = s.props();
+    let next = props_set(before.as_deref().unwrap(), "status", r#"{"kind":"text","value":"草稿"}"#).unwrap();
+    let ch = s.exec(&json!({ "op": "setProps", "yaml": next })).unwrap();
+    assert_eq!(ch["props"], true);
+    assert!(s.serialize().contains("status: 草稿"), "{}", s.serialize());
+    assert_eq!(s.exec(&json!({ "op": "setProps", "yaml": next })).unwrap()["props"], false, "the same: nothing");
+    s.exec(&json!({ "op": "undo" })).unwrap();
+    assert_eq!(s.props(), before);
+}
+
+/// Vim 编辑模式 through exec ops (the desktop's src/editor/vim.rs): keys edit as any op does (undo,
+/// the Change), the view's commands come back, Visual and Flash in UTF-16.
+#[test]
+fn vim_keys_through_exec() {
+    let key = |s: &mut Session, k: Value| s.exec(&json!({ "op": "vim", "key": k })).unwrap();
+    let ch = |s: &mut Session, c: &str| key(s, json!({ "ch": c }));
+    let mut s = open("<title>T</title><p>一二 hello world</p><p>second line</p>");
+    let u = s.units();
+    s.exec(&json!({ "op": "select", "selection": { "anchor": { "block": u[1], "offset": 0 }, "head": { "block": u[1], "offset": 0 } } })).unwrap();
+    // off: nothing taken
+    assert_eq!(ch(&mut s, "x")["vim"]["consumed"], false);
+    assert_eq!(text(&s, u[1]), "一二 hello world");
+    s.set_typing(&json!({ "vim": true }));
+    let c = ch(&mut s, "x");
+    assert_eq!((c["vim"]["consumed"].clone(), c["vim"]["mode"].clone()), (json!(true), json!("normal")));
+    assert_eq!(c["blocks"], json!([u[1]]), "drawn again");
+    assert_eq!(text(&s, u[1]), "二 hello world");
+    // a pending operator shows in the badge; dd takes the line, one undo step
+    assert_eq!(ch(&mut s, "d")["vim"]["pending"], "d");
+    ch(&mut s, "d");
+    assert_eq!(s.roots().len(), 1, "{:?}", s.roots());
+    s.exec(&json!({ "op": "undo" })).unwrap();
+    assert_eq!(text(&s, u[1]), "二 hello world");
+    // the view's commands
+    assert_eq!(ch(&mut s, "j")["vim"]["view"], json!({ "t": "moveVertical", "count": 1, "down": true, "extend": false }));
+    assert_eq!(ch(&mut s, "/")["vim"]["view"]["t"], "openFind");
+    assert_eq!(key(&mut s, json!({ "ch": "d", "ctrl": true }))["vim"]["view"]["t"], "halfPage");
+    // Insert, typed text noted for `.`, Esc back
+    s.exec(&json!({ "op": "select", "selection": { "anchor": { "block": u[2], "offset": 0 }, "head": { "block": u[2], "offset": 0 } } })).unwrap();
+    assert_eq!(ch(&mut s, "i")["vim"]["mode"], "insert");
+    s.exec(&json!({ "op": "insertText", "text": "ab" })).unwrap();
+    s.exec(&json!({ "op": "vimNote", "text": "ab" })).unwrap();
+    assert_eq!(key(&mut s, json!({ "named": "escape" }))["vim"]["mode"], "normal");
+    assert_eq!(text(&s, u[2]), "absecond line");
+    ch(&mut s, ".");
+    assert_eq!(text(&s, u[2]), "aabbsecond line", "`.` types it again before the caret");
+    // Visual: its part of the block in UTF-16 (after the CJK)
+    s.exec(&json!({ "op": "select", "selection": { "anchor": { "block": u[1], "offset": 2 }, "head": { "block": u[1], "offset": 2 } } })).unwrap();
+    s.exec(&json!({ "op": "vimMode", "to": "clamp" })).unwrap();
+    assert_eq!(ch(&mut s, "v")["vim"]["mode"], "visual");
+    ch(&mut s, "e");
+    assert_eq!(s.vim_visual_range(u[1]), json!([2, 7]));
+    key(&mut s, json!({ "named": "escape" }));
+    assert_eq!(s.vim_visual_range(u[1]), Value::Null);
+    // Flash: `s`, a letter, the targets in view, a label jumps
+    assert_eq!(ch(&mut s, "s")["vim"]["view"]["t"], "startFlash");
+    let r = ch(&mut s, "w");
+    assert_eq!(r["vim"]["flash"], "refresh");
+    let f = s.exec(&json!({ "op": "vimFlash", "visible": [{ "block": u[1], "from": 0, "to": 14 }, { "block": u[2], "from": 0, "to": 15 }] })).unwrap();
+    let targets = f["vim"]["targets"].as_array().unwrap().clone();
+    assert!(targets.iter().any(|t| t["block"] == u[1] && t["offset"] == 8), "{targets:?}");
+    let t = targets.iter().find(|t| t["block"] == u[1] && t["offset"] == 8).unwrap();
+    let j = ch(&mut s, t["label"].as_str().unwrap());
+    assert_eq!(j["vim"]["flash"], "jumped");
+    assert_eq!(s.selection()["head"], json!({ "block": u[1], "offset": 8 }));
+    // off again: reset, nothing taken
+    s.set_typing(&json!({ "vim": false }));
+    assert_eq!(ch(&mut s, "x")["vim"]["consumed"], false);
+}

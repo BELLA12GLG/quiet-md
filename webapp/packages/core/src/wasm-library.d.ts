@@ -29,6 +29,7 @@ export class Library {
     list(): string;
     moveAcross(to: Library, id: string, parent: string, before: string): void;
     moveTo(id: string, parent: string, before: string): void;
+    newTableAsset(name: string, column: string): string;
     openDoc(id: string): string;
     /**
      * The library at `root` in the in-memory file system; `settings`: where the app's settings live there.
@@ -138,6 +139,7 @@ export interface InitOutput {
     readonly library_listTrash: (a: number, b: number) => void;
     readonly library_moveAcross: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly library_moveTo: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly library_newTableAsset: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_open: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_openDoc: (a: number, b: number, c: number, d: number) => void;
     readonly library_purge: (a: number, b: number, c: number, d: number) => void;
