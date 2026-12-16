@@ -39,6 +39,17 @@ export function activeMarks(api: EditorApi): Set<string> {
 }
 
 const BAR_H = 40;
+// narrower than the bar (a phone): it scrolls inside the 8 kept each side, and the side hiding buttons fades
+function fade(el: HTMLElement) {
+  const l = el.scrollLeft > 1, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+  el.toggleAttribute("data-more-l", l); el.toggleAttribute("data-more-r", r);
+}
+const edges = (el: HTMLDivElement | null) => {
+  if (!el) return;
+  fade(el);
+  const ro = new ResizeObserver(() => fade(el)); ro.observe(el);
+  return () => ro.disconnect();
+};
 const kb = (mac: string, pc: string) => (isMac ? mac : pc);
 
 export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRect[]; onLink: () => void }) {
@@ -72,7 +83,7 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
     <>
       <AnchoredPopover open={!!rect} rect={rect} side="top" align="center" sideOffset={5} padded={false} {...lookOf(api.dark, api.look)}
         className={`${lookOf(api.dark, api.look).className} q-format-bar w-auto p-0 bg-transparent shadow-none overflow-visible`}>
-        <div className="q-toolbar" role="toolbar" style={{ height: BAR_H }}>
+        <div className="q-toolbar" role="toolbar" style={{ height: BAR_H }}><div className="q-toolbar-row" ref={edges} onScroll={e => fade(e.currentTarget)}>
           {b && <>
             <ToolButton label={t("转换为")} width={44} onClick={e => open("turn", e)} pressed={menu === "turn"}><Icon name={ki} size={16} color={kc} /><Icon name="chevron-down" size={12} style={{ opacity: 0.6 }} /></ToolButton>
             {!api.markdown && <><ToolSep />
@@ -95,7 +106,7 @@ export function FormatBar({ api, rects, onLink }: { api: EditorApi; rects: DOMRe
           {registry.formatTools().length
             ? registry.formatTools().map((C, i) => <C key={i} editor={api} />)
             : <ToolButton icon="comment" label={t("评论")} onClick={() => comment(api, {})} />}
-        </div>
+        </div></div>
       </AnchoredPopover>
       {menu && menuAnchor && (
         <Popover anchor={menuAnchor} onClose={shut} width={menu === "turn" ? 224 : menu === "color" ? 230 : 200} dark={api.dark} look={api.look}>
