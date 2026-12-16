@@ -4,7 +4,8 @@
    before the tokens are in. Excalidraw's own chrome is restyled in excalidraw.css. */
 @import "./icons.gen.css";
 
-.qb-icon { display: inline-block; flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--qb-i) center / contain no-repeat; mask: var(--qb-i) center / contain no-repeat; }
+/* the board's glyphs as masks (named apart from @quiet/blocks' inline-SVG .qb-icon, which this used to paint over) */
+.qb-board-icon { display: inline-block; flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--qb-i) center / contain no-repeat; mask: var(--qb-i) center / contain no-repeat; }
 
 /* the block: rounded 8, a 1px line_border edge, the canvas colour inside (board.rs board_block) */
 .qb-block { position: relative; width: 100%; border-radius: 8px; border: 1px solid var(--q-line-border, #dee0e3); overflow: hidden; background: #fff; user-select: none; -webkit-user-select: none; cursor: default; }
