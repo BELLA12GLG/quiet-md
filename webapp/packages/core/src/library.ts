@@ -22,6 +22,10 @@ export interface LibEntry {
   refsHidden: boolean;
   /** 阅读模式 kept for this page (its meta's `reading`). */
   reading: boolean;
+  /** 置顶's own order (`pins::cmp`): its fractional key (`Meta::pin_order`), null for a pin placed by when. */
+  pinOrder: string | null;
+  /** When it was pinned (ms; 0: not known), ordering the pins without a key: newest first, then `modified`, then id. */
+  pinnedAt: number;
   /** Its 文档信息 row's settings (meta `info`). */
   infoRow: InfoRow;
   /** Milliseconds since 1970, as every time here. */
@@ -128,6 +132,16 @@ export class Library {
    *  pictures and attachments they use. */
   moveAcross(to: Library, id: DocId, parent: DocId | null, before?: DocId | null): void { this.lib.moveAcross(to.lib, id, parent ?? "", before ?? "") }
   pin(id: DocId, on: boolean): void { this.lib.setPinned(id, on) }
+  /** A pin's place in 置顶 (pin_drag.rs: `set_pin(id, Some(Some(key)))`), pinning it if it was not. */
+  setPinKey(id: DocId, key: string): void { this.lib.setPinKey(id, key) }
+  /** The keys to write for 置顶 in the order wanted (`pins::keys_for`): `order` is every top-level folder's
+   *  pins together, `[id, pinOrder]` in the order wanted (the ids opaque: 「root#id」 is fine); back,
+   *  `[id, key]` for each that changes, to write with `setPinKey` in its own library. */
+  static pinKeysFor(order: [string, string | null][]): [string, string][] { return JSON.parse(w.Library.pinKeysFor(JSON.stringify(order))) }
+  /** The key that puts a new pin on top of 置顶 (`pins::top_key`, app.rs `toggle_pin`): `keys`, every pin's
+   *  `pinOrder` in 置顶's order. Pin with `setPinKey(id, pinTopKey(…))`, as the desktop does. */
+  static pinTopKey(keys: (string | null)[]): string { return w.Library.pinTopKey(JSON.stringify(keys)) }
+
   /** 显示引用列表 off (the list's ×) or on again, kept in the page's meta and synced, as the desktop. */
   setRefsHidden(id: DocId, hidden: boolean): void { this.lib.setRefsHidden(id, hidden) }
   /** 阅读模式 on or off, kept in the page's meta and synced, as the desktop's `Meta::reading`. */

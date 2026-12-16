@@ -224,6 +224,27 @@ console.log("library: reorder / move across top-level folders / saveVersion / un
   console.log("library: duplicate / templates pass");
 }
 
+// 置顶's order in the library (pins.rs): keys across top-level folders, written each in its own
+{
+  const p1 = Library.open("/pins1"), p2 = Library.open("/pins2");
+  const a = p1.create("doc", "甲"), b = p2.create("doc", "乙");
+  p1.pin(a, true);
+  const ea = p1.list().find((e) => e.id === a);
+  assert.equal(ea.pinOrder, null);
+  assert.ok(ea.pinnedAt > 1.7e12, "ms");
+  const top = Library.pinTopKey([null]);
+  p2.setPinKey(b, top);
+  assert.equal(p2.list().find((e) => e.id === b).pinOrder, top);
+  const w = Library.pinKeysFor([[`/pins1#${a}`, null], [`/pins2#${b}`, top]]);
+  assert.equal(w.length, 1);
+  assert.equal(w[0][0], `/pins1#${a}`);
+  assert.ok(w[0][1] < top);
+  p1.setPinKey(a, w[0][1]);
+  assert.equal(p1.list().find((e) => e.id === a).pinOrder, w[0][1]);
+  assert.ok(Library.pinTopKey([w[0][1], top]) < w[0][1], "a new pin on top");
+  console.log("library: pin order pass");
+}
+
 // 斜杠菜单 › 数据库: a blank table in the assets, not a page
 {
   const t = Library.open("/tableasset");

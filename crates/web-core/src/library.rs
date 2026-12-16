@@ -37,6 +37,9 @@ impl Library {
             "refsHidden": e.meta.refs_hidden,
             // 阅读模式 kept for this page (its meta, synced: the desktop's `Meta::reading`)
             "reading": e.meta.reading,
+            // 置顶's own order (`pins::cmp`): its fractional key (`Meta::pin_order`; null: placed by when), and
+            // when it was pinned (ms, as `Meta::pinned_at` already is), for the pins without a key
+            "pinOrder": e.meta.pin_order, "pinnedAt": e.meta.pinned_at,
             // 文档信息 row under the title (`store::InfoRow`, its meta, synced): hidden, or which times it shows
             "infoRow": info_row(&e.meta.info),
         })
@@ -196,6 +199,25 @@ impl Library {
     pub fn rename(&mut self, id: &str, title: &str) -> Result<(), String> { self.store.rename(id, title).map(|_| ()).map_err(err) }
     pub fn set_parent(&mut self, id: &str, parent: Option<&str>) -> Result<(), String> { self.store.set_parent(id, parent).map(|_| ()).map_err(err) }
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.set_pinned(id, on).map_err(err) }
+    /// A pin's place in 置顶 (pin_drag.rs: `Store::set_pin(id, Some(Some(key)))`), pinning it if it was not.
+    pub fn set_pin_key(&mut self, id: &str, key: &str) -> Result<(), String> { self.store.set_pin(id, Some(Some(key.to_string()))).map_err(err) }
+
+    /// The keys to write for 置顶 in the order wanted (`pins::keys_for`): `order`, `[[id, key | null], …]`,
+    /// every top-level folder's pins together (the ids opaque); `[[id, key], …]` for each that changes.
+    pub fn pin_keys_for(order: &Value) -> Result<Value, String> {
+        let v: Vec<(String, Option<String>)> = serde_json::from_value(order.clone()).map_err(|e| e.to_string())?;
+        let order: Vec<(&str, Option<&str>)> = v.iter().map(|(i, k)| (i.as_str(), k.as_deref())).collect();
+        Ok(json!(fdl_core::pins::keys_for(&order)))
+    }
+
+    /// The key that puts a new pin on top of 置顶 (`pins::top_key`, app.rs `toggle_pin`): `keys`, the pins'
+    /// `pinOrder` in 置顶's order (nulls too), the first valid one the key goes before.
+    pub fn pin_top_key(keys: &[Option<String>]) -> String {
+        use fdl_core::board::fractional_index::{generate_key_between, validate_order_key};
+        let first = keys.iter().flatten().find(|k| validate_order_key(k).is_ok()).map(String::as_str);
+        generate_key_between(None, first).or_else(|_| generate_key_between(None, None)).unwrap_or_else(|_| "a0".into())
+    }
+
     /// 显示引用列表 / its ×: the page's `refs_hidden`, in its meta as the desktop's app.rs `set_refs_hidden` keeps it.
     pub fn set_refs_hidden(&mut self, id: &str, hidden: bool) -> Result<(), String> { self.store.update_meta(id, |m| m.refs_hidden = hidden).map_err(err) }
     /// 文档信息 (docinfo.rs `open_doc_info`): when it was made (its front matter's date first, as the row under

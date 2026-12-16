@@ -42,6 +42,14 @@ export class Library {
      * The library at `root` in the in-memory file system; `settings`: where the app's settings live there.
      */
     static open(root: string, settings: string): Library;
+    /**
+     * `order`: JSON `[[id, key | null], …]`; JSON `[[id, key], …]` back.
+     */
+    static pinKeysFor(order: string): string;
+    /**
+     * `keys`: JSON `[key | null, …]`, the pins' in 置顶's order.
+     */
+    static pinTopKey(keys: string): string;
     purge(id: string): void;
     rename(id: string, title: string): void;
     restoreVersion(id: string, name: string): string;
@@ -54,6 +62,7 @@ export class Library {
     setInfoRow(id: string, hidden: boolean, created: boolean, modified: boolean): void;
     setKeepsHistory(on: boolean): void;
     setParent(id: string, parent: string): void;
+    setPinKey(id: string, key: string): void;
     setPinned(id: string, on: boolean): void;
     setReading(id: string, on: boolean): void;
     setRefsHidden(id: string, hidden: boolean): void;
@@ -161,6 +170,8 @@ export interface InitOutput {
     readonly library_newTableAsset: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_open: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_openDoc: (a: number, b: number, c: number, d: number) => void;
+    readonly library_pinKeysFor: (a: number, b: number, c: number) => void;
+    readonly library_pinTopKey: (a: number, b: number, c: number) => void;
     readonly library_purge: (a: number, b: number, c: number, d: number) => void;
     readonly library_rename: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_restore: (a: number, b: number, c: number, d: number) => void;
@@ -173,6 +184,7 @@ export interface InitOutput {
     readonly library_setInfoRow: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly library_setKeepsHistory: (a: number, b: number, c: number) => void;
     readonly library_setParent: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly library_setPinKey: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_setPinned: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_setReading: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_setRefsHidden: (a: number, b: number, c: number, d: number, e: number) => void;
