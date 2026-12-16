@@ -494,6 +494,39 @@ test.describe('编辑器各类 block (BK)', () => {
     await expect(page.locator('.q-reminder, .q-obj').first()).toBeVisible();
   });
 
+  test('BK-053 颜色面板：自定义颜色、最近使用与我的配色（存在这台设备的偏好里，刷新后仍在）', async ({ page }) => {
+    await openApp(page);
+    await newBlankDoc(page, '自定义颜色');
+    await page.keyboard.type('彩色文字');
+    const openColors = async () => {
+      // a second ⌘A selects the block (no format bar): from a caret in the words
+      await page.locator('.q-root .q-blocks .q-text').first().click();
+      await page.keyboard.press(`${MOD}+a`);
+      await page.waitForTimeout(300);
+      await page.getByRole('button', { name: '颜色', exact: true }).first().click();
+      await page.waitForTimeout(250);
+    };
+    // 自定义 (overlays.rs custom_colors): + opens the grid and a hex field; #37f is #3377ff
+    await openColors();
+    await page.getByTestId('color-custom-text').getByRole('button', { name: '自定义' }).click();
+    await page.locator('.q-custom-hex input').fill('#37f');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.q-root .q-blocks [style*="color"]').first()).toBeVisible();
+    // 最近使用 has it, and 我的配色 shows (a colour applied): + keeps the pair
+    await openColors();
+    await expect(page.getByTestId('color-custom-text').getByRole('button', { name: '#3377ff' })).toBeVisible();
+    await page.getByTestId('color-presets').getByRole('button', { name: '保存当前配色' }).click();
+    await expect(page.getByTestId('color-presets').locator('.q-preset')).toHaveCount(1);
+    // kept with this device's preferences, not the page: there after a reload
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(800);
+    await page.reload();
+    await page.locator('.q-root').first().waitFor();
+    await openColors();
+    await expect(page.getByTestId('color-custom-text').getByRole('button', { name: '#3377ff' })).toBeVisible();
+    await expect(page.getByTestId('color-presets').locator('.q-preset')).toHaveCount(1);
+  });
+
   test('BK-040 按钮块：通过斜杠菜单插入并编辑文字、颜色与动作', async ({ page }) => {
     await openApp(page);
     await newBlankDoc(page, '按钮块测试');

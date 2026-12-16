@@ -97,7 +97,7 @@ await check("BK-007", "浮动工具栏：文字颜色、高亮背景、恢复默
   const p = P(await page());
   await type(p, "彩色文字"); await key(p, "Shift+Home"); await p.waitForSelector(".q-toolbar");
   await p.getByRole("button", { name: "颜色" }).click(); await p.locator(".q-swatch[title=红色]").first().click();
-  await p.getByRole("button", { name: "颜色" }).click(); await p.locator(".q-swatches").nth(1).locator(".q-swatch[title=黄色]").first().click();
+  await p.getByRole("button", { name: "颜色" }).click(); await p.getByTestId("color-bg").locator(".q-swatch[title=黄色]").first().click();
   await has(p, `text-color="red"`); await has(p, `background-color="light-yellow"`);
   await p.getByRole("button", { name: "颜色" }).click(); await p.getByText("恢复默认").click();
   await has(p, "<p>彩色文字</p>");

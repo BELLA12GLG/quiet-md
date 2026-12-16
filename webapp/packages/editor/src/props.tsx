@@ -12,7 +12,7 @@ import { t } from "./strings";
 import { readProps, type Kind, type Prop } from "./props-read";
 
 /** The engine's props:: functions, as the shell hands them over (EditorHooks.engine). */
-export type PropsEngine = Pick<Engine, "propsParse" | "propsSet" | "propsRemove" | "propsRename" | "propsMove" | "propsFreeKey">;
+export type PropsEngine = Pick<Engine, "propsParse" | "propsSet" | "propsRemove" | "propsRename" | "propsMove" | "propsFreeKey" | "colorPalette" | "customColor">;
 
 /** The data table's glyph for the same kind of field (props.rs Kind::glyph). */
 const GLYPH: Record<string, string> = { text: "type", list: "list", number: "list-ordered", checkbox: "todo-check", date: "alarm-clock", datetime: "alarm-clock" };

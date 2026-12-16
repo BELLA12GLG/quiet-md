@@ -7,7 +7,7 @@ import { TITLE } from "@quiet/core";
 import type { EditorApi } from "./api";
 import { t } from "./strings";
 import { formatJsonSelection } from "./json";
-import { applyColor, lastColors } from "./colors";
+import { applyColor, colorPresets, lastColors } from "./colors";
 import { insertReminder, insertTable } from "./overlays/actions";
 import { BLOCK_SEL, inTableCell, textEl } from "./positions";
 
@@ -287,7 +287,7 @@ export function handleKey(e: KeyboardEvent, ctx: KeyCtx): boolean {
   }
   // ⌘⌥1–9: headings (toggle back to text)
   const preset = /^Ctrl-Alt-([1-8])$/.exec(k);
-  if (preset && isMac) { const c = api.colorPresets?.()[+preset[1]! - 1]; if (c && head !== TITLE && !inCode) applyColor(api, c.text, c.bg); return true }
+  if (preset && isMac) { const c = colorPresets(api)[+preset[1]! - 1]; if (c && head !== TITLE && !inCode) applyColor(api, c.text, c.bg); return true }
   const h = /^Mod-Alt-([1-9])$/.exec(k);
   if (h) { toggleTurn(api, "heading", +h[1]!); return true }
   // Windows / Linux move-block keys are Ctrl+Shift+↑/↓, which keyName calls Mod-Shift-Arrow…

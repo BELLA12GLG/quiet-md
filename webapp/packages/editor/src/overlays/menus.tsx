@@ -4,9 +4,11 @@ import type { BlockId, Op, RenderBlock } from "@quiet/core";
 import type { EditorApi } from "../api";
 import { DrillIn, Icon, MenuItem, MenuLabel, MenuSep, Popover, type Anchor, type HangOn } from "../ui";
 import { t } from "../strings";
-import { applyColor } from "../colors";
+import { CUSTOM_GRID, anyColorYet, applyColor, colorPresets, customColor, lastColors, limits, recentColors, rememberColor, setColorPresets } from "../colors";
+import { isMac } from "../keymap";
+import { Button } from "@quiet/ui";
 import { ALIGNS, HUES, mdOk, SLASH_BASIC, SLASH_GROUPS, TURN_INTO, type Action } from "./actions";
-import { kindIcon } from "../blocks";
+import { kindIcon, markBg, textColor } from "../blocks";
 import { registry } from "../registry";
 
 const TEXTUAL = new Set(["text", "heading", "bullet", "ordered", "todo"]);
@@ -62,26 +64,86 @@ function Sub({ label, icon, children }: { label: string; icon: string; children:
 const HUE_NAME: Record<string, string> = { gray: "灰色", red: "红色", orange: "橙色", yellow: "黄色", green: "绿色", blue: "蓝色", purple: "紫色" };
 
 export function ColorPanel({ api, onDone }: { api: EditorApi; onDone: () => void }) {
-  const sw = (key: string, style: React.CSSProperties, run: () => void, title: string) => (
-    <button key={key} type="button" className="q-swatch" title={title} aria-label={title} style={style} onMouseDown={e => e.preventDefault()} onClick={() => { run(); onDone() }}>A</button>
+  // 自定义's picker open under a row (text or fill), and drawn again as the lists change
+  const [pick, setPick] = useState<"text" | "bg" | null>(null);
+  const [, redraw] = useState(0);
+  const sw = (key: string, style: React.CSSProperties, run: () => void, title: string, children: ReactNode = "A") => (
+    <button key={key} type="button" className="q-swatch" title={title} aria-label={title} style={style} onMouseDown={e => e.preventDefault()} onClick={() => { run(); onDone() }}>{children}</button>
   );
+  const custom = (bg: boolean, hex: string) => { rememberColor(api, hex); applyColor(api, bg ? undefined : hex, bg ? hex : undefined) };
+  /** 自定义 (#606): the colours of one's own used last, then + opening the grid and a hex field. */
+  const customRow = (bg: boolean) => {
+    const slots = limits(api).recent, recent = recentColors(api).slice(0, slots - 1);
+    const open = pick === (bg ? "bg" : "text");
+    return <>
+      <div className="q-swatches" data-testid={bg ? "color-custom-bg" : "color-custom-text"}>
+        {recent.map(h => sw(`${bg ? "cb" : "ct"}-${h}`, bg ? { background: h, color: "transparent" } : { color: h }, () => custom(bg, h), h))}
+        <button type="button" className="q-swatch q-swatch-add" data-on={open || undefined} aria-label={t("自定义")} title={t("自定义")} onMouseDown={e => e.preventDefault()}
+          onClick={() => setPick(open ? null : bg ? "bg" : "text")}><Icon name="plus" size={14} /></button>
+      </div>
+      {open && <CustomPicker api={api} onPick={h => { custom(bg, h); onDone() }} />}
+    </>;
+  };
+  /** 我的配色: the pairs kept, each an A as it would show (⌃⌥ and its number put it on; × on hover lets it
+   *  go), then + keeping the colours last applied. */
+  const mine = () => {
+    const kept = colorPresets(api), slots = limits(api).presets, last = lastColors(api);
+    const can = kept.length < slots && !kept.some(p => p.text === last.text && p.bg === last.bg) && (last.text != null || last.bg != null);
+    return <div className="q-swatches" data-testid="color-presets">
+      {kept.slice(0, slots).map((p, i) => (
+        <span key={i} className="q-preset">
+          {sw(`mc-${i}`, { color: p.text ? textColor(p.text) : "var(--q-text)", background: p.bg ? markBg(p.bg) : undefined }, () => applyColor(api, p.text, p.bg), `${t("我的配色")} ${isMac ? "⌃⌥" : "Ctrl+Alt+"}${i + 1}`)}
+          <button type="button" className="q-preset-x" aria-label={t("删除")} onMouseDown={e => e.preventDefault()}
+            onClick={e => { e.stopPropagation(); setColorPresets(api, kept.filter((_, j) => j !== i)); redraw(n => n + 1) }}><Icon name="x" size={10} /></button>
+        </span>
+      ))}
+      {kept.length < slots && <button type="button" className="q-swatch q-swatch-add" disabled={!can} aria-label={t("保存当前配色")} title={t("保存当前配色")} onMouseDown={e => e.preventDefault()}
+        onClick={() => { setColorPresets(api, [...kept, { text: last.text, bg: last.bg }]); redraw(n => n + 1) }}><Icon name="plus" size={14} /></button>}
+    </div>;
+  };
   return (
     <div className="q-colors">
       <MenuLabel>{t("字体颜色")}</MenuLabel>
-      <div className="q-swatches">
+      <div className="q-swatches" data-testid="color-text">
         {sw("c-none", { color: "var(--q-text)" }, () => applyColor(api, null, undefined), t("默认"))}
         {HUES.map(h => sw(`c-${h}`, { color: `var(--q-c-${h})` }, () => applyColor(api, h, undefined), t(HUE_NAME[h]!)))}
       </div>
+      {customRow(false)}
       <MenuLabel>{t("背景颜色")}</MenuLabel>
-      <div className="q-swatches">
+      <div className="q-swatches" data-testid="color-bg">
         {sw("b-none", { background: "transparent", boxShadow: "inset 0 0 0 1px var(--q-line-border)" }, () => applyColor(api, undefined, null), t("默认"))}
         {HUES.map(h => sw(`b-${h}`, { background: `var(--q-h-${h})`, color: "transparent" }, () => applyColor(api, undefined, `light-${h}`), t(HUE_NAME[h]!)))}
         <span />
         {HUES.map(h => sw(`B-${h}`, { background: `var(--q-H-${h})`, color: "transparent" }, () => applyColor(api, undefined, h), t(HUE_NAME[h]!)))}
       </div>
+      {customRow(true)}
+      {anyColorYet(api) && <><MenuLabel>{t("我的配色")}</MenuLabel>{mine()}</>}
       <button type="button" className="q-reset" onMouseDown={e => e.preventDefault()} onClick={() => { applyColor(api, null, null); onDone() }}>{t("恢复默认")}</button>
     </div>
   );
+}
+
+/** 自定义's picker (overlays.rs custom_colors, open): twelve hues at five lightnesses and the greys, then a hex
+ *  field (#3370ff, 3370FF, #37f) with its preview and 确定. */
+function CustomPicker({ api, onPick }: { api: EditorApi; onPick: (hex: string) => void }) {
+  const [text, setText] = useState("");
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { ref.current?.focus() }, []);
+  const hex = text.trim() ? customColor(api, text) : null;
+  const ok = () => { if (hex) onPick(hex) };
+  return <div className="q-custom">
+    <div className="q-custom-grid">
+      {CUSTOM_GRID.flat().map((h, i) => <button key={i} type="button" className="q-custom-cell" style={{ background: h }} title={h} aria-label={h} onMouseDown={e => e.preventDefault()} onClick={() => onPick(h)} />)}
+    </div>
+    <div className="q-custom-field">
+      <label className="q-custom-hex" data-invalid={(!!text.trim() && !hex) || undefined}>
+        <span className="q-custom-preview" style={{ background: hex ?? "transparent" }} />
+        <input ref={ref} value={text} placeholder="#3370ff" spellCheck={false} onChange={e => setText(e.target.value)}
+          onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); ok() } }} />
+      </label>
+      <Button variant="outline" size="sm" disabled={!hex} onMouseDown={e => e.preventDefault()} onClick={ok}>{t("确定")}</Button>
+    </div>
+  </div>;
 }
 
 /** The menu a block's handle opens (overlays.rs:898-1045). */
