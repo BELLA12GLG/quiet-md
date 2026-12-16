@@ -98,7 +98,7 @@ function PaneView({ pane, paneFirst, strip }: { pane: Pane; paneFirst: boolean; 
 function RouteView({ r, paneFirst, paneId }: { r: Route; paneFirst: boolean; paneId: string }) {
   switch (r.t) {
     case "folder": return <FolderPage path={r.path} paneFirst={paneFirst} />;
-    case "doc": return <DocView path={r.path} block={r.block} paneFirst={paneFirst} paneId={paneId} />;
+    case "doc": return <DocView path={r.path} block={r.block} hit={r.hit} paneFirst={paneFirst} paneId={paneId} />;
     case "settings": return <SettingsView page={r.page} paneFirst={paneFirst} />;
     case "trash": return <TrashPage root={r.root} paneFirst={paneFirst} />;
     case "comments": return <CommentsPage root={r.root} paneFirst={paneFirst} />;

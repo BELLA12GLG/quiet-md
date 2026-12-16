@@ -4,7 +4,7 @@
 // kept past a reload. Paths are `<root>#<id>` as the browser backend's (L6) are; what the contract
 // lacks yet (trash, versions restored, the manual order, a folder's 正文) is here as `ShellBackend`'s
 // optional calls (shell/backend.ts).
-import type { Entry, Opened, Path, Root, SyncState, Version } from "@quiet/backend";
+import type { Entry, Opened, Path, Root, SearchHit, SearchOptions, SyncState, TagLine, Version } from "@quiet/backend";
 import { Library, loadLibrary, type LibEntry } from "@quiet/core/library";
 import type { ShellBackend, ShellEntry, Trashed } from "../backend";
 import { t } from "@quiet/ui/i18n";
@@ -58,7 +58,7 @@ export class MemoryBackend implements ShellBackend {
   private find(root: string, id: string) { const e = this.lib(root).list().find((x) => x.id === id); if (!e) throw new Error(`no page ${id}`); return e; }
   private entry(root: string, e: LibEntry): ShellEntry {
     return { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, icon: e.icon, gen: e.modified,
-      order: e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path };
+      order: e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path, folderPinned: e.folderPinned };
   }
   private emit(paths: Path[]) { queueMicrotask(() => { for (const f of this.changes) f(paths); }); }
 
@@ -138,11 +138,19 @@ export class MemoryBackend implements ShellBackend {
     Library.write(`${root}/.assets/${name}`, bytes);
     return `.assets/${name}`;
   }
-  async search(query: string, limit = 50) {
-    const out: { path: Path; title: string; snippet: string; icon: string | null; in: string }[] = [];
-    for (const [root, l] of this.libs) for (const h of l.lib.search(query, limit)) out.push({ path: pathOf(root, h.id), title: h.title, icon: h.icon, snippet: h.snippet, in: h.in });
-    return out.slice(0, limit);
+  // as backend-web's worker: the property names of all, the title hits of all, then the body hits
+  async search(query: string, limit = 50, options: SearchOptions = {}): Promise<SearchHit[]> {
+    const libs = [...this.libs].map(([root, l]) => [root, l.lib] as const);
+    const propKeys = [...new Set(libs.flatMap(([, l]) => l.propKeys()))];
+    const all = libs.flatMap(([root, l]) => l.search(query, limit, { ...options, propKeys }).map(({ id, icon: _, ...h }) => ({ ...h, path: pathOf(root, id) })));
+    return [...all.filter((h) => h.in === "title"), ...all.filter((h) => h.in !== "title")].slice(0, limit);
   }
+  async tagLine(raw: string): Promise<TagLine | null> {
+    const line = Library.tagLine([...this.libs.values()].flatMap((l) => l.lib.pageTags()), raw);
+    return line && { ...line, prefix: Library.tagPrefix(raw) };
+  }
+  async pickTag(raw: string, tag: string) { return Library.pickTag(raw, tag); }
+  async setFolderPinned(path: Path, on: boolean) { const { root, id } = split(path); this.lib(root).setFolderPinned(id!, on); this.emit([root]); }
   async versions(path: Path): Promise<Version[]> { const { root, id } = split(path); return this.lib(root).versions(id!).map((v) => ({ id: v.name, at: v.ms, device: v.label ?? "", size: v.size })); }
   async saveVersion(path: Path): Promise<boolean> { const { root, id } = split(path); return this.lib(root).saveVersion(id!); }
   async version(path: Path, name: string): Promise<Opened> { const { root, id } = split(path); return { bytes: new TextEncoder().encode(this.lib(root).version(id!, name)), gen: 0, kind: "xml" }; }

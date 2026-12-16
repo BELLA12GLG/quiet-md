@@ -3,7 +3,7 @@
 // the one picked in the page's place, 显示改动 against the one before it, 返回当前 / 恢复到此版本).
 import { loc } from "./text";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+import { ActionSheet, ActionSheetCancel, ActionSheetContent, ActionSheetGroup, ActionSheetHeader, ActionSheetItem, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
   Button, Checkbox, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Segmented, Spinner, Switch, cn, toast } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Path, Version } from "@quiet/backend";
@@ -32,23 +32,15 @@ export function ConfirmDialog({ ask, close }: { ask: Confirm | null; close(): vo
   // over the red action, 取消 apart below it, both clear of the home indicator; a tap beside them cancels
   const narrow = useCtx().ui.narrow;
   if (ask && narrow && ask.destructive && ask.noAsk === undefined && !ask.field) return (
-    <AlertDialog open onOpenChange={(v) => !v && close()}>
-      <AlertDialogContent data-testid="confirm" data-sheet="" initialFocus={cancel}
-        className="inset-0 top-0 left-0 flex max-h-none max-w-none translate-x-0 translate-y-0 flex-col justify-end gap-2 rounded-none bg-transparent p-2 pb-[max(8px,env(safe-area-inset-bottom))] shadow-none data-open:zoom-in-100 data-open:slide-in-from-bottom-4 sm:max-w-none"
-        onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-        <div className="flex flex-col overflow-hidden rounded-[calc(var(--radius)+2px)] bg-popover">
-          <div className="flex flex-col items-center gap-1 px-4 py-3.5 text-center text-[13px] text-muted-foreground">
-            <AlertDialogTitle className="text-[13px] font-semibold text-muted-foreground">{ask.title}</AlertDialogTitle>
-            {ask.body && <AlertDialogDescription className="text-[13px] leading-[18px]">{ask.body}</AlertDialogDescription>}
-          </div>
-          <div className="h-px bg-border" />
-          <button ref={okBtn} className="h-14 w-full text-[19px] text-destructive" data-testid="confirm-ok" onClick={ok}>{ask.action}</button>
-        </div>
-        <div className="overflow-hidden rounded-[calc(var(--radius)+2px)] bg-popover">
-          <button ref={cancel} className="h-14 w-full text-[19px] font-semibold text-foreground" data-testid="confirm-cancel" onClick={close}>{t("取消", "Cancel")}</button>
-        </div>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ActionSheet open onOpenChange={(v) => !v && close()}>
+      <ActionSheetContent data-testid="confirm" data-sheet="" initialFocus={cancel}>
+        <ActionSheetGroup>
+          <ActionSheetHeader title={ask.title} description={ask.body} />
+          <ActionSheetItem ref={okBtn} destructive data-testid="confirm-ok" onClick={ok}>{ask.action}</ActionSheetItem>
+        </ActionSheetGroup>
+        <ActionSheetCancel ref={cancel} data-testid="confirm-cancel">{t("取消", "Cancel")}</ActionSheetCancel>
+      </ActionSheetContent>
+    </ActionSheet>
   );
   return (
     <AlertDialog open={!!ask} onOpenChange={(v) => !v && close()}>

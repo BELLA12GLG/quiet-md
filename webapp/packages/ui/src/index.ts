@@ -22,5 +22,6 @@ export * from "./components/toolbar";
 export * from "./components/calendar";
 export * from "./components/command";
 export * from "./components/drawer";
+export * from "./components/action-sheet";
 export * from "./components/status";
 export * from "./components/theme";

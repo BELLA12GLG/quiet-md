@@ -8,7 +8,7 @@ import { t } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { Glyph } from "./glyph";
 import type { ShellCtx } from "./ctx";
-import { askConvert, askDelete, canSaveTemplate, copyLink, fromCsv, download, duplicate, fromTemplate, make, pin, routeFor, saveTemplate, takesChildren, templatesFolder, templatesOf, KIND_GLYPH, type Make } from "./actions";
+import { askConvert, askDelete, canSaveTemplate, copyLink, fromCsv, download, duplicate, folderPin, fromTemplate, make, pin, routeFor, saveTemplate, takesChildren, templatesFolder, templatesOf, KIND_GLYPH, type Make } from "./actions";
 import { rootOf } from "./routes";
 import { importFiles, importFolder, importSiyuan } from "./transfer";
 import { ownSortRow } from "./viewmenu";
@@ -139,6 +139,8 @@ export function rowRows(c: ShellCtx, path: Path, opts: { dots?: boolean; page?: 
     ...(takesChildren(c, path) ? [{ label: t("新建子文档", "New child page"), icon: "plus", run: () => void make(c, "doc", path) }] : []),
     // 存为模板 on any row, 画板 and 数据库 too (sidebar.rs 1060, templates.rs `can_save_as_template`)
     ...open, dup, ...(canSaveTemplate(c, path) ? [tpl] : []), moveRow, linkRow, pinRow,
+    // 在文件夹内置顶 (sidebar.rs rm-folder-pin, #735): first in its own folder, apart from 置顶; not at the top level
+    ...(c.backend.setFolderPinned && e.parent ? [{ label: e.folderPinned ? t("取消在文件夹内置顶", "Unpin in Folder") : t("在文件夹内置顶", "Pin in Folder"), icon: e.folderPinned ? "pin-off" : "pin", testid: "rm-folder-pin", run: () => void folderPin(c, path, !e.folderPinned) }] : []),
     "sep",
     // 下载 › (sidebar.rs rm-download): the web's one way is Markdown, through 导出 Markdown's dialog; a 画板 or
     // a 数据库, which has no Markdown, its file as it is

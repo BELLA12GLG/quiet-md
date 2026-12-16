@@ -25,6 +25,9 @@ export function orderOf(p: Prefs, parent: Path, up: (p: Path) => Path | null): O
 
 /** `list` (in the hand order) in `o`. */
 export function sortBy(list: ShellEntry[], o: Order, visited: Record<string, number>): ShellEntry[] {
+  // 在文件夹内置顶 (folder_page.rs Order::cmp, #735): those first whatever the sort, each part in the sort
+  const up = list.filter((e) => e.folderPinned);
+  if (up.length && up.length < list.length) return [...sortBy(up, o, visited), ...sortBy(list.filter((e) => !e.folderPinned), o, visited)];
   if (o.sort === "manual") return list;
   const hand = new Map(list.map((e, i) => [e.path, i]));
   const by = (a: ShellEntry, b: ShellEntry): number => {

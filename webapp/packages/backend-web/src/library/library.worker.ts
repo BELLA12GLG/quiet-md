@@ -237,7 +237,7 @@ function entry(root: string, e: LibEntry): Entry {
     // 置顶's order where the wasm gives it (pins.rs: pin_order, pinned_at)
     ...pinPlace(e),
     // the contract's: its place among its siblings, a folder's 正文, its tags, its file from the top-level folder
-    order: e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path };
+    order: e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path, folderPinned: !!(e as { folderPinned?: boolean }).folderPinned };
 }
 /** Pages whose file was written past the library (a pick on a conflict record: conflict::settle), by
  *  when: the library's `modified` stays as it was, and the page's gen has to move for an open view to
@@ -632,12 +632,24 @@ const api: Record<string, (...a: any[]) => unknown> = {
       lines: b.lines.map((l) => ({ block: l.block, text: l.text, parts: l.parts.map((p) => ({ text: p.text, link: p.link && where.has(p.link) ? pathOf(where.get(p.link)!, p.link) : null })) })),
     })));
   },
-  search(q: string, limit = 50) {
-    const out: { path: string; title: string; snippet: string; in: string }[] = [];
-    for (const f of folders.values()) for (const h of libOf(f.path).search(q, limit)) out.push({ path: pathOf(f.path, h.id), title: h.title, snippet: h.snippet, in: h.in });
-    out.sort((a, b) => (a.in === b.in ? 0 : a.in === "title" ? -1 : 1));
-    return out.slice(0, limit);
+  // 搜索 across the top-level folders, as the desktop's one list (fdl_core::search): every folder's property
+  // names known to each (状态:在读 a filter even where a folder has no 状态), every title hit, then every body hit
+  search(q: string, limit = 50, options: { case?: boolean; word?: boolean; titleOnly?: boolean } = {}) {
+    const libs = [...folders.values()].map((f) => [f.path, libOf(f.path)] as const);
+    const propKeys = [...new Set(libs.flatMap(([, l]) => l.propKeys?.() ?? []))];
+    const all = libs.flatMap(([root, l]) => l.search(q, limit, { ...options, propKeys }).map((h) => ({ ...h, path: pathOf(root, h.id) })));
+    return [...all.filter((h) => h.in === "title"), ...all.filter((h) => h.in !== "title")].slice(0, limit)
+      .map(({ id: _, icon: __, ...h }) => h);
   },
+  // 搜索's 标签 line: every folder's page tags together (fdl_core search::tag_counts / tag_level)
+  tagLine(raw: string) {
+    const L = Library as unknown as { tagLine?(p: string[][], raw: string): { under: string | null; chips: unknown[] } | null; tagPrefix?(raw: string): string | null };
+    if (!L.tagLine) return null;
+    const line = L.tagLine([...folders.values()].flatMap((f) => libOf(f.path).pageTags?.() ?? []), raw);
+    return line && { ...line, prefix: L.tagPrefix?.(raw) ?? null };
+  },
+  pickTag(raw: string, tag: string) { return (Library as unknown as { pickTag(raw: string, t: string): string }).pickTag(raw, tag); },
+  setFolderPinned(path: string, on: boolean) { const { root, id } = split(path); libOf(root).setFolderPinned(id!, on); pump(); },
   versions(path: string) { const { root, id } = split(path); return libOf(root).versions(id!).map((v) => ({ id: v.name, at: v.ms, device: v.label ?? "", size: v.size })); },
   version(path: string, name: string) { const { root, id } = split(path); return { bytes: new TextEncoder().encode(libOf(root).version(id!, name)), gen: 0, kind: "xml" as const }; },
   restoreVersion(path: string, name: string) { const { root, id } = split(path); const x = libOf(root).restoreVersion(id!, name); pump(); return { bytes: new TextEncoder().encode(x), gen: find(root, id!).modified, kind: "xml" as const }; },

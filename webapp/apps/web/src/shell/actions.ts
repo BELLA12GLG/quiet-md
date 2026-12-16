@@ -149,6 +149,11 @@ async function place(c: ShellCtx, paths: Path[], to: Path, before?: Path) {
   if (to !== rootOf(to)) c.store.toggleExpanded(to, true);
 }
 
+/** 在文件夹内置顶 (app.rs toggle_folder_pin): first in its folder's page and the sidebar, told so. */
+export async function folderPin(c: ShellCtx, path: Path, on: boolean) {
+  await c.backend.setFolderPinned!(path, on); await c.store.refresh();
+  toast(on ? t("已在文件夹内置顶", "Pinned in its folder") : t("已取消在文件夹内置顶", "Unpinned in its folder"));
+}
 export async function pin(c: ShellCtx, path: Path, on: boolean) { await c.backend.pin(path, on); await c.store.refresh(); }
 
 export function askDelete(c: ShellCtx, paths: Path[]) {

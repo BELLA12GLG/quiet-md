@@ -3,10 +3,10 @@
 // 13 semibold with its hits, the hit in the text, the folders it is in and when it changed), and a
 // footer "支持 ↑↓ 键选择、Enter 键打开". Titles match by pinyin too (the backend's search). On a phone
 // the whole window, the field at the top with 取消 beside it.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Dialog, DialogContent, DialogTitle, Segmented, Spinner, Tip, cn } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
-import type { Path } from "@quiet/backend";
+import type { Path, SearchHit, TagLine } from "@quiet/backend";
 import { useCtx } from "./ctx";
 import { useShell } from "./store";
 import { Glyph } from "./glyph";
@@ -14,7 +14,8 @@ import { KIND_GLYPH, routeFor } from "./actions";
 import type { ShellEntry } from "./backend";
 import { rootOf } from "./routes";
 
-interface Hit { path: Path; title: string; snippet: string; block?: string }
+type Hit = SearchHit;
+type Line = NonNullable<Hit["lines"]>[number];
 interface Opts { case: boolean; word: boolean; title: boolean }
 
 export function when(ms: number) {
@@ -62,10 +63,20 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
     let live = true;
     setBusy(true);
     const h = setTimeout(() => {
-      c.backend.search(k, 60).then((r) => { if (live) { setHits(r); setSel(0); setBusy(false); } }, () => live && setBusy(false));
+      // the toggles go to the core's matching (fdl_core::search): 只搜标题 leaves the text out there
+      c.backend.search(k, 60, { case: o.case, word: o.word, titleOnly: o.title }).then((r) => { if (live) { setHits(r); setSel(0); setBusy(false); } }, () => live && setBusy(false));
     }, 80);
     return () => { live = false; clearTimeout(h); };
-  }, [q, c.backend]);
+  }, [q, c.backend, o]);
+  // the 标签 line over the results (search.rs search_tag_section, #592): what the field's text asks for
+  const [tags, setTags] = useState<TagLine | null>(null);
+  useEffect(() => {
+    if (!c.backend.tagLine) return;
+    let live = true;
+    const h = setTimeout(() => { c.backend.tagLine!(q).then((x) => live && setTags(x && x.chips.length ? x : null), () => live && setTags(null)); }, 60);
+    return () => { live = false; clearTimeout(h); };
+  }, [q, c.backend, open]);
+  const pickTag = async (tag: string) => { if (c.backend.pickTag) { setQ(await c.backend.pickTag(q, tag)); setSel(0); } };
 
   const find = useMemo(() => finder(q.trim(), o), [q, o]);
   // 搜索范围 (search.rs search_scopes, #744): with two top-level folders or more, all of them or the one in
@@ -84,9 +95,12 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
       if (seen.has(h.path) || !inScope(h.path)) continue;
       const e = s.entry(h.path);
       if (!e) continue;
-      const inTitle = find(e.title).length > 0;
-      if (o.title && !inTitle) continue;
-      if ((o.case || o.word) && !inTitle && find(h.snippet).length === 0) continue;
+      // a host without the core's matching: the toggles applied here
+      if (h.in === undefined) {
+        const inTitle = find(e.title).length > 0;
+        if (o.title && !inTitle) continue;
+        if ((o.case || o.word) && !inTitle && find(h.snippet).length === 0) continue;
+      }
       seen.add(h.path);
       out.push({ e, hit: h });
     }
@@ -95,16 +109,21 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
     return out;
   }, [hits, s.prefs.recent, find, o, s.snapshot(), here, scope?.path]);
 
+  const items = useMemo(() => rows.flatMap((r, ri) => [{ ri, line: null as Line | null }, ...(o.title ? [] : r.hit?.lines ?? []).map((line) => ({ ri, line }))]), [rows, o.title]);
   const pathLine = (e: ShellEntry) => [s.root(e.path)?.name, ...s.ancestors(e.path).map((a) => a.title)].filter(Boolean).join(" › ");
+  // a page opens at what was found (search.rs pick_search): a further line at its own hit, a text hit at its first
   const go = (i: number, newTab = false) => {
-    const r = rows[i];
+    const it = items[i], r = it && rows[it.ri];
     if (!r) return;
     const route = routeFor(r.e);
-    s.open(route.t === "doc" && r.hit?.block ? { ...route, block: r.hit.block } : route, { newTab });
+    const anchor = it.line ? it.line.anchor : r.hit?.in === "body" ? r.hit.anchor : null;
+    s.open(route.t !== "doc" ? route : anchor ? { ...route, hit: JSON.stringify(anchor) } : r.hit?.block ? { ...route, block: r.hit.block } : route, { newTab });
     c.ui.search(false);
   };
   const key = (ev: React.KeyboardEvent) => {
-    if (ev.key === "ArrowDown") { ev.preventDefault(); setSel((x) => Math.min(rows.length - 1, x + 1)); }
+    if (ev.key === "ArrowDown") { ev.preventDefault(); setSel((x) => Math.min(items.length - 1, x + 1)); }
+    // Tab: a tag being typed completes to the first chip (search.rs search_tab)
+    else if (ev.key === "Tab" && tags?.prefix != null && tags.chips[0]) { ev.preventDefault(); void pickTag(tags.chips[0].tag); }
     else if (ev.key === "ArrowUp") { ev.preventDefault(); setSel((x) => Math.max(0, x - 1)); }
     else if (ev.key === "Enter" && !ev.nativeEvent.isComposing) { ev.preventDefault(); go(sel, ev.metaKey || ev.ctrlKey); }
     // a phone's page has no dialog to take Esc (a tablet's keyboard): as 取消
@@ -130,22 +149,47 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
       )}
     </div>
   );
+  // 标签 › 读书 over the chips: a part goes back up to it, 标签 to none (search.rs search_tag_up)
+  const tagLine = tags && (
+    <div className="flex h-9 flex-none items-center gap-2.5 px-3" data-testid="search-tags">
+      <div className="flex flex-none items-center gap-1 text-[12px] leading-[18px] text-[var(--q-text-caption)]">
+        {tags.under === null ? t("标签", "Tags") : <>
+          <button type="button" className="hover:text-[var(--q-text)]" onClick={() => void pickTag("")}>{t("标签", "Tags")}</button>
+          {tags.under.split("/").map((part, k, all) => <Fragment key={k}>
+            <Glyph name="chevron-right" size={10} />
+            {k + 1 < all.length ? <button type="button" className="hover:text-[var(--q-text)]" onClick={() => void pickTag(all.slice(0, k + 1).join("/"))}>{part}</button>
+              : <span className="text-[var(--q-text)]">{part}</span>}
+          </Fragment>)}
+        </>}
+      </div>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+        {tags.chips.map((x) => (
+          <button key={x.tag} type="button" data-testid="search-tag" data-tag={x.tag} className="flex flex-none items-center gap-1" onMouseDown={(ev) => { ev.preventDefault(); void pickTag(x.tag); }}>
+            <span className="max-w-[180px] truncate rounded px-1.5 text-[12px] leading-5 bg-[var(--q-sidebar-hover)] text-[var(--q-text)]">{tags.under === null ? `#${x.tag}` : x.label}</span>
+            <span className="text-[11px] text-[var(--q-text-caption)]">{x.count}</span>
+            {x.nested && <Glyph name="chevron-right" size={10} className="-ml-0.5 text-[var(--q-text-caption)]" />}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
   const body = (
     <div ref={list} className="q-scroll min-h-0 flex-1 overflow-y-auto px-1.5 pt-1 pb-1.5" data-testid="search-results">
       {hits === null && rows.length > 0 && <div className="flex h-9 items-end px-3 pb-1.5 text-[12px] leading-[18px] text-[var(--q-text-caption)]">{t("最近浏览", "Recently viewed")}</div>}
       {busy && hits === null && <div className="flex h-24 items-center justify-center"><Spinner /></div>}
       {hits !== null && rows.length === 0 && !busy && <div className="m-2 px-2.5 py-6 text-center text-[12px] text-[var(--q-text-caption)]">{t("没有找到「{0}」", "No results for “{0}”", [q.trim()])}</div>}
-      {rows.map(({ e, hit }, i) => {
+      {rows.map(({ e, hit }, ri) => {
+        const i = items.findIndex((x) => x.ri === ri && !x.line);
         const glyph = e.kind === "folder" && !e.note ? "folder" : KIND_GLYPH[e.kind];
         const snip = hit?.snippet && hit.snippet !== e.title ? hit.snippet : "";
         const line = pathLine(e);
-        return (
-          <div key={e.path} data-index={i} data-testid="search-row" onMouseMove={() => setSel(i)} onClick={(ev) => go(i, ev.metaKey || ev.ctrlKey)}
+        return (<Fragment key={e.path}>
+          <div data-index={i} data-testid="search-row" onMouseMove={() => setSel(i)} onClick={(ev) => go(i, ev.metaKey || ev.ctrlKey)}
             className={cn("flex cursor-default items-start rounded-[9px] py-2 pr-2 pl-3", !phone && i === sel && "bg-[var(--q-sidebar-hover)]")}>
             <span className="mt-[-2px] mr-2.5 flex size-6 flex-none items-center justify-center">{e.icon && glyph !== "folder" ? <span className="text-[20px] leading-none">{e.icon}</span> : <Glyph name={glyph} size={18} className="text-[var(--q-icon)]" />}</span>
             <div className="min-w-0 flex-1">
               <div className="truncate text-[13px] leading-5 font-semibold text-[var(--q-text)]"><Marked text={e.title || t("未命名", "Untitled")} hits={find(e.title)} /></div>
-              {snip && <div className="line-clamp-2 text-[12px] leading-5 text-[var(--q-text)]"><Marked text={snip} hits={find(snip)} /></div>}
+              {snip && <div className="line-clamp-2 text-[12px] leading-5 text-[var(--q-text)]"><Marked text={snip} hits={hit?.hits ?? find(snip)} /></div>}
               <div className="mt-0.5 flex h-5 items-center overflow-hidden text-[12px] leading-5 whitespace-nowrap text-[var(--q-text-caption)]">
                 {(e as ShellEntry).tags?.slice(0, 3).map((g) => <span key={g} className="mr-1 max-w-[120px] flex-none truncate rounded px-1 bg-[var(--q-sidebar-hover)]">#{g}</span>)}
                 {line && <span className="flex min-w-0 shrink items-center truncate"><Glyph name="folder" size={12} className="mr-1 flex-none" />{line}</span>}
@@ -154,13 +198,20 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
               </div>
             </div>
           </div>
-        );
+          {/* the hits on later lines (search.rs search_more_row, #467): under the text column, each opening there */}
+          {items.map((x, j) => x.ri === ri && x.line && (
+            <div key={j} data-index={j} data-testid="search-more" onMouseMove={() => setSel(j)} onClick={(ev) => go(j, ev.metaKey || ev.ctrlKey)}
+              className={cn("flex h-7 cursor-default items-center rounded-[9px] pr-2 pl-[46px]", !phone && j === sel && "bg-[var(--q-sidebar-hover)]")}>
+              <span className="min-w-0 flex-1 truncate text-[12px] leading-5 text-[var(--q-text-caption)] [&_mark]:text-[var(--q-text)]"><Marked text={x.line.text} hits={x.line.hits} /></span>
+            </div>
+          ))}
+        </Fragment>);
       })}
     </div>
   );
   if (phone) return open ? (
     <div className="fixed inset-0 z-50 flex flex-col bg-[var(--q-bg-body)]" data-testid="search-page" style={{ paddingTop: "env(safe-area-inset-top)" }}>
-      {field}{body}
+      {field}{tagLine}{body}
     </div>
   ) : null;
   return (
@@ -169,6 +220,7 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
         <DialogTitle className="sr-only">{t("搜索", "Search")}</DialogTitle>
         {field}
         <div className="h-px flex-none bg-[var(--q-line-sheet)]" />
+        {tagLine}
         {body}
         <div className="flex h-9 flex-none items-center border-t-[0.5px] border-[var(--q-line-sheet)] pr-2 pl-3.5 text-[12px] leading-[18px] text-[var(--q-text-caption)]"><span className="min-w-0 flex-1 truncate">{t("支持 ↑↓ 键选择、Enter 键打开", "Use ↑↓ to select, Enter to open")}</span>
           {scope && <Segmented className="flex-none" data-testid="search-scope" value={here ? "here" : "all"} onValueChange={(v) => s.setPrefs((p) => { p.searchHere = v === "here"; })}

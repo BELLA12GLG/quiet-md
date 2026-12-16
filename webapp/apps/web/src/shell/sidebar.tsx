@@ -395,6 +395,7 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
   const renaming = c.ui.renaming === e.path && !pinnedRow;
   // 有改动待确认 here or under it (pinned rows: none, as 置顶's own list in sidebar.rs)
   const pending = !pinnedRow && s.pendingRows().has(e.path);
+  const pinIn = !pinnedRow && !folder && !!e.folderPinned;
   // 批量操作 (sidebar.rs 645-654, 892-904): a checkbox before each row of its scope; a click checks the row,
   // Shift-click starts it; 50 at most
   const batch = c.ui.batch;
@@ -455,7 +456,9 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
           </span>
           {renaming ? <RenameField path={e.path} title={e.title} /> :
             <span className={cn("min-w-0 flex-1 truncate pl-[9px] text-[length:var(--ui-font)] leading-[30px] transition-[margin]", selected ? "text-[var(--q-sidebar-text-on)]" : "text-[var(--q-sidebar-text)]",
-              !pending && (menu ? (folder ? "mr-[52px]" : "mr-7") : folder ? "group-hover:mr-[52px]" : "group-hover:mr-7"), !pending && selected && !folder && "mr-7")}>{e.title || t("未命名", "Untitled")}</span>}
+              !pending && (menu ? (folder ? "mr-[52px]" : "mr-7") : folder ? "group-hover:mr-[52px]" : "group-hover:mr-7"), !pending && selected && !folder && "mr-7", pinIn && "flex items-center gap-1")}>
+              {/* 在文件夹内置顶 (sidebar.rs 825, #735): a small pin after the name, in the tree (置顶's own list has none) */}
+              {pinIn ? <><span className="min-w-0 truncate">{e.title || t("未命名", "Untitled")}</span><span className="flex flex-none" data-testid="folder-pin"><Glyph name="pin" size={12} className="text-icon-muted" /></span></> : e.title || t("未命名", "Untitled")}</span>}
           {/* edits from another device wait for a pick (设置 › 同步 › 待确认的改动): 10 in, past the row's buttons when they show */}
           {!renaming && pending && <ConflictDot className={cn("mr-2.5 transition-[margin]", menu ? (folder ? "mr-[62px]" : "mr-[38px]") : folder ? "group-hover:mr-[62px]" : "group-hover:mr-[38px]", selected && !folder && "mr-[38px]")} />}
           {!renaming && !(batch && inScope) && <RowButtons path={e.path} folder={folder} menuOpen={menu} setMenu={setMenu} />}

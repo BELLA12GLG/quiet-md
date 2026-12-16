@@ -280,6 +280,26 @@ test("PR-063", "搜索范围：两个顶层文件夹时底栏切「全部文件�
   await scope.getByRole("tab", { name: "全部文件夹" }).click(); await wait(p, 400);
   expect((await paths()).length === all.length, "back to all");
 }, { path: "/?tops=2" });
+test("PR-004", "在文件夹内置顶：排到文件夹第一个、标题后有图钉，取消后回原位；顶层的行没有这一项", async (p) => {
+  await p.getByTestId("root-heading").first().waitFor({ timeout: 30000 }); await wait(p, 600);
+  const folder = p.locator(`[data-testid=tree-row][data-title="画板"]`).first();
+  await folder.hover(); await folder.getByTestId("row-fold").click(); await wait(p, 400);
+  const kids = async () => p.evaluate(() => [...document.querySelectorAll("[data-testid=tree-row]")].map((r) => r.dataset.title));
+  const before = await kids();
+  const at = (xs, t) => xs.indexOf(t);
+  expect(at(before, "规划一次旅行") > at(before, "画板：图表与草图"), `before ${before.join(",")}`);
+  await ctxMenu(p, row(p, "规划一次旅行"), "在文件夹内置顶"); await wait(p, 700);
+  const after = await kids();
+  expect(at(after, "规划一次旅行") === at(after, "画板") + 1, `after ${after.join(",")}`);
+  expect(await row(p, "规划一次旅行").getByTestId("folder-pin").count() === 1, "pin icon");
+  expect(await p.getByText("已在文件夹内置顶").count() > 0, "toast");
+  await ctxMenu(p, row(p, "规划一次旅行"), "取消在文件夹内置顶"); await wait(p, 700);
+  expect(at(await kids(), "规划一次旅行") > at(await kids(), "画板：图表与草图"), "back");
+  // a top-level row: 置顶 only
+  await row(p, "欢迎使用 Quiet").click({ button: "right" }); await wait(p, 300);
+  expect(await p.getByTestId("rm-folder-pin").count() === 0, "no 在文件夹内置顶 at the top level");
+  await p.keyboard.press("Escape");
+});
 test("PR-005", "有改动待确认：文档行、沿途文件夹和顶层标题各一个琥珀点，深处折叠也看得到", async (p) => {
   await p.getByTestId("root-heading").first().waitFor({ timeout: 30000 }); await wait(p, 600);
   // a page two folders down: 规划一次旅行 in 画板 (its file, as the core names it)
@@ -312,6 +332,43 @@ test("PR-006", "同步标记：琥珀点点开说明和「去处理」，已同�
   expect(!(await heading.getByTestId("sync-cloud").isVisible()), "cloud hidden");
   await heading.hover(); await wait(p, 200);
   expect(await heading.getByTestId("sync-cloud").isVisible(), "cloud on hover");
+});
+test("PR-061", "搜索结果下列出后面几处命中（最多三行），↑↓ 能选到，点了打开那一页", async (p) => {
+  await p.getByTestId("root-heading").first().waitFor({ timeout: 30000 }); await wait(p, 600);
+  await p.keyboard.press("Meta+j"); await wait(p, 300);
+  await p.keyboard.type("Quiet"); await wait(p, 900);
+  const more = p.getByTestId("search-more");
+  expect(await more.count() > 0, "more lines");
+  // a row's lines sit right after it, three at most
+  const per = await p.getByTestId("search-results").evaluate((el) => { let n = 0, max = 0; for (const c of el.querySelectorAll("[data-testid]")) { if (c.dataset.testid === "search-row") n = 0; else if (c.dataset.testid === "search-more") max = Math.max(max, ++n); } return max; });
+  expect(per > 0 && per <= 3, `per row ${per}`);
+  await p.keyboard.press("ArrowDown"); await wait(p, 150);
+  const at = await more.first().evaluate((el) => el.className.includes("q-sidebar-hover"));
+  expect(at, "↓ onto the first further line");
+  await p.keyboard.press("Enter"); await wait(p, 900);
+  expect(p.url().includes("/d/") && p.url().includes("hit="), `url ${p.url()}`);
+});
+test("PR-062", "搜索的标签条：顶层、tag:读书 下一层、#读 补全，Tab 取第一个，路径能退回", async (p) => {
+  await p.getByTestId("root-heading").first().waitFor({ timeout: 30000 }); await wait(p, 600);
+  await p.evaluate(async () => {
+    const be = window.__shell.backend, [r] = await be.roots();
+    for (const [title, tags] of [["科幻书单", ["读书/科幻", "读书"]], ["宋史札记", ["读书/历史"]]]) {
+      const e = await be.create(r.path, title, "doc"); await be.open(e.path);
+      await be.save(e.path, new TextEncoder().encode(`<title>${title}</title><properties><property name="tags" type="list">${tags.map((t) => `<item>${t}</item>`).join("")}</property></properties><p>正文</p>`));
+    }
+  });
+  await p.keyboard.press("Meta+j"); await wait(p, 500);
+  const line = p.getByTestId("search-tags"), input = p.getByTestId("search-input");
+  expect((await line.innerText()).includes("#读书"), `top ${await line.innerText().catch(() => "none")}`);
+  await p.getByTestId("search-tag").first().click(); await wait(p, 600);
+  expect(await input.inputValue() === "tag:读书 ", `field ${await input.inputValue()}`);
+  expect((await p.getByTestId("search-tag").allInnerTexts()).some((x) => x.includes("科幻")), "under 读书");
+  expect((await p.getByTestId("search-row").allInnerTexts()).length === 2, "two pages tagged");
+  await line.getByRole("button", { name: "标签" }).click(); await wait(p, 500);
+  expect(await input.inputValue() === "", "back to 标签");
+  await input.fill("#科"); await wait(p, 500);
+  await p.keyboard.press("Tab"); await wait(p, 500);
+  expect(await input.inputValue() === "tag:读书/科幻 ", `tab ${await input.inputValue()}`);
 });
 test("PR-011", "没有文件夹：主区居中说明和「新建文件夹…」，先问名字，建好打开它", async (p) => {
   // local_folders.rs empty_main / empty_sidebar: not 设置, the words and 新建文件夹… as the desktop's

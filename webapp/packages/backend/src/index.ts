@@ -41,9 +41,24 @@ export interface Entry {
   /** A folder's 正文: the page of its own name in it, opened with the folder. */
   note?: Path | null;
   tags?: string[];
+  /** 在文件夹内置顶 (the meta's `folder_pinned`, folder_page.rs): first among its siblings whatever the sort. */
+  folderPinned?: boolean;
   /** The file, relative to its top-level folder. */
   file?: string;
 }
+
+/** Where a body hit opens (fdl_core `search::hit_anchor`): the editor's `bodyHit(term, line, nth)` finds it. */
+export interface HitAnchor { term: string; line: string; nth: number }
+export interface SearchOptions { case?: boolean; word?: boolean; titleOnly?: boolean }
+/** A 搜索 result. `in`: all its terms in the title, or in the text (opening at `anchor`); `hits`: the
+ *  snippet's marks (UTF-16); `lines`: up to three further hits on later lines (#467), each opening at its own;
+ *  `block`: the block that matched, where a host knows it and not an anchor. */
+export interface SearchHit {
+  path: Path; title: string; snippet: string; in?: "title" | "body"; hits?: [number, number][];
+  lines?: { text: string; hits: [number, number][]; anchor: HitAnchor | null }[];
+  anchor?: HitAnchor | null; tags?: string[]; block?: string;
+}
+export interface TagLine { under: string | null; prefix: string | null; chips: { tag: string; label: string; count: number; nested: boolean }[] }
 
 export interface Trashed { path: Path; title: string; icon: string | null; deleted: number; parent: Path | null }
 
@@ -151,8 +166,16 @@ export interface Backend {
    *  line's titles are the pages' titles now. `lines`: one per block, `block` its place in the page (to
    *  open it there); a part with `link` is a mention of that page. */
   backlinks?(path: Path): Promise<Backlink[]>;
-  /** Titles and text; `block`: the block that matched, where the host knows it. */
-  search(query: string, limit?: number): Promise<{ path: Path; title: string; snippet: string; block?: string }[]>;
+  /** 搜索 (the desktop's dialog, fdl_core::search): every title hit across the top-level folders, then every
+   *  body hit, `limit` in all. `options`: 区分大小写, 全词匹配, 只搜标题. */
+  search(query: string, limit?: number, options?: SearchOptions): Promise<SearchHit[]>;
+  /** 搜索's 标签 line for the field's text `raw` (#592): the chips (the top level; under `under` after
+   *  `tag:读书 `; completions while one is typed, `prefix` it), 12 at most; null: none. */
+  tagLine?(raw: string): Promise<TagLine | null>;
+  /** A chip picked (or Tab on the first while `prefix`), or a part of the path over the chips: the field's next text. */
+  pickTag?(raw: string, tag: string): Promise<string>;
+  /** 在文件夹内置顶 on or off (folder_page.rs: the meta's `folder_pinned`). */
+  setFolderPinned?(path: Path, on: boolean): Promise<void>;
   versions(path: Path): Promise<Version[]>;
   version(path: Path, id: string): Promise<Opened>;
 

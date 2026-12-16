@@ -9,7 +9,7 @@ import {
   ContextMenuSeparator, ContextMenuSub, ContextMenuSubTrigger, ContextMenuSubContent, ContextMenuCheckboxItem, Popover, PopoverTrigger, PopoverContent,
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup, SelectLabel, SelectSeparator, Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle,
   DialogDescription, DialogFooter, DialogClose, AlertDialog, AlertDialogTrigger, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogCancel, AlertDialogAction, Tip, ScrollArea, Toolbar, ToolbarButton, ToolbarSeparator, ButtonGroup, ButtonGroupSeparator, Calendar, Command, CommandInput,
+  AlertDialogFooter, AlertDialogCancel, AlertDialogAction, ActionSheet, ActionSheetContent, ActionSheetGroup, ActionSheetHeader, ActionSheetItem, ActionSheetCancel, Tip, ScrollArea, Toolbar, ToolbarButton, ToolbarSeparator, ButtonGroup, ButtonGroupSeparator, Calendar, Command, CommandInput,
   CommandList, CommandEmpty, CommandGroup, CommandItem, CommandSeparator, CommandShortcut, CommandDialog, Progress, Avatar, Spinner, StatusDot, Notice, toast, cn, tokens,
 } from "../src";
 import { menuSurface, row, label as menuLabel, separator, MenuShortcut, MenuText, Check, ChevronRight } from "../src/components/menu-parts";
@@ -307,6 +307,23 @@ const StillDialog = ({ alert }: { alert?: boolean }) => (
     {!alert && <span className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "absolute top-4 right-4")}><XIcon /></span>}
   </div>
 );
+/** A phone's destructive confirm (trash.rs action_sheet), opened from a button. */
+function SheetDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <ActionSheet open={open} onOpenChange={setOpen}>
+      <Button variant="destructive" data-testid="sheet-open" onClick={() => setOpen(true)}>删除…（手机）</Button>
+      <ActionSheetContent data-testid="action-sheet">
+        <ActionSheetGroup>
+          <ActionSheetHeader title="是否删除：周报？" description="删除的内容将进入回收站，30 天后自动彻底删除" />
+          <ActionSheetItem destructive onClick={() => { setOpen(false); toast.success("已删除"); }}>删除</ActionSheetItem>
+        </ActionSheetGroup>
+        <ActionSheetCancel>取消</ActionSheetCancel>
+      </ActionSheetContent>
+    </ActionSheet>
+  );
+}
+
 function Dialogs() {
   return (
     <>
@@ -328,6 +345,9 @@ function Dialogs() {
             </AlertDialogContent>
           </AlertDialog>
         </RowOf>
+      </Sub>
+      <Sub title="可操作：ActionSheet（手机上的破坏性确认）：从底部升起，问题和红色动作一张卡，取消单独一张；点旁边、向下轻扫或 Esc 取消">
+        <RowOf><SheetDemo /></RowOf>
       </Sub>
       <Sub title="状态对照：对话框（压暗的窗口上）">
         <div className="flex flex-col gap-4 rounded-xl bg-overlay p-6 lg:flex-row lg:items-start"><StillDialog /><StillDialog alert /></div>
@@ -629,7 +649,7 @@ export const PAGES: { name: string; note: string; Page: ComponentType }[] = [
   { name: "选择控件", note: "Checkbox、Radio、Switch、Segmented、Toggle、Swatch、Slider", Page: Toggles },
   { name: "标签", note: "Badge、选项颜色、Kbd、KbdGroup", Page: Badges },
   { name: "菜单", note: "DropdownMenu、ContextMenu、子菜单、Popover", Page: Menus },
-  { name: "对话框", note: "Dialog、AlertDialog", Page: Dialogs },
+  { name: "对话框", note: "Dialog、AlertDialog、ActionSheet", Page: Dialogs },
   { name: "卡片", note: "Card、Item、Separator、ScrollArea", Page: Cards },
   { name: "提示", note: "Toast、Tooltip", Page: Toasts },
   { name: "工具栏", note: "Toolbar、Toggle、ButtonGroup", Page: Toolbars },

@@ -10,7 +10,8 @@ export type SettingsPage = "general" | "appearance" | "editing" | "shortcuts" | 
 
 export type Route =
   | { t: "folder"; path: Path }
-  | { t: "doc"; path: Path; block?: string }
+  /** `hit`: a 搜索 hit's anchor (HitAnchor as JSON), selected once the page is up (search.rs reveal_body_hit). */
+  | { t: "doc"; path: Path; block?: string; hit?: string }
   | { t: "settings"; page: SettingsPage }
   | { t: "trash"; root: Path }
   | { t: "comments"; root: Path }
@@ -39,7 +40,7 @@ export function toUrl(r: Route, roots: Root[]): string {
   const name = (p: Path) => enc(roots.find((x) => x.path === rootOf(p))?.name ?? rootOf(p));
   switch (r.t) {
     case "folder": { const id = idOf(r.path); return roots[0]?.path === r.path ? "/" : `/f/${name(r.path)}${id ? `/${enc(id)}` : ""}`; }
-    case "doc": return `/d/${name(r.path)}/${enc(idOf(r.path) ?? "")}${r.block ? `?block=${enc(r.block)}` : ""}`;
+    case "doc": return `/d/${name(r.path)}/${enc(idOf(r.path) ?? "")}${r.block ? `?block=${enc(r.block)}` : r.hit ? `?hit=${enc(r.hit)}` : ""}`;
     case "settings": return r.page === "general" ? "/settings" : `/settings/${r.page}`;
     case "trash": case "comments": case "assets": return `/${r.t}/${name(r.root)}`;
     case "templates": return "/templates";
@@ -54,7 +55,7 @@ export function fromUrl(url: string, roots: Root[]): Route | null {
   const [head, a, b] = parts;
   if (!head) return roots[0] ? { t: "folder", path: roots[0].path } : { t: "start" };
   if (head === "f") { const r = root(a); return r ? { t: "folder", path: b ? `${r}#${b}` : r } : null; }
-  if (head === "d") { const r = root(a); return r && b ? { t: "doc", path: `${r}#${b}`, block: u.searchParams.get("block") ?? undefined } : null; }
+  if (head === "d") { const r = root(a); return r && b ? { t: "doc", path: `${r}#${b}`, block: u.searchParams.get("block") ?? undefined, hit: u.searchParams.get("hit") ?? undefined } : null; }
   if (head === "settings") return { t: "settings", page: (a as SettingsPage) ?? "general" };
   if (head === "trash" || head === "comments" || head === "assets") { const r = root(a) ?? roots[0]?.path; return r ? { t: head, root: r } : null; }
   if (head === "templates") return { t: "templates" };
