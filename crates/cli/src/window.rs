@@ -35,12 +35,20 @@ pub fn window(a: &Args, out: &mut String) -> R<()> {
         req["screen"] = json!(n.parse::<u64>().ok().filter(|n| *n >= 1).ok_or_else(|| fail("bad_args", format!("--screen {n}: a number from 1 (quiet window status shows each window's)")))?);
     }
     if a.has("dry-run") { *out += &if a.has("json") { format!("{}\n", json!({ "request": req, "dry_run": true })) } else { format!("would ask Quiet: {req}\n") }; return Ok(()); }
-    let app = match running() {
-        Some(app) => app,
-        None if action == "front" => start()?,
-        None => return Err(fail("not_running", "Quiet is not running").hint("quiet window front starts it")),
+    // A note whose app no longer listens (killed, its pid since taken by another program) is
+    // dropped and the next one asked; with none left, `front` starts Quiet.
+    let v = loop {
+        let app = match running() {
+            Some(app) => app,
+            None if action == "front" => start()?,
+            None => return Err(fail("not_running", "Quiet is not running").hint("quiet window front starts it")),
+        };
+        match control::ask(&app, &req, Duration::from_secs(12)) {
+            Ok(v) => break v,
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound) => control::forget(app.pid),
+            Err(e) => return Err(fail("not_running", format!("Quiet did not answer: {e}")).hint("is it still starting? try again in a moment")),
+        }
     };
-    let v = control::ask(&app, &req, Duration::from_secs(12)).map_err(|e| fail("not_running", format!("Quiet did not answer: {e}")).hint("is it still starting? try again in a moment"))?;
     if let Some(e) = v.get("error") {
         let mut f = fail(e["code"].as_str().unwrap_or("error").to_string(), e["message"].as_str().unwrap_or_default().to_string());
         if let Some(h) = e["hint"].as_str() { f = f.hint(h); }

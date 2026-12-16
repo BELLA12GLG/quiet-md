@@ -194,6 +194,9 @@ fn serve_in(d: &std::path::Path, answer: impl Fn(Value) -> Value + Send + 'stati
     Ok(())
 }
 
+/// Drops the note of an app that no longer answers.
+pub fn forget(pid: u32) { if let Ok(d) = dir() { remove_note(&d, pid); } }
+
 /// The app leaves no note when it quits.
 pub fn stop() { if let Ok(d) = dir() { remove_note(&d, std::process::id()); } }
 
@@ -246,5 +249,9 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(std::fs::metadata(&d).unwrap().permissions().mode() & 0o777, 0o700);
         assert_eq!(std::fs::metadata(d.join(format!("{}.sock", std::process::id()))).unwrap().permissions().mode() & 0o777, 0o600);
+        // a note left by an app that was killed, its pid alive in another program: refused, not hung
+        std::fs::write(d.join("1.json"), r#"{"pid": 1, "exe": "x", "started": 0}"#).unwrap();
+        let old = instances_in(&d).into_iter().find(|i| i.pid == 1).expect("pid 1 runs");
+        assert!(matches!(ask_in(&d, &old, &json!({}), Duration::from_secs(5)).unwrap_err().kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused));
     }
 }
