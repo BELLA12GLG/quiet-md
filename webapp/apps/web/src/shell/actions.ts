@@ -153,7 +153,7 @@ export async function pin(c: ShellCtx, path: Path, on: boolean) { await c.backen
 export function askDelete(c: ShellCtx, paths: Path[]) {
   const first = c.store.entry(paths[0]);
   const folder = first?.kind === "folder" && !first.note;
-  const title = paths.length > 1 ? t("是否删除所选的 {} 项？", "Delete the {} selected items?", [paths.length]) : t("删除「{}」？", "Delete “{}”?", [first?.title || t("未命名", "Untitled")]);
+  const title = paths.length > 1 ? t("是否删除所选的 {} 项？", "Delete the {} selected items?", [paths.length]) : t("是否删除：{}？", "Delete {}?", [first?.title || t("未命名", "Untitled")]);
   const inside = folder ? [...c.store.byPath.values()].filter((e) => c.store.isUnder(e.path, paths[0]!)).length : 0;
   c.ui.confirm({
     title, destructive: true, action: t("删除", "Delete"),

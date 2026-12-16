@@ -1,7 +1,7 @@
 // The GPUI build's behaviour where the web had drifted from it (web-stack-shots/navuser-1216/parity.md):
 // each case names its item there, and asserts what src/ does.
 import { test, type Page } from '@playwright/test';
-import { closeDrawer, ensureSidebar, expect, focusBody, isPhone, newBlankDoc, openApp, openDocMore, openRootPage, openRowMenu, openSettings, openSubmenu, leaveSettings, treeRow, waitForSave } from './helpers';
+import { closeDrawer, ensureSidebar, expect, focusBody, isPhone, newBlankDoc, openApp, openDocMore, openRootPage, openRowMenu, openSettings, openSubmenu, leaveSettings, settingsPage, treeRow, waitForSave } from './helpers';
 
 /** The first top-level folder's page. */
 const rootPage = (page: Page) => openRootPage(page);

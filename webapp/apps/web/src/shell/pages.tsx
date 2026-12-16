@@ -57,10 +57,21 @@ export function TrashPage({ root, paneFirst }: { root: Path; paneFirst: boolean 
   }, [c, roots, rev]);
   const left = (d: number) => { const sec = Math.max(0, d / 1000 + TRASH_DAYS * 86400 - Date.now() / 1000); return sec < 86400 ? t("即将彻底删除", "Deleted soon") : t("{0} 天", "{0} days", [Math.ceil(sec / 86400)]); };
   const where = (x: Trashed) => { const p = x.parent && s.entry(x.parent); return p ? p.title : s.root(x.path)?.name ?? t("我的文档", "My Documents"); };
-  const restore = async (x: Trashed) => { await c.backend.restore?.(x.path); await s.refresh(); setRev((r) => r + 1); toast(t("恢复成功", "Restored"), {}, "success"); };
+  // 恢复 asks first (trash.rs Confirm::Restore); a page whose folder is gone comes back at the top, and the toast says so
+  const restore = (x: Trashed) => c.ui.confirm({
+    title: t("确认恢复？", "Restore?"), body: t("确认后将恢复至原位置", "It goes back where it was."), action: t("恢复", "Restore"),
+    run: async () => {
+      const moved = await c.backend.restore?.(x.path);
+      await s.refresh(); setRev((r) => r + 1);
+      toast(t("恢复成功", "Restored"), moved ? { description: t("原位置已删除的文档放在了“我的文档”", "Pages whose folder is gone are in My documents") } : {}, "success");
+    },
+  });
+  // trash.rs Confirm::Purge and Confirm::EmptyTrash, as the desktop's words
   const purge = (xs: Trashed[]) => c.ui.confirm({
-    title: xs.length > 1 ? t("确认清空回收站？", "Empty the trash?") : t("彻底删除「{0}」？", "Delete “{0}” for good?", [xs[0]?.title || t("未命名", "Untitled")]),
-    body: t("彻底删除后无法恢复。", "This can't be undone."), action: xs.length > 1 ? t("清空", "Empty") : t("彻底删除", "Delete"), destructive: true,
+    title: xs.length > 1 ? t("确认清空回收站？", "Empty the Trash?") : t("确认彻底删除？", "Delete permanently?"),
+    body: xs.length > 1 ? t("回收站中的 {0} 项将被彻底删除，无法恢复", "The {0} items in the Trash will be deleted permanently. This cannot be undone.", [xs.length])
+      : t("彻底删除后，该页面及其子页面将无法恢复", "Once deleted, the page and its subpages can't be recovered"),
+    action: xs.length > 1 ? t("清空", "Empty") : t("删除", "Delete"), destructive: true,
     run: async () => { for (const x of xs) await c.backend.purge?.(x.path); setRev((r) => r + 1); toast(xs.length > 1 ? t("已清空回收站", "Trash emptied") : t("已彻底删除", "Deleted"), {}, "success"); },
   });
   const rowMenu = (x: Trashed): MenuRow[] => [

@@ -48,6 +48,7 @@ test.describe('回收站 (TR)', () => {
     const trashed = page.getByTestId('trash-row').filter({ hasText: '回收站恢复测试' }).first();
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
+    await page.getByTestId('confirm-ok').click(); // 确认恢复？ (trash.rs Confirm::Restore)
     await page.waitForTimeout(600);
     await leaveSettings(page);
     await ensureSidebar(page);
@@ -68,6 +69,7 @@ test.describe('回收站 (TR)', () => {
     const trashed = page.getByTestId('trash-row').filter({ hasText: '孤儿恢复文档' }).first();
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
+    await page.getByTestId('confirm-ok').click(); // 确认恢复？ (trash.rs Confirm::Restore)
     await page.waitForTimeout(600);
     await leaveSettings(page);
     await ensureSidebar(page);
@@ -114,6 +116,7 @@ test.describe('回收站 (TR)', () => {
     await expect(trashed).toBeVisible();
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
+    await page.getByTestId('confirm-ok').click(); // 确认恢复？ (trash.rs Confirm::Restore)
     await page.waitForTimeout(600);
     await leaveSettings(page);
     await ensureSidebar(page);

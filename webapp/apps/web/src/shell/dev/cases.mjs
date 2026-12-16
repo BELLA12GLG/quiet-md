@@ -708,7 +708,7 @@ test("VH-011", "进回收站再恢复后历史还在", async (p) => {
   await p.getByTestId("history-panel").getByRole("button", { name: "关闭" }).click(); await wait(p, 300);
   await ctxMenu(p, row(p, "欢迎使用 Quiet"), "删除"); await confirm(p);
   await toSettings(p); await wait(p, 400); await p.getByTestId("settings-trash").click(); await wait(p, 1200);
-  await ctxMenu(p, p.getByTestId("trash-row").filter({ hasText: "欢迎使用 Quiet" }), "恢复"); await wait(p, 800);
+  await ctxMenu(p, p.getByTestId("trash-row").filter({ hasText: "欢迎使用 Quiet" }), "恢复"); await confirm(p); await wait(p, 800);
   await p.getByTestId("settings-back").click(); await wait(p, 800);
   await openHistory(p);
   expect(await p.getByTestId("history-row").count() === n, `${n} → ${await p.getByTestId("history-row").count()}`);
@@ -725,7 +725,7 @@ test("TR-001", "回收站列出删除的文档", async (p) => {
 });
 test("TR-002", "恢复回原处", async (p) => {
   await delRow(p, "欢迎使用 Quiet"); await toTrash(p);
-  await ctxMenu(p, p.getByTestId("trash-row").filter({ hasText: "欢迎使用 Quiet" }), "恢复"); await wait(p, 800);
+  await ctxMenu(p, p.getByTestId("trash-row").filter({ hasText: "欢迎使用 Quiet" }), "恢复"); await confirm(p); await wait(p, 800);
   await p.getByTestId("settings-back").click(); await wait(p, 800);
   expect(await row(p, "欢迎使用 Quiet").count() === 1);
 });
@@ -734,7 +734,7 @@ test("TR-003", "父文件夹已删时恢复到顶层", async (p) => {
   const child = await p.getByTestId("doc-card").first().getAttribute("data-title");
   await ctxMenu(p, p.getByTestId("doc-card").first(), "删除"); await confirm(p);
   await delRow(p, "文档"); await toTrash(p);
-  await ctxMenu(p, p.getByTestId("trash-row").filter({ hasText: child }).first(), "恢复"); await wait(p, 800);
+  await ctxMenu(p, p.getByTestId("trash-row").filter({ hasText: child }).first(), "恢复"); await confirm(p); await wait(p, 800);
   await p.getByTestId("settings-back").click(); await wait(p, 800);
   expect(await p.locator(`[data-testid=tree-row][data-depth='1']`).filter({ hasText: child }).count() >= 1, child);
 });
@@ -752,7 +752,7 @@ test("TR-006", "删文件夹后连同子文档恢复", async (p) => {
   await row(p, "文档").click(); await wait(p, 900);
   const n = await p.locator("[data-page-item]").count();
   await delRow(p, "文档"); await toTrash(p);
-  await ctxMenu(p, p.getByTestId("trash-row").filter({ hasText: "文档" }).first(), "恢复"); await wait(p, 800);
+  await ctxMenu(p, p.getByTestId("trash-row").filter({ hasText: "文档" }).first(), "恢复"); await confirm(p); await wait(p, 800);
   await p.getByTestId("settings-back").click(); await wait(p, 800);
   await row(p, "文档").click(); await wait(p, 900);
   expect(await p.locator("[data-page-item]").count() === n, `${n}`);
