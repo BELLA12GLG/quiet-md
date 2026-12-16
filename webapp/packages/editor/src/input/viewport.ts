@@ -128,3 +128,20 @@ export function keepCaretVisible(root: HTMLElement, bottomReserve = 0, margin = 
   if (sc === document.scrollingElement) window.scrollBy({ top: dy, behavior: "instant" as ScrollBehavior });
   else sc.scrollTop += dy;
 }
+
+/** The selection brought to the middle of the page's scroller (a 搜索 hit opened: search.rs reveal_body_hit
+ *  scrolls it to the centre); false when there is no selection drawn in `root`. */
+export function centerSelection(root: HTMLElement): boolean {
+  const s = getSelection();
+  if (!s?.rangeCount || !root.contains(s.anchorNode)) return false;
+  const r = s.getRangeAt(0).getBoundingClientRect();
+  if (!r.width && !r.height) return false;
+  const band = visibleBand(), sc = scroller(root);
+  const top = sc === document.scrollingElement ? band.top : Math.max(band.top, sc.getBoundingClientRect().top);
+  const bottom = sc === document.scrollingElement ? band.bottom : Math.min(band.bottom, sc.getBoundingClientRect().bottom);
+  const dy = r.top + r.height / 2 - (top + bottom) / 2;
+  if (Math.abs(dy) < 1) return true;
+  if (sc === document.scrollingElement) window.scrollBy({ top: dy, behavior: "instant" as ScrollBehavior });
+  else sc.scrollTop += dy;
+  return true;
+}

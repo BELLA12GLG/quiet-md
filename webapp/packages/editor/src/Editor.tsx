@@ -36,7 +36,7 @@ import { emojiState, loadEmoji, saveCallout, type Emoji } from "@quiet/core/emoj
 import { Button, Tip } from "@quiet/ui";
 import { follow, Icon, type Anchor, type HangOn } from "./ui";
 import { t } from "./strings";
-import { attachInput, keepCaretVisible, KeyBar, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
+import { attachInput, centerSelection, keepCaretVisible, KeyBar, type ApplyOptions, type InputController, type InputHost, type InputOptions } from "./input";
 import { pickFiles } from "./overlays/actions";
 import { registry } from "./registry";
 import type { Action } from "./overlays/actions";
@@ -569,6 +569,19 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
         const el = rootRef.current?.querySelector<HTMLElement>(`[data-block="${id}"]`);
         if (el && textElOf(el)) api.caretTo({ block: id, offset: 0 }); else api.selectBlocks([id]);
         requestAnimationFrame(() => rootRef.current?.querySelector(`[data-block="${id}"]`)?.scrollIntoView({ block: "center" }));
+      },
+      // a 搜索 hit opened (search.rs pick_search → the editor's reveal_body_hit): the core finds the term where
+      // the hit's line has it, the selection goes over it and it comes to the middle; not in the text, nothing
+      revealHit: ({ term, line, nth }) => {
+        let hit: { block: number; start: number; end: number } | null | undefined;
+        try { hit = api.session.bodyHit?.(term, line || null, nth) } catch { return }
+        if (!hit) return;
+        const { block, start, end } = hit;
+        try { api.exec({ op: "select", selection: { anchor: { block, offset: start }, head: { block, offset: end } }, extra: null }) } catch { return }
+        requestAnimationFrame(() => {
+          const root = rootRef.current;
+          if (root && !centerSelection(root)) root.querySelector(`[data-block="${block}"]`)?.scrollIntoView({ block: "center" });
+        });
       },
     });
     return () => on(null);
