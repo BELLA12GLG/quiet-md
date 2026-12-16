@@ -22,6 +22,8 @@ mod sync;
 mod table_schema;
 mod tables;
 mod usage;
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+mod window;
 
 use std::collections::HashMap;
 use std::io::{IsTerminal, Read};
@@ -44,7 +46,7 @@ pub struct Args {
     flags: Vec<String>,
 }
 
-const FLAGS: &[&str] = &["force", "json", "dry-run", "section", "no-heading", "recursive", "done", "undone", "markdown", "start", "end", "help", "version", "replace", "full", "any", "create-fields", "two-way", "single", "stats", "open", "trash", "seq-auto", "no-seq-auto", "relative", "all", "regex", "device", "merge", "everywhere", "token-stdin", "wrangler", "page", "solved", "history", "duplicates", "deleted", "internal", "off", "now", "exact", "qr", "chinese", "paths"];
+const FLAGS: &[&str] = &["force", "json", "dry-run", "section", "no-heading", "recursive", "done", "undone", "markdown", "start", "end", "help", "version", "replace", "full", "any", "create-fields", "two-way", "single", "stats", "open", "trash", "seq-auto", "no-seq-auto", "relative", "all", "regex", "device", "merge", "everywhere", "token-stdin", "wrangler", "page", "solved", "history", "duplicates", "deleted", "internal", "off", "now", "exact", "qr", "chinese", "paths", "exit"];
 
 pub fn parse(raw: Vec<String>) -> R<Args> {
     let a = parse_as(raw.clone(), false)?;
@@ -579,6 +581,9 @@ pub fn execute(raw: Vec<String>, mut input: Input, out: &mut String) -> R<()> {
         _ if a.has("help") => { *out += &help::of(Some(&cmd))?; return Ok(()); }
         // The sidebar's list, which may be empty: no library to open first.
         "folders" => return app_control::folders(&a, out),
+        // Quiet's windows, through the running app's own channel: no library to open.
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+        "window" | "windows" => return window::window(&a, out),
         // Cloud sync: the account and the synced folders, no library to open first.
         "sync" => return sync::sync(&a, out),
         // A folder's history as a Git repository: the cloud's or the local one, no library to open.

@@ -1115,7 +1115,7 @@ fn the_skills_examples_run() {
         for line in block.lines().map(str::trim).filter(|l| l.starts_with("quiet ")) {
             // the example, without the note after it (two spaces or more), as a shell would split it
             let cmd = line.split("   ").next().unwrap().split("  ").next().unwrap().trim();
-            if cmd.contains('…') || cmd.contains('|') || cmd.contains("script.js") || cmd.contains("PATH") || cmd.contains("DOC") || cmd.starts_with("quiet open") { continue; }
+            if cmd.contains('…') || cmd.contains('|') || cmd.contains("script.js") || cmd.contains("PATH") || cmd.contains("DOC") || cmd.starts_with("quiet open") || cmd.starts_with("quiet window") { continue; }
             let args = shell_words(cmd.trim_start_matches("quiet "));
             let args: Vec<&str> = args.iter().map(String::as_str).collect();
             let o = quiet(&lib, &args);
@@ -1141,4 +1141,32 @@ fn shell_words(s: &str) -> Vec<String> {
     }
     if any { out.push(cur); }
     out
+}
+
+#[test]
+fn window_needs_quiet_running_and_reads_its_arguments() {
+    // a home of its own: no running Quiet of the user's is asked
+    let home = library(&[]);
+    let run = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_quiet")).env("QUIET_NO_TELEMETRY", "1").env("QUIET_MD_HOME", &home).arg("window").args(args).output().unwrap();
+        (o.status.code(), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
+    };
+    for a in [&["status"][..], &["center"], &["size", "1280x800"], &["move", "10,20", "--screen", "2"], &["fullscreen", "--exit"]] {
+        let (code, _, err) = run(a);
+        assert_eq!(code, Some(1), "{a:?}: {err}");
+        assert!(err.contains("not_running") && err.contains("quiet window front"), "{a:?}: {err}");
+    }
+    let (code, out, _) = run(&["--json", "--dry-run", "size", "1280×800"]);
+    assert_eq!(code, Some(0));
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["request"], serde_json::json!({ "op": "window", "action": "size", "width": 1280.0, "height": 800.0 }));
+    let (_, out, _) = run(&["--json", "--dry-run", "move", "-1800,40", "--screen", "2", "--window", "周报"]);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["request"], serde_json::json!({ "op": "window", "action": "move", "x": -1800.0, "y": 40.0, "screen": 2, "window": "周报" }));
+    for (a, code, says) in [(&["size", "1280"][..], 2, "WxH"), (&["size", "50x50"], 2, "too small"), (&["move", "1,2,3"], 2, "X,Y"), (&["move", "1,2", "--screen", "0"], 2, "--screen"),
+        (&["center", "--screen", "x"], 2, "--screen"), (&["minimize", "--screen", "2"], 2, "move and center"), (&["fly"], 2, "unknown window command"), (&["front", "now"], 2, "takes no")] {
+        let (c, _, err) = run(a);
+        assert_eq!(c, Some(code), "{a:?}: {err}");
+        assert!(err.contains(says), "{a:?}: {err}");
+    }
 }

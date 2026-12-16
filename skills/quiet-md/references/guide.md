@@ -302,6 +302,15 @@ to show the user what you wrote (`quiet open 周报#风险` after an insert ther
 It changes nothing in the library. `--dry-run` prints the link without
 opening it.
 
+`quiet window` arranges Quiet's window when the user asks for it: `front`
+(starts Quiet if it isn't running), `fullscreen [--exit]`, `center`,
+`size 1280x800`, `move 100,80 [--screen 2]`, `maximize`, `minimize`, and
+`status [--json]` for where each window is and the screens. Sizes and places
+are in points from the screen's top-left; `--window N` picks one window
+(numbers from `status`, 1 in front). All but `front` fail with `not_running`
+when Quiet isn't open, and size, move and center with `bad_state` while it is
+full screen. On Wayland move and center fail with `unsupported`.
+
 ## Script API
 
 Write the script to a file and run `quiet run script.js`; short ones go in

@@ -57,6 +57,7 @@ pub const HELP: &str = "quiet — read, search, edit and script a Quiet library
 
   quiet folders [add PATH | remove NAME | rename NAME NEW | order NAME…]   the sidebar's top-level folders
   quiet open DOC[#REF] | --folder F | --trash   show it in Quiet, at that block
+  quiet window front|fullscreen|center|size WxH|move X,Y|maximize|minimize|status   Quiet's window
   quiet sync login [--email]|logout|status|check|devices|on F|off F|now [F]|mirror [URL]|list-remote|clone LIB DEST|history DOC|restore DOC V|export DEST
   quiet sync deploy|connect LINK|recover ADDR|server [official|ADDR]|pair|rotate-key|upgrade-server
                                          Quiet's cloud sync (`quiet help sync`)
@@ -618,6 +619,29 @@ Quiet shows the change within a few seconds. --dry-run checks, writes nothing.
 
   quiet folders add ~/Documents/Notes
   quiet folders remove Notes"),
+    (&["window", "windows"], "quiet window front | fullscreen [--exit] | center [--screen N] | size WxH
+quiet window move X,Y [--screen N] | maximize | minimize | status [--json]
+
+Quiet's window, as the user would arrange it. `front` brings Quiet forward
+without changing what it shows, starting it when it isn't running; every other
+command needs it running (not_running, exit 1). The rest act on the front
+window, or the one --window names: its number in `status` (1 is the front
+one), its id, or words of its title.
+`size` and `move` are in points (what the system's display settings call the
+screen's size), `move` from the top-left of the window's screen, or of screen
+N (1 the main one; `status` lists them). `center` uses the screen's free part,
+without the menu bar and Dock. `fullscreen --exit` leaves full screen; size,
+move and center ask for that first (bad_state). Each prints the window as it
+is afterwards, as `status` does: number (* in front), size, place, screen,
+fullscreen or maximized, title. On Wayland an app may not place its windows:
+move and center fail with unsupported. --dry-run prints the request only.
+This talks to the running app over a channel of its own that only your user
+can open; a web page's `quietmd://` link can't move windows.
+
+  quiet window front
+  quiet window size 1280x800 && quiet window center
+  quiet window move 0,0 --screen 2
+  quiet window status --json"),
     (&["sync"], "quiet sync login [--device | --email [ADDRESS] [--code CODE]] | logout [--everywhere] | status [--json] | check [--json]
 quiet sync devices [--json] | devices sign-out ID
 quiet sync on FOLDER [--join LIBRARY [--merge]] | off FOLDER | now [FOLDER] [--merge]

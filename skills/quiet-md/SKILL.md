@@ -47,6 +47,7 @@ quiet replace-text DOC FIND WITH       every hit of a text, as it reads (bold, l
 quiet run script.js                    a JavaScript script against `lib`: many steps, one transaction
 quiet folders add PATH                 put a folder in the app's sidebar (where it is); folders remove NAME
 quiet open DOC#REF                     show the user a document in the app, at that block
+quiet window front                     bring Quiet forward (or start it); also size 1280x800, center, fullscreen, status
 ```
 
 Paths start at a top folder's name (`Quiet.md/工作/周报`; the `.xml` and a

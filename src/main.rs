@@ -10,6 +10,8 @@ mod agent_connect;
 mod agent_panel;
 #[cfg(unix)]
 mod big_alloc;
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+mod window_control;
 mod board;
 #[cfg(unix)]
 #[global_allocator]
@@ -425,6 +427,9 @@ fn main() {
         set_app_icon();
         init_app(cx);
         hotpatch::watch(cx);
+        // `quiet window`: the CLI's own channel to the windows
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+        window_control::listen(cx);
         // The settings may have been read before the system could take the long-press items.
         home_shortcuts::install();
         #[cfg(target_os = "android")]
