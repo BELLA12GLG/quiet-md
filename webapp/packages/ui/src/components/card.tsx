@@ -4,23 +4,28 @@ import * as React from "react";
 import { Separator as SeparatorPrimitive } from "@base-ui/react/separator";
 import { cn } from "../lib/utils";
 
-export function Card({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="card" data-raised="" className={cn("flex flex-col overflow-hidden rounded-xl bg-card text-card-foreground shadow-frame", className)} {...props} />;
+/** shadcn's Base UI Card: padded `--card-spacing` (24; `size="sm"` 16) above and below and as far
+ *  between its parts (CardHeader, CardContent, CardFooter), which take it at the sides. A card that
+ *  is a list of Items (a settings group) passes `className="gap-0 py-0"`, as shadcn's do. */
+export function Card({ className, size = "default", ...props }: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+  return <div data-slot="card" data-size={size} data-raised="" className={cn("group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground shadow-frame [--card-spacing:--spacing(6)] data-[size=sm]:[--card-spacing:--spacing(4)]", className)} {...props} />;
 }
 export function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="card-header" className={cn("grid auto-rows-min items-start gap-1.5 px-6 pt-6", className)} {...props} />;
+  return <div data-slot="card-header" className={cn("grid auto-rows-min items-start gap-1 px-(--card-spacing) [.border-b]:pb-(--card-spacing)", className)} {...props} />;
 }
+/** text-base, 24 a line, medium (a title: shadcn's and the desktop's `CardHeader` weight); text-sm in a small card. */
 export function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="card-title" className={cn("leading-none", className)} {...props} />;
+  return <div data-slot="card-title" className={cn("text-base leading-normal font-medium group-data-[size=sm]/card:text-sm", className)} {...props} />;
 }
 export function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return <div data-slot="card-description" className={cn("text-sm text-muted-foreground", className)} {...props} />;
 }
+/** Its sides only, as the desktop's `CardContent` (shadcn's adds `flex flex-col gap-3`; the callers here lay out their own). */
 export function CardContent({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="card-content" className={cn("px-6 py-6", className)} {...props} />;
+  return <div data-slot="card-content" className={cn("px-(--card-spacing)", className)} {...props} />;
 }
 export function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="card-footer" className={cn("flex items-center px-6 pb-6", className)} {...props} />;
+  return <div data-slot="card-footer" className={cn("flex items-center px-(--card-spacing) [.border-t]:pt-(--card-spacing)", className)} {...props} />;
 }
 
 /** A rule in a page or a card (1px `border`); `orientation="vertical"` stands it up (in a toolbar). */

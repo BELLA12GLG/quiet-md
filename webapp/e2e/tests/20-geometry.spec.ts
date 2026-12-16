@@ -69,6 +69,21 @@ function assertSubmenuDisjoint(parent: Box, sub: Box, label: string, minGap = 2)
   ).toBeGreaterThanOrEqual(minGap - 0.5);
 }
 
+/** Assert a Base UI submenu hangs on its trigger row as shadcn's (sideOffset 0, alignOffset -3): its
+ *  near edge on the row's end, so it laps the parent menu by the menu's padding (4, ±1.5), either side;
+ *  its top 3 above the row's. */
+function assertSubmenuOnRow(parent: Box, sub: Box, row: Box, label: string, lap = 4): void {
+  const right = parent.x + parent.width - sub.x;
+  const left = sub.x + sub.width - parent.x;
+  const onRight = sub.x > parent.x;
+  const got = onRight ? right : left;
+  expect(got, `${label} laps its menu by ${got.toFixed(1)}px, expected ${lap}±1.5 (${onRight ? 'right' : 'left'})`).toBeGreaterThanOrEqual(lap - 1.5);
+  expect(got, `${label} laps its menu by ${got.toFixed(1)}px, expected ${lap}±1.5 (${onRight ? 'right' : 'left'})`).toBeLessThanOrEqual(lap + 1.5);
+  const rise = row.y - sub.y;
+  // 3 above, or more where the window's foot pushed it up
+  expect(rise, `${label} top ${rise.toFixed(1)}px above its row, expected at least 3 (−1.5)`).toBeGreaterThanOrEqual(1.5);
+}
+
 /** Assert popover does not cover its trigger element. */
 function assertDoesNotCoverTrigger(pop: Box, trig: Box, label: string): void {
   expect(
@@ -140,7 +155,7 @@ test.describe('弹层几何 (GM)', () => {
       const subMenu = menus.nth(1);
       const subBox = await getBox(subMenu, '复制 submenu');
       assertInViewport(subBox, vp, '复制 submenu (right edge)');
-      assertSubmenuDisjoint(parentBox, subBox, '复制 submenu');
+      assertSubmenuOnRow(parentBox, subBox, await getBox(copyItem, '复制 row'), '复制 submenu');
       const items = (await subMenu.getByRole('menuitem').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim());
       expect(items.some((t) => t.includes('复制为 Markdown'))).toBe(true);
     } else {
@@ -508,9 +523,9 @@ test.describe('弹层几何 (GM)', () => {
     await shot(page, info, 'GM-013-search-dialog');
   });
 
-  // a tooltip hangs 10 off its trigger, not a popover's 4: the desktop's bubble (src/ui.rs TIP_GAP;
-  // @quiet/ui tooltip.tsx sideOffset 10)
-  const TIP_GAP = 10;
+  // a tooltip hangs 4 off its trigger as shadcn's Base UI one, the arrow reaching past that (src/ui.rs
+  // TIP_GAP; @quiet/ui tooltip.tsx sideOffset 4)
+  const TIP_GAP = 4;
   test('GM-014 Tooltip 贴近触发元素、不遮挡触发元素且在视口内', async ({ page }, info) => {
     test.skip(isPhone(page), '手机触屏无 hover Tooltip');
     await openApp(page);

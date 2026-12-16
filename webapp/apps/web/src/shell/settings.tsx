@@ -28,7 +28,7 @@ export function SettingsView({ page, paneFirst }: { page: SettingsPage; paneFirs
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid={`settings-page-${page}`}>
       {(c.ui.narrow || !c.store.prefs.sidebarOpen) && <TopBar crumbs={[{ label: t("设置", "Settings") }, { label: title }]} actions={null} paneFirst={paneFirst} />}
-      <div className="q-scroll min-h-0 flex-1 overflow-y-auto">
+      <div className="scrollbar-quiet min-h-0 flex-1 overflow-y-auto">
         <div className={cn("mx-auto w-full max-w-[688px] px-6 pb-20", c.ui.narrow ? "pt-2" : "pt-[42px]")}>
           <div className="mb-[18px] flex h-[42px] items-center justify-between gap-4">
             <h1 className="text-[20px] leading-7 font-semibold text-[var(--q-text)]">{title}</h1>

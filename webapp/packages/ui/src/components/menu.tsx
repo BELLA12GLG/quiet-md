@@ -20,7 +20,7 @@ import * as React from "react";
 import { Menu as M } from "@base-ui/react/menu";
 import { ContextMenu as CM } from "@base-ui/react/context-menu";
 import { cn } from "../lib/utils";
-import { useRoom, GAP, EDGE } from "./hang";
+import { useRoom, EDGE } from "./hang";
 import ChevronLeftIcon from "../icons/shell/chevron-left";
 import { t } from "../i18n";
 import { usePortalBox } from "./theme";
@@ -55,11 +55,13 @@ function bits({ icon, label: l, description, shortcut, inset, children }: RowBit
 const typeahead = (l: React.ReactNode) => (typeof l === "string" ? l : undefined);
 type Omitted = "label" | "children";
 
-/** A submenu's distance from its trigger row: `design::beside`'s 4pt gap off the menu's edge, plus the
- *  menu's padding the row sits in (`menu_pad`, p-1); flipping to the left side, the same 4pt off, when
- *  the right has no room. Its first row level with the trigger: alignOffset −pad. */
-const SUB_OFFSET = 8;
-const SUB_ALIGN = -4;
+/** A submenu on its trigger row, as shadcn's Base UI DropdownMenuSubContent (`sideOffset` 0,
+ *  `alignOffset` -3; the desktop's SUB_GAP −4, SUB_RISE 3): its edge on the row's end, so it laps the
+ *  menu by the menu's padding (4), its top 3 above the row's. */
+const SUB_OFFSET = 0;
+const SUB_ALIGN = -3;
+/** How far a submenu laps its menu: the menu's padding (p-1) the trigger row sits in. */
+const SUB_LAP = 4;
 
 type PositionerProps = Pick<M.Positioner.Props, "side" | "align" | "sideOffset" | "alignOffset" | "collisionPadding" | "collisionAvoidance" | "anchor" | "positionMethod" | "sticky">;
 interface ContentProps extends M.Popup.Props, PositionerProps { width?: MenuWidth }
@@ -106,8 +108,8 @@ function Drill({ children }: { children: React.ReactNode }) {
     return () => cancelAnimationFrame(f);
   }, []);
   const api = React.useMemo<DrillApi>(() => ({
-    // beside on the right, else on the left, each GAP off the menu and EDGE from the window
-    fits: (w) => !rect || rect.right + GAP + SUB_W[w] + EDGE <= innerWidth || rect.left - GAP - SUB_W[w] - EDGE >= 0,
+    // beside on the right, else on the left, lapping the menu by SUB_LAP and EDGE from the window
+    fits: (w) => !rect || rect.right - SUB_LAP + SUB_W[w] + EDGE <= innerWidth || rect.left + SUB_LAP - SUB_W[w] - EDGE >= 0,
     open: (d) => setStack((s) => [...s, d]),
   }), [rect]);
   const top = stack[stack.length - 1];
