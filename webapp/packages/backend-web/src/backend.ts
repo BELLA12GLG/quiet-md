@@ -242,6 +242,7 @@ export class WebBackend implements Backend {
   trash(paths: Path[]) { return this.rpc.call<void>("trash", paths); }
   pin(path: Path, on: boolean) { return this.rpc.call<void>("pin", path, on); }
   newTableAsset(page: Path) { return this.rpc.call<string>("newTableAsset", page); }
+  setReading(path: Path, on: boolean) { return this.rpc.call<void>("setReading", path, on); }
   setRefsHidden(path: Path, hidden: boolean) { return this.rpc.call<void>("setRefsHidden", path, hidden); }
   async assetUrl(doc: Path, src: string): Promise<string> {
     if (/^(https?|data|blob):/.test(src)) return src;
