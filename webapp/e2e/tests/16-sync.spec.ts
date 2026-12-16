@@ -88,13 +88,63 @@ test.describe('同步和 E2EE (SY)', () => {
     await b.context().close();
   });
 
-  test.fixme('SY-006 并发编辑同段冲突解决横幅（保留本地 / 用对方的 / 都保留）', async () => {
-    // 12-16 试过：两个 context 同一账号，B setOffline 后改这一段（OPFS 里确是 B 的版本），A 在线改同一段，
-    // B 恢复联网后两端都成了 A 的版本，A、B 都没有冲突记录（待确认的改动），A 的 设置 › 同步 还显示
-    // 「没有打开文件夹」。是 setOffline 没切断同步 Worker，还是同步真的丢了 B 的改动，未查清，已报总控。
-    // 查清前这条不自动化。
+  test('SY-006 并发编辑同段冲突：B 离线改的保留，两边各有一条记录', async ({ page, browser }) => {
+    // web-sync tests.rs an_offline_edit_between_two_browsers_keeps_a_record, in two browsers: B keeps its
+    // offline edit and has A's in a record; A is told its change was overwritten (reverse: 知道了 / 恢复我的)
+    test.setTimeout(240_000);
+    await openApp(page);
+    needsSignIn(page);
+    const email = freshEmail('sy6');
+    await signIn(page, email);
+    await newCloudFolder(page, '冲突夹');
+    await cloudDoc(page, '冲突夹', '冲突文档', '同一段原文');
+    const b = await secondDevice(browser, page, email);
+    await openCloudDoc(b, '冲突夹', '冲突文档');
+    const aBody = page.locator('.q-root > .q-blocks').first();
+    const bBody = b.locator('.q-root > .q-blocks').first();
+    await expect(bBody).toContainText('同一段原文', { timeout: 60_000 });
+    const append = async (p: Page, text: string) => {
+      await p.locator('.q-root > .q-blocks').first().getByText('同一段原文').click();
+      await p.keyboard.press('End');
+      await p.keyboard.type(text);
+    };
+    // B offline edits the paragraph; A edits it online and that goes up
+    await b.context().setOffline(true);
+    await append(b, '，B 离线改');
+    await b.waitForTimeout(2500);
+    await append(page, '，A 在线改');
+    await page.waitForTimeout(15_000);
+    // B back online: it keeps its own, and A comes round to it
+    await b.context().setOffline(false);
+    await expect(bBody).toContainText('B 离线改', { timeout: 60_000 });
+    // (A's open page isn't redrawn with the change that came in: reloaded, it reads the file)
+    await expect(async () => {
+      await page.goto('/?r=' + Date.now(), { waitUntil: 'domcontentloaded' });
+      await openCloudDoc(page, '冲突夹', '冲突文档');
+      await expect(aBody).toContainText('B 离线改', { timeout: 8_000 });
+    }).toPass({ timeout: 120_000 });
+    await expect(bBody).not.toContainText('A 在线改');
+    // 设置 › 同步 › 待确认的改动: one record each, B's a pick (A's version waits), A's the reverse one
+    const records = async (p: Page) => {
+      await openSyncSettings(p);
+      await expect(async () => {
+        const go = p.getByTestId('sync-go-conflicts');
+        if (!(await go.isVisible())) { await openSyncSettings(p); }
+        await expect(go).toBeVisible({ timeout: 3_000 });
+      }).toPass({ timeout: 60_000 });
+      await p.getByTestId('sync-go-conflicts').click();
+      const rows = p.getByTestId('conflict-row');
+      await expect(rows).toHaveCount(1, { timeout: 15_000 });
+      return rows.first();
+    };
+    const rb = await records(b);
+    await expect(rb.getByTestId('conflict-mine')).toHaveText('保留这台设备的');
+    await expect(rb.getByTestId('conflict-theirs')).toContainText(/^用 .+ 的$/);
+    const ra = await records(page);
+    await expect(ra.getByTestId('conflict-mine')).toHaveText('知道了');
+    await expect(ra.getByTestId('conflict-theirs')).toHaveText('恢复我的');
+    await b.context().close();
   });
-
 
   test('SY-007 同步设置 ›「云端空间」查看用量与清理旧历史/回收站', async ({ page }) => {
     test.setTimeout(90_000);

@@ -136,7 +136,10 @@ test.describe('登录 (AU)', () => {
     await openSyncSettings(b);
     await b.getByTestId('sync-go-devices').click();
     await b.getByTestId('sync-sign-out-everywhere').click();
+    // the service has ended the sessions before B goes (closed at once, its request may never have left)
+    const ended = b.waitForResponse((r) => r.request().method() === 'DELETE' && new URL(r.url()).pathname === '/v1/sessions', { timeout: 20_000 });
     await confirmAsk(b);
+    expect((await ended).ok()).toBe(true);
     await b.context().close();
     // A's next call is refused: its copies go and the page says it was signed out elsewhere (web.rs `sign_out_now`)
     await page.reload({ waitUntil: 'domcontentloaded' });
