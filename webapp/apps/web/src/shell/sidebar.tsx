@@ -4,10 +4,11 @@
 // chevron that only folds), its tree under it, 14 a level. Folders open only when the person opens
 // them. 置顶 above, 设置 at the foot; in 设置 the list is 设置's pages.
 import { useEffect, useRef, useState } from "react";
-import { Button, ContextMenu, ContextMenuTrigger, DropdownMenu, DropdownMenuTrigger, Spinner, StatusDot, Tip, cn } from "@quiet/ui";
+import { Button, ContextMenu, Notice, ContextMenuTrigger, DropdownMenu, DropdownMenuTrigger, Spinner, StatusDot, Tip, cn } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { Glyph } from "./glyph";
+import { canKeep } from "./storage";
 import { useCtx } from "./ctx";
 import { useShell } from "./store";
 import { KIND_GLYPH, make, move, rename, routeFor } from "./actions";
@@ -343,8 +344,17 @@ export async function land(c: ReturnType<typeof useCtx>, cr: Carry) {
 function Footer() {
   const c = useCtx();
   const sync = c.store.sync;
+  // a browser that can't keep anything here (no OPFS: some private windows): said once, where it stays in
+  // sight without covering a page; signing in keeps the edits in the cloud instead
+  const [memory, setMemory] = useState(false);
+  useEffect(() => { let live = true; void canKeep().then((ok) => live && setMemory(!ok)); return () => { live = false; }; }, []);
   return (
     <div className="flex flex-none flex-col gap-px px-[14px] pt-1.5 pb-2.5">
+      {memory && !sync.signedIn && <Notice className="mb-2 bg-background px-3 py-2.5 text-[length:var(--ui-font)]" data-testid="memory-only"
+        title={t("这个浏览器不能在本地保存", "This browser can't keep your notes")}
+        actions={<Button variant="outline" size="sm" onClick={() => c.store.open({ t: "settings", page: "sync" })}>{t("登录", "Sign In")}</Button>}>
+        {t("刷新或关闭页面后，改动会丢失。登录后可同步到云端。", "Reloading or closing the page loses your changes. Sign in to keep them in the cloud.")}
+      </Notice>}
       {sync.signedIn && sync.account
         ? <FooterRow icon="user" label={sync.account.name || sync.account.email} onClick={() => c.store.open({ t: "settings", page: "sync" })} testid="account" />
         : null}

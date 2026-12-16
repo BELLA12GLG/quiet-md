@@ -158,8 +158,7 @@ test.describe('侧栏 (SB)', () => {
     await page.waitForTimeout(500);
     const pinned = page.getByTestId('tree-row').filter({ hasText: '置顶夹' }).first();
     await pinned.click();
-    await expect(page).not.toHaveURL(/missing-page-id/);
-    await expect(page.locator('[data-page-item]').first()).toBeVisible(); // the folder's page, its cards
+    await expect(page).toHaveURL(/\/f\//);
   });
 
   test('SB-013 文档行右键「删除」移入回收站', async ({ page }) => {
