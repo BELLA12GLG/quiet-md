@@ -59,6 +59,11 @@ export interface SyncState {
   /** Each synced top-level folder that wants a look (cloud/ui/sidebar.rs `mark`), by its path: up to date
    *  it is absent. `line` is what the mark's tooltip says. */
   roots?: Record<Path, RootSync>;
+  /** The synced top-level folders up to date (cloud/ui/sidebar.rs `cloud`: the cloud a hovered heading
+   *  shows), by path; `encrypted`: end to end. */
+  synced?: Record<Path, { encrypted: boolean }>;
+  /** The files with edits to review (sidebar.rs 949-956, 有改动待确认), each `<top-level folder>/<file>`. */
+  pending?: string[];
 }
 
 /** What 导入思源笔记 did (fdl_core `siyuan::Report`), `top` the folder to show. */

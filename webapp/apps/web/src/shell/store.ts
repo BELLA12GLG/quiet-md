@@ -242,6 +242,24 @@ export class ShellStore {
       return (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) || b.modified - a.modified || id;
     });
   }
+  private pendingFor: [Map<Path, ShellEntry>, string[] | undefined, Set<Path>] | null = null;
+  /** The rows with edits to review (sidebar.rs 949-956): the page whose file has them (a folder's 正文: the
+   *  folder), the folders on the way and the top-level folder's heading, so one deep in a folded folder shows. */
+  pendingRows(): Set<Path> {
+    // worked out once for the list and the sync state as they are (every row asks)
+    if (this.pendingFor?.[0] === this.byPath && this.pendingFor[1] === this.sync.pending) return this.pendingFor[2];
+    const out = new Set<Path>(), files = this.sync.pending ?? [];
+    this.pendingFor = [this.byPath, this.sync.pending, out];
+    if (!files.length) return out;
+    for (const e of this.byPath.values()) {
+      const top = rootOf(e.path);
+      if (!e.file || !files.includes(`${top}/${e.file}`)) continue;
+      let p: Path | null = this.isNote(e) ? e.parent : e.path;
+      while (p) { out.add(p); p = this.entry(p)?.parent ?? null; }
+      out.add(top);
+    }
+    return out;
+  }
   /** The top-level folders in the order `now` (a heading dragged among the others). */
   arrangeTops(now: Path[]) { this.setPrefs((p) => { p.topOrder = now; }); this.roots = byHand(this.roots, (r) => r.path, now); this.emit(); }
   folderPrefs(p: Path): FolderPrefs { return this.prefs.folders[p] ?? {}; }

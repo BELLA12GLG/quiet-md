@@ -293,6 +293,13 @@ export class WebBackend implements Backend {
     const syncing = states.find((x) => x.state === "syncing") as Extract<EngineState, { state: "syncing" }> | undefined;
     const message = status === "syncing" && syncing?.total ? `${syncing.done} / ${syncing.total}` : status === "error" ? String((attention as any)?.reason ?? "") : undefined;
     const roots: Record<string, RootSync> = {};
+    const synced: Record<string, { encrypted: boolean }> = {};
+    for (const o of s.opened) {
+      // up to date: the heading's hover cloud (cloud/ui/sidebar.rs `cloud`)
+      const y = s.states[o.id];
+      if (y && !s.fetching.includes(o.id) && s.online && y.state === "synced" && !s.conflicts.some((c) => c.key === o.id && c.pending.length))
+        synced[o.path] = { encrypted: s.libraries.find((l) => l.id === o.id)?.enc === "x1" };
+    }
     for (const o of s.opened) {
       const x = s.states[o.id], pend = s.conflicts.find((c) => c.key === o.id)?.pending.length ?? 0;
       const line = stateText(x, s.fetching.includes(o.id));
@@ -304,7 +311,8 @@ export class WebBackend implements Backend {
       else if (x.state === "attention") roots[o.path] = { state: "attention", line };
       else if (pend) roots[o.path] = { state: "attention", line: t("{n} 处改动待确认", "{n|one:# edit|other:# edits} to review", { n: pend }) };
     }
-    return { signedIn, account: s.user ? { email: s.user.email, name: s.user.name, picture: s.user.picture ?? null } : null, status, message, unsynced: states.filter((x) => x.state === "offline" || x.state === "attention").length, roots };
+    return { signedIn, account: s.user ? { email: s.user.email, name: s.user.name, picture: s.user.picture ?? null } : null, status, message, unsynced: states.filter((x) => x.state === "offline" || x.state === "attention").length, roots, synced,
+      pending: s.conflicts.flatMap((c) => c.pending.map((p) => p.path)) };
   }
 
   // ---- the account

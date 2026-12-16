@@ -219,6 +219,45 @@ test.describe('GPUI 行为对照 (PR)', () => {
     await page.keyboard.press('Escape');
   });
 
+  test('PR-058 「移动到」：从「来源」移动到，被移动的项不在目标树里，搜不到写「无搜索结果」，确定后「移动成功」', async ({ page }) => {
+    await openApp(page);
+    await ensureSidebar(page);
+    await openRowMenu(page, page.locator('[data-testid=tree-row][data-title="画板"]').first());
+    await page.getByRole('menuitem', { name: '移动到', exact: true }).click();
+    const dlg = page.getByTestId('move-dialog');
+    const top = (await page.getByTestId('root-heading').first().innerText()).trim().split('\n')[0];
+    await expect(dlg.getByRole('heading')).toHaveText(`从「${top}」移动到`);
+    // the folder moved (and what is under it) is not a place to go
+    await expect(dlg.locator('[data-testid=move-target][data-title="数据库"]')).toHaveCount(1);
+    await expect(dlg.locator('[data-testid=move-target][data-title="画板"]')).toHaveCount(0);
+    await page.getByTestId('move-search').fill('没有这个文件夹');
+    await expect(page.getByTestId('move-none')).toHaveText('无搜索结果');
+    await page.getByTestId('move-search').fill('数据');
+    await dlg.locator('[data-testid=move-target][data-title="数据库"]').click();
+    await expect(page.getByTestId('move-ok')).toHaveText('确定');
+    await page.getByTestId('move-ok').click();
+    await expect(page.getByText('移动成功').first()).toBeVisible();
+  });
+
+  // dialog.rs on a phone: a destructive ask rises from the bottom as an action sheet (the red action in its card, 取消
+  // in its own), beside it closes it
+  test('PR-052 手机上的删除确认是底部动作表单，点空白处取消', async ({ page }) => {
+    test.skip(!isPhone(page), 'a phone\'s');
+    await openApp(page);
+    await newBlankDoc(page, '表单甲');
+    await waitForSave(page, 400);
+    const dialog = page.getByRole('alertdialog');
+    await openRowMenu(page, await treeRow(page, '表单甲'));
+    await page.getByRole('menuitem', { name: '删除', exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-sheet', '');
+    const box = (await page.getByTestId('confirm-cancel').boundingBox())!;
+    expect(box.y + box.height).toBeGreaterThan((page.viewportSize()!.height) - 60);
+    await expect(page.getByTestId('confirm-ok')).toHaveText('删除');
+    await page.mouse.click(page.viewportSize()!.width / 2, 60);
+    await expect(dialog).toBeHidden();
+    await expect(await treeRow(page, '表单甲')).toBeVisible();
+  });
+
   test('PR-053/055/056/057 删除、恢复、彻底删除、清空回收站的确认框照 GPUI 的措辞', async ({ page }) => {
     await openApp(page);
     await newBlankDoc(page, '措辞甲');

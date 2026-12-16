@@ -160,6 +160,8 @@ export class MemoryBackend implements ShellBackend {
   onSync(cb: (s: SyncState) => void) { this.syncs.add(cb); return () => void this.syncs.delete(cb); }
   /** The dev page and its scripts: someone signed in (or out, `null`), for the sidebar's foot. */
   devAccount(account: SyncState["account"]) { this.state = { ...this.state, signedIn: !!account, account }; for (const cb of this.syncs) cb(this.state); }
+  /** The dev page and its scripts: a sync state to show (the marks, the hover cloud, 有改动待确认's dots). */
+  devSync(part: Partial<SyncState>) { this.state = { ...this.state, ...part }; for (const cb of this.syncs) cb(this.state); }
   async signOut() { this.devAccount(null); }
   async table(call: string): Promise<unknown> { throw new Error(`数据库 isn't in the mock backend (${call}): line L7`); }
 }

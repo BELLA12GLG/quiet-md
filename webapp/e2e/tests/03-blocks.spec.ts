@@ -662,12 +662,22 @@ test.describe('编辑器各类 block (BK)', () => {
     await openDocMore(page);
     await page.getByRole('menuitem', { name: /页面设置/ }).first().click();
     await page.waitForTimeout(300);
-    await page.getByRole('menuitemcheckbox', { name: /较宽/ }).first().click();
+    // 为当前窗口选择合适页宽 over the three cards (docmenu.rs width_panel), ← → between them
+    await expect(page.getByTestId('pw-panel')).toContainText('为当前窗口选择合适页宽');
+    await page.getByTestId('pw-wide').click();
     await page.waitForTimeout(300);
+    await expect(page.locator('.q-width-wide').first()).toBeVisible();
+    await expect(page.getByTestId('pw-wide')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('pw-wide').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('pw-full')).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('pw-wide')).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('.q-width-wide').first()).toBeVisible();
     // 全文首行缩进 (view.rs indent_all_paragraphs): the paragraphs indented, told how many; again, nothing left to do
     const indent = async () => {
-      await page.keyboard.press('Escape');
+      // a card picked leaves 页面设置 open (docmenu.rs): Esc until no menu is left
+      for (let i = 0; i < 3 && (await page.getByRole('menu').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
       await openDocMore(page);
       await page.getByRole('menuitem', { name: /页面设置/ }).first().click();
       await page.waitForTimeout(300);

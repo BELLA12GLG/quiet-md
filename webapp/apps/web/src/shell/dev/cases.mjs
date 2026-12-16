@@ -264,6 +264,55 @@ test("PR-007", "顶层文件夹标题拖动排序（自动排序时弹回并提�
   expect((await heads()).join() === "Work,Quiet Notes", `auto ${await heads()}`);
   expect(await p.getByText("当前按自动顺序排列").count() > 0, "no toast");
 }, { path: "/?tops=2" });
+test("PR-063", "搜索范围：两个顶层文件夹时底栏切「全部文件夹 / 当前文件夹」，只搜当前的", async (p) => {
+  // search.rs search_scopes (#744): Quiet Notes (中文指南) in front, Work (the English guides) the other
+  await p.getByTestId("root-heading").nth(1).waitFor({ timeout: 30000 }); await wait(p, 600);
+  await p.keyboard.press("Meta+j"); await wait(p, 300);
+  const scope = p.getByTestId("search-scope");
+  expect(await scope.innerText().then((x) => x.includes("全部文件夹") && x.includes("Quiet Notes")), `scope ${await scope.innerText()}`);
+  await p.keyboard.type("Quiet"); await wait(p, 900);
+  const paths = () => p.getByTestId("search-row").allInnerTexts();
+  const all = await paths();
+  expect(all.some((x) => x.includes("Work")) && all.some((x) => x.includes("Quiet Notes")), `all ${all.length}`);
+  await scope.getByRole("tab", { name: "Quiet Notes" }).click(); await wait(p, 400);
+  const here = await paths();
+  expect(here.length > 0 && here.every((x) => !x.includes("Work")), `here ${here.join(" | ").slice(0, 200)}`);
+  await scope.getByRole("tab", { name: "全部文件夹" }).click(); await wait(p, 400);
+  expect((await paths()).length === all.length, "back to all");
+}, { path: "/?tops=2" });
+test("PR-005", "有改动待确认：文档行、沿途文件夹和顶层标题各一个琥珀点，深处折叠也看得到", async (p) => {
+  await p.getByTestId("root-heading").first().waitFor({ timeout: 30000 }); await wait(p, 600);
+  // a page two folders down: 规划一次旅行 in 画板 (its file, as the core names it)
+  const file = await p.evaluate(async () => {
+    const b = window.__shell.backend, [r] = await b.roots(), list = await b.list(r.path);
+    const e = list.find((x) => x.title === "规划一次旅行");
+    b.devSync({ pending: [`${r.path}/${e.file}`] });
+    return e.file;
+  });
+  expect(!!file, "file");
+  await wait(p, 300);
+  const heading = p.getByTestId("root-heading").first();
+  expect(await heading.getByTestId("conflict-dot").count() === 1, "heading dot");
+  expect(await p.getByTestId("conflict-dot").count() >= 2, `dots ${await p.getByTestId("conflict-dot").count()}`);
+  await p.evaluate(() => window.__shell.backend.devSync({ pending: [] })); await wait(p, 300);
+  expect(await p.getByTestId("conflict-dot").count() === 0, "gone");
+});
+test("PR-006", "同步标记：琥珀点点开说明和「去处理」，已同步时悬停标题出云朵", async (p) => {
+  await p.getByTestId("root-heading").first().waitFor({ timeout: 30000 }); await wait(p, 600);
+  const root = await p.evaluate(async () => (await window.__shell.backend.roots())[0].path);
+  await p.evaluate((r) => window.__shell.backend.devSync({ roots: { [r]: { state: "attention", line: "登录已过期。" } } }), root); await wait(p, 300);
+  const heading = p.getByTestId("root-heading").first();
+  await heading.getByTestId("sync-mark").click(); await wait(p, 300);
+  const pop = p.getByTestId("sync-explain");
+  expect(await pop.isVisible() && (await pop.innerText()).includes("登录已过期"), "explain");
+  await p.getByTestId("sync-fix").click(); await wait(p, 400);
+  expect(p.url().includes("/settings/sync"), `url ${p.url()}`);
+  await p.goBack(); await wait(p, 400);
+  await p.evaluate((r) => window.__shell.backend.devSync({ roots: {}, synced: { [r]: { encrypted: false } } }), root); await wait(p, 300);
+  expect(!(await heading.getByTestId("sync-cloud").isVisible()), "cloud hidden");
+  await heading.hover(); await wait(p, 200);
+  expect(await heading.getByTestId("sync-cloud").isVisible(), "cloud on hover");
+});
 test("PR-011", "没有文件夹：主区居中说明和「新建文件夹…」，先问名字，建好打开它", async (p) => {
   // local_folders.rs empty_main / empty_sidebar: not 设置, the words and 新建文件夹… as the desktop's
   await p.getByTestId("start-page").waitFor({ timeout: 15000 });

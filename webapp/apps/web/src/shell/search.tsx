@@ -4,7 +4,7 @@
 // footer "支持 ↑↓ 键选择、Enter 键打开". Titles match by pinyin too (the backend's search). On a phone
 // the whole window, the field at the top with 取消 beside it.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Dialog, DialogContent, DialogTitle, Spinner, Tip, cn } from "@quiet/ui";
+import { Button, Dialog, DialogContent, DialogTitle, Segmented, Spinner, Tip, cn } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { useCtx } from "./ctx";
@@ -68,13 +68,20 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
   }, [q, c.backend]);
 
   const find = useMemo(() => finder(q.trim(), o), [q, o]);
+  // 搜索范围 (search.rs search_scopes, #744): with two top-level folders or more, all of them or the one in
+  // front (the page's, else the first); with one there is no choice
+  const cur = s.current();
+  const front = cur && "path" in cur ? rootOf(cur.path) : cur && "root" in cur ? cur.root : s.roots[0]?.path;
+  const scope = s.roots.length > 1 ? s.root(front ?? "") ?? s.roots[0] : null;
+  const here = !!scope && s.prefs.searchHere;
+  const inScope = (p: Path) => !here || rootOf(p) === scope!.path;
   const rows = useMemo(() => {
-    if (hits === null) return s.prefs.recent.map((p) => s.entry(p)).filter((e): e is ShellEntry => !!e).slice(0, 20).map((e) => ({ e, hit: null as Hit | null }));
+    if (hits === null) return s.prefs.recent.map((p) => s.entry(p)).filter((e): e is ShellEntry => !!e && inScope(e.path)).slice(0, 20).map((e) => ({ e, hit: null as Hit | null }));
     // one row a page (the first hit in it), a title hit before a text hit
     const seen = new Set<Path>();
     const out: { e: ShellEntry; hit: Hit | null }[] = [];
     for (const h of hits) {
-      if (seen.has(h.path)) continue;
+      if (seen.has(h.path) || !inScope(h.path)) continue;
       const e = s.entry(h.path);
       if (!e) continue;
       const inTitle = find(e.title).length > 0;
@@ -84,9 +91,9 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
       out.push({ e, hit: h });
     }
     // folders whose name matches (the search covers pages)
-    for (const e of s.byPath.values()) if (e.kind === "folder" && !seen.has(e.path) && find(e.title).length) { seen.add(e.path); out.push({ e, hit: null }); }
+    for (const e of s.byPath.values()) if (e.kind === "folder" && !seen.has(e.path) && inScope(e.path) && find(e.title).length) { seen.add(e.path); out.push({ e, hit: null }); }
     return out;
-  }, [hits, s.prefs.recent, find, o, s.snapshot()]);
+  }, [hits, s.prefs.recent, find, o, s.snapshot(), here, scope?.path]);
 
   const pathLine = (e: ShellEntry) => [s.root(e.path)?.name, ...s.ancestors(e.path).map((a) => a.title)].filter(Boolean).join(" › ");
   const go = (i: number, newTab = false) => {
@@ -163,7 +170,10 @@ export function Search({ open, initial }: { open: boolean; initial?: string }) {
         {field}
         <div className="h-px flex-none bg-[var(--q-line-sheet)]" />
         {body}
-        <div className="flex h-9 flex-none items-center border-t-[0.5px] border-[var(--q-line-sheet)] pr-2 pl-3.5 text-[12px] leading-[18px] text-[var(--q-text-caption)]">{t("支持 ↑↓ 键选择、Enter 键打开", "Use ↑↓ to select, Enter to open")}</div>
+        <div className="flex h-9 flex-none items-center border-t-[0.5px] border-[var(--q-line-sheet)] pr-2 pl-3.5 text-[12px] leading-[18px] text-[var(--q-text-caption)]"><span className="min-w-0 flex-1 truncate">{t("支持 ↑↓ 键选择、Enter 键打开", "Use ↑↓ to select, Enter to open")}</span>
+          {scope && <Segmented className="flex-none" data-testid="search-scope" value={here ? "here" : "all"} onValueChange={(v) => s.setPrefs((p) => { p.searchHere = v === "here"; })}
+            options={[{ value: "all", label: t("全部文件夹", "All folders") }, { value: "here", label: scope.name }]} />}
+        </div>
       </DialogContent>
     </Dialog>
   );

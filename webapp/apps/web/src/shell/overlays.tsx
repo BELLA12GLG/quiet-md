@@ -28,6 +28,28 @@ export function ConfirmDialog({ ask, close }: { ask: Confirm | null; close(): vo
   // a dialog with a field gives the field the focus, and ↩ there is the action
   const okBtn = useRef<HTMLButtonElement>(null), cancel = useRef<HTMLButtonElement>(null), input = useRef<HTMLInputElement>(null);
   const ok = () => { ask?.run(noAsk, text); close(); };
+  // A phone confirms a destructive step as iOS does (trash.rs action_sheet): the question small and centred
+  // over the red action, 取消 apart below it, both clear of the home indicator; a tap beside them cancels
+  const narrow = useCtx().ui.narrow;
+  if (ask && narrow && ask.destructive && ask.noAsk === undefined && !ask.field) return (
+    <AlertDialog open onOpenChange={(v) => !v && close()}>
+      <AlertDialogContent data-testid="confirm" data-sheet="" initialFocus={cancel}
+        className="inset-0 top-0 left-0 flex max-h-none max-w-none translate-x-0 translate-y-0 flex-col justify-end gap-2 rounded-none bg-transparent p-2 pb-[max(8px,env(safe-area-inset-bottom))] shadow-none data-open:zoom-in-100 data-open:slide-in-from-bottom-4 sm:max-w-none"
+        onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+        <div className="flex flex-col overflow-hidden rounded-[calc(var(--radius)+2px)] bg-popover">
+          <div className="flex flex-col items-center gap-1 px-4 py-3.5 text-center text-[13px] text-muted-foreground">
+            <AlertDialogTitle className="text-[13px] font-semibold text-muted-foreground">{ask.title}</AlertDialogTitle>
+            {ask.body && <AlertDialogDescription className="text-[13px] leading-[18px]">{ask.body}</AlertDialogDescription>}
+          </div>
+          <div className="h-px bg-border" />
+          <button ref={okBtn} className="h-14 w-full text-[19px] text-destructive" data-testid="confirm-ok" onClick={ok}>{ask.action}</button>
+        </div>
+        <div className="overflow-hidden rounded-[calc(var(--radius)+2px)] bg-popover">
+          <button ref={cancel} className="h-14 w-full text-[19px] font-semibold text-foreground" data-testid="confirm-cancel" onClick={close}>{t("取消", "Cancel")}</button>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
   return (
     <AlertDialog open={!!ask} onOpenChange={(v) => !v && close()}>
       <AlertDialogContent data-testid="confirm" initialFocus={ask?.field ? input : ask?.destructive ? cancel : okBtn}>
@@ -59,39 +81,63 @@ export function MoveToDialog({ paths, close }: { paths: Path[] | null; close(): 
   const [open, setOpen] = useState<Set<Path>>(new Set());
   const [q, setQ] = useState("");
   useEffect(() => { if (paths) { setTo(null); setQ(""); setOpen(new Set(s.roots.map((r) => r.path))); } }, [paths]);
-  const blocked = (p: Path) => !!paths?.some((x) => x === p || s.isUnder(p, x));
-  const folders = (parent: Path) => s.children(parent).filter((e) => e.kind === "folder" && !e.note);
+  // tree.rs render_move_dialog: the pages moved and all under them are not in the tree at all
+  const hidden = (p: Path) => !!paths?.some((x) => x === p || s.isUnder(p, x));
+  const folders = (parent: Path) => s.children(parent).filter((e) => e.kind === "folder" && !e.note && !hidden(e.path));
+  // 从「{}」移动到 when they all come from one top-level folder (tree.rs move_source), else 移动到…
+  const tops = new Set((paths ?? []).map(rootOf));
+  const from = tops.size === 1 ? s.root([...tops][0]!)?.name ?? null : null;
   const k = q.trim().toLowerCase();
-  const node = (path: Path, label: string, depth: number, isRoot = false): React.ReactNode => {
+  const row = (path: Path, selected: boolean) => cn("flex h-[30px] mb-0.5 flex-none items-center rounded-[9px] pr-[5px] text-[length:var(--ui-font)] cursor-default",
+    selected ? "bg-[var(--q-fill-hover-strong)]" : "hover:bg-[var(--q-fill-hover)]");
+  const node = (path: Path, label: string, depth: number): React.ReactNode => {
     const kids = folders(path);
-    const on = open.has(path) || !!k;
-    const hit = !k || label.toLowerCase().includes(k);
-    const sub = on ? kids.map((e) => node(e.path, e.title || t("未命名", "Untitled"), depth + 1)) : [];
-    if (!hit && !sub.some(Boolean)) return null;
+    const on = open.has(path);
     return (
       <div key={path}>
-        {hit && <div onClick={() => !blocked(path) && setTo(path)} data-testid="move-target"
-          className={cn("flex h-[30px] items-center gap-1.5 rounded-[9px] pr-2 text-[13px]", blocked(path) ? "opacity-40" : "cursor-default hover:bg-[var(--q-sidebar-hover)]", to === path && "bg-[var(--q-sidebar-selected)]")}
-          style={{ paddingLeft: 6 + depth * 14 }}>
-          <button className={cn("flex size-4 items-center justify-center", !kids.length && "invisible")} onClick={(e) => { e.stopPropagation(); setOpen((x) => { const n = new Set(x); if (n.has(path)) n.delete(path); else n.add(path); return n; }); }}>
-            <Glyph name={on ? "chevron-down" : "chevron-right"} size={10} className="text-[var(--q-sidebar-chevron)]" />
+        <div onClick={() => setTo(path)} data-testid="move-target" data-title={label} className={row(path, to === path)} style={{ paddingLeft: 16 + depth * 20 }}>
+          <button className={cn("mr-2 flex size-5 flex-none items-center justify-center rounded-[5px]", kids.length ? "hover:bg-[var(--q-fill-hover-strong)]" : "invisible")}
+            onClick={(e) => { e.stopPropagation(); setOpen((x) => { const n = new Set(x); if (n.has(path)) n.delete(path); else n.add(path); return n; }); }}>
+            <Glyph name="tree-triangle" size={10} className={cn("text-[var(--q-icon-muted)] transition-transform", on && "rotate-90")} />
           </button>
-          <Glyph name="folder" size={16} className="text-[var(--q-icon)]" />
-          <span className={cn("truncate", isRoot && "font-semibold")}>{label}</span>
-        </div>}
-        {sub}
+          <Glyph name="folder" size={16} className="flex-none text-[var(--q-icon)]" />
+          <span className="ml-[9px] min-w-0 flex-1 truncate">{label}</span>
+        </div>
+        {on && kids.map((e) => node(e.path, e.title || t("未命名", "Untitled"), depth + 1))}
       </div>
     );
   };
+  // searching: every folder whose name has it, flat (the top-level folders' too)
+  const hits = k ? [...s.roots.map((r) => ({ path: r.path, title: r.name })), ...[...s.byPath.values()]
+    .filter((e) => e.kind === "folder" && !e.note && !hidden(e.path)).map((e) => ({ path: e.path, title: e.title || t("未命名", "Untitled") }))]
+    .filter((x) => x.title.toLowerCase().includes(k)) : [];
+  const search = (
+    <div className="relative mx-2 mt-3 mb-2.5">
+      <Glyph name="search" size={16} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[var(--q-icon-muted)]" />
+      <Input size="sm" className="pl-8" placeholder={t("搜索", "Search")} value={q} onChange={(e) => setQ(e.target.value)} data-testid="move-search" />
+    </div>
+  );
   return (
     <Dialog open={!!paths} onOpenChange={(v) => !v && close()}>
-      <DialogContent className="sm:max-w-[440px]" data-testid="move-dialog">
-        <DialogHeader><DialogTitle>{t("移动到", "Move To")}</DialogTitle></DialogHeader>
-        <Input placeholder={t("搜索文件夹", "Search folders")} value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="q-scroll -mx-2 h-[320px] overflow-y-auto px-2">{s.roots.map((r) => node(r.path, r.name, 0, true))}</div>
+      <DialogContent className="sm:max-w-[828px]" data-testid="move-dialog">
+        <DialogHeader><DialogTitle>{from ? t("从「{0}」移动到", "Move from {0} to", [from]) : t("移动到…", "Move to…")}</DialogTitle></DialogHeader>
+        <div className="flex h-[512px] max-h-[60vh] flex-col overflow-hidden rounded-[var(--radius-md,8px)] border border-border sm:flex-row">
+          {/* where they're from, as a sidebar reads: grey, the source a quiet pill (a phone: the search alone, above) */}
+          <div className="flex flex-none flex-col bg-[var(--q-bg-overlay)] sm:w-[240px]">
+            {search}
+            {from && <div className="mx-2 mb-2 hidden h-[30px] items-center rounded-[9px] bg-[var(--q-fill-hover-strong)] px-2.5 text-[length:var(--ui-font)] sm:flex" data-testid="move-from">
+              <Glyph name="folder" size={15} className="text-[var(--q-icon)]" /><span className="ml-2 truncate">{from}</span></div>}
+          </div>
+          <div className="q-scroll min-h-0 min-w-0 flex-1 overflow-y-auto border-t border-border px-2 py-3 sm:border-t-0 sm:border-l" data-testid="move-tree">
+            {!k ? s.roots.map((r) => node(r.path, r.name, 0))
+              : hits.length ? hits.map((x) => <div key={x.path} onClick={() => setTo(x.path)} data-testid="move-target" data-title={x.title} className={row(x.path, to === x.path)} style={{ paddingLeft: 16 }}>
+                  <Glyph name="folder" size={16} className="flex-none text-[var(--q-icon)]" /><span className="ml-[9px] min-w-0 flex-1 truncate">{x.title}</span></div>)
+              : <div className="flex justify-center pt-20 text-[length:var(--ui-font)] text-[var(--q-text-caption)]" data-testid="move-none">{t("无搜索结果", "No results")}</div>}
+          </div>
+        </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>{t("取消", "Cancel")}</Button>
-          <Button disabled={!to} data-testid="move-ok" onClick={() => { if (to && paths) void move(c, paths, to).then(() => toast(t("已移动", "Moved"), {}, "success")); close(); }}>{t("移动", "Move")}</Button>
+          <Button variant="outline" onClick={close} data-testid="move-cancel">{t("取消", "Cancel")}</Button>
+          <Button disabled={!to} data-testid="move-ok" onClick={() => { if (to && paths) void move(c, paths, to).then(() => toast(t("移动成功", "Moved"), {}, "success")); close(); }}>{t("确定", "OK")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

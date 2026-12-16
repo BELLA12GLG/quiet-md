@@ -113,8 +113,8 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
   const keyOf = (id: Action) => { const sc = SHORTCUTS().flatMap((g) => g.rows).find((r) => r.id === id); return sc ? keysOf(s.prefs, sc).join(" ") : undefined; };
   const rows: MenuRow[] = [
     // 页面设置 ›: the width for this window, 全文首行缩进 (the editor's)
-    { label: t("页面设置", "Page Setup"), icon: "page-width", sub: [
-      ...(["standard", "wide", "full"] as const).map((w) => ({ label: { standard: t("标准", "Standard"), wide: t("较宽", "Wide"), full: t("全宽", "Full Width") }[w], checked: width === w, run: () => s.setView((v) => { v.width = w; }) })),
+    { label: t("页面设置", "Page Setup"), icon: "page-width", subWidth: "auto", testid: "dm-page-setup", sub: [
+      { node: <WidthCards width={width} pick={(w) => s.setView((v) => { v.width = w; })} /> },
       ...(cmds?.indentAll ? ["sep" as const, { label: t("全文首行缩进", "Indent All Paragraphs"), icon: "indent-increase", run: () => cmds.indentAll!() }] : []),
     ] },
     // 视图 › (docmenu.rs sub_items, a document's): 阅读模式, 打字机模式, 段落聚焦, 专注模式; 显示引用列表, 标记阅读位置
@@ -181,6 +181,43 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
           : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited} remote={remote}
               outlineOpen={outlineOpen} onOutlineOpen={setOutlineOpen} onOutlineAvailable={setHasOutline} onCommands={onCommands} />
           : <ThumbBlockView session={doc.session} path={path} />}
+      </div>
+    </div>
+  );
+}
+
+/** 页面设置's top (docmenu.rs width_panel): 为当前窗口选择合适页宽 over three cards, 标准 / 较宽 / 全宽 (标准,
+ *  not 默认: 设置 › 默认页宽 may be another), each a page with its lines as wide as the width; the picked one
+ *  wears the focus ring; ← → pick the one before or after, as a radio group's arrows. */
+function WidthCards({ width, pick }: { width: "standard" | "wide" | "full"; pick(w: "standard" | "wide" | "full"): void }) {
+  const order = ["standard", "wide", "full"] as const;
+  const label = { standard: t("标准", "Standard"), wide: t("较宽", "Wide"), full: t("全宽", "Full Width") };
+  const line = { standard: 20, wide: 28, full: 38 };
+  return (
+    <div className="flex min-w-[238px] flex-col gap-3 p-4" data-testid="pw-panel">
+      <div className="text-xs leading-[18px] whitespace-nowrap text-muted-foreground">{t("为当前窗口选择合适页宽", "Pick the page width for this window")}</div>
+      <div role="radiogroup" aria-label={t("页宽", "Page width")} className="grid auto-cols-fr grid-flow-col gap-3"
+        onKeyDown={(e) => {
+          const at = order.indexOf(width), to = e.key === "ArrowLeft" || e.key === "ArrowUp" ? at - 1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? at + 1 : null;
+          if (to === null) return;
+          e.preventDefault(); e.stopPropagation();
+          const w = order[Math.max(0, Math.min(order.length - 1, to))]!;
+          pick(w);
+          (e.currentTarget.querySelector(`[data-width=${w}]`) as HTMLElement | null)?.focus();
+        }}>
+        {order.map((w) => {
+          const on = w === width;
+          return (
+            <button key={w} role="radio" aria-checked={on} tabIndex={on ? 0 : -1} data-width={w} data-testid={`pw-${w}`} onClick={() => pick(w)}
+              className={cn("flex h-[66px] min-w-16 flex-col items-center rounded-md border bg-popover px-2 pt-1 outline-none",
+                on ? "border-ring ring-[3px] ring-ring/50" : "border-border hover:bg-accent focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50")}>
+              <span className="flex h-7 w-[46px] flex-col items-center gap-0.5 rounded-[2px] bg-muted pt-[7px]">
+                {[0, 1, 2, 3].map((i) => <span key={i} className={cn("h-0.5 flex-none", on ? "bg-foreground" : "bg-muted-foreground")} style={{ width: line[w] }} />)}
+              </span>
+              <span className={cn("mt-1.5 text-xs leading-[18px] whitespace-nowrap", on ? "text-foreground" : "text-muted-foreground")}>{label[w]}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

@@ -5,7 +5,7 @@
 // them. 置顶 above; at the foot who is signed in (NavUser, 设置 in its menu) or 登录, on a phone 设置 over it;
 // in 设置 the list is 设置's pages.
 import { useEffect, useRef, useState } from "react";
-import { Avatar, Button, Checkbox, ContextMenu, toast, Notice, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Spinner, StatusDot, Tip, cn } from "@quiet/ui";
+import { Avatar, Button, Checkbox, Popover, PopoverContent, PopoverTrigger, ContextMenu, toast, Notice, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Spinner, StatusDot, Tip, cn } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { Glyph } from "./glyph";
@@ -158,7 +158,8 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
             // a heading carries among the others (sidebar_drag.rs 515-523): the order of the top-level folders
             onPointerDown={(ev) => c.ui.renaming !== path && pressToCarry(ev, () => ({ paths: [path], label: root.name, icon: "folder" }), (x, y) => aimTop(x, y, path), (cr) => landTop(c, cr))} />}>
             {c.ui.renaming === path ? <RenameField path={path} title={root.name} heading /> : <>
-              <span className="min-w-0 shrink truncate pl-0.5 text-[length:var(--ui-font)] leading-[30px] font-semibold text-[var(--q-sidebar-section)]">{root.name}</span>
+              <SyncName path={path} name={root.name} />
+              {s.pendingRows().has(path) && <ConflictDot className="ml-1.5" />}
               {root.locked && <Glyph name="lock" size={12} className="ml-1 text-[var(--q-icon)]" />}
               <SyncMark path={path} />
               <button aria-label={open ? t("点击折叠", "Click to collapse") : t("点击展开", "Click to expand")} data-testid="root-fold"
@@ -167,6 +168,7 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
                 <Glyph name={open ? "chevron-down" : "chevron-right"} size={12} className="text-[var(--q-sidebar-chevron)]" />
               </button>
               <div className="flex-1" />
+              <SyncCloud path={path} menu={menu} />
               <RowButtons path={path} folder menuOpen={menu} setMenu={setMenu} root />
             </>}
           </ContextMenuTrigger>
@@ -175,6 +177,11 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
       {open && s.sorted(path).map((e) => <Branch key={e.path} e={e} depth={0} />)}
     </div>
   );
+}
+
+/** 有改动待确认's amber dot (sidebar.rs 949-956: the sync status's warning dot). */
+function ConflictDot({ className }: { className?: string }) {
+  return <Tip label={t("有改动待确认", "Edits to review")}><span data-testid="conflict-dot" className={cn("flex flex-none items-center", className)}><StatusDot /></span></Tip>;
 }
 
 /** A long sync's age before the row shows it: shorter ones would only flicker (sidebar.rs `SETTLE`). */
@@ -196,11 +203,58 @@ function SyncMark({ path }: { path: Path }) {
   if (!r || young) return null;
   const mark = r.state === "syncing" ? <Spinner size={12} /> : r.state === "attention" ? <StatusDot className="size-[7px]" />
     : <Glyph name={r.state === "downloading" ? "cloud-download" : r.state === "offline" ? "cloud-slash" : "sync-ring"} size={12} className="text-[var(--q-icon)]" />;
+  // the amber dot opens what it is about under itself (cloud/ui/sidebar.rs `explain`: the folder, the sentence, what to do)
+  if (r.state === "attention") return <SyncExplain path={path} line={r.line}>{mark}</SyncExplain>;
   return (
     <Tip label={r.line}>
       <button type="button" data-testid="sync-mark" data-state={r.state} aria-label={r.line} className="ml-1 flex size-[18px] flex-none items-center justify-center rounded-[5px] hover:bg-[var(--q-sidebar-hover)]"
         onClick={(e) => { e.stopPropagation(); c.store.open({ t: "settings", page: "sync" }); }}>{mark}</button>
     </Tip>
+  );
+}
+
+/** A top-level folder's name, its tooltip where its sync stands (cloud/ui/sidebar.rs `tip`): the mark's line, or
+ *  已同步到云端 up to date. */
+function SyncName({ path, name }: { path: Path; name: string }) {
+  const c = useCtx();
+  const sy = c.store.sync, line = sy.roots?.[path]?.line ?? (sy.synced?.[path] ? cloudTip(sy.synced[path]!.encrypted) : null);
+  const span = <span data-testid="root-name" className="min-w-0 shrink truncate pl-0.5 text-[length:var(--ui-font)] leading-[30px] font-semibold text-[var(--q-sidebar-section)]">{name}</span>;
+  return line ? <Tip label={line}>{span}</Tip> : span;
+}
+
+const cloudTip = (encrypted: boolean) => encrypted ? t("已同步到云端 · 端到端加密", "Synced to the cloud · End-to-end encrypted") : t("已同步到云端", "Synced to the cloud");
+
+/** A synced top-level folder up to date, its heading hovered: a small cloud beside its "…" (cloud/ui/sidebar.rs `cloud`,
+ *  as wide as the row's buttons). Not on touch, as there. */
+function SyncCloud({ path, menu }: { path: Path; menu: boolean }) {
+  const c = useCtx();
+  const f = c.store.sync.synced?.[path];
+  if (!f) return null;
+  return (
+    <Tip label={cloudTip(f.encrypted)}>
+      <span data-testid="sync-cloud" className={cn("size-6 flex-none items-center justify-center pointer-coarse:hidden", menu ? "flex" : "hidden group-hover:flex")}>
+        <Glyph name="cloud" size={14} className="text-muted-foreground" />
+      </span>
+    </Tip>
+  );
+}
+
+/** The amber dot's explanation (cloud/ui/sidebar.rs `explain`): the folder's name over the sentence, what to do under it;
+ *  hung on the dot (bottom, start, 4 off), as wide as a large menu and 32. The fixes are 设置 › 同步's, where it goes. */
+function SyncExplain({ path, line, children }: { path: Path; line: string; children: React.ReactNode }) {
+  const c = useCtx();
+  const [open, setOpen] = useState(false);
+  const go = () => { setOpen(false); c.store.open({ t: "settings", page: "sync" }); };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tip label={line}>
+        <PopoverTrigger render={<button type="button" data-testid="sync-mark" data-state="attention" aria-label={line}
+          className="ml-1 flex size-[18px] flex-none items-center justify-center rounded-[5px] hover:bg-[var(--q-sidebar-hover)]" onClick={(e) => e.stopPropagation()} />}>{children}</PopoverTrigger>
+      </Tip>
+      <PopoverContent align="start" className="w-[calc(var(--menu-w-lg)+32px)]" data-testid="sync-explain" onClick={(e) => e.stopPropagation()}>
+        <Notice plain title={c.store.root(path)?.name} actions={<Button size="sm" onClick={go} data-testid="sync-fix">{t("去处理", "Fix")}</Button>}>{line}</Notice>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -339,6 +393,8 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
   const drop = pinnedRow ? (carry?.drop?.t === "pin" && carry.drop.path === e.path ? carry.drop.place : null)
     : carry?.drop?.t === "row" && carry.drop.path === e.path ? carry.drop.place : null;
   const renaming = c.ui.renaming === e.path && !pinnedRow;
+  // 有改动待确认 here or under it (pinned rows: none, as 置顶's own list in sidebar.rs)
+  const pending = !pinnedRow && s.pendingRows().has(e.path);
   // 批量操作 (sidebar.rs 645-654, 892-904): a checkbox before each row of its scope; a click checks the row,
   // Shift-click starts it; 50 at most
   const batch = c.ui.batch;
@@ -399,7 +455,9 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
           </span>
           {renaming ? <RenameField path={e.path} title={e.title} /> :
             <span className={cn("min-w-0 flex-1 truncate pl-[9px] text-[length:var(--ui-font)] leading-[30px] transition-[margin]", selected ? "text-[var(--q-sidebar-text-on)]" : "text-[var(--q-sidebar-text)]",
-              menu ? (folder ? "mr-[52px]" : "mr-7") : folder ? "group-hover:mr-[52px]" : "group-hover:mr-7", selected && !folder && "mr-7")}>{e.title || t("未命名", "Untitled")}</span>}
+              !pending && (menu ? (folder ? "mr-[52px]" : "mr-7") : folder ? "group-hover:mr-[52px]" : "group-hover:mr-7"), !pending && selected && !folder && "mr-7")}>{e.title || t("未命名", "Untitled")}</span>}
+          {/* edits from another device wait for a pick (设置 › 同步 › 待确认的改动): 10 in, past the row's buttons when they show */}
+          {!renaming && pending && <ConflictDot className={cn("mr-2.5 transition-[margin]", menu ? (folder ? "mr-[62px]" : "mr-[38px]") : folder ? "group-hover:mr-[62px]" : "group-hover:mr-[38px]", selected && !folder && "mr-[38px]")} />}
           {!renaming && !(batch && inScope) && <RowButtons path={e.path} folder={folder} menuOpen={menu} setMenu={setMenu} />}
         </ContextMenuTrigger>
       <MenuRows kind="context" rows={batch && inScope ? batchRows(c) : rowRows(c, e.path)} />

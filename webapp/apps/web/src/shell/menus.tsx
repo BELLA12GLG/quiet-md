@@ -21,7 +21,9 @@ export type MenuRow =
   | Row
   | "sep"
   /** A heading over the rows after it (`MenuLabel`: 显示's 视图, 列, 排序). */
-  | { heading: string };
+  | { heading: string }
+  /** A panel of its own among the rows (页面设置's width cards, docmenu.rs width_panel). */
+  | { node: React.ReactNode };
 
 export function MenuRows({ rows, kind, width = "sm", align = "start", side }: { rows: MenuRow[]; kind: "dropdown" | "context"; width?: MenuWidth; align?: "start" | "end" | "center"; side?: "top" | "bottom" | "left" | "right" }) {
   const D = kind === "dropdown";
@@ -52,6 +54,7 @@ function Row({ r, D }: { r: MenuRow; D: boolean }) {
   // a phone (the layout's breakpoint; the context reaches the menu through its portal)
   const narrow = useCtx().ui.narrow;
   if (r === "sep") return D ? <DropdownMenuSeparator /> : <ContextMenuSeparator />;
+  if ("node" in r) return <>{r.node}</>;
   if ("heading" in r) return D ? <DropdownMenuLabel>{r.heading}</DropdownMenuLabel> : <ContextMenuLabel>{r.heading}</ContextMenuLabel>;
   const icon = r.icon ? <Glyph name={r.icon} /> : undefined;
   if (r.sub && narrow) return <InlineSub r={r} D={D} icon={icon} />;
