@@ -18,8 +18,10 @@ fn css(c: Hsla) -> String {
 }
 fn num(v: f32) -> String { let s = format!("{:.3}", v); s.trim_end_matches('0').trim_end_matches('.').to_string() }
 fn len(v: f32) -> String { if v == 0. { "0".into() } else { format!("{}px", num(v)) } }
+// No shadow is Tailwind's own transparent one, not `none`: Tailwind joins `--tw-shadow` into one list with
+// the ring (`ring-[3px]`), and a `none` in it voids the whole list, the focus ring of a dark field included.
 fn shadows(v: Vec<BoxShadow>) -> String {
-    if v.is_empty() { return "none".into() }
+    if v.is_empty() { return "0 0 #0000".into() }
     v.iter().map(|s| format!("{}{} {} {} {} {}", if s.inset { "inset " } else { "" }, len(s.offset.x.into()), len(s.offset.y.into()), len(s.blur_radius.into()), len(s.spread_radius.into()), css(s.color))).collect::<Vec<_>>().join(", ")
 }
 fn kebab(s: &str) -> String { s.replace(['_', '.'], "-") }

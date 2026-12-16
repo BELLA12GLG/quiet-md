@@ -201,11 +201,11 @@ export const palette = {
 } as const;
 
 export const shadow = {
-  "shadow-xs": { light: "0 1px 2px 0 rgb(0 0 0 / 5%)", dark: "none" },
+  "shadow-xs": { light: "0 1px 2px 0 rgb(0 0 0 / 5%)", dark: "0 0 #0000" },
   "shadow-rest": { light: "0 1px 2px 0 rgb(0 0 0 / 5%)", dark: "0 1px 2px 0 rgb(0 0 0 / 15%)" },
   "shadow-sheet": { light: "0 8px 22px -2px rgb(0 0 0 / 3.5%)", dark: "0 8px 22px -2px rgb(0 0 0 / 10.5%)" },
   "shadow-plane": { light: "0 0 1px 0 rgb(0 0 0 / 1.2%), -1px 0 6px 0 rgb(0 0 0 / 1.4%)", dark: "0 0 1px 0 rgb(0 0 0 / 3.6%), -1px 0 6px 0 rgb(0 0 0 / 4.2%)" },
-  "shadow-sm": { light: "0 1px 3px 0 rgb(0 0 0 / 10%), 0 1px 2px -1px rgb(0 0 0 / 10%)", dark: "none" },
+  "shadow-sm": { light: "0 1px 3px 0 rgb(0 0 0 / 10%), 0 1px 2px -1px rgb(0 0 0 / 10%)", dark: "0 0 #0000" },
   "shadow-frame": { light: "0 0 0 0.5px rgb(0 0 0 / 10%), 0 1px 1px -1px rgb(0 0 0 / 10%), 0 1px 2px 0 rgb(0 0 0 / 5%)", dark: "0 0 0 0.5px rgb(255 255 255 / 12%), 0 1px 2px 0 rgb(0 0 0 / 40%)" },
   "shadow-picked": { light: "0 0 0 0.5px rgb(0 0 0 / 10%), 0 2px 6px -1px rgb(0 0 0 / 8%), 0 1px 2px 0 rgb(0 0 0 / 5%)", dark: "0 0 0 0.5px rgb(255 255 255 / 14%), 0 2px 6px -1px rgb(0 0 0 / 45%), 0 1px 2px 0 rgb(0 0 0 / 30%)" },
   "shadow-toast": { light: "0 0 0 0.5px rgb(0 0 0 / 8%), 0 4px 12px -2px rgb(0 0 0 / 10%), 0 1px 3px 0 rgb(0 0 0 / 6%)", dark: "0 0 0 0.5px rgb(255 255 255 / 14%), 0 4px 12px -2px rgb(0 0 0 / 42%), 0 1px 3px 0 rgb(0 0 0 / 25%)" },
