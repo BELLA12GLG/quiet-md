@@ -40,6 +40,7 @@ export { default as ChevronLeftIcon } from "./shell/chevron-left";
 export { default as EditorChevronLeftIcon } from "./editor/chevron-left";
 export { default as ChevronRightIcon } from "./shell/chevron-right";
 export { default as EditorChevronRightIcon } from "./editor/chevron-right";
+export { default as ChevronsDownUpIcon } from "./shell/chevrons-down-up";
 export { default as ChevronsUpDownIcon } from "./shell/chevrons-up-down";
 export { default as CircleCheckIcon } from "./editor/circle-check";
 export { default as CircleFilledIcon } from "./shell/circle-filled";

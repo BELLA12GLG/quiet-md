@@ -17,7 +17,7 @@ import { createRows, MenuRows, rowRows, type MenuRow } from "./menus";
 import { askDelete, duplicate, KIND_GLYPH, make, routeFor } from "./actions";
 import { colLabel, COLS, viewRows } from "./viewmenu";
 import { aimAt, pressToCarry, useCarry } from "./drag";
-import { land } from "./sidebar";
+import { land, rootRows } from "./sidebar";
 import { rootOf } from "./routes";
 import type { ShellEntry } from "./backend";
 import { defaultDesc, type ListCol, type SortKey } from "./prefs";
@@ -35,13 +35,8 @@ export function FolderPage({ path, paneFirst }: { path: Path; paneFirst: boolean
     <ActMenu icon="plus" label={t("新建", "New")} rows={createRows(c, path)} testid="folder-new" />
     <ActMenu icon={view === "list" ? "view-list" : view === "table" ? "table" : "view-grid"} label={t("显示", "View")} rows={viewRows(c, path)} testid="folder-view" />
     <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} testid="open-search" />
-    <ActMenu icon="ellipsis" label={t("更多", "More")} testid="folder-more" rows={e ? [startBatch, ...rowRows(c, path, { page: true })] : [
-      startBatch, "sep",
-      { label: t("查看评论", "Comments"), icon: "comment", run: () => s.open({ t: "comments", root: path }) },
-      { label: t("图片与附件", "Pictures & files"), icon: "image", run: () => s.open({ t: "assets", root: path }) },
-      { label: t("模板", "Templates"), icon: "template", run: () => s.open({ t: "templates" }) },
-      { label: t("回收站", "Trash"), icon: "bin", run: () => s.open({ t: "trash", root: path }) },
-    ]} />
+    {/* a top-level folder's page: its menu's page version (folder_header.rs 43-52, local_folders.rs top_row_menu) */}
+    <ActMenu icon="ellipsis" label={t("更多", "More")} testid="folder-more" rows={e ? [startBatch, ...rowRows(c, path, { page: true })] : rootRows(c, path, { page: true })} />
   </>;
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="folder-page">
@@ -199,11 +194,11 @@ function DocCard({ e, h }: { e: ShellEntry; h: number }) {
     <ContextMenu onOpenChange={setMenu}>
       <ContextMenuTrigger render={<div className="q-card group cursor-pointer" style={{ height: h }} data-menu={menu || undefined} data-testid="doc-card" data-title={e.title} {...useCardPress(e)} />}>
           <div className="q-card-shadow" />
-          <div className="q-card-face"><ThumbPage e={e} /></div>
+          <div className="q-card-face"><ThumbPage e={e} indent={!!c.ui.batch} /></div>
           <div className="q-card-ring" />
-          <Pick e={e} />
+          <Pick e={e} card />
           {!c.ui.narrow && !c.ui.batch && <div className={cn("absolute top-2 right-2 transition-opacity", menu ? "opacity-100" : "opacity-0 group-hover:opacity-100")} onClick={(x) => x.stopPropagation()} onPointerDown={(x) => x.stopPropagation()}>
-            <DropdownMenu onOpenChange={setMenu}><DropdownMenuTrigger render={<button aria-label={t("更多", "More")} className="flex size-7 items-center justify-center rounded-full bg-[var(--q-bg-overlay)] text-[var(--q-icon)] hover:bg-[var(--q-fill-hover-strong)]" />}><Glyph name="ellipsis" size={16} /></DropdownMenuTrigger><MenuRows kind="dropdown" rows={rowRows(c, e.path)} /></DropdownMenu>
+            <DropdownMenu onOpenChange={setMenu}><DropdownMenuTrigger render={<button aria-label={t("更多", "More")} className="flex size-7 items-center justify-center rounded-full bg-[var(--q-bg-overlay)] text-[var(--q-icon)] hover:bg-[var(--q-fill-hover-strong)]" />}><Glyph name="ellipsis" size={16} /></DropdownMenuTrigger><MenuRows kind="dropdown" rows={rowRows(c, e.path, { dots: true })} /></DropdownMenu>
           </div>}
         </ContextMenuTrigger>
       <MenuRows kind="context" rows={rowRows(c, e.path)} />
@@ -299,7 +294,7 @@ function FolderCard({ e, w, h }: { e: ShellEntry; w: number; h: number }) {
             </div>
             {!c.ui.narrow && !c.ui.batch && <div className="q-folder-btns flex items-end gap-2" onClick={(x) => x.stopPropagation()} onPointerDown={(x) => x.stopPropagation()}>
               <DropdownMenu><DropdownMenuTrigger render={<Button variant="outline" size="icon-tool" className="rounded-full" aria-label={t("新建文档", "New document")} />}><Glyph name="plus" /></DropdownMenuTrigger><MenuRows kind="dropdown" rows={createRows(c, e.path)} /></DropdownMenu>
-              <DropdownMenu onOpenChange={setMenu}><DropdownMenuTrigger render={<Button variant="outline" size="icon-tool" className="rounded-full" aria-label={t("更多", "More")} />}><Glyph name="ellipsis" /></DropdownMenuTrigger><MenuRows kind="dropdown" rows={rowRows(c, e.path)} /></DropdownMenu>
+              <DropdownMenu onOpenChange={setMenu}><DropdownMenuTrigger render={<Button variant="outline" size="icon-tool" className="rounded-full" aria-label={t("更多", "More")} />}><Glyph name="ellipsis" /></DropdownMenuTrigger><MenuRows kind="dropdown" rows={rowRows(c, e.path, { dots: true })} /></DropdownMenu>
             </div>}
           </div>
         </ContextMenuTrigger>
@@ -310,11 +305,12 @@ function FolderCard({ e, w, h }: { e: ShellEntry; w: number; h: number }) {
 
 const fmt = (at: number) => { const d = new Date(at), now = new Date(); const same = d.toDateString() === now.toDateString(); return same ? d.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(loc(), { year: d.getFullYear() === now.getFullYear() ? undefined : "numeric", month: "short", day: "numeric" }); };
 
-/** 批量管理's box on a card (12 in), or on a folder's body; a row's at its start. */
-function Pick({ e, folder = false, top = 12 }: { e: ShellEntry; folder?: boolean; top?: number }) {
+/** 批量管理's box on a page's card, on its title's first line (folder_page.rs: 18 in, the title stepping
+ *  CHECK_ROOM aside), or on a folder's body (folder_card.rs: 12 in); a row's at its start. */
+function Pick({ e, folder = false, card = false, top = 12 }: { e: ShellEntry; folder?: boolean; card?: boolean; top?: number }) {
   const pick = useBatchPick(e);
   if (!pick) return null;
-  return <span className={cn("pointer-events-none absolute z-10 flex", folder ? "left-3" : "top-3 left-3")} style={folder ? { top } : undefined}>
+  return <span className={cn("pointer-events-none absolute z-10 flex", folder ? "left-3" : card ? "top-[18px] left-[18px] h-5 items-center" : "top-3 left-3")} style={folder ? { top } : undefined}>
     <Checkbox checked={pick.on} tabIndex={-1} aria-label={e.title} className="bg-[var(--q-bg-body)]" data-testid="pick" /></span>;
 }
 

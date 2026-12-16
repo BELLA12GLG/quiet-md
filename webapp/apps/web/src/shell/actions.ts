@@ -48,7 +48,8 @@ export function askNewFolder(c: ShellCtx) {
 }
 async function newTopFolder(c: ShellCtx, name: string) {
   try {
-    if (c.backend.newRoot) { await c.backend.newRoot(name); await c.store.refresh(); return; }
+    // the new folder in front, as adding one shows it (local_folders.rs); from the start page, in its place
+    if (c.backend.newRoot) { const p = await c.backend.newRoot(name); await c.store.refresh(); c.store.open({ t: "folder", path: p }, { replace: c.store.current()?.t === "start" }); return; }
     const r = c.store.roots[0];
     if (!r) return;
     const e = await c.backend.create(r.path, name, "folder");

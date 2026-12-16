@@ -64,6 +64,16 @@ export class MemoryBackend implements ShellBackend {
 
   ready() { return this.started; }
   async roots(): Promise<Root[]> { await this.started; return [...this.libs.values()].map((l) => l.root); }
+  /** A new, empty top-level folder (the dev page's ?tops=0 starts with none). */
+  async newRoot(name: string): Promise<Path> {
+    await this.started;
+    let n = name.trim() || t("未命名文件夹", "Untitled folder"), i = 2;
+    while (this.libs.has(`${BASE}/${n}`)) n = `${name.trim()} ${i++}`;
+    const root = `${BASE}/${n}`;
+    this.libs.set(root, { lib: Library.open(root, `/settings/${n}`), root: { path: root, name: n, kind: "local" } });
+    this.emit([root]);
+    return root;
+  }
   async list(root: Path): Promise<ShellEntry[]> { await this.started; return this.lib(root).list().map((e) => this.entry(root, e)); }
   async open(path: Path): Promise<Opened> {
     const { root, id } = split(path);

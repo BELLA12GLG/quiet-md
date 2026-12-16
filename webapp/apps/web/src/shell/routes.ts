@@ -15,7 +15,9 @@ export type Route =
   | { t: "trash"; root: Path }
   | { t: "comments"; root: Path }
   | { t: "assets"; root: Path }
-  | { t: "templates" };
+  | { t: "templates" }
+  /** No top-level folder open: what to do first (local_folders.rs `empty_main`). */
+  | { t: "start" };
 
 export const sameRoute = (a: Route, b: Route) => routeKey(a) === routeKey(b);
 export function routeKey(r: Route): string {
@@ -24,6 +26,7 @@ export function routeKey(r: Route): string {
     case "settings": return `settings:${r.page}`;
     case "trash": case "comments": case "assets": return `${r.t}:${r.root}`;
     case "templates": return "templates";
+    case "start": return "start";
   }
 }
 
@@ -40,6 +43,7 @@ export function toUrl(r: Route, roots: Root[]): string {
     case "settings": return r.page === "general" ? "/settings" : `/settings/${r.page}`;
     case "trash": case "comments": case "assets": return `/${r.t}/${name(r.root)}`;
     case "templates": return "/templates";
+    case "start": return "/";
   }
 }
 
@@ -48,7 +52,7 @@ export function fromUrl(url: string, roots: Root[]): Route | null {
   const parts = u.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const root = (n: string | undefined) => roots.find((r) => r.name === n)?.path ?? null;
   const [head, a, b] = parts;
-  if (!head) return roots[0] ? { t: "folder", path: roots[0].path } : null;
+  if (!head) return roots[0] ? { t: "folder", path: roots[0].path } : { t: "start" };
   if (head === "f") { const r = root(a); return r ? { t: "folder", path: b ? `${r}#${b}` : r } : null; }
   if (head === "d") { const r = root(a); return r && b ? { t: "doc", path: `${r}#${b}`, block: u.searchParams.get("block") ?? undefined } : null; }
   if (head === "settings") return { t: "settings", page: (a as SettingsPage) ?? "general" };

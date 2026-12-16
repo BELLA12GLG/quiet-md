@@ -11,7 +11,7 @@ import { useShell } from "./store";
 import { Act, TopBar } from "./topbar";
 import { Glyph } from "./glyph";
 import { MenuRows, type MenuRow } from "./menus";
-import { KIND_GLYPH, templatesFolder, templatesOf, fromTemplate } from "./actions";
+import { KIND_GLYPH, askNewFolder, templatesFolder, templatesOf, fromTemplate } from "./actions";
 import type { Trashed, ShellEntry } from "./backend";
 import { assets } from "./text";
 import { when } from "./search";
@@ -38,6 +38,25 @@ function Page({ title, actions, paneFirst, children, testid }: { title: string; 
 
 function Empty({ art, text }: { art: keyof typeof ART; text: string }) {
   return <div className="flex h-[calc(100%-48px)] min-h-[300px] flex-col items-center justify-center gap-3 pb-12 text-[13px] text-[var(--q-text-caption)]"><img src={ART[art][isDarkNow() ? 1 : 0]} alt="" className="w-[120px]" />{text}</div>;
+}
+
+// ---- no top-level folder open
+
+/** The main area with no top-level folder (local_folders.rs `empty_main`): centred, what a note is and
+ *  新建文件夹…, its name asked first. */
+export function StartPage({ paneFirst }: { paneFirst: boolean }) {
+  useT();
+  const c = useCtx();
+  return (
+    <div className="flex h-full min-h-0 flex-col" data-testid="start-page">
+      <TopBar crumbs={[]} actions={null} paneFirst={paneFirst} />
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-16">
+        <img src={ART.list[isDarkNow() ? 1 : 0]} alt="" className="size-[120px]" />
+        <div className="mt-4 text-center text-[13px] leading-5 text-[var(--q-text-caption)]">{t("还没有打开任何文件夹。笔记就是文件夹里的文件。", "No folder is open yet. Your notes are the files in a folder.")}</div>
+        {c.backend.newRoot && <div className="mt-5 flex gap-2"><Button data-testid="empty-main-open" onClick={() => askNewFolder(c)}>{t("新建文件夹…", "New Folder…")}</Button></div>}
+      </div>
+    </div>
+  );
 }
 
 // ---- 回收站

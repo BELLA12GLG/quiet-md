@@ -15,7 +15,7 @@ import { useShell } from "./store";
 import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
 import { createRows, type MenuRow } from "./menus";
 import { boardImage, boardScene } from "./transfer";
-import { askDelete, askRefs, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate, switchReading, takesChildren } from "./actions";
+import { askDelete, askRefs, canSaveTemplate, copyLink, copyMarkdown, download, duplicate, make, pin, saveTemplate, switchReading, takesChildren } from "./actions";
 import type { OpenDoc } from "./docs";
 import { ThumbBlockView } from "./readonly";
 import { isDarkNow } from "./theme";
@@ -38,14 +38,20 @@ function FileView({ path, kind, paneFirst }: { path: Path; kind: "board" | "tabl
     { label: t("移动到", "Move To"), icon: "folder-input", run: () => c.ui.moveTo([path]) },
     { label: e?.pinned ? t("从“置顶”移除", "Remove from Pinned") : t("添加到“置顶”", "Add to Pinned"), icon: e?.pinned ? "pin-off" : "pin", run: () => void pin(c, path, !e?.pinned) },
     "sep",
+    // docmenu.rs 59-61: 创建副本 · 存为模板 | 导出 › (a 画板) | 文档信息 (a 画板) · 版本历史 | 删除; the web's 复制链接
+    // and 下载 with them
     { label: t("创建副本", "Duplicate"), icon: "copy", run: () => void duplicate(c, path) },
-    { label: t("复制链接", "Copy Link"), icon: "copy", run: () => void copyLink(c, { t: "doc", path }) },
-    // a board file's 导出 (docmenu.rs: its picture and its .excalidraw; no Markdown), and the web's 下载
+    ...(canSaveTemplate(c, path) ? [{ label: t("存为模板", "Save as Template"), icon: "template", testid: "dm-template", run: () => void saveTemplate(c, path) }] : []),
+    { label: t("复制链接", "Copy Link"), icon: "link", run: () => void copyLink(c, { t: "doc", path }) },
+    "sep",
     ...(kind === "board" ? [{ label: t("导出", "Export"), icon: "export", sub: [
       { label: "PNG / SVG…", run: () => boardImage(path) },
       { label: "Excalidraw", run: () => boardScene(c, path) },
       { label: t("下载", "Download"), run: () => void download(c, path) },
     ] }] : [{ label: t("下载", "Download"), icon: "export", run: () => void download(c, path) }]),
+    "sep",
+    ...(kind === "board" ? [{ label: t("文档信息", "Document Info"), icon: "doc-info", testid: "dm-info", run: () => c.ui.info(path) }] : []),
+    { label: t("版本历史", "Version History"), icon: "history", testid: "dm-history", run: () => c.ui.history(path) },
     "sep",
     { label: t("删除", "Delete"), icon: "bin", destructive: true, run: () => askDelete(c, [path]) },
   ];

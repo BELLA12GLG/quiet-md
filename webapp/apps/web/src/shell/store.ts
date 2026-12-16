@@ -95,7 +95,8 @@ export class ShellStore {
       const top = rootOf(asked.path);
       asked = this.roots.some((r) => r.path === top) ? { t: "folder", path: top } : null; // null: home
     }
-    const home = this.roots[0] ? { t: "folder" as const, path: this.roots[0].path } : { t: "settings" as const, page: "general" as const };
+    // no top-level folder: the start page, centred (local_folders.rs `empty_main`), not 设置
+    const home = this.roots[0] ? { t: "folder" as const, path: this.roots[0].path } : { t: "start" as const };
     // 启动时打开 › 上次文档 (app.rs `open_start`): the tabs and panes as they were left; a page the
     // address names comes forward in them, or opens beside them in a new tab
     // A phone starts on the top-level folder's page, as iOS does (`start_top`): it shows one page, no tabs.
@@ -297,7 +298,7 @@ export class ShellStore {
     try { const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(TABS_KEY); if (!raw) return false; saved = JSON.parse(raw); } catch { return false; }
     const hasRoot = (p: Path) => this.roots.some((r) => r.path === p);
     const known = (r: Route) => r.t === "doc" || r.t === "folder" ? hasRoot(r.path) || this.byPath.has(r.path)
-      : r.t === "trash" || r.t === "comments" || r.t === "assets" ? hasRoot(r.root) : r.t === "templates";
+      : r.t === "trash" || r.t === "comments" || r.t === "assets" ? hasRoot(r.root) : r.t === "templates" || (r.t === "start" && !this.roots.length);
     let focus: string | null = null;
     const back = (n: SavedNode): Layout | null => {
       if (n?.t === "split") {

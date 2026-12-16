@@ -161,6 +161,54 @@ test.describe('GPUI 行为对照 (PR)', () => {
     expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-title')))).toEqual(was);
   });
 
+  test('PR-010/044 顶层文件夹的「…」只管理它（新建在「+」），重命名带说明，有展开的才给「全部折叠」；它页面的「…」是页面版', async ({ page }) => {
+    await openApp(page);
+    await ensureSidebar(page);
+    const head = page.getByTestId('root-heading').first();
+    const menu = page.getByRole('menu');
+    // its "…": no 新建 (local_folders.rs `create`), 批量管理 first
+    await head.hover();
+    await head.getByTestId('row-more').click();
+    await expect(menu.getByRole('menuitem').first()).toHaveText(/批量管理/);
+    await expect(menu.getByRole('menuitem', { name: /新建/ })).toHaveCount(0);
+    await expect(page.getByTestId('rr-rename')).toContainText(/改的是磁盘上的文件夹|这个文件夹保持原名/);
+    await expect(page.getByTestId('rr-collapse')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    // a folder opened inside it: 全部折叠 folds it, the top-level folder itself stays open
+    const folder = page.locator('[data-testid=tree-row][data-title="画板"]').first();
+    await folder.hover();
+    await folder.getByTestId('row-fold').click();
+    await expect(folder).toHaveAttribute('data-row-open', '1');
+    await head.hover();
+    await head.getByTestId('row-more').click();
+    await page.getByTestId('rr-collapse').click();
+    await expect(folder).toHaveAttribute('data-row-open', '0');
+    await expect(folder).toBeVisible();
+    // its page's "…": 批量管理 over the page, 模板, no 排序 (显示 › 仅此文件夹 is the same) and no tab / side
+    await openRootPage(page);
+    await page.getByTestId('folder-more').click();
+    await expect(page.getByTestId('batch-start')).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: '模板', exact: true })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: /排序|在新标签页中打开/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+  });
+
+  test('PR-card 批量管理时卡片的复选框在标题第一行，标题让开不被压住', async ({ page }) => {
+    await openApp(page);
+    await openRootPage(page);
+    await page.getByTestId('folder-more').click();
+    await page.getByTestId('batch-start').click();
+    const card = page.getByTestId('doc-card').filter({ hasText: '欢迎使用 Quiet' }).first();
+    const box = await card.getByTestId('pick').boundingBox();
+    const title = await card.locator('.q-thumb > div').first().locator('span.min-w-0').boundingBox();
+    expect(box && title).toBeTruthy();
+    // beside the title, not over it, on its first line
+    expect(box!.x + box!.width).toBeLessThanOrEqual(title!.x);
+    expect(Math.abs(box!.y + box!.height / 2 - (title!.y + 10))).toBeLessThanOrEqual(3);
+    await page.keyboard.press('Escape');
+  });
+
   test('PR-053/055/056/057 删除、恢复、彻底删除、清空回收站的确认框照 GPUI 的措辞', async ({ page }) => {
     await openApp(page);
     await newBlankDoc(page, '措辞甲');
@@ -176,6 +224,9 @@ test.describe('GPUI 行为对照 (PR)', () => {
     await openRowMenu(page, await treeRow(page, '措辞乙'));
     await page.getByRole('menuitem', { name: '删除', exact: true }).click();
     await page.getByTestId('confirm-ok').click();
+    // the page it was on goes, and a phone's drawer shuts after it: settle before 设置
+    await expect(dialog).toBeHidden();
+    await page.waitForTimeout(500);
     await openSettings(page);
     await settingsPage(page, 'trash');
     if (isPhone(page)) await closeDrawer(page);

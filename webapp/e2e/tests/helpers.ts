@@ -175,12 +175,13 @@ export async function leaveSettings(page: Page): Promise<void> {
 }
 
 /** 新建文件夹 from the sidebar, named `name` in its field: the button at the sidebar's top on a wide
- *  screen; a phone's drawer has none (sidebar.tsx `!drawer`), so the top-level folder heading's ⋯. */
+ *  screen; a phone's drawer has none (sidebar.tsx `!drawer`), so the top-level folder heading's "+"
+ *  (its "…" only manages it, local_folders.rs `create`). */
 export async function newFolder(page: Page, name: string): Promise<void> {
   await ensureSidebar(page);
   if (isPhone(page)) {
-    await page.getByTestId('root-heading').first().getByTestId('row-more').click();
-    await page.getByRole('menuitem', { name: '新建文件夹' }).click();
+    await page.getByTestId('root-heading').first().getByTestId('row-add').click();
+    await page.getByRole('menuitem', { name: '文件夹', exact: true }).click();
   } else {
     // the sidebar's 新建文件夹 (⌘⇧O) asks for the name (local_folders.rs new_folder_dialog)
     await page.getByTestId('new-folder').click();

@@ -52,8 +52,8 @@ test.describe('离线 (OF)', () => {
       await page.getByTestId('confirm-field').fill('离线新建夹');
       await page.getByTestId('confirm-field').press('Enter');
     } else {
-      await page.getByTestId('root-heading').first().getByTestId('row-more').click();
-      await page.getByRole('menuitem', { name: '新建文件夹' }).first().click();
+      await page.getByTestId('root-heading').first().getByTestId('row-add').click();
+      await page.getByRole('menuitem', { name: '文件夹', exact: true }).click();
     }
     // a new folder opens its name for editing (sidebar.rs), however long the library takes to make it
     if (!dialog) {

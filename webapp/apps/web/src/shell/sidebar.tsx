@@ -206,22 +206,45 @@ function SyncMark({ path }: { path: Path }) {
 
 /** A top-level folder's menu (local_folders.rs `root_row_menu`): 新建 (a right-click's), 批量管理 (its page's),
  *  查看评论, 图片与附件, 重命名, 排序; then the web's own: its 回收站, a tab or the side. */
-function rootRows(c: ReturnType<typeof useCtx>, path: Path): MenuRow[] {
+export function rootRows(c: ReturnType<typeof useCtx>, path: Path, how: { dots?: boolean; page?: boolean } = {}): MenuRow[] {
+  const name = c.store.root(path)?.name ?? "";
+  // 全部折叠 (#760): when anything inside it is open; the folder itself stays open
+  const inside = c.store.prefs.expanded.filter((p) => p !== path && rootOf(p) === path);
   return [
-    { label: t("新建文档", "New Document"), icon: "doc", run: () => void make(c, c.store.prefs.quickNew === "md" ? "md" : "doc", path) },
-    { label: t("新建文件夹", "New Folder"), icon: "folder", run: () => void make(c, "folder", path) },
-    // 批量管理 here, on this top-level folder's rows alone, the folder open (local_folders.rs rr-batch)
-    { label: t("批量管理", "Select documents"), icon: "batch", testid: "rr-batch", run: () => { c.ui.startBatch(path); c.store.setPrefs((p) => { p.folded = p.folded.filter((x) => x !== path); }); } },
+    // a right-click makes things straight from the menu; its "…" (the row's, its page's) only manages it,
+    // 新建 being its "+" (local_folders.rs `create`)
+    ...(how.dots || how.page ? [] : [
+      { label: t("新建文档", "New Document"), icon: "doc", run: () => void make(c, c.store.prefs.quickNew === "md" ? "md" : "doc", path) },
+      { label: t("新建文件夹", "New Folder"), icon: "folder", run: () => void make(c, "folder", path) },
+    ]),
+    // 批量管理 here, on this top-level folder's rows alone, the folder open (local_folders.rs rr-batch); from
+    // its page's "…", over that page
+    how.page ? { label: t("批量管理", "Select documents"), icon: "batch", testid: "batch-start", run: () => c.ui.setBatch([]) }
+      : { label: t("批量管理", "Select documents"), icon: "batch", testid: "rr-batch", run: () => { c.ui.startBatch(path); c.store.setPrefs((p) => { p.folded = p.folded.filter((x) => x !== path); }); } },
+    ...(inside.length ? [{ label: t("全部折叠", "Collapse all"), icon: "chevrons-down-up", testid: "rr-collapse", run: () => c.store.setPrefs((p) => { p.expanded = p.expanded.filter((x) => !inside.includes(x)); }) }] : []),
     { label: t("查看评论", "View Comments"), icon: "comment", run: () => c.store.open({ t: "comments", root: path }) },
     { label: t("图片与附件", "Pictures & files"), icon: "image", run: () => c.store.open({ t: "assets", root: path }) },
-    ...(c.backend.renameRoot ? [{ label: t("重命名", "Rename"), icon: "pen-line", run: () => c.ui.rename(path) }] : []),
-    ownSortRow(c, path, t("排序", "Sort")),
+    // a top-level folder is the folder itself, not a name for it (#561); one that keeps its name, greyed, saying why
+    c.backend.renameRoot ? { label: t("重命名", "Rename"), description: t("改的是磁盘上的文件夹", "Renames the folder on disk"), icon: "pen-line", testid: "rr-rename", run: () => c.ui.rename(path) }
+      : { label: t("重命名", "Rename"), description: t("这个文件夹保持原名", "This folder keeps its name"), icon: "pen-line", testid: "rr-rename", disabled: true },
+    // 文件夹级排序; not in its page's "…", where 显示 › 仅此文件夹 is the same thing
+    ...(how.page ? [] : [ownSortRow(c, path, t("排序", "Sort"))]),
     "sep",
-    { label: t("在新标签页中打开", "Open in New Tab"), icon: "plus", run: () => c.store.open({ t: "folder", path }, { newTab: true }) },
-    { label: t("在右侧打开", "Open to the Side"), icon: "page-width", run: () => c.store.open({ t: "folder", path }, { side: "right" }) },
+    // the web's own: a tab or the side, its 回收站 (and from its page, the templates)
+    ...(how.page ? [] : [
+      { label: t("在新标签页中打开", "Open in New Tab"), icon: "plus", run: () => c.store.open({ t: "folder", path }, { newTab: true }) },
+      { label: t("在右侧打开", "Open to the Side"), icon: "page-width", run: () => c.store.open({ t: "folder", path }, { side: "right" }) },
+    ]),
+    ...(how.page ? [{ label: t("模板", "Templates"), icon: "template", run: () => c.store.open({ t: "templates" }) }] : []),
     { label: t("回收站", "Trash"), icon: "bin", run: () => c.store.open({ t: "trash", root: path }) },
+    // 从侧栏移除, asked first (trash.rs Confirm::RemoveFolder): the files stay where they are
     ...(c.store.root(path)?.kind === "device" && c.backend.forgetFolder ? ["sep" as const,
-      { label: t("不再在 Quiet 中打开", "Stop Opening in Quiet"), icon: "x", run: () => void c.backend.forgetFolder!(path).then(() => c.store.refresh()) }] : []),
+      { label: t("从侧栏移除", "Remove from sidebar"), icon: "x", testid: "rr-remove", run: () => c.ui.confirm({
+        title: t("从侧栏移除「{0}」？", "Remove “{0}” from the sidebar?", [name]),
+        body: t("只是从侧栏去掉，文件夹里的文件不会删除。以后重新打开这个文件夹，置顶、历史版本和回收站都还在。", "It only leaves the sidebar; nothing in the folder is deleted. Open the folder again later and its pins, history and Trash are still there."),
+        action: t("移除", "Remove"),
+        run: () => void c.backend.forgetFolder!(path).then(() => c.store.refresh()),
+      }) }] : []),
   ];
 }
 
@@ -394,7 +417,7 @@ function RowButtons({ path, folder, menuOpen, setMenu, visible = false, root = f
     <div className={cn("absolute inset-y-0 right-1 flex items-center gap-0.5", show ? "opacity-100" : "opacity-0 group-hover:opacity-100")} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
       <DropdownMenu onOpenChange={setMenu}>
         <DropdownMenuTrigger render={<button className={btn} aria-label={t("更多", "More")} data-testid="row-more" />}><Glyph name="ellipsis" size={16} /></DropdownMenuTrigger>
-        <MenuRows kind="dropdown" rows={root ? rootRows(c, path) : rowRows(c, path, { dots: true })} />
+        <MenuRows kind="dropdown" rows={root ? rootRows(c, path, { dots: true }) : rowRows(c, path, { dots: true })} />
       </DropdownMenu>
       {folder && <DropdownMenu onOpenChange={setAdd}>
         <DropdownMenuTrigger render={<button className={btn} aria-label={t("新建", "New")} data-testid="row-add" />}><Glyph name="plus" size={16} /></DropdownMenuTrigger>
@@ -604,9 +627,10 @@ function Skeleton() {
 
 function Empty() {
   const c = useCtx();
-  return <div className="flex flex-col items-start gap-2 px-2 pt-4 text-[length:var(--ui-font)] text-[var(--q-text-caption)]">
-    {t("还没有文件夹", "No folders yet")}
-    {c.backend.newRoot && <Button size="sm" variant="outline" onClick={() => void c.backend.newRoot!(t("我的笔记", "My Notes")).then(() => c.store.refresh())}>{t("新建文件夹", "New Folder")}</Button>}
+  // local_folders.rs `empty_sidebar` (the web build's): what a note is, and 新建文件夹…, its name asked first
+  return <div className="flex flex-col items-start gap-2 px-2 pt-4 text-[length:var(--ui-font)] text-[var(--q-text-caption)]" data-testid="sidebar-empty">
+    {t("还没有打开任何文件夹。笔记就是文件夹里的文件。", "No folder is open yet. Your notes are the files in a folder.")}
+    {c.backend.newRoot && <Button size="sm" variant="outline" data-testid="empty-open" onClick={() => askNewFolder(c)}>{t("新建文件夹…", "New Folder…")}</Button>}
   </div>;
 }
 

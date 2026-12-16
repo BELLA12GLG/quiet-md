@@ -149,6 +149,9 @@ test.describe('版本历史 (VH)', () => {
     const trashed = page.getByTestId('trash-row').filter({ hasText: '回收站历史保留' }).first();
     await trashed.click({ button: 'right' });
     await page.getByRole('menuitem', { name: '恢复' }).click();
+    // 恢复 asks first (trash.rs: 确认恢复？)
+    await page.getByTestId('confirm-ok').click();
+    await page.waitForTimeout(500);
     await leaveSettings(page);
     await openDoc(page, '回收站历史保留');
     await openHistoryDrawer(page);

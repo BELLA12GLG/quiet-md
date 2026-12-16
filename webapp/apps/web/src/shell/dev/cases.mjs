@@ -29,7 +29,8 @@ async function page({ phone = false, lang = "zh", path = "/" } = {}) {
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => { if (m.type() === "error" && !/favicon|ERR_|net::|数据库 isn't in the mock/.test(m.text())) errors.push(m.text()); });
   await p.goto(`${URL}${path}${path.includes("?") ? "&" : "?"}lang=${lang}&fresh=1`);
-  if (!phone) await row(p, lang === "zh" ? "欢迎使用 Quiet" : "Welcome").waitFor({ timeout: 90000 });
+  // ?tops=0 opens no folder: the shell is all there is to wait for
+  if (!phone && !path.includes("tops=0")) await row(p, lang === "zh" ? "欢迎使用 Quiet" : "Welcome").waitFor({ timeout: 90000 });
   else await p.getByTestId("shell").waitFor({ timeout: 90000 });
   await p.waitForTimeout(700);
   return Object.assign(p, { errors, ctx });
@@ -263,6 +264,15 @@ test("PR-007", "顶层文件夹标题拖动排序（自动排序时弹回并提�
   expect((await heads()).join() === "Work,Quiet Notes", `auto ${await heads()}`);
   expect(await p.getByText("当前按自动顺序排列").count() > 0, "no toast");
 }, { path: "/?tops=2" });
+test("PR-011", "没有文件夹：主区居中说明和「新建文件夹…」，先问名字，建好打开它", async (p) => {
+  // local_folders.rs empty_main / empty_sidebar: not 设置, the words and 新建文件夹… as the desktop's
+  await p.getByTestId("start-page").waitFor({ timeout: 15000 });
+  expect(await p.getByTestId("start-page").innerText().then((x) => x.includes("还没有打开任何文件夹。笔记就是文件夹里的文件。")), "start words");
+  await p.getByTestId("empty-main-open").click(); await wait(p, 500);
+  await p.getByTestId("confirm-field").fill("新的笔记"); await p.getByTestId("confirm-field").press("Enter"); await wait(p, 1200);
+  expect(await p.getByTestId("folder-page").count() > 0, "no folder page");
+  expect((await p.getByTestId("root-heading").allInnerTexts()).some((x) => x.includes("新的笔记")), "no heading");
+}, { path: "/?tops=0" });
 
 test("SB-033", "手机抽屉：设置在账号上面，头像对齐图标列、名字对齐文字列", async (p) => {
   await signIn(p);

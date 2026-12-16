@@ -17,7 +17,7 @@ import { land } from "./sidebar";
 import { FolderPage } from "./folder";
 import { DocView } from "./docview";
 import { SettingsView } from "./lazy";
-import { AssetsPage, CommentsPage, TemplatesPage, TrashPage } from "./pages";
+import { AssetsPage, CommentsPage, TemplatesPage, TrashPage, StartPage } from "./pages";
 import type { Route } from "./routes";
 
 export function PaneTree() {
@@ -69,6 +69,7 @@ export function routeLabel(c: ReturnType<typeof useCtx>, r: Route): { title: str
     case "comments": return { title: t("评论", "Comments"), glyph: "comment", emoji: null };
     case "assets": return { title: t("资源", "Assets"), glyph: "image", emoji: null };
     case "templates": return { title: t("模板", "Templates"), glyph: "template", emoji: null };
+    case "start": return { title: "Quiet", glyph: "folder", emoji: null };
   }
 }
 
@@ -103,6 +104,7 @@ function RouteView({ r, paneFirst, paneId }: { r: Route; paneFirst: boolean; pan
     case "comments": return <CommentsPage root={r.root} paneFirst={paneFirst} />;
     case "assets": return <AssetsPage root={r.root} paneFirst={paneFirst} />;
     case "templates": return <TemplatesPage paneFirst={paneFirst} />;
+    case "start": return <StartPage paneFirst={paneFirst} />;
   }
 }
 

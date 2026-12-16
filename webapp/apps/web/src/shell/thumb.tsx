@@ -61,7 +61,8 @@ export function useThumb(e: ShellEntry | null) {
 }
 
 /** The page: its title and its first blocks, `pad` in from the edges. */
-export function ThumbPage({ e, pad = 18, className }: { e: ShellEntry; pad?: number; className?: string }) {
+/** `indent`: 批量管理's room before the title for the card's checkbox (folder_page.rs CHECK_ROOM 24). */
+export function ThumbPage({ e, pad = 18, className, indent = false }: { e: ShellEntry; pad?: number; className?: string; indent?: boolean }) {
   const th = useThumb(e);
   if (th && th.blocks.length === 0 && !e.title.trim()) return (
     <div className="flex size-full flex-col items-center justify-center text-[14px] text-[var(--q-text-placeholder)]">
@@ -71,7 +72,7 @@ export function ThumbPage({ e, pad = 18, className }: { e: ShellEntry; pad?: num
   );
   return (
     <div className={cn("q-thumb flex size-full flex-col overflow-hidden", className)} style={{ padding: pad }}>
-      <div className="mb-2 flex flex-none items-start gap-1.5 text-[14px] leading-5 font-bold text-[var(--q-text)]">
+      <div className={cn("mb-2 flex flex-none items-start gap-1.5 text-[14px] leading-5 font-bold text-[var(--q-text)]", indent && "pl-6")}>
         {e.icon && e.kind !== "md" && <span className="flex-none">{e.icon}</span>}
         <span className="min-w-0">{e.title || t("未命名", "Untitled")}</span>
       </div>

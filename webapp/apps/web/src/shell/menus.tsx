@@ -16,7 +16,7 @@ import { useState } from "react";
 import { useCtx } from "./ctx";
 
 /** `keep`: picking it leaves the menu open (列's columns, as the desktop's). */
-type Row = { label: string; icon?: string; run?: () => void; shortcut?: string; destructive?: boolean; disabled?: boolean; checked?: boolean; keep?: boolean; sub?: MenuRow[]; subWidth?: MenuWidth; testid?: string };
+type Row = { label: string; description?: string; icon?: string; run?: () => void; shortcut?: string; destructive?: boolean; disabled?: boolean; checked?: boolean; keep?: boolean; sub?: MenuRow[]; subWidth?: MenuWidth; testid?: string };
 export type MenuRow =
   | Row
   | "sep"
@@ -64,7 +64,7 @@ function Row({ r, D }: { r: MenuRow; D: boolean }) {
     return <C icon={icon} label={r.label} checked={r.checked} shortcut={r.shortcut} disabled={r.disabled} data-testid={r.testid} closeOnClick={!r.keep} onClick={() => r.run?.()} />;
   }
   const I = D ? DropdownMenuItem : ContextMenuItem;
-  return <I icon={icon} label={r.label} shortcut={r.shortcut} disabled={r.disabled} data-testid={r.testid} variant={r.destructive ? "destructive" : "default"} closeOnClick={!r.keep} onClick={() => r.run?.()} />;
+  return <I icon={icon} label={r.label} description={r.description} shortcut={r.shortcut} disabled={r.disabled} data-testid={r.testid} variant={r.destructive ? "destructive" : "default"} closeOnClick={!r.keep} onClick={() => r.run?.()} />;
 }
 
 /** The kinds the 新建 menu makes, in order (数据库 above 画板, the maintainer 2026-11-25). */
@@ -134,7 +134,8 @@ export function rowRows(c: ShellCtx, path: Path, opts: { dots?: boolean; page?: 
   return [
     // 新建子文档 only where a page can go under it (tree.rs `takes_children`)
     ...(takesChildren(c, path) ? [{ label: t("新建子文档", "New child page"), icon: "plus", run: () => void make(c, "doc", path) }] : []),
-    ...open, dup, ...(e.kind === "doc" || e.kind === "md" ? [tpl] : []), moveRow, linkRow, pinRow,
+    // 存为模板 on any row, 画板 and 数据库 too (sidebar.rs 1060, templates.rs `can_save_as_template`)
+    ...open, dup, ...(canSaveTemplate(c, path) ? [tpl] : []), moveRow, linkRow, pinRow,
     "sep",
     // 下载 › (sidebar.rs rm-download): the web's one way is Markdown, through 导出 Markdown's dialog; a 画板 or
     // a 数据库, which has no Markdown, its file as it is
