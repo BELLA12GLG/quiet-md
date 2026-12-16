@@ -1,15 +1,10 @@
 // The GPUI build's behaviour where the web had drifted from it (web-stack-shots/navuser-1216/parity.md):
 // each case names its item there, and asserts what src/ does.
 import { test, type Page } from '@playwright/test';
-import { closeDrawer, ensureSidebar, expect, focusBody, isPhone, newBlankDoc, openApp, openDocMore, openRowMenu, openSubmenu, treeRow, waitForSave } from './helpers';
+import { closeDrawer, ensureSidebar, expect, focusBody, isPhone, newBlankDoc, openApp, openDocMore, openRootPage, openRowMenu, openSettings, openSubmenu, leaveSettings, treeRow, waitForSave } from './helpers';
 
 /** The first top-level folder's page. */
-async function rootPage(page: Page) {
-  await ensureSidebar(page);
-  await page.getByTestId('root-heading').first().click();
-  await page.getByTestId('folder-page').waitFor({ timeout: 15_000 });
-  await page.waitForTimeout(300);
-}
+const rootPage = (page: Page) => openRootPage(page);
 
 /** 新建 › `kind` from the folder page in front. */
 async function fromNew(page: Page, kind: string | RegExp) {
@@ -24,6 +19,40 @@ async function fromNew(page: Page, kind: string | RegExp) {
 const selectedRow = (page: Page) => page.locator('[data-testid=tree-row][data-selected=true]').first();
 
 test.describe('GPUI 行为对照 (PR)', () => {
+  test('PR-003 点文件夹名：打开它的页面，每点一次展开或收起；关掉「点击文件夹名时展开」后只打开', async ({ page }) => {
+    await openApp(page);
+    await ensureSidebar(page);
+    const row = page.locator('[data-testid=tree-row][data-title="画板"]').first();
+    await expect(row).toHaveAttribute('data-row-open', '0');
+    await row.click();
+    await page.waitForURL((u) => u.pathname.startsWith('/f/'), { timeout: 15_000 });
+    const at = page.url();
+    await ensureSidebar(page);
+    await expect(row, 'the first click opens its page and unfolds it').toHaveAttribute('data-row-open', '1');
+    await row.click();
+    await expect(row, 'a second click folds it (folder_click: every click flips the fold)').toHaveAttribute('data-row-open', '0');
+    expect(page.url(), 'and stays on its page').toBe(at);
+    // the heading folds as its page opens too
+    const head = page.getByTestId('root-heading').first();
+    await head.click();
+    await page.waitForURL((u) => u.href !== at, { timeout: 15_000 });
+    await ensureSidebar(page);
+    await expect(head).toHaveAttribute('data-row-open', '0');
+    await head.getByTestId('root-fold').click();
+    // 设置 › 通用 › 点击文件夹名时展开 off: the name only opens the page
+    await openSettings(page);
+    if (isPhone(page)) await closeDrawer(page);
+    await page.getByTestId('pref-folder-name-unfolds').click();
+    await leaveSettings(page);
+    await ensureSidebar(page);
+    await row.click();
+    await page.waitForURL((u) => u.href === at, { timeout: 15_000 });
+    await ensureSidebar(page);
+    await expect(row, 'off: the name leaves the fold alone').toHaveAttribute('data-row-open', '0');
+    await row.getByTestId('row-fold').click();
+    await expect(row, 'its arrow still unfolds it').toHaveAttribute('data-row-open', '1');
+  });
+
   test('PR-036 「新建子文档」只给 Quiet 文档，不给 Markdown（行菜单和文档「…」）', async ({ page }) => {
     await openApp(page);
     await newBlankDoc(page, '对照 Quiet 文档');
@@ -61,6 +90,11 @@ test.describe('GPUI 行为对照 (PR)', () => {
     await rootPage(page);
     await fromNew(page, '文件夹');
     const field = page.getByTestId('rename-field');
+    // the new folder's name field (make → rename); where it has already gone, 重命名 from its row
+    if (!(await field.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) {
+      await openRowMenu(page, await treeRow(page, '新建文件夹'));
+      await page.getByRole('menuitem', { name: '重命名' }).click();
+    }
     await expect(field).toBeVisible();
     await field.fill('模板源组');
     await field.press('Enter');

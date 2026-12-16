@@ -5,14 +5,13 @@ import {
   isPhone,
   newBlankDoc,
   openApp,
+  openRootPage,
   waitForSave,
 } from './helpers';
 
 async function openRootFolder(page: import('@playwright/test').Page) {
   if (!(await page.getByTestId('folder-page').isVisible().catch(() => false))) {
-    await ensureSidebar(page);
-    await page.getByTestId('root-heading').first().click();
-    await page.getByTestId('folder-page').waitFor({ state: 'visible', timeout: 10_000 });
+    await openRootPage(page);
   }
 }
 

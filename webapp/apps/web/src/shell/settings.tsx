@@ -128,6 +128,9 @@ function General() {
       <Row title={t("启动时打开", "On Open")} desc={t("上次阅读的文档，或文档文件夹。", "The page you were reading, or the folder.")}>
         <Segmented value={p.start} onValueChange={(v) => set((x) => { x.start = v; })} options={[{ value: "last", label: t("上次文档", "Last Page") }, { value: "folder", label: t("文档文件夹", "Folder") }]} />
       </Row>
+      <Row title={t("点击文件夹名时展开", "Clicking a folder's name unfolds it")} desc={t("关闭后，点文件夹名只打开文件夹页，点左侧箭头才展开或收起。", "Off, the name only opens the folder's page; its arrow unfolds and folds it.")}>
+        <Switch checked={p.folderNameUnfolds !== false} onCheckedChange={(v) => set((x) => { x.folderNameUnfolds = v; })} data-testid="pref-folder-name-unfolds" />
+      </Row>
     </Group>
     <Group title={t("链接与搜索", "Links & Search")}>
       <Row title={t("网页搜索", "Web Search")} desc={t("选中文字后「网页搜索」用哪个网站。", "The site 'Web Search' on selected text uses.")}>

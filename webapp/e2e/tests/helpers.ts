@@ -198,6 +198,21 @@ export async function newFolder(page: Page, name: string): Promise<void> {
   await page.waitForTimeout(400);
 }
 
+/** A top-level folder's page from its heading (the first, or the one named `name`). Its name folds it as it
+ *  opens the page, as every folder's does (sidebar_drag.rs folder_click): unfolded again, so its rows stay. */
+export async function openRootPage(page: Page, name?: string): Promise<void> {
+  await ensureSidebar(page);
+  const head = (name ? page.getByTestId('root-heading').filter({ hasText: name }) : page.getByTestId('root-heading')).first();
+  await head.click();
+  await page.getByTestId('folder-page').waitFor({ state: 'visible', timeout: 15_000 });
+  if ((await head.getAttribute('data-row-open')) === '0') {
+    if (isPhone(page) && (await page.getByTestId('drawer').getAttribute('aria-hidden').catch(() => 'true')) === 'true') await ensureSidebar(page);
+    await head.getByTestId('root-fold').click();
+  }
+  if (isPhone(page)) await closeDrawer(page);
+  await page.waitForTimeout(300);
+}
+
 /** Open the document "…" menu. */
 export async function openDocMore(page: Page): Promise<void> {
   await page.getByTestId('doc-more').first().click();

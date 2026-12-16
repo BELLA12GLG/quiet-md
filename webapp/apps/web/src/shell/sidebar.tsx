@@ -92,7 +92,13 @@ function RootGroup({ path, first }: { path: Path; first: boolean }) {
       <ContextMenu>
         <ContextMenuTrigger render={<div data-row-path={path} data-row-heading="1" data-row-folder="1" data-row-open={open ? "1" : "0"} data-depth={0} data-testid="root-heading"
             className={cn("group relative flex cursor-default items-center pl-1.5", ROW, selected || lit ? "bg-[var(--q-sidebar-selected)]" : "hover:bg-[var(--q-sidebar-hover)]")}
-            onClick={(e) => s.open({ t: "folder", path }, { newTab: e.metaKey || e.ctrlKey })} onAuxClick={(e) => e.button === 1 && s.open({ t: "folder", path }, { newTab: true, background: true })} />}>
+            onClick={(e) => {
+              // sidebar_drag.rs folder_click: the page opens when another is shown; every click flips the fold,
+              // unless 点击文件夹名时展开 is off (then only the arrow does)
+              if (e.metaKey || e.ctrlKey) { s.open({ t: "folder", path }, { newTab: true }); return; }
+              if (!selected) s.open({ t: "folder", path });
+              if (s.prefs.folderNameUnfolds !== false) s.setPrefs((p) => { p.folded = open ? [...p.folded, path] : p.folded.filter((x) => x !== path); });
+            }} onAuxClick={(e) => e.button === 1 && s.open({ t: "folder", path }, { newTab: true, background: true })} />}>
             {c.ui.renaming === path ? <RenameField path={path} title={root.name} heading /> : <>
               <span className="min-w-0 shrink truncate pl-0.5 text-[length:var(--ui-font)] leading-[30px] font-semibold text-[var(--q-sidebar-section)]">{root.name}</span>
               {root.locked && <Glyph name="lock" size={12} className="ml-1 text-[var(--q-icon)]" />}
@@ -252,8 +258,17 @@ export function TreeRow({ e, depth, pinnedRow = false }: { e: ShellEntry; depth:
   const renaming = c.ui.renaming === e.path && !pinnedRow;
   const go = (ev: React.MouseEvent) => {
     if (renaming) return;
-    s.open(target, { newTab: ev.metaKey || ev.ctrlKey, background: ev.metaKey || ev.ctrlKey });
-    if (folder && !open && !pinnedRow) s.toggleExpanded(e.path, true);
+    if (ev.metaKey || ev.ctrlKey) { s.open(target, { newTab: true, background: true }); return; }
+    // a folder (sidebar_drag.rs folder_click): its page opens when another is shown, and every click flips
+    // its fold, as Obsidian's (#470), unless 点击文件夹名时展开 is off; a page (one with children too) opens
+    if (folder && !pinnedRow) {
+      const shown = cur?.t === "folder" && cur.path === e.path;
+      if (!shown) s.open(target);
+      if (s.prefs.folderNameUnfolds !== false) s.toggleExpanded(e.path, !open);
+      if (!shown && c.ui.narrow) c.ui.drawer(false);
+      return;
+    }
+    s.open(target);
     if (c.ui.narrow) c.ui.drawer(false);
   };
   const glyph = e.icon && e.kind !== "md" && !folder

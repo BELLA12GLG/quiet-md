@@ -78,6 +78,9 @@ export interface Prefs {
   /** 编辑: 插入菜单样式, 快捷新建默认类型. */
   insert: "list" | "tiles";
   quickNew: "last" | "doc" | "md";
+  /** 点击文件夹名时展开 (settings.rs folder_name_unfolds, #736): a folder's name folds and unfolds it as it opens
+   *  its page; off, only its arrow does. */
+  folderNameUnfolds: boolean;
   /** 隐藏引用列表 without asking (its 「不再提示」; settings.rs refs_hide_no_ask). */
   refsHideNoAsk: boolean;
   /** 编辑 as settings.rs editing_page, the desktop's names and defaults: Vim, 代码块自动换行, 粘贴其他应用的
@@ -107,7 +110,7 @@ export const DEFAULTS: Prefs = {
   pageSort: { sort: "manual", desc: false, foldersFirst: true, hiddenCols: [] }, visited: {},
   typing: { mdShortcuts: true, autoPair: false, smartPunct: false, cjkSpacing: false, calc: false, codeIndent: 4, backspaceToTitle: true },
   spellCheck: false, recent: [], keys: {}, order: {}, outlinePinned: [],
-  name: "", avatar: null, start: "last", webSearch: "google", remoteImages: true, motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last", refsHideNoAsk: false,
+  name: "", avatar: null, start: "last", webSearch: "google", remoteImages: true, motion: "calm", emoji: "fluent", uiSize: "standard", insert: "list", quickNew: "last", refsHideNoAsk: false, folderNameUnfolds: true,
   vim: false, codeWrap: false, pastePlain: false, smoothCaret: false, typewriter: false, paraFocus: false, imageWidth: "", imageAlign: "", commentPane: "",
   customColors: [], colorPresets: [], lastColors: null,
 };

@@ -40,7 +40,8 @@ const wait = (p, ms = 400) => p.waitForTimeout(ms);
 const menu = async (p, name) => { await p.getByRole("menuitem", { name, exact: true }).first().click(); await wait(p, 350); };
 const ctxMenu = async (p, loc, name) => { await loc.click({ button: "right" }); await wait(p, 300); await menu(p, name); };
 const confirm = async (p) => { if (await p.getByTestId("confirm-ok").count()) { await p.getByTestId("confirm-ok").click(); await wait(p, 700); } };
-const rootPage = async (p) => { await p.getByTestId("root-heading").first().click(); await p.getByTestId("folder-page").waitFor(); await wait(p, 500); };
+// the heading folds its folder as it opens the page (sidebar_drag.rs folder_click): unfolded again, its rows in sight
+const rootPage = async (p) => { const h = p.getByTestId("root-heading").first(); await h.click(); await p.getByTestId("folder-page").waitFor(); if (await h.getAttribute("data-row-open") === "0") await h.getByTestId("root-fold").click(); await wait(p, 500); };
 const cardTitles = async (p) => p.locator("[data-page-item]").evaluateAll((xs) => xs.map((x) => x.dataset.title ?? ""));
 /** A new page in the open folder (⌥N), its title typed. */
 async function mkDoc(p, title) {

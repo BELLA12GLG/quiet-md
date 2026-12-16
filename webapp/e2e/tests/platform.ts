@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeDrawer, ensureSidebar, expect, isPhone, toSettings } from './helpers';
+import { closeDrawer, ensureSidebar, expect, isPhone, openRootPage, toSettings } from './helpers';
 
 const local = (page: Page) => /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(page.url() || process.env.QUIET_WEB_URL || '');
 const token = (page: Page) => process.env.QUIET_TEST_TOKEN ?? (local(page) ? 'dev:' : null);
@@ -110,7 +110,7 @@ export async function newCloudFolder(page: Page, name: string) {
 /** A page in the cloud folder `folder`: its page opened, 新建 › 文档 there, the title and a first line. */
 export async function cloudDoc(page: Page, folder: string, title: string, body: string) {
   await showTree(page);
-  await page.getByTestId('root-heading').filter({ hasText: folder }).first().click();
+  await openRootPage(page, folder);
   await closeDrawer(page);
   await page.getByTestId('folder-new').or(page.getByTestId('doc-new')).first().click();
   await page.getByRole('menuitem', { name: /^(新建)?文档$/ }).first().click();
