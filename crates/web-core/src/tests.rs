@@ -648,6 +648,12 @@ fn refs_hidden_in_the_meta() {
     assert_eq!(hidden(&mut again), true, "kept");
     again.set_refs_hidden(&id, false).unwrap();
     assert_eq!(hidden(&mut again), false);
+    // 阅读模式, kept the same way
+    let reading = |lib: &mut crate::library::Library| lib.list().as_array().unwrap().iter().find(|e| e["id"] == id.as_str()).unwrap()["reading"].clone();
+    assert_eq!(reading(&mut again), false);
+    again.set_reading(&id, true).unwrap();
+    let mut third = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    assert_eq!(reading(&mut third), true, "kept");
 }
 
 /// 斜杠菜单 › 数据库: a blank table in the assets, named as the desktop's `new_table_file` names it.
