@@ -24,6 +24,8 @@ mod tables;
 mod usage;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod window;
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+mod render;
 
 use std::collections::HashMap;
 use std::io::{IsTerminal, Read};
@@ -48,7 +50,7 @@ pub struct Args {
     read: std::cell::RefCell<std::collections::HashSet<String>>,
 }
 
-const FLAGS: &[&str] = &["force", "json", "dry-run", "section", "no-heading", "recursive", "done", "undone", "markdown", "start", "end", "help", "version", "replace", "full", "any", "create-fields", "two-way", "single", "stats", "open", "trash", "seq-auto", "no-seq-auto", "relative", "all", "regex", "device", "merge", "everywhere", "token-stdin", "wrangler", "page", "solved", "history", "duplicates", "deleted", "internal", "off", "now", "exact", "qr", "chinese", "paths", "exit"];
+const FLAGS: &[&str] = &["force", "json", "dry-run", "section", "no-heading", "recursive", "done", "undone", "markdown", "start", "end", "help", "version", "replace", "full", "any", "create-fields", "two-way", "single", "stats", "open", "trash", "seq-auto", "no-seq-auto", "relative", "all", "regex", "device", "merge", "everywhere", "token-stdin", "wrangler", "page", "solved", "history", "duplicates", "deleted", "internal", "off", "now", "exact", "qr", "chinese", "paths", "exit", "png"];
 
 pub fn parse(raw: Vec<String>) -> R<Args> {
     let a = parse_as(raw.clone(), false)?;
@@ -606,6 +608,9 @@ fn run(a: &mut Args, mut input: Input, out: &mut String) -> R<()> {
         // Quiet's windows, through the running app's own channel: no library to open.
         #[cfg(any(target_os = "macos", target_os = "linux", windows))]
         "window" | "windows" => return window::window(a, out),
+        // A picture of a document as the app draws it, from the app run for it alone.
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+        "render" => return render::render(a, out),
         // Cloud sync: the account and the synced folders, no library to open first.
         "sync" => return sync::sync(a, out),
         // A folder's history as a Git repository: the cloud's or the local one, no library to open.

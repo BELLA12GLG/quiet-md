@@ -1183,3 +1183,26 @@ fn options_given_for_nothing_are_named() {
     let o = quiet(&lib, &["find", "Ship", "--limit", "3"]);
     assert!(!String::from_utf8_lossy(&o.stderr).contains("ignored"), "{}", String::from_utf8_lossy(&o.stderr));
 }
+
+#[test]
+fn render_reads_its_arguments_before_drawing() {
+    let lib = library(&[("Plan", "# Goals\nShip it.\n\n# Risks\nNone.")]);
+    let run = |args: &[&str]| { let o = quiet(&lib, &[&["render"][..], args].concat()); (o.status.code(), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned()) };
+    for (a, code, says) in [(&["Plan", "--png", "--width", "100"][..], 2, "--width"), (&["Plan", "--png", "--theme", "sepia"], 2, "--theme"), (&["Plan", "--png", "--scale", "9"], 2, "--scale"),
+        (&["Plan", "--png", "--out", "x.jpg"], 2, ".png"), (&["Plan", "--png", "--region", "1,2,3"], 2, "--region"), (&["Plan", "--png", "--frame", "f"], 2, "画板"),
+        (&["Plan", "--png", "--section"], 2, "heading"), (&["Nope", "--png"], 3, "not_found"), (&["Plan", "Risks"], 2, "one document"), (&["Plan", "--format", "svg"], 2, "PNG only")] {
+        let (c, _, err) = run(a);
+        assert_eq!(c, Some(code), "{a:?}: {err}");
+        assert!(err.contains(says), "{a:?}: {err}");
+    }
+    let dir = TestDir::inside("quiet-cli-test", "out");
+    std::fs::create_dir_all(&*dir).unwrap();
+    let file = dir.join("goals.png");
+    let (c, out, err) = run(&["Plan#Risks", "--section", "--png", "--theme", "dark", "--out", file.to_str().unwrap(), "--dry-run", "--json"]);
+    assert_eq!(c, Some(0), "{err}");
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((v["file"].as_str(), v["theme"].as_str(), v["width"].as_f64(), v["dry_run"].as_bool()), (file.to_str(), Some("dark"), Some(900.), Some(true)));
+    assert!(v["ref"].as_str().is_some_and(|r| r.starts_with('#')), "{v}");
+    assert!(err.is_empty(), "no option went unread: {err}");
+    assert!(!file.exists());
+}

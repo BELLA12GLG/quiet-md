@@ -550,6 +550,7 @@ impl Session {
             "open" => { eprintln!("quiet: operation \"open\" is now \"load\" (open will stop working in a later version)"); self.call("load", a) }
             "outline" => self.outline(a),
             "read" => self.read(a),
+            "render_input" => self.render_input(a),
             "blocks" => self.blocks(a),
             "insert" => self.insert(a),
             "replace" => self.replace(a),
@@ -763,6 +764,31 @@ impl Session {
         }
         v["headings"] = json!(heads);
         Ok(v)
+    }
+
+    /// What `quiet render` hands the app: the document as DocxXML (as it is in this session), the
+    /// folder its pictures are in, and the block asked for by its place in `block_ref::items`.
+    fn render_input(&mut self, a: &Value) -> R<Value> {
+        let i = self.doc_arg(a)?;
+        let d = &self.docs[i];
+        let block = match arg(a, "at") {
+            Some(x) => { let id = blocks::resolve(&d.doc, x)?; Some(fdl_core::block_ref::items(&d.doc).iter().position(|it| it.block.id == id).unwrap_or(0)) }
+            None => None,
+        };
+        let pin = block.and_then(|n| fdl_core::block_ref::items(&d.doc).get(n).and_then(|it| blocks::pin_of(&d.doc, it.block.id)));
+        // `--section`: a heading and what is under it, to the section's last block
+        let block_end = match (block, flag(a, "section")) {
+            (Some(n), true) => {
+                let items = fdl_core::block_ref::items(&d.doc);
+                let ids = blocks::section(&d.doc, items[n].block.id);
+                ids.last().and_then(|l| items.iter().position(|it| it.block.id == *l))
+            }
+            _ => None,
+        };
+        let xml = fdl_core::docxml::serialize(&d.doc);
+        // the documents it mentions, so their titles show as in the app
+        let titles: Vec<Value> = self.entries.iter().filter(|e| e.id.len() >= 6 && xml.contains(e.id.as_str())).map(|e| json!({ "id": e.id, "title": e.title, "icon": e.icon })).collect();
+        Ok(json!({ "path": d.path, "title": d.title, "kind": d.kind, "root": self.top_dir(&d.top), "xml": xml, "block": block, "block_end": block_end, "ref": pin, "titles": titles }))
     }
 
     fn read(&mut self, a: &Value) -> R<Value> {

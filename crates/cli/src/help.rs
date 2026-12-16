@@ -58,6 +58,7 @@ pub const HELP: &str = "quiet — read, search, edit and script a Quiet library
   quiet folders [add PATH | remove NAME | rename NAME NEW | order NAME…]   the sidebar's top-level folders
   quiet open DOC[#REF] | --folder F | --trash   show it in Quiet, at that block
   quiet window front|fullscreen|center|size WxH|move X,Y|maximize|minimize|status   Quiet's window
+  quiet render DOC[#REF] --png [--width N] [--theme dark] [--section]   draw it into a PNG, as Quiet shows it
   quiet sync login [--email]|logout|status|check|devices|on F|off F|now [F]|mirror [URL]|list-remote|clone LIB DEST|history DOC|restore DOC V|export DEST
   quiet sync deploy|connect LINK|recover ADDR|server [official|ADDR]|pair|rotate-key|upgrade-server
                                          Quiet's cloud sync (`quiet help sync`)
@@ -642,6 +643,27 @@ can open; a web page's `quietmd://` link can't move windows.
   quiet window size 1280x800 && quiet window center
   quiet window move 0,0 --screen 2
   quiet window status --json"),
+    (&["render"], "quiet render DOC[#REF] --png [--out FILE.png] [--width N] [--scale N] [--theme light|dark] [--section]
+quiet render BOARD --png [--region X,Y,W,H | --elements ID,… | --frame NAME]
+
+Draws a document as Quiet shows it into a PNG, to look at what was written:
+tables, equations, Mermaid diagrams, code, pictures, embedded tables and
+boards, in the light or dark look. The app draws it out of sight: no window
+shows, the user's work is not interrupted, nothing in the library changes,
+and Quiet needn't be running. It takes a few seconds.
+A block (DOC#REF) is cut out of the page with a little margin; with
+--section a heading takes its whole section. --width is the page's width in
+points (900; a wide table may need more), --scale the pixels per point (2).
+A 画板 is its own picture, as its image export: all of it, or a rectangle of
+the board (--region, in its coordinates as `quiet board` lists them), some
+elements (--elements, labels go with their shapes) or a frame (--frame, its
+name or id). Without --out the picture goes to the temporary folder's
+quiet-render/, named after the document; the path is printed (--json: file,
+width, height). Needs macOS or Windows (unsupported elsewhere).
+
+  quiet render 周报 --png
+  quiet render '周报#本周进展' --section --png --theme dark
+  quiet render 架构图 --png --frame 登录流程 --out /tmp/login.png"),
     (&["sync"], "quiet sync login [--device | --email [ADDRESS] [--code CODE]] | logout [--everywhere] | status [--json] | check [--json]
 quiet sync devices [--json] | devices sign-out ID
 quiet sync on FOLDER [--join LIBRARY [--merge]] | off FOLDER | now [FOLDER] [--merge]

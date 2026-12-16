@@ -329,7 +329,7 @@ impl Editor {
         self.probed(Probe::Point(p)).map(|b| (b.origin, b.size.height))
     }
 
-    pub(super) fn block_rect(&self, id: BlockId) -> Option<Bounds<Pixels>> {
+    pub(crate) fn block_rect(&self, id: BlockId) -> Option<Bounds<Pixels>> {
         self.probed(Probe::Block(id))
     }
 

@@ -102,7 +102,7 @@ fn canonical(p: &std::path::Path) -> PathBuf { p.canonicalize().unwrap_or_else(|
 /// The app this `quiet` came with: `quiet_md` beside it (in Quiet.app, the install folder, the
 /// .tar.gz), this program itself when it is the app run as `quiet` (Windows' `--cli`, a link on
 /// macOS), or the AppImage.
-fn own_app() -> Option<PathBuf> {
+pub(crate) fn own_app() -> Option<PathBuf> {
     if let Some(a) = std::env::var_os("APPIMAGE") { return Some(PathBuf::from(a)); }
     let me = canonical(&std::env::current_exe().ok()?);
     let name = if cfg!(windows) { "quiet_md.exe" } else { "quiet_md" };

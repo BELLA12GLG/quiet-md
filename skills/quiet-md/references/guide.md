@@ -306,6 +306,14 @@ to show the user what you wrote (`quiet open 周报#风险` after an insert ther
 It changes nothing in the library. `--dry-run` prints the link without
 opening it.
 
+`quiet render DOC[#REF] --png` draws the document as Quiet shows it into a
+PNG and prints where: check a table's layout, an equation, a Mermaid diagram
+or a board you drew by reading that picture. `#REF` cuts one block out,
+`--section` a heading's whole section; `--theme dark`, `--width 1400` for a
+wide table. A board takes `--region X,Y,W,H`, `--elements ID,…` or
+`--frame NAME` for part of it. Nothing shows on screen and Quiet needn't be
+running; `--out FILE.png` chooses the file. macOS and Windows only.
+
 `quiet window` arranges Quiet's window when the user asks for it: `front`
 (starts Quiet if it isn't running), `fullscreen [--exit]`, `center`,
 `size 1280x800`, `move 100,80 [--screen 2]`, `maximize`, `minimize`, and

@@ -48,6 +48,7 @@ quiet run script.js                    a JavaScript script against `lib`: many s
 quiet folders add PATH                 put a folder in the app's sidebar (where it is); folders remove NAME
 quiet open DOC#REF                     show the user a document in the app, at that block
 quiet window front                     bring Quiet forward (or start it); also size 1280x800, center, fullscreen, status
+quiet render DOC[#REF] --png           draw it into a PNG as Quiet shows it, and look at the picture (--section, --theme dark)
 ```
 
 Paths start at a top folder's name (`Quiet.md/工作/周报`; the `.xml` and a
@@ -114,6 +115,9 @@ history, imports) read `references/guide.md` next to this file, or run
 - **Read stderr.** An option the command doesn't take did nothing, and says so:
   `note: --to was ignored: not an option of quiet ls`. Check `quiet help
   COMMAND` and run it again the right way.
+- **Look at what you drew.** After a table, equation, Mermaid diagram or
+  board, `quiet render 'DOC#REF' --png` (a board: `--region`/`--frame`) and
+  read the PNG it prints: text output can't show a broken diagram.
 - **`quiet window` needs Quiet running**, but for `front`, which starts it:
   the others fail with `not_running`. Arrange the window only when the user
   asks; `quiet open` already brings the page forward.

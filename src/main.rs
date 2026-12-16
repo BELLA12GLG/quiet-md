@@ -10,6 +10,8 @@ mod agent_connect;
 mod agent_panel;
 #[cfg(unix)]
 mod big_alloc;
+#[cfg(not(target_family = "wasm"))]
+mod render;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod window_control;
 mod board;
@@ -352,6 +354,8 @@ fn main() {
     hotpatch::start();
     // the design system's 组件库 panel alone: no library, no main window (src/gallery)
     if gallery::wanted() { return gallery::run(); }
+    // `quiet render`: one document drawn into a PNG, nothing on screen, then quit (src/render.rs)
+    if let Some(r) = render::wanted() { return render::run(r); }
     let scripted = devtools::scripted();
     // Markdown files opened from the Finder or the command line are edited in place.
     let incoming = local_files::Incoming::from_args();
