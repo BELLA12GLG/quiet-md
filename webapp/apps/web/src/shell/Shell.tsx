@@ -67,6 +67,7 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded
   // the sidebar, tabs and breadcrumbs follow the title as it is typed
   // (after the key's handling: the editor reports a change before it has put the caret back, and a
   // render then would take the caret to the line's start)
+  useEffect(() => { store.liveTitle = (p) => docs.pendingTitle(p); return () => { store.liveTitle = undefined; }; }, [docs, store]);
   useEffect(() => {
     const due = new Set<Path>(); let frame = 0;
     const off = docs.onEdit((p) => {

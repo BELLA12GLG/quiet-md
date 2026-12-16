@@ -112,11 +112,17 @@ export class ShellStore {
     this.emit();
   }
 
+  /** The title of a page with unsaved edits (Shell: docs.pendingTitle). */
+  liveTitle?: (p: Path) => string | null;
+
   async refresh() {
     this.roots = await this.backend.roots();
     const byPath = new Map<Path, ShellEntry>();
     await Promise.all(this.roots.map(async (r) => {
-      const list = (await this.backend.list(r.path).catch(() => [])) as ShellEntry[];
+      // a page being typed in keeps the title it has now: its save may come after this list (the sidebar,
+      // the tab and the cards would go back to the saved one, 未命名)
+      const list = ((await this.backend.list(r.path).catch(() => [])) as ShellEntry[])
+        .map((e) => { const t = this.liveTitle?.(e.path); return t != null && t !== e.title ? { ...e, title: t } : e; });
       this.entries.set(r.path, list);
       for (const e of list) byPath.set(e.path, e);
     }));
