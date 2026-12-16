@@ -49,6 +49,8 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
     // 显示引用列表 (the page's meta): the list's × asks to hide it
     refsHidden,
     hideRefs: () => askRefs(c, path, false),
+    // 斜杠 › 数据库: a blank table in the library's assets (view.rs new_table_file); without it the menu leaves 数据库 out
+    ...(c.backend.newTableAsset ? { newDataTable: () => c.backend.newTableAsset!(path) } : {}),
     openDocAt: (id, block) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}`, block: String(block) }),
     docTitle: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.title ?? null,
     docIcon: (id) => s.entry(id.includes("#") ? id : `${root}#${id}`)?.icon ?? null,
