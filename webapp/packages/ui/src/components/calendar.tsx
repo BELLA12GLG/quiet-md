@@ -1,6 +1,7 @@
-// shadcn's Calendar on react-day-picker (src/design/calendar.rs): the month centred between two
-// outline arrows (28), weekday heads in `muted-foreground`, days 32 rounded as buttons; the picked
-// day on `primary`, today on `accent`, other months' days muted. Six weeks always (`fixedWeeks`) so a
+// shadcn's Base UI Calendar on react-day-picker (src/design/calendar.rs): the month centred between
+// two ghost arrows (32, the cell's size), weekday heads in `muted-foreground`, days 32 rounded as ghost
+// buttons; the picked day on `primary`, today on `muted` (`well`: a step up on a raised surface in the
+// dark), other months' days muted. Six weeks always (`fixedWeeks`) so a
 // popover holding it keeps its height; weeks start on Sunday unless `weekStartsOn={1}`.
 import * as React from "react";
 import { DayPicker, getDefaultClassNames, type DayButton } from "react-day-picker";
@@ -19,16 +20,16 @@ export function Calendar({ className, classNames, showOutsideDays = true, fixedW
         months: cn("relative flex flex-col gap-4 md:flex-row", d.months),
         month: cn("flex w-full flex-col gap-4", d.month),
         nav: cn("absolute inset-x-0 top-0 flex w-full items-center justify-between gap-1", d.nav),
-        button_previous: cn(buttonVariants({ variant: "outline", size: "icon-tool" }), "size-7 select-none aria-disabled:opacity-50", d.button_previous),
-        button_next: cn(buttonVariants({ variant: "outline", size: "icon-tool" }), "size-7 select-none aria-disabled:opacity-50", d.button_next),
-        month_caption: cn("flex h-7 w-full items-center justify-center px-7", d.month_caption),
-        caption_label: cn("text-sm select-none", d.caption_label),
+        button_previous: cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "size-(--cell-size) p-0 select-none aria-disabled:opacity-50", d.button_previous),
+        button_next: cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "size-(--cell-size) p-0 select-none aria-disabled:opacity-50", d.button_next),
+        month_caption: cn("flex h-(--cell-size) w-full items-center justify-center px-(--cell-size)", d.month_caption),
+        caption_label: cn("text-sm font-medium select-none", d.caption_label),
         month_grid: "w-full border-collapse",
         weekdays: cn("flex", d.weekdays),
         weekday: cn("flex-1 rounded-md text-[0.8rem] font-normal text-muted-foreground select-none", d.weekday),
         week: cn("mt-2 flex w-full", d.week),
         day: cn("group/day relative aspect-square h-full w-full p-0 text-center select-none", d.day),
-        today: cn("rounded-md bg-accent text-accent-foreground data-[selected=true]:rounded-none", d.today),
+        today: cn("rounded-md bg-well text-foreground data-[selected=true]:rounded-none", d.today),
         outside: cn("text-muted-foreground aria-selected:text-muted-foreground", d.outside),
         disabled: cn("text-muted-foreground opacity-50", d.disabled),
         hidden: cn("invisible", d.hidden),
@@ -53,7 +54,7 @@ function CalendarDayButton({ className, day, modifiers, ...props }: React.Compon
     <button ref={ref} type="button" data-day={day.date.toLocaleDateString()}
       data-selected-single={modifiers.selected && !modifiers.range_start && !modifiers.range_end && !modifiers.range_middle}
       data-range-start={modifiers.range_start} data-range-end={modifiers.range_end} data-range-middle={modifiers.range_middle}
-      className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 leading-none font-normal hover:bg-accent",
+      className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 leading-none font-normal",
         "data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:bg-accent data-[range-middle=true]:text-accent-foreground",
         "group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:ring-[3px] group-data-[focused=true]/day:ring-focus-ring", className)} {...props} />
   );

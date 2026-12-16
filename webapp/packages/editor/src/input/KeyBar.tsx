@@ -35,7 +35,7 @@ function Tool(p: { label: string; icon?: keyof typeof icons; text?: string; on?:
       data-state={p.on ? "on" : "off"} tabIndex={-1}
       onPointerDown={keep} onMouseDown={keep} onClick={p.onPress}
       className="inline-flex size-10 flex-none items-center justify-center rounded-md text-foreground transition-colors hover:bg-accent active:bg-accent data-[state=on]:bg-accent [&_svg]:size-[18px]">
-      {p.icon ? <span aria-hidden dangerouslySetInnerHTML={{ __html: icons[p.icon] }} className="contents" /> : <span className="text-[15px] font-medium">{p.text}</span>}
+      {p.icon ? <span aria-hidden dangerouslySetInnerHTML={{ __html: icons[p.icon] }} className="contents" /> : <span className="text-[15px]">{p.text}</span>}
     </button>
   );
 }

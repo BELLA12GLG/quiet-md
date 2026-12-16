@@ -18,7 +18,7 @@ import ChevronRightIcon from "../icons/shell/chevron-right";
 // shadcn: `shadow-md ring-1 ring-foreground/10`; ours `shadow-popover` (affectUI's edge: a 0.5px ring
 // and a soft drop in one shadow, DESIGN_SYSTEM.md 阴影层级). `--q-avail-h`: the room Base UI found,
 // for the editor's CSS (hang.ts).
-export const surface = "z-50 overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-popover outline-none [--q-avail-h:var(--available-height)]";
+export const surface = "z-50 overflow-x-hidden overflow-y-auto scrollbar-quiet rounded-md bg-popover text-popover-foreground shadow-popover outline-none [--q-avail-h:var(--available-height)]";
 /** Opening and closing (shadcn's animate-in / out), from the side it hangs on. */
 export const motion =
   "duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95 " +

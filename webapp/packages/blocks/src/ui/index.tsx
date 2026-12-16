@@ -69,7 +69,7 @@ export function useRect(measure: () => Rect | null): DOMRect | null {
   return r;
 }
 
-/** A tooltip on one element (the desktop's bubble: 10 off, the arrow in the gap). */
+/** A tooltip on one element (the desktop's bubble: 4 off, the arrow reaching to the trigger). */
 export function Tooltip({ label, children, side = "top" }: { label: ReactNode; children: ReactElement; side?: "top" | "bottom" | "left" | "right" }) {
   return <Q.Tip label={label} side={side}>{children}</Q.Tip>;
 }

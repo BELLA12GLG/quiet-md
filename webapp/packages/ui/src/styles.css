@@ -90,6 +90,7 @@
   --color-ghost-hover: var(--ghost-hover);
   --color-ghost-on: var(--ghost-on);
   --color-toggle-hover: var(--toggle-hover);
+  --color-well: var(--well);
   /* the document and the shell (Theme) */
   --color-window: var(--q-window-opaque);
   --color-page: var(--q-bg-body);
@@ -133,13 +134,14 @@
 /* A ghost's fills (design::toolbar::ghost_fills): `muted` under the pointer and when on (a ghost
    button `muted/50` under the pointer in the dark); on a raised surface in the dark, where `muted`
    is the surface itself, a step up (DESIGN_SYSTEM.md, deviation C). Set wherever the look is set,
-   so a light part inside a dark page resolves its own. */
-:root, [data-theme] { --ghost-hover: var(--muted); --ghost-on: var(--muted); --toggle-hover: var(--muted); }
+   so a light part inside a dark page resolves its own. `well`: what sits sunk in a surface (a
+   progress track, today in a calendar) — `muted`, a step up on a raised surface in the dark. */
+:root, [data-theme] { --ghost-hover: var(--muted); --ghost-on: var(--muted); --toggle-hover: var(--muted); --well: var(--muted); }
 [data-theme=dark] { --ghost-hover: var(--muted-half); }
-[data-theme=dark] [data-raised], [data-theme=dark][data-raised] { --ghost-hover: var(--accent-hover); --ghost-on: var(--accent); --toggle-hover: var(--accent-hover); }
+[data-theme=dark] [data-raised], [data-theme=dark][data-raised] { --ghost-hover: var(--accent-hover); --ghost-on: var(--accent); --toggle-hover: var(--accent-hover); --well: var(--accent); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) { --ghost-hover: var(--muted-half); }
-  :root:not([data-theme=light]) [data-raised]:not(:where([data-theme=light] *)) { --ghost-hover: var(--accent-hover); --ghost-on: var(--accent); --toggle-hover: var(--accent-hover); }
+  :root:not([data-theme=light]) [data-raised]:not(:where([data-theme=light] *)) { --ghost-hover: var(--accent-hover); --ghost-on: var(--accent); --toggle-hover: var(--accent-hover); --well: var(--accent); }
 }
 
 @layer base {
@@ -156,6 +158,23 @@
   :focus-visible { outline: none; }
 }
 
+/* A box that scrolls natively (a menu, a page, a list; ScrollArea draws its own): the desktop's bar
+   (design::scroll). Only while the pointer is over the box, it scrolls or its thumb is held, and 600ms
+   after (`data-scrolling` / `data-lingering`, set by watchScrollbars()); a trackless thumb in `border`,
+   7 wide in a 9 lane, never shorter than 24, darker under the pointer and held. Firefox has no thumb
+   parts: its thin bar in the same colours, without the floor. */
+@utility scrollbar-quiet {
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin; scrollbar-color: transparent transparent;
+    &:hover, &[data-scrolling], &[data-lingering] { scrollbar-color: var(--border) transparent; }
+  }
+  &::-webkit-scrollbar { width: 9px; height: 9px; background: transparent; }
+  &::-webkit-scrollbar-corner { background: transparent; }
+  &::-webkit-scrollbar-thumb { min-height: 24px; min-width: 24px; border: 1px solid transparent; border-radius: 9999px; background: transparent; background-clip: padding-box; }
+  &:hover::-webkit-scrollbar-thumb, &[data-scrolling]::-webkit-scrollbar-thumb, &[data-lingering]::-webkit-scrollbar-thumb { background-color: var(--border); }
+  &::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--border), var(--ring)); }
+  &::-webkit-scrollbar-thumb:active { background-color: var(--ring); }
+}
 @utility scrollbar-none { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
 /* `tracking-widest` on a menu's shortcut. */
 @utility kbd-text { letter-spacing: 0.1em; font-feature-settings: "tnum"; }

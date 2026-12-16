@@ -342,7 +342,7 @@ function Cards() {
   return (
     <>
       <Sub title="Card、Item、Separator（设置页的一组）">
-        <Card className="max-w-lg">
+        <Card className="max-w-lg gap-0 py-0">
           <Item title="开机时启动" description="登录后在后台打开 Quiet" actions={<Switch defaultChecked />} />
           <Separator />
           <Item title="界面语言" actions={<Button variant="outline" size="sm">简体中文<ChevronDownIcon /></Button>} />
@@ -358,6 +358,9 @@ function Cards() {
         <ScrollArea className="h-48 w-64 rounded-xl bg-card shadow-frame">
           <div className="p-1">{Array.from({ length: 30 }, (_, i) => <div key={i} className={row}>{`第 ${i + 1} 条记录`}</div>)}</div>
         </ScrollArea>
+        <ScrollArea className="h-48 w-64 rounded-xl bg-card shadow-frame" data-testid="long-scroll">
+          <div className="p-1">{Array.from({ length: 300 }, (_, i) => <div key={i} className={row}>{`第 ${i + 1} 条记录（长列表：滑块最短 24）`}</div>)}</div>
+        </ScrollArea>
       </Sub>
     </>
   );
@@ -366,11 +369,11 @@ function Cards() {
 // ---- 提示
 
 const StillToast = ({ tone, title, description, action, close }: { tone: "success" | "error" | "info"; title: string; description?: string; action?: string; close?: boolean }) => (
-  <div data-raised="" className="relative flex w-[356px] max-w-full items-center gap-1.5 rounded-2xl bg-popover p-4 text-[13px] leading-[18px] text-popover-foreground shadow-toast">
+  <div data-raised="" className="relative flex w-[356px] max-w-full items-center gap-1.5 rounded-2xl bg-popover p-4 text-[13px] text-popover-foreground shadow-toast">
     <span className="flex size-4 shrink-0 items-center">{tone === "success" ? <CircleCheckIcon className="size-4" /> : tone === "error" ? <OctagonXIcon className="size-4" /> : <InfoIcon className="size-4" />}</span>
-    <div className="flex min-w-0 flex-1 flex-col gap-0.5"><div className="line-clamp-3">{title}</div>{description && <div className="line-clamp-3 text-muted-foreground">{description}</div>}</div>
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5"><div className="leading-[1.5]">{title}</div>{description && <div className="leading-[1.4] text-muted-foreground">{description}</div>}</div>
     {action && <Button size="xs" className="ml-2 shrink-0 self-center">{action}</Button>}
-    {close && <span className="absolute -top-1.5 -left-1.5 flex size-5 items-center justify-center rounded-full bg-popover text-foreground shadow-toast"><XIcon className="size-3" /></span>}
+    {close && <span className="absolute -top-[7px] -left-[7px] flex size-5 items-center justify-center rounded-full bg-popover text-foreground shadow-toast"><XIcon className="size-3" /></span>}
   </div>
 );
 function Toasts() {
@@ -395,7 +398,7 @@ function Toasts() {
       <Sub title="状态对照：Toast">
         <div className="flex flex-col gap-4">
           <StillToast tone="success" title="已删除「周报 · 第 47 周」" action="撤销" />
-          <StillToast tone="error" title="同步失败" description="网络连接中断，恢复后会自动重试。很长的说明会换行，最多三行，多出来的部分用省略号收尾，不会把提示撑得很高。" close />
+          <StillToast tone="error" title="同步失败" description="网络连接中断，恢复后会自动重试。很长的说明会换行，照 Sonner 不截断。" close />
           <StillToast tone="info" title="已复制链接" />
         </div>
       </Sub>

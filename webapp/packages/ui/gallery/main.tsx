@@ -5,7 +5,7 @@ import "./gallery.css";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PAGES } from "./pages";
-import { LookScope, Segmented, Toaster, TooltipProvider, cn, setDensity } from "../src";
+import { LookScope, Segmented, Toaster, TooltipProvider, cn, setDensity, watchScrollbars } from "../src";
 import { setLang } from "../src/i18n";
 
 type Mode = "light" | "dark" | "pair";
@@ -16,7 +16,7 @@ function Gallery() {
   const [mode, setMode] = useState<Mode>(() => (q.get("look") as Mode) || "light");
   const all = q.has("all");
   useEffect(() => { document.documentElement.setAttribute("data-theme", mode === "dark" ? "dark" : "light") }, [mode]);
-  useEffect(() => { setDensity(q.get("density") === "touch") }, []);
+  useEffect(() => { setDensity(q.get("density") === "touch"); watchScrollbars() }, []);
   const p = PAGES[page]!;
   const shown = all ? PAGES : [p];
   const body = (look: "light" | "dark") => (

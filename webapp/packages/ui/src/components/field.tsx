@@ -38,10 +38,10 @@ export function Label({ className, ...props }: React.ComponentProps<"label">) {
   );
 }
 
-/** A label over its control, 8 apart (`label_gap`); `orientation="horizontal"` puts the control after. */
+/** A label over its control, 12 apart (shadcn's `.cn-field` gap-3, the desktop's `label_gap`); `orientation="horizontal"` puts the control after. */
 export function Field({ className, orientation = "vertical", disabled, ...props }: React.ComponentProps<"div"> & { orientation?: "vertical" | "horizontal"; disabled?: boolean }) {
   return <div role="group" data-slot="field" data-orientation={orientation} data-disabled={disabled || undefined}
-    className={cn("group flex gap-2", orientation === "vertical" ? "flex-col" : "flex-row items-center", className)} {...props} />;
+    className={cn("group flex gap-(--g-label-gap)", orientation === "vertical" ? "flex-col" : "flex-row items-center", className)} {...props} />;
 }
 /** A caption under a field (`FieldDescription`: text-sm, `muted-foreground`, `leading-normal`). */
 export function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
@@ -51,7 +51,8 @@ export function FieldDescription({ className, ...props }: React.ComponentProps<"
 export function FieldError({ className, ...props }: React.ComponentProps<"p">) {
   return <p role="alert" data-slot="field-error" className={cn("text-sm text-destructive", className)} {...props} />;
 }
-/** Fields one under another, 16 apart (a popover's or a dialog's form: `popover_gap`). */
-export function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="field-group" className={cn("flex flex-col gap-4", className)} {...props} />;
+/** Fields one under another, 28 apart (shadcn's FieldGroup gap-7, the desktop's `field_group_gap`); a group
+ *  inside another, or `nested` (one in a popover), 16 (`popover_gap`, shadcn's `*:data-[slot=field-group]:gap-4`). */
+export function FieldGroup({ className, nested, ...props }: React.ComponentProps<"div"> & { nested?: boolean }) {
+  return <div data-slot="field-group" className={cn("flex w-full flex-col *:data-[slot=field-group]:gap-(--g-popover-gap)", nested ? "gap-(--g-popover-gap)" : "gap-(--g-field-group-gap)", className)} {...props} />;
 }

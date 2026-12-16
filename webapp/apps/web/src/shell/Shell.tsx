@@ -5,7 +5,7 @@
 // browser's back walks the app's own history (store.ts). The app mounts `<Shell backend={…} />`;
 // `Editor` is L2's editor in a wrapper (EditorSlotProps), `syncPanel` L6's 同步 settings.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Toaster, TooltipProvider, cn, setLook } from "@quiet/ui";
+import { Button, Toaster, TooltipProvider, cn, setLook, watchScrollbars } from "@quiet/ui";
 import { getLang, setLang, preferredLang, strings, t, useT, type Lang } from "@quiet/ui/i18n";
 import { stack } from "./fonts";
 import type { Engine } from "@quiet/core";
@@ -63,6 +63,7 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded
   useT();
   const store = useMemo(() => new ShellStore(backend, !embedded && typeof globalThis.history !== "undefined"), [backend, embedded]);
   useEffect(() => onStore?.(store), [store, onStore]);
+  useEffect(() => watchScrollbars(), []);
   const docs = useMemo(() => new Docs(backend, loading), [backend, loading]);
   const s = useShell(store);
   // the sidebar, tabs and breadcrumbs follow the title as it is typed

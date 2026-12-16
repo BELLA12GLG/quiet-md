@@ -3,9 +3,10 @@
 // arrow; on the trigger's edge, at once (Provider `delay` 0, as shadcn's). Lines break where the
 // caller puts `\n` (the desktop's bubbles don't wrap).
 //
-// Differences from shadcn's, and why: `sideOffset` 10 where shadcn's is 4 — the desktop's bubble
-// stands 10 off its trigger with the arrow reaching 5 into the gap (ui.rs TIP_GAP, TIP_ARROW);
-// `whitespace-pre-line` and no `max-w-xs`
+// `sideOffset` 4 as shadcn's: Base UI measures the bubble itself, the arrow reaching about 5 past it
+// to the trigger (the desktop's TIP_GAP, 2026-12-16; it was 10, Radix's reckoning).
+//
+// Differences from shadcn's, and why: `whitespace-pre-line` and no `max-w-xs`
 // (the desktop's bubbles don't wrap); 8 from the window (hang.ts) rather than 5; the bubble lets the
 // pointer through and closes as it leaves the trigger (`disableHoverablePopup`, `pointer-events-none`;
 // shadcn's can be hovered): the desktop's bubbles never take a click, and one left under the pointer
@@ -23,7 +24,7 @@ export function Tooltip(props: T.Root.Props) {
   return <TooltipProvider><T.Root data-slot="tooltip" disableHoverablePopup {...props} /></TooltipProvider>;
 }
 export const TooltipTrigger = (props: T.Trigger.Props) => <T.Trigger data-slot="tooltip-trigger" {...props} />;
-export function TooltipContent({ className, side = "top", sideOffset = 10, align = "center", alignOffset = 0, children, ...props }: T.Popup.Props & Pick<T.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
+export function TooltipContent({ className, side = "top", sideOffset = 4, align = "center", alignOffset = 0, children, ...props }: T.Popup.Props & Pick<T.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
   return (
     <T.Portal container={usePortalBox()}>
       <T.Positioner className="pointer-events-none isolate z-50" side={side} sideOffset={sideOffset} align={align} alignOffset={alignOffset} collisionPadding={EDGE}>
