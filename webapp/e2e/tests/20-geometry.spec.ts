@@ -348,6 +348,22 @@ test.describe('弹层几何 (GM)', () => {
     const barBox = await getBox(bar, 'floating format toolbar');
     assertInViewport(barBox, vp, 'floating format toolbar');
     assertDoesNotCoverTrigger(barBox, blockBox, 'floating format toolbar vs selected text');
+    // narrower than the bar (phone): it keeps 8 from each side and scrolls inside, never off the screen
+    const keep = async (what: string) => {
+      const b = await getBox(bar, what);
+      expect(b.x, `${what} left`).toBeGreaterThanOrEqual(8 - 1);
+      expect(b.x + b.width, `${what} right`).toBeLessThanOrEqual(vp.width - 8 + 1);
+    };
+    await keep('floating format toolbar');
+    // a button past the edge scrolls the bar (the 颜色 menu's opener), the bar itself stays put
+    const color = page.getByRole('button', { name: '颜色', exact: true }).first();
+    if (await color.count()) {
+      await color.click();
+      await page.waitForTimeout(250);
+      await keep('floating format toolbar, its 颜色 open');
+      await expect(color).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Escape');
+    }
     await shot(page, info, 'GM-007-format-bar-left');
   });
 
