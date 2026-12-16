@@ -10,7 +10,7 @@ import { useCtx, type ShellCtx } from "./ctx";
 import { useShell } from "./store";
 import { TopBar } from "./topbar";
 import { Glyph } from "./glyph";
-import { allShortcuts, caps } from "./keys";
+import { SHORTCUTS, allShortcuts, caps, conflicts, firstGroupHint, needsModifier, rebind, recording, strokeOf, type Action } from "./keys";
 import type { SettingsPage } from "./routes";
 import { SETTINGS_PAGES } from "./settings-pages";
 import type { DocLook, Prefs } from "./prefs";
@@ -32,6 +32,8 @@ export function SettingsView({ page, paneFirst }: { page: SettingsPage; paneFirs
         <div className={cn("mx-auto w-full max-w-[688px] px-6 pb-20", c.ui.narrow ? "pt-2" : "pt-[42px]")}>
           <div className="mb-[18px] flex h-[42px] items-center justify-between gap-4">
             <h1 className="text-[20px] leading-7 font-semibold text-[var(--q-text)]">{title}</h1>
+            {page === "shortcuts" && Object.keys(c.store.prefs.keys).length > 0 && <Button variant="ghost" size="sm" className="ml-auto" data-testid="shortcuts-reset-all"
+              onClick={() => c.store.setPrefs((p) => { p.keys = {}; })}>{t("全部恢复默认", "Reset all")}</Button>}
             {page === "shortcuts" && <div className="relative w-[200px]"><Glyph name="search" size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[var(--q-text-caption)]" />
               <Input size="sm" className="pl-7" placeholder={t("搜索快捷键", "Search shortcuts")} value={q} onChange={(e) => setQ(e.target.value)} /></div>}
           </div>
@@ -303,7 +305,7 @@ function Editing() {
       {!phone && <Row title={t("Vim 编辑模式", "Vim Mode")} desc={t("在正文里使用 Vim 的按键：普通、插入和可视模式，按 Esc 回到普通模式。按 ⌘⇧J 随时开关。", "Use Vim keys in the document: Normal, Insert and Visual modes, Esc back to Normal. ⌘⇧J turns it on or off.")}>{sw("vim", "pref-vim")}</Row>}
     </Group>
     {!phone && <Group title={t("新建", "New")}>
-      <Row title={t("快捷新建默认类型", "Quick New Makes")} desc={t("{} 新建时创建的类型；「记住上次」沿用你上次从新建菜单选的类型。", "What {} makes; 'Last used' follows your last pick in the New menu.", [caps(c.store.prefs.keys.new ?? "alt-cmd-n").join("")])}>
+      <Row title={t("快捷新建默认类型", "Quick New Makes")} desc={t("{} 新建时创建的类型；「记住上次」沿用你上次从新建菜单选的类型。", "What {} makes; 'Last used' follows your last pick in the New menu.", [caps(p.keys.new ?? "alt-cmd-n").join("")])}>
         <Pick value={p.quickNew} options={[{ value: "last", label: t("记住上次", "Last used") }, { value: "doc", label: t("文档", "Document") }, { value: "md", label: "Markdown" }]} set={(v) => set((x) => { x.quickNew = v; })} />
       </Row>
     </Group>}
@@ -389,21 +391,70 @@ const bytes = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).t
 function Shortcuts({ q }: { q: string }) {
   const c = useCtx();
   useShell(c.store);
-  // shortcuts.rs's groups: the shell's keys, then the page's own (the editor's EDITOR_SHORTCUTS)
+  // shortcuts.rs's groups: the shell's keys (each can be recorded anew), then the page's own (the editor's EDITOR_SHORTCUTS, fixed)
   const groups = useMemo(() => {
     const k = q.trim().toLowerCase();
     return allShortcuts(c.store.prefs).map((g) => ({ ...g, rows: g.rows.filter((r) => !k || r.label.toLowerCase().includes(k) || r.caps.join(" ").toLowerCase().includes(k)) })).filter((g) => g.rows.length);
-  }, [q, c.store.prefs]);
+    // the prefs change in place (store.ts setPrefs): their keys' text is what moves
+  }, [q, c.store.prefs, JSON.stringify(c.store.prefs.keys)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [rec, setRec] = useState<{ id: Action; keys: string; error?: string } | null>(null);
+  const save = (r: { id: Action; keys: string }) => { if (!r.keys) return; c.store.setPrefs((p) => rebind(p, r.id, r.keys)); setRec(null); };
+  // shortcuts.rs record_shortcut: ↩ keeps it, Esc lets go, ⌫ records again; a first stroke needs ⌘ ⌃ or ⌥
+  useEffect(() => {
+    if (!rec) return;
+    recording.on = true;
+    const down = (e: KeyboardEvent) => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.repeat) return;
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
+      if (plain && e.key === "Escape") return setRec(null);
+      if (plain && e.key === "Enter") return save(rec);
+      if (plain && e.key === "Backspace") return setRec({ id: rec.id, keys: "" });
+      const k = strokeOf(e);
+      if (!k) return;
+      setRec(needsModifier(k) ? { ...rec, error: firstGroupHint() } : { id: rec.id, keys: k });
+    };
+    addEventListener("keydown", down, true);
+    return () => { recording.on = false; removeEventListener("keydown", down, true); };
+  }, [rec]); // eslint-disable-line react-hooks/exhaustive-deps
+  const label = (id: Action) => SHORTCUTS().flatMap((g) => g.rows).find((r) => r.id === id)?.label ?? id;
   return <>{groups.map((g) => (
     <Group key={g.title} title={g.title}>
-      {g.rows.map((r) => (
-        <div key={r.label} className="flex h-[47px] items-center gap-4 px-4">
-          <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--q-text)]">{r.label}</span>
-          <span className="flex h-8 w-[144px] flex-none items-center justify-center rounded-lg bg-[var(--q-bg-body)] shadow-[0_0_0_0.5px_var(--q-line-sheet),0_1px_2px_rgb(0_0_0/0.04)]">
-            <KbdGroup strokes={[r.caps]} />
-          </span>
-        </div>
-      ))}
+      {g.rows.map((r) => {
+        const on = !!r.id && rec?.id === r.id;
+        const taken = on && rec!.keys ? conflicts(c.store.prefs, r.id!, rec!.keys).map((s) => label(s.id)) : [];
+        return (
+          <div key={r.label} className="group/sc flex flex-col gap-0.5 px-4 py-[7px]" data-testid={r.id ? `shortcut-${r.id}` : undefined}>
+            <div className="flex min-h-8 items-center gap-3">
+              <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--q-text)]">{r.label}</span>
+              {r.id && r.custom && !on && <Button variant="ghost" size="sm" data-testid="shortcut-reset" onClick={() => c.store.setPrefs((p) => { delete p.keys[r.id!]; })}>{t("恢复默认", "Reset")}</Button>}
+              {r.id && r.caps.length > 0 && !on && <Button variant="ghost" size="icon-sm" className="invisible group-hover/sc:visible" aria-label={t("移除", "Remove")} title={t("移除", "Remove")} data-testid="shortcut-clear"
+                onClick={() => c.store.setPrefs((p) => { p.keys[r.id!] = ""; })}><Glyph name="bin" size={16} /></Button>}
+              {r.id ? (
+                <button type="button" data-testid="shortcut-key" onClick={() => setRec(on ? null : { id: r.id!, keys: "" })}
+                  className={cn("flex h-8 min-w-[144px] flex-none items-center justify-center rounded-lg bg-[var(--q-bg-body)] px-2 shadow-[0_0_0_0.5px_var(--q-line-sheet),0_1px_2px_rgb(0_0_0/0.04)] outline-none",
+                    on && "ring-[3px] ring-ring/50 shadow-[0_0_0_1px_var(--ring)]")}>
+                  {on ? (rec!.keys ? <KbdGroup strokes={[caps(rec!.keys)]} /> : <span className="text-[13px] text-muted-foreground">{t("按下新的组合键…", "Press keys…")}</span>)
+                    : r.caps.length ? <KbdGroup strokes={[r.caps]} /> : <span className="text-[13px] text-muted-foreground">{t("未设置", "Not set")}</span>}
+                </button>
+              ) : (
+                <span className="flex h-8 w-[144px] flex-none items-center justify-center rounded-lg bg-[var(--q-bg-body)] shadow-[0_0_0_0.5px_var(--q-line-sheet),0_1px_2px_rgb(0_0_0/0.04)]">
+                  <KbdGroup strokes={[r.caps]} />
+                </span>
+              )}
+            </div>
+            {on && <div className="flex flex-col gap-1.5 py-1.5" data-testid="shortcut-recorder">
+              <span className="text-[12px] text-[var(--q-text-caption)]">{t("按下组合键，回车保存 · Esc 取消 · 退格重录", "Press a shortcut, Enter to save · Esc to cancel · Backspace to edit")}</span>
+              {taken.length > 0 && <span className="text-[12px] text-[var(--q-text-caption)]" data-testid="shortcut-taken">{t("保存后将取消以下快捷键绑定：", "Saving will unbind: ")}{taken.join(t("、", ", "))}</span>}
+              <div className="flex gap-2">
+                {rec!.keys && <Button variant="ghost" size="sm" data-testid="shortcut-save" onClick={() => save(rec!)}>{t("保存", "Save")}</Button>}
+                <Button variant="ghost" size="sm" onClick={() => setRec(null)}>{t("取消", "Cancel")}</Button>
+              </div>
+            </div>}
+            {on && rec!.error && <span className="text-[12px] leading-[17px] text-destructive" data-testid="shortcut-error">{rec!.error}</span>}
+          </div>
+        );
+      })}
     </Group>
   ))}</>;
 }
