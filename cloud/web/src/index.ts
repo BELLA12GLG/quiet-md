@@ -93,6 +93,8 @@ async function route(req: Request, env: Env): Promise<Response> {
   // Apple answers with a POST from its own site (form_post), which carries none of this site's
   // cookies: it is only kept, in a cookie, for /auth/apple/finish, which checks it against the state.
   if (p === "/auth/apple/callback" && m === "POST") return appleCallback(req);
+  // What the new client's CSP stopped (NEXT_SECURITY's report-uri), in the Worker's logs.
+  if (p === "/csp-report" && m === "POST") { const t = (await req.text()).slice(0, 4000); console.warn("csp-report", t); return new Response(null, { status: 204 }); }
   if (m === "POST" && !sameOrigin(req, url)) return page({ title: "Not allowed", narrow: true, status: 403 }, `<h1>Not allowed</h1><p class="lede">That request didn't come from this site.</p>`);
   if (m !== "GET" && m !== "HEAD" && m !== "POST") return new Response("Method not allowed", { status: 405, headers: SECURITY });
 

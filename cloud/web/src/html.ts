@@ -163,10 +163,11 @@ export const APP_SECURITY: Record<string, string> = {
  * starts inline (allowed by its hash, index.ts nextClient), workers of its own and blob ones
  * (Excalidraw's, Mermaid's); requests and the live feed to this origin or a server of the person's
  * own (cloud-self-host.md §1.3); pictures, video and sound a document links from anywhere (shown
- * unless 设置 › 自动下载网络图片 is off); a PDF in a frame of its blob. Nothing frames it.
+ * unless 设置 › 自动下载网络图片 is off); a PDF in a frame of its blob. Nothing frames it. What it
+ * stops is reported to /csp-report, which the Worker logs (index.ts).
  */
 export const NEXT_SECURITY: Record<string, string> = {
-  "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob: https: wss: http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; frame-src 'self' blob: data:; object-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'",
+  "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob: https: wss: http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; frame-src 'self' blob: data:; object-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; report-uri /csp-report",
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
