@@ -825,3 +825,27 @@ fn doc_info_and_its_row() {
     assert_eq!((p["text"].as_array().unwrap().len(), p["highlight"].as_array().unwrap().len(), p["text"][2]["hex"].clone()), (8, 16, json!("#d83931")));
     assert_eq!(crate::extras::custom_color("#37F").as_deref(), Some("#3377ff"));
 }
+
+/// What a sync writes over is kept as a version first (`Store::keep_replaced`, the desktop's
+/// `objects::before_sync`), found by its file: within 本机版本历史's switch.
+#[test]
+fn a_synced_replacement_is_kept_as_a_version() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-sync-keep");
+    let root = dir.path().to_str().unwrap().to_string();
+    let mut lib = crate::library::Library::open(&root).unwrap();
+    let id = lib.create("doc", "页", None).unwrap();
+    lib.save_doc(&id, "<title>页</title><p>A 在线改</p>").unwrap();
+    let file = lib.list().as_array().unwrap().iter().find(|e| e["id"] == id.as_str()).unwrap()["path"].as_str().unwrap().to_string();
+    let path = format!("{root}/{file}");
+    let before = lib.versions(&id).as_array().unwrap().len();
+    let previous = String::from_utf8(fdl_core::vfs::read(&path).unwrap()).unwrap();
+    assert!(lib.keep_replaced_at(&path, &previous));
+    let after = lib.versions(&id);
+    assert_eq!(after.as_array().unwrap().len(), before + 1, "{after}");
+    let name = after[0]["name"].as_str().unwrap().to_string();
+    assert!(lib.version(&id, &name).unwrap().contains("A 在线改"));
+    assert!(!lib.keep_replaced_at(&format!("{root}/nope.xml"), "x"), "not a page");
+    lib.set_keeps_history(false).unwrap();
+    assert!(lib.keep_replaced_at(&path, "<title>页</title><p>别的</p>"));
+    assert_eq!(lib.versions(&id).as_array().unwrap().len(), before + 1, "本机版本历史 off: none kept");
+}

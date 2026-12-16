@@ -220,6 +220,17 @@ impl Library {
     pub fn set_info_row(&mut self, id: &str, hidden: bool, created: bool, modified: bool) -> Result<(), String> {
         self.store.update_meta(id, |m| m.info = fdl_core::store::InfoRow { hidden, created, modified }).map_err(err)
     }
+    /// The file at `path` is about to be written over by sync (another device's change, or a clash the
+    /// other side kept): its text now, `previous`, kept as a version first, as the desktop's sync does
+    /// (`objects::before_sync`, `Store::keep_replaced`): with 本机版本历史 on and within its 保留份数. A file
+    /// that isn't one of this folder's pages (a 数据表, a picture, the library's own) is let be. True when
+    /// `path` is a page's.
+    pub fn keep_replaced_at(&mut self, path: &str, previous: &str) -> bool {
+        let at = std::path::Path::new(path);
+        let Some(id) = self.store.list().into_iter().map(|e| e.id).find(|id| self.store.file_path(id).as_deref() == Some(at)) else { return false };
+        self.store.keep_replaced(&id, previous);
+        true
+    }
     /// 阅读模式 on or off for the page, kept in its meta as the desktop keeps `Meta::reading`.
     pub fn set_reading(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.update_meta(id, |m| m.reading = on).map_err(err) }
     pub fn trash(&mut self, id: &str) -> Result<(), String> { self.store.delete(id, None).map_err(err) }

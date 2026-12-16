@@ -183,6 +183,21 @@ console.log("library: reorder / move across top-level folders / saveVersion / un
   console.log("library: docInfo / setInfoRow pass");
 }
 
+// What a sync writes over: kept as a version first (Store::keep_replaced)
+{
+  const r = Library.open("/synced");
+  const id = r.create("doc", "页");
+  r.saveDoc(id, "<title>页</title><p>A 在线改</p>");
+  const path = "/synced/" + r.list().find((e) => e.id === id).path;
+  const n = r.versions(id).length;
+  const old = new TextDecoder().decode(Library.read(path));
+  assert.equal(r.keepReplaced(path, old), true);
+  assert.equal(r.versions(id).length, n + 1);
+  assert.match(r.version(id, r.versions(id)[0].name), /A 在线改/);
+  assert.equal(r.keepReplaced("/synced/nope.xml", "x"), false);
+  console.log("library: keepReplaced pass");
+}
+
 // 斜杠菜单 › 数据库: a blank table in the assets, not a page
 {
   const t = Library.open("/tableasset");

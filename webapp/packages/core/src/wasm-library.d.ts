@@ -25,6 +25,7 @@ export class Library {
      * 导入思源笔记: a `.sy.zip` export under `parent` (JSON: where to look, and the report).
      */
     importSiyuan(zip: Uint8Array, name: string, parent: string, labels: string, wrap: string): string;
+    keepReplaced(path: string, previous: string): boolean;
     keepsHistory(): boolean;
     listTrash(): string;
     list(): string;
@@ -138,6 +139,7 @@ export interface InitOutput {
     readonly library_historyUsage: (a: number, b: number) => void;
     readonly library_importGuides: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_importSiyuan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => void;
+    readonly library_keepReplaced: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly library_keepsHistory: (a: number) => number;
     readonly library_list: (a: number, b: number) => void;
     readonly library_listTrash: (a: number, b: number) => void;

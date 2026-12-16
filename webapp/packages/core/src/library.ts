@@ -132,6 +132,10 @@ export class Library {
   setRefsHidden(id: DocId, hidden: boolean): void { this.lib.setRefsHidden(id, hidden) }
   /** 阅读模式 on or off, kept in the page's meta and synced, as the desktop's `Meta::reading`. */
   setReading(id: DocId, on: boolean): void { this.lib.setReading(id, on) }
+  /** The page's file at `path` (the vfs path) is about to be written over by sync: `previous`, its text
+   *  now, kept as a version first (`Store::keep_replaced`, the desktop's `objects::before_sync`), with
+   *  本机版本历史 on and within 保留份数. False: not one of this folder's pages (nothing kept). */
+  keepReplaced(path: string, previous: string): boolean { return this.lib.keepReplaced(path, previous) }
   /** 文档信息 (docinfo.rs): times in ms (created: its front matter's date first), 字数 / 字符数 as `quiet info`
    *  counts them (the title too), size in bytes with the pictures and attachments it shows, the row's settings. */
   docInfo(id: DocId): DocInfo { return JSON.parse(this.lib.docInfo(id)) }
