@@ -7,6 +7,7 @@ import type { ShellCtx } from "./ctx";
 import type { MenuRow } from "./menus";
 import { defaultDesc, SORT_KEYS, type FolderView, type ListCol, type SortKey } from "./prefs";
 import { sortBy } from "./sort";
+import { rootOf } from "./routes";
 
 export function sortLabel(k: SortKey) {
   return { manual: t("手动排序", "Manual order"), title: t("标题", "Title"), created: t("创建时间", "Date Created"), modified: t("最近修改时间", "Date Modified"),
@@ -60,6 +61,24 @@ export function ownSortRows(c: ShellCtx, folder: Path): MenuRow[] {
   ];
 }
 
+/** 排序 on a folder's page under a top-level folder (folder_header.rs `folder_sort_rows`, #732): the order its
+ *  page shows checked (its own, else the nearest folder's above, else the global one); a pick gives it its
+ *  own (the one it has flips it), 跟随上级排序 hands it back to the folder above; 手动排序 stays everyone's. */
+export function folderSortRows(c: ShellCtx, folder: Path): MenuRow[] {
+  const s = c.store, own = s.folderPrefs(folder).own, shown = s.orderOf(folder);
+  const set = (o: typeof own) => s.setPrefs((x) => { x.folders[folder] = { ...x.folders[folder], own: o }; if (!o) delete x.folders[folder]!.own; });
+  return [
+    ...SORT_KEYS.map((k) => ({ label: sortLabel(k), checked: shown.sort === k, testid: `sort-${k}`,
+      run: () => { if (k === "manual") return toManual(c); set({ sort: k, desc: shown.sort === k ? !shown.desc : defaultDesc(k) }); } })),
+    "sep",
+    { label: t("升序", "Ascending"), checked: !shown.desc, run: () => set({ sort: shown.sort as Exclude<SortKey, "manual">, desc: false }), testid: "sort-asc" },
+    { label: t("降序", "Descending"), checked: shown.desc, run: () => set({ sort: shown.sort as Exclude<SortKey, "manual">, desc: true }), testid: "sort-desc" },
+    "sep",
+    { label: t("文件夹优先", "Folders first"), checked: s.prefs.pageSort.foldersFirst, testid: "folders-first", run: () => s.setPrefs((x) => { x.pageSort.foldersFirst = !x.pageSort.foldersFirst; }) },
+    { label: t("跟随上级排序", "Same as the folder above"), checked: !own, testid: "sort-follow", run: () => set(undefined) },
+  ];
+}
+
 /** 仅此文件夹 (显示) or 排序 (a folder row's menu): greyed under 手动排序, where no folder sorts on its own. */
 export function ownSortRow(c: ShellCtx, folder: Path, label: string): MenuRow {
   return { label, icon: "sort-down", disabled: c.store.prefs.pageSort.sort === "manual", sub: ownSortRows(c, folder), testid: "own-sort" };
@@ -81,8 +100,9 @@ export function viewRows(c: ShellCtx, folder: Path): MenuRow[] {
       run: () => s.setPrefs((x) => { const h = x.pageSort.hiddenCols; x.pageSort.hiddenCols = h.includes(k) ? h.filter((y) => y !== k) : [...h, k]; }) }))] : []),
     "sep",
     { heading: t("排序", "Sort by") },
-    ...globalSortRows(c),
-    ownSortRow(c, folder, t("仅此文件夹", "This folder only")),
+    // a folder under a top-level one sorts itself here (#732); the top-level folder's page sets the default
+    ...(folder !== rootOf(folder) && s.prefs.pageSort.sort !== "manual" ? folderSortRows(c, folder)
+      : [...globalSortRows(c), ownSortRow(c, folder, t("仅此文件夹", "This folder only"))]),
   ];
 }
 

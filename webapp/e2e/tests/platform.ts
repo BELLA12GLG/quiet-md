@@ -62,19 +62,29 @@ export async function openSyncSettings(page: Page) {
 }
 
 /** One of 设置's pages: 设置 from the sidebar's foot (`toSettings`), then the page in the list that takes the tree's
- *  place (a phone: in the drawer, opened again). */
+ *  place (a phone: the list 设置 opens on, settings.rs render_settings_index). */
 export async function openSettingsPage(page: Page, id: string) {
+  if (isPhone(page)) {
+    const row = page.getByTestId(`settings-index-${id}`);
+    if (!(await row.isVisible().catch(() => false))) {
+      if (await page.getByTestId('settings-back').isVisible().catch(() => false)) await page.getByTestId('settings-back').click();
+      else {
+        await ensureSidebar(page);
+        await page.getByTestId('tree').or(page.getByTestId('account')).or(page.getByTestId('sign-in')).first().waitFor({ state: 'visible', timeout: 20_000 });
+        await toSettings(page);
+      }
+      await page.waitForTimeout(300);
+    }
+    await row.waitFor({ state: 'visible', timeout: 10_000 });
+    await row.click();
+    return;
+  }
   const item = page.getByTestId(`settings-${id}`);
   if (!(await item.isVisible().catch(() => false))) {
     await ensureSidebar(page);
     await page.getByTestId('tree').or(page.getByTestId('account')).or(page.getByTestId('sign-in')).first().waitFor({ state: 'visible', timeout: 20_000 });
     await toSettings(page);
     await page.waitForTimeout(300);
-  }
-  // a phone: the list is in the drawer, which closes once a page opens (off-screen, still "visible")
-  if (isPhone(page) && (await page.getByTestId('drawer').getAttribute('aria-hidden').catch(() => 'true')) === 'true') {
-    await page.getByTestId('open-sidebar').click();
-    await page.waitForTimeout(350);
   }
   await item.waitFor({ state: 'visible', timeout: 10_000 });
   await item.click();
@@ -93,8 +103,9 @@ export async function showTree(page: Page) {
     await page.getByTestId('open-sidebar').click();
     await page.waitForTimeout(300);
   }
+  // a phone's drawer holds the tree in 设置 too; a wide one's list gives way to it through 返回
   const back = page.getByTestId('settings-back');
-  if (await back.isVisible().catch(() => false)) { await back.click(); await page.waitForTimeout(300); }
+  if (!isPhone(page) && await back.isVisible().catch(() => false)) { await back.click(); await page.waitForTimeout(300); }
   await ensureSidebar(page);
 }
 

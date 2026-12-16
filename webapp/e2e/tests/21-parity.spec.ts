@@ -239,6 +239,109 @@ test.describe('GPUI 行为对照 (PR)', () => {
     await expect(page.getByText('移动成功').first()).toBeVisible();
   });
 
+  // settings.rs NAV: Agent after 编辑, its three cards (agent_connect.rs); a phone lists it not (no terminal)
+  test('PR-017 设置里有「Agent」页：安装 Skill、让 Agent 帮你安装、CLI 三张卡片', async ({ page }) => {
+    await openApp(page);
+    await openSettings(page);
+    await settingsPage(page, 'agents');
+    await expect(page.getByTestId('agents-skill')).toContainText('npx skills add s1dashu/quiet-md');
+    await expect(page.getByTestId('agents-ask')).toContainText('AGENT_INSTALL.md');
+    await expect(page.getByTestId('agents-cli')).toContainText('quiet ls');
+    if (!isPhone(page)) {
+      const names = await page.locator('[data-testid^=settings-]').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-testid')));
+      expect(names.indexOf('settings-agents')).toBe(names.indexOf('settings-editing') + 1);
+    }
+  });
+
+  // settings.rs render_settings_index: a phone's 设置 is iOS's grouped list, a page's 返回 comes back to it
+  test('PR-018 手机上设置先是分组列表，不列快捷键和 Agent，点进去的页左上角「返回」回到列表', async ({ page }) => {
+    test.skip(!isPhone(page), 'a phone\'s');
+    await openApp(page);
+    await ensureSidebar(page);
+    await page.getByTestId('open-settings').click();
+    const index = page.getByTestId('settings-index');
+    await expect(index).toBeVisible();
+    for (const id of ['general', 'appearance', 'editing', 'sync', 'privacy', 'trash', 'changelog', 'about']) await expect(page.getByTestId(`settings-index-${id}`)).toBeVisible();
+    await expect(page.getByTestId('settings-index-shortcuts')).toHaveCount(0);
+    await expect(page.getByTestId('settings-index-agents')).toHaveCount(0);
+    await page.getByTestId('settings-index-appearance').click();
+    await expect(page.getByTestId('settings-page-appearance')).toBeVisible();
+    await page.getByTestId('settings-back').click();
+    await expect(index).toBeVisible();
+    // the drawer keeps the documents' tree in 设置
+    await page.getByTestId('open-sidebar').click();
+    await expect(page.getByTestId('tree')).toBeVisible();
+  });
+
+  // settings.rs sample_page: under 文档主题, a page of the theme that follows it and 外观 › 文档 as they change
+  test('PR-025 外观页「文档主题」下有预览页，切主题、改正文字号时实时跟着变', async ({ page }) => {
+    await openApp(page);
+    await openSettings(page);
+    await settingsPage(page, 'appearance');
+    const preview = page.getByTestId('theme-preview');
+    await preview.scrollIntoViewIfNeeded();
+    await expect(preview.locator('.q-editor')).toHaveClass(/q-look-feishu/);
+    await expect(preview).toContainText('开始指南');
+    expect((await preview.boundingBox())!.height).toBeCloseTo(640, 0);
+    const body = () => preview.locator('.q-editor').evaluate((el) => getComputedStyle(el).getPropertyValue('--q-body').trim());
+    const before = await body();
+    await page.getByTestId('doc-size').getByText('大', { exact: true }).click();
+    await expect.poll(body).not.toBe(before);
+    await page.getByRole('combobox').filter({ hasText: '飞书' }).click();
+    await page.getByRole('option', { name: 'Notion' }).click();
+    await expect(preview.locator('.q-editor')).toHaveClass(/q-look-notion/);
+  });
+
+  // settings.rs arrange / font_row: 恢复默认, 收藏, 最近使用, a heading per class, 其他语言和符号 folded, each row its
+  // sample in its own face and a star; a search is flat and finds a Chinese name by its pinyin
+  test('PR-026 字体列表：恢复默认、按类分组、样字、收藏和最近使用、拼音搜索、未安装说明', async ({ page }) => {
+    await openApp(page);
+    await openSettings(page);
+    await settingsPage(page, 'appearance');
+    const open = async () => { await page.getByTestId('doc-font-picker').click(); await expect(page.getByTestId('doc-font-list')).toBeVisible(); };
+    await open();
+    const list = page.getByTestId('doc-font-list');
+    await expect(list.getByTestId('font-reset')).toContainText('恢复默认');
+    const heads = await list.getByTestId('font-head').allInnerTexts();
+    expect(heads.length, 'a heading per class').toBeGreaterThan(1);
+    const first = list.getByTestId('font-row').first();
+    await expect(first).toContainText('永和九年 The quick brown fox');
+    const family = (await first.getAttribute('data-family'))!;
+    // a star keeps it in 收藏; picking it puts it in 最近使用
+    await first.getByTestId('font-star').click();
+    await expect(list.getByTestId('font-head').first()).toHaveText('收藏');
+    await list.locator(`[data-testid=font-row][data-family="${family}"]`).first().click();
+    await expect(page.getByTestId('doc-font-picker')).toContainText(family);
+    await open();
+    await expect(list.getByTestId('font-head').nth(1)).toHaveText('最近使用');
+    // a search: every match flat
+    await list.getByRole('combobox').or(list.locator('input')).first().fill(family.slice(0, 4));
+    await expect(list.getByTestId('font-head')).toHaveCount(0);
+    await expect(list.locator(`[data-testid=font-row][data-family="${family}"]`)).toHaveCount(1);
+    await page.keyboard.press('Escape');
+  });
+
+  test('PR-026b 拼音搜字体，没装的字体说明用默认字体代替', async ({ page }) => {
+    await page.addInitScript(() => {
+      // this machine draws only 思源黑体 and Georgia, and 文档字体 was set to one it hasn't
+      const k = 'quiet.shell.prefs'; const p = JSON.parse(localStorage.getItem(k) ?? '{}'); p.docFont = 'Nope Sans 9'; localStorage.setItem(k, JSON.stringify(p));
+      const real = CanvasRenderingContext2D.prototype.measureText;
+      CanvasRenderingContext2D.prototype.measureText = function (t: string) { const m = real.call(this, t); const f = this.font; return /Noto Sans SC|Georgia/.test(f) ? { ...m, width: m.width + 1 } as TextMetrics : m; };
+    });
+    await openApp(page);
+    await openSettings(page);
+    await settingsPage(page, 'appearance');
+    await expect(page.getByText('这个字体没有安装，暂时用默认字体显示。')).toBeVisible();
+    await page.getByTestId('doc-font-picker').click();
+    const list = page.getByTestId('doc-font-list');
+    await list.locator('input').fill('syht');
+    await expect(list.getByTestId('font-row')).toHaveCount(1);
+    await expect(list.getByTestId('font-row')).toHaveAttribute('data-family', 'Noto Sans SC');
+    await list.locator('input').fill('siyuan');
+    await expect(list.getByTestId('font-row')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+  });
+
   // dialog.rs on a phone: a destructive ask rises from the bottom as an action sheet (the red action in its card, 取消
   // in its own), beside it closes it
   test('PR-052 手机上的删除确认是底部动作表单，点空白处取消', async ({ page }) => {

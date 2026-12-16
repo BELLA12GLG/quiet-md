@@ -472,17 +472,27 @@ test("FL-009", "按最近访问排序", async (p) => {
   await p.getByTestId("folder-view").click(); await wait(p, 300);
   expect(await p.getByTestId("sort-visited").getAttribute("data-checked") !== null);
 });
-test("FL-010", "仅此文件夹单独排序", async (p) => {
+test("FL-010", "子文件夹页的排序改的是它自己（勾它实际在用的顺序），「跟随上级排序」交回上级；顶层页不受影响", async (p) => {
   await rootPage(p);
   await p.getByTestId("folder-view").click(); await wait(p, 300); await p.getByTestId("sort-modified").click(); await wait(p, 400);
   const rootBefore = await cardTitles(p);
   await row(p, "文档").click(); await wait(p, 900);
-  await p.getByTestId("folder-view").click(); await wait(p, 300); await p.getByTestId("own-sort").hover(); await wait(p, 400);
-  await p.getByTestId("own-title").click(); await wait(p, 400);
+  // folder_header.rs folder_sort_rows (#732): the order shown (the top level's 最近修改时间) checked, no 仅此文件夹
+  await p.getByTestId("folder-view").click(); await wait(p, 300);
+  expect(await p.getByTestId("own-sort").count() === 0, "no 仅此文件夹 under a top-level folder");
+  expect(await p.getByTestId("sort-modified").getAttribute("aria-checked") === "true", "shows the order it follows");
+  await p.getByTestId("sort-title").click(); await wait(p, 400);
+  await p.keyboard.press("Escape"); await wait(p, 200);
   const sub = await cardTitles(p);
   const want = [...sub].sort((a, b) => new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" }).compare(a, b)); // the page sorts in the browser's language (zh-CN here), not node's
   const kinds = await p.locator("[data-page-item]").evaluateAll((xs) => xs.map((x) => x.dataset.rowFolder === "1"));
   expect(kinds.includes(true) || sub.join("|") === want.join("|"), sub.join("|"));
+  await p.getByTestId("folder-view").click(); await wait(p, 300);
+  expect(await p.getByTestId("sort-follow").getAttribute("aria-checked") === "false", "its own now");
+  await p.getByTestId("sort-follow").click(); await wait(p, 300); await p.keyboard.press("Escape"); await wait(p, 200);
+  await p.getByTestId("folder-view").click(); await wait(p, 300);
+  expect(await p.getByTestId("sort-modified").getAttribute("aria-checked") === "true", "follows the top level again");
+  await p.keyboard.press("Escape"); await wait(p, 200);
   await rootPage(p);
   expect((await cardTitles(p)).join("|") === rootBefore.join("|"), "the top level changed too");
 });
@@ -616,7 +626,10 @@ test("SR-009", "T 只搜标题", async (p) => {
 test("SR-010", "↓ 再 Enter 打开第二条", async (p) => {
   const hits = await search(p, "Quiet");
   const second = hits[1]?.split("\n")[0];
-  await p.keyboard.press("ArrowDown"); await p.keyboard.press("Enter"); await wait(p, 1200);
+  // the first result's further hit lines come between (search.rs, #467): ↓ past them to the second result
+  const lines = await p.getByTestId("search-results").evaluate((el) => { let n = 0; for (const c of el.querySelectorAll("[data-testid=search-row], [data-testid=search-more]")) { if (c.dataset.testid === "search-row") { if (n++) break; } else n++; } return n - 1; });
+  await p.keyboard.press("ArrowDown", { delay: 20 }); for (let i = 1; i < lines; i++) await p.keyboard.press("ArrowDown");
+  await p.keyboard.press("Enter"); await wait(p, 1200);
   expect((await p.getByTestId("top-bar").innerText()).includes(second), second);
 });
 test("SR-011", "无结果空状态", async (p) => {

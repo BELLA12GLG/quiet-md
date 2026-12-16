@@ -207,7 +207,7 @@ function useKeys(c: ShellCtx) {
   useEffect(() => {
     const run: Record<Action, () => void> = {
       new: () => { const r = ref.current.store.current(); const parent = r && (r.t === "folder" || r.t === "doc") ? (r.t === "folder" ? r.path : ref.current.store.entry(r.path)?.parent ?? ref.current.store.root(r.path)?.path) : ref.current.store.roots[0]?.path; if (parent) void make(ref.current, ref.current.store.prefs.quickNew === "md" ? "md" : "doc", parent); },
-      settings: () => ref.current.store.open({ t: "settings", page: "general" }),
+      settings: () => ref.current.store.open({ t: "settings", page: ref.current.ui.narrow ? "index" : "general" }),
       sidebar: () => ref.current.ui.narrow ? ref.current.ui.drawer(true) : ref.current.store.setPrefs((p) => { p.sidebarOpen = !p.sidebarOpen; }),
       reveal: () => { const s = ref.current.store, r = s.current(); if (r && (r.t === "doc" || r.t === "folder")) { for (const a of s.ancestors(r.path)) s.toggleExpanded(a.path, true); s.setPrefs((p) => { p.sidebarOpen = true; p.folded = p.folded.filter((x) => x !== s.root(r.path)?.path); }); setTimeout(() => document.querySelector(`[data-row-path="${CSS.escape(r.path)}"]`)?.scrollIntoView({ block: "nearest" }), 50); } },
       // app.rs FocusSearch: ⌘J again closes it

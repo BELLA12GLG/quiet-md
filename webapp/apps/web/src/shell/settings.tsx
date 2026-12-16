@@ -2,9 +2,9 @@
 // middle of the note — the page's title, then groups under small headings, each group a card of rows
 // (the name and a line under it on the left, the control on the right). What only a desktop has (登录时
 // 启动, 窗口背景, 打开链接's browsers, Agent's CLI, 网络与隐私's proxy, 回滚, 软件更新) is left out here.
-import { Children, cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { Children, Suspense, cloneElement, isValidElement, lazy, useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { LocalHistory } from "@quiet/backend";
-import { Avatar, Button, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Input, KbdGroup, Popover, PopoverContent, PopoverTrigger, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, cn, setLook, toast } from "@quiet/ui";
+import { Avatar, Badge, Button, Card, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Input, KbdGroup, Popover, PopoverContent, PopoverTrigger, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, cn, setLook, toast } from "@quiet/ui";
 import { LANGS, LANG_NAMES, getLang, setLang, t, useT, type Lang } from "@quiet/ui/i18n";
 import { useCtx, type ShellCtx } from "./ctx";
 import { useShell } from "./store";
@@ -14,7 +14,9 @@ import { SHORTCUTS, allShortcuts, caps, conflicts, firstGroupHint, needsModifier
 import type { SettingsPage } from "./routes";
 import { SETTINGS_PAGES } from "./settings-pages";
 import type { DocLook, Prefs } from "./prefs";
-import { families, stack } from "./fonts";
+import type { DocPrefs } from "@quiet/editor";
+import { fontChoices, fontSample, installed, stack } from "./fonts";
+import { isDarkNow } from "./theme";
 import icon from "../../../../../assets/branding/app-icon-352.png";
 
 export const VERSION = "0.2.12";
@@ -25,9 +27,13 @@ export function SettingsView({ page, paneFirst }: { page: SettingsPage; paneFirs
   useShell(c.store);
   const title = SETTINGS_PAGES(c).find((p) => p.id === page)?.title() ?? t("设置", "Settings");
   const [q, setQ] = useState("");
+  // a phone's 设置 opens on its list (settings.rs render_settings_index); a wider window shows 通用 for it
+  if (page === "index" && c.ui.narrow) return <SettingsIndex paneFirst={paneFirst} />;
+  if (page === "index") page = "general";
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid={`settings-page-${page}`}>
-      {(c.ui.narrow || !c.store.prefs.sidebarOpen) && <TopBar crumbs={[{ label: t("设置", "Settings") }, { label: title }]} actions={null} paneFirst={paneFirst} />}
+      {(c.ui.narrow || !c.store.prefs.sidebarOpen) && <TopBar crumbs={[{ label: t("设置", "Settings") }, { label: title }]} actions={null} paneFirst={paneFirst}
+        back={() => c.store.open({ t: "settings", page: "index" })} />}
       <div className="scrollbar-quiet min-h-0 flex-1 overflow-y-auto">
         <div className={cn("mx-auto w-full max-w-[688px] px-6 pb-20", c.ui.narrow ? "pt-2" : "pt-[42px]")}>
           <div className="mb-[18px] flex h-[42px] items-center justify-between gap-4">
@@ -45,7 +51,8 @@ export function SettingsView({ page, paneFirst }: { page: SettingsPage; paneFirs
           {page === "changelog" && <Changelog />}
           {page === "about" && <About />}
           {page === "privacy" && <Privacy />}
-          {(page === "agents" || page === "library") && <Group><Row title={t("只在桌面版里", "Desktop only")} desc={t("这一页的设置只在桌面版 Quiet 里有。", "These settings are only in the desktop app.")} /></Group>}
+          {page === "agents" && <Agents />}
+          {page === "library" && <Group><Row title={t("只在桌面版里", "Desktop only")} desc={t("这一页的设置只在桌面版 Quiet 里有。", "These settings are only in the desktop app.")} /></Group>}
         </div>
       </div>
     </div>
@@ -175,7 +182,7 @@ function Appearance() {
       </Row>
     </Group>
     <Group title={t("界面", "Interface")}>
-      <Row title={t("界面字体", "Interface Font")} desc={t("侧栏、菜单和设置页用这个字体；文档用下面的「文档字体」。", "The sidebar, menus and settings use it; the note has its own below.")}>
+      <Row title={t("界面字体", "Interface Font")} desc={fontDesc(p.uiFont, t("侧栏、菜单和设置页用这个字体；文档用下面的「文档字体」。", "The sidebar, menus and settings use it; the note has its own below."))}>
         <FontPick kind="ui" value={p.uiFont} set={(v) => set((x) => { x.uiFont = v; })} />
       </Row>
       <Row title={t("界面字号", "Interface Size")}>
@@ -183,10 +190,10 @@ function Appearance() {
       </Row>
     </Group>
     <Group title={t("文档", "Document")}>
-      <Row title={t("文档字体", "Document Font")} desc={t("正文和标题用这个字体；代码用下面的「代码字体」。", "Body text and headings use it; code has its own below.")}>
+      <Row title={t("文档字体", "Document Font")} desc={fontDesc(p.docFont, t("正文和标题用这个字体；代码用下面的「代码字体」。", "Body text and headings use it; code has its own below."))}>
         <FontPick kind="doc" value={p.docFont} set={(v) => set((x) => { x.docFont = v; })} />
       </Row>
-      <Row title={t("代码字体", "Code Font")} desc={t("行内代码和代码块用这个字体，建议选等宽字体。", "Inline code and code blocks use it; a monospace face suits best.")}>
+      <Row title={t("代码字体", "Code Font")} desc={fontDesc(p.codeFont, t("行内代码和代码块用这个字体，建议选等宽字体。", "Inline code and code blocks use it; a monospace face suits best."))}>
         <FontPick kind="code" value={p.codeFont} set={(v) => set((x) => { x.codeFont = v; })} />
       </Row>
       <Row title={t("正文字号", "Text Size")}>
@@ -219,6 +226,7 @@ function Appearance() {
       <Row title={t("文档主题", "Document Theme")}>
         <Pick value={p.docLook} width={120} options={THEMES()} set={(v) => set((x) => { x.docLook = v; })} />
       </Row>
+      <ThemePreview />
     </Group>
   </>;
 }
@@ -253,33 +261,69 @@ function Custom({ value, presets, step, min, max, unit, start, set, testid, ...a
  *  search field. 跟随系统字体 / 跟随主题 first; a family set here that this machine lacks still shows,
  *  with the row saying the default stands in. */
 function FontPick({ kind, value, set, ...aria }: { kind: "ui" | "doc" | "code"; value: string; set(v: string): void; "aria-labelledby"?: string; "aria-describedby"?: string }) {
+  useT();
+  const [p, setPrefs] = usePrefs();
   const [open, setOpen] = useState(false);
-  const list = useMemo(() => open ? families(kind) : [], [open, kind]);
+  const [q, setQ] = useState("");
+  const [others, setOthers] = useState(false);
+  const lang = getLang();
+  const list = useMemo(() => open ? fontChoices(q, kind, p.fontFavorites, p.fontRecent[kind], lang, others) : [], [open, q, kind, p.fontFavorites, p.fontRecent, lang, others]);
   const reset = kind === "ui" ? t("跟随系统字体", "System font") : t("跟随主题", "Theme default");
+  const sample = fontSample(lang);
+  // settings.rs pick_font: the family in use, and first in this list's 最近使用
+  const pick = (f: string) => {
+    set(f);
+    if (f) setPrefs((x) => { x.fontRecent[kind] = [f, ...x.fontRecent[kind].filter((r) => r.toLowerCase() !== f.toLowerCase())].slice(0, 10); });
+    setOpen(false);
+  };
+  const star = (f: string) => setPrefs((x) => { const has = x.fontFavorites.some((r) => r.toLowerCase() === f.toLowerCase()); x.fontFavorites = has ? x.fontFavorites.filter((r) => r.toLowerCase() !== f.toLowerCase()) : [...x.fontFavorites, f]; });
+  const zh = lang === "zh" || lang === "zh-TW";
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setQ(""); setOthers(false); } }}>
       <PopoverTrigger render={<Button variant="outline" size="sm" role="combobox" aria-expanded={open} className="min-w-[140px] max-w-[200px] justify-between" {...aria} data-testid={`${kind}-font-picker`} />}>
         <span className="truncate" style={value ? { fontFamily: stack(value, "inherit") } : undefined}>{value || reset}</span>
         <Glyph name="chevron-down" size={14} className="flex-none opacity-60" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[240px] p-0">
-        <Command>
-          <CommandInput placeholder={t("搜索字体", "Search fonts")} />
-          <CommandList>
+      <PopoverContent align="end" className="w-[min(440px,calc(100vw-32px))] p-0" data-testid={`${kind}-font-list`}>
+        <Command shouldFilter={false}>
+          <CommandInput placeholder={t("搜索字体", "Search fonts")} value={q} onValueChange={setQ} />
+          <CommandList className="max-h-[360px]">
             <CommandEmpty>{t("没有找到字体", "No font found")}</CommandEmpty>
-            <CommandGroup>
-              <CommandItem value={reset} data-checked={!value || undefined} onSelect={() => { set(""); setOpen(false); }}>{reset}</CommandItem>
-              {list.map((f) => (
-                <CommandItem key={f} value={f} data-checked={value === f || undefined} onSelect={() => { set(f); setOpen(false); }}>
-                  <span style={{ fontFamily: stack(f, "inherit") }}>{f}</span>
+            {list.map((ch, i) => {
+              if (ch.t === "reset") return <CommandItem key="reset" value="\u0000reset" onSelect={() => { set(""); setOpen(false); }} data-testid="font-reset">
+                <span className="flex-1">{t("恢复默认", "Default")}<span className="ml-2 text-muted-foreground">{reset}</span></span>
+                {!value && <Glyph name="check" size={14} />}</CommandItem>;
+              if (ch.t === "head") return <div key={`h${i}`} className="flex h-7 items-center px-3 pt-1 text-xs text-muted-foreground" data-testid="font-head">{t(...ch.label)}</div>;
+              if (ch.t === "others") return <CommandItem key="others" value="\u0000others" onSelect={() => setOthers(!ch.open)} data-testid="font-others">
+                <Glyph name={ch.open ? "chevron-down" : "chevron-right"} size={14} className="text-muted-foreground" />
+                <span className="flex-1 text-muted-foreground">{t("其他语言和符号", "Other languages and symbols")}</span>
+                <span className="text-xs text-muted-foreground">{ch.n}</span></CommandItem>;
+              const f = ch.info.family, fav = p.fontFavorites.some((r) => r.toLowerCase() === f.toLowerCase());
+              const tags: string[] = [];
+              if (zh && (ch.info.cls === "latinSans" || ch.info.cls === "latinSerif" || ch.info.cls === "mono") && ch.info.script !== "sc" && (ch.flat || ch.info.cls === "mono")) tags.push(t("西文", "Latin"));
+              if (lang === "zh" && ch.info.script === "tc") tags.push(t("繁体为主", "Traditional"));
+              return (
+                <CommandItem key={`${i}:${f}`} value={`${i}:${f}`} onSelect={() => pick(f)} data-testid="font-row" data-family={f}>
+                  <span className="w-[130px] flex-none truncate">{zh && ch.info.zh ? ch.info.zh : f}</span>
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground" style={{ fontFamily: stack(f, "inherit") }}>{sample}</span>
+                  {tags.map((x) => <Badge key={x} variant="secondary">{x}</Badge>)}
+                  <span className="flex w-4 flex-none justify-center">{value.toLowerCase() === f.toLowerCase() && <Glyph name="check" size={14} />}</span>
+                  <button type="button" aria-label={fav ? t("取消收藏", "Unfavorite") : t("收藏", "Favorite")} aria-pressed={fav} data-testid="font-star"
+                    className={cn("flex size-6 flex-none items-center justify-center rounded-md hover:bg-accent", fav ? "text-primary" : "text-muted-foreground/50")}
+                    onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); e.preventDefault(); star(f); }}><Glyph name="star" size={14} /></button>
                 </CommandItem>
-              ))}
-            </CommandGroup>
+              );
+            })}
           </CommandList>
         </Command>
       </PopoverContent>
     </Popover>
   );
+}
+
+/** settings.rs font_row's description: a family picked here that this machine doesn't draw says so. */
+function fontDesc(value: string, about: string): string {
+  return value && !installed(value) ? t("这个字体没有安装，暂时用默认字体显示。", "That font isn't installed; the default face stands in for now.") : about;
 }
 
 // ---- 编辑 (settings.rs editing_page, its groups in its order; no 快速笔记 (a desktop's window), no
@@ -557,4 +601,139 @@ function About() {
       <Row title={t("项目主页", "Project")} desc="github.com/s1dashu/quiet-md"><Button variant="outline" size="sm" onClick={() => window.open("https://github.com/s1dashu/quiet-md", "_blank")}>{t("打开", "Open")}</Button></Row>
     </Group>
   </>;
+}
+
+// ---- Agent (agent_connect.rs `page`): the skill's install line, a sentence for the agent, the CLI
+
+/** What the agent follows to install the skill and the CLI (docs/AGENT_INSTALL.md). */
+const AGENT_GUIDE = "https://github.com/s1dashu/quiet-md/blob/main/docs/AGENT_INSTALL.md";
+const SKILL_ADD = "npx skills add s1dashu/quiet-md";
+
+/** Text on the muted fill with its copy button; `mono` the monospace face (a command), else the interface's (a sentence). */
+function Snippet({ text, mono, testid }: { text: string; mono?: boolean; testid: string }) {
+  return (
+    <div className="flex w-full items-start gap-2 rounded-md bg-muted py-1 pr-1 pl-3" data-testid={testid}>
+      <div className={cn("min-w-0 flex-1 py-1 whitespace-pre-wrap text-foreground", mono ? "font-mono text-xs leading-[1.6]" : "text-[length:var(--ui-font)] leading-normal")}>{text}</div>
+      <Button variant="ghost" size="icon-sm" aria-label={t("复制", "Copy")} onClick={() => { void navigator.clipboard.writeText(text).then(() => toast(t("已复制", "Copied"), {}, "success")); }}><Glyph name="copy" size={16} /></Button>
+    </div>
+  );
+}
+
+function AgentPart({ title, badge, line, children, testid }: { title: string; badge?: string; line: string; children: React.ReactNode; testid: string }) {
+  return (
+    <Card className="w-full gap-2.5 overflow-hidden px-4 py-3.5" data-testid={testid}>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2 text-[length:var(--ui-font)] leading-[1.375] text-foreground">{title}{badge && <Badge>{badge}</Badge>}</div>
+        <div className="text-[length:var(--ui-font)] leading-normal text-muted-foreground">{line}</div>
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+function Agents() {
+  useT();
+  return (
+    <div className="flex flex-col gap-6">
+      <AgentPart testid="agents-skill" title={t("安装 Skill", "Install the skill")} badge={t("推荐", "Recommended")}
+        line={t("把这行粘贴给你的 Agent，它会自己装好，之后就知道怎么用 Quiet。", "Paste this line to your agent. It installs itself and learns how to use Quiet.")}>
+        <Snippet testid="copy-skill" text={SKILL_ADD} mono />
+      </AgentPart>
+      <AgentPart testid="agents-ask" title={t("让 Agent 帮你安装", "Let your agent set it up")} line={t("或者把这句话发给你的 Agent。", "Or copy this to your agent.")}>
+        <Snippet testid="copy-prompt" text={t("按照 {0} 安装 Quiet 的 skill 和 CLI。", "Install the Quiet skill and CLI by following {0}", [AGENT_GUIDE])} />
+      </AgentPart>
+      <AgentPart testid="agents-cli" title="CLI" line={t("Skill 配套的命令行工具：在终端里用 quiet 命令列出、读写、搜索文档和数据库。", "The command the skill uses: list, read, write and search documents and databases with quiet.")}>
+        <Snippet testid="copy-cli" text={t("quiet ls\nquiet read 文件夹/文档\nquiet help", "quiet ls\nquiet read Folder/Note\nquiet help")} mono />
+      </AgentPart>
+    </div>
+  );
+}
+
+// ---- a phone's 设置 (settings.rs render_settings_index): the pages as iOS's grouped list, each pushing its
+// page, whose 返回 comes back here; 快捷键 and Agent need a keyboard and a terminal a phone hasn't
+
+function SettingsIndex({ paneFirst }: { paneFirst: boolean }) {
+  useT();
+  const c = useCtx();
+  const pages = SETTINGS_PAGES(c);
+  const item = (id: string) => {
+    const p = pages.find((x) => x.id === id);
+    if (!p) return null;
+    return (
+      <button key={id} type="button" data-testid={`settings-index-${id}`} className="flex h-12 w-full items-center gap-3 px-4 text-left active:bg-accent"
+        onClick={() => c.store.open(id === "trash" ? { t: "trash", root: c.store.roots[0]?.path ?? "" } : { t: "settings", page: id as SettingsPage })}>
+        <Glyph name={p.icon} size={22} className="text-foreground" />
+        <span className="min-w-0 flex-1 truncate text-[17px] text-foreground">{p.title()}</span>
+        <Glyph name="chevron-right" size={18} className="text-muted-foreground" />
+      </button>
+    );
+  };
+  const card = (ids: string[]) => (
+    <div className="flex w-full flex-col overflow-hidden rounded-lg bg-muted [&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:top-0 [&>*+*]:before:right-0 [&>*+*]:before:left-[50px] [&>*+*]:before:h-[0.5px] [&>*+*]:before:bg-border">
+      {ids.map(item)}
+    </div>
+  );
+  return (
+    <div className="flex h-full min-h-0 flex-col" data-testid="settings-index">
+      <TopBar crumbs={[]} actions={null} paneFirst={paneFirst} />
+      <div className="scrollbar-quiet min-h-0 flex-1 overflow-y-auto">
+        <div className="flex w-full flex-col gap-6 px-4 pb-16">
+          <h1 className="px-1 text-[28px] leading-[34px] font-bold text-foreground">{t("设置", "Settings")}</h1>
+          {card(["general", "appearance", "editing", "sync", "privacy"])}
+          {card(["trash", "changelog", "about"])}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---- 文档主题's preview (settings.rs sample_page): a page of the theme, 640 high, at 0.9, fading into its
+// paper at the bottom; what 外观 › 文档 sets (字号, 行高, 段间距, 字体) shows in it as it is changed
+
+const ReadView = lazy(() => import("@quiet/editor/read").then((m) => ({ default: m.ReadView })));
+
+/** The 开始指南's opening as settings.rs draws it: heading, paragraphs with bold, italics, a chip and a link,
+ *  a callout, a task list, lists, a quote, mixed scripts, a table, a divider and code. */
+const sample = () => `<title>${t("开始指南", "Getting started")}</title>
+<p>${t("Quiet 是一款<b>安静的本地笔记应用</b>，文档就是电脑上的文件。输入 <code>/</code> 插入内容，详见<a href=\"https://quiet.md\">写作基础</a>。", "Quiet is a <b>quiet, local notes app</b>, your notes are files. Type <code>/</code> to insert, see <a href=\"https://quiet.md\">Writing basics</a>.")}</p>
+<p>${t("好的阅读字体让长文不累眼：字距匀称，标点端正，笔画在小字号下依然清楚。正文用<b>文档字体</b>排版，标题跟着一起变；<em>代码块仍然用主题的等宽字体</em>，不受影响。", "A good reading face keeps long text easy on the eyes: even spacing, upright punctuation, strokes that stay clear at small sizes. Body text uses the <b>document font</b> and headings follow; <em>code blocks keep the theme's monospace face</em>.")}</p>
+<callout emoji="💡" background-color="light-yellow" border-color="yellow"><p>${t("一边读一边动手试，记得最快。", "Try things as you read; it sticks faster.")}</p></callout>
+<h1>${t("五分钟上手", "Five minutes")}</h1>
+<checkbox done="true">${t("打开这份指南", "Open this guide")}</checkbox>
+<checkbox done="false">${t("按 ⌘ N 新建一篇文档", "Press ⌘ N for a new document")}</checkbox>
+<h2>${t("三种输入方式", "Three ways to write")}</h2>
+<ul><li>${t("斜杠菜单：输入 / 插入任意内容块", "Slash menu: type / to insert any block")}</li><li>${t("Markdown：# 加空格变标题", "Markdown: # and a space make a heading")}</li></ul>
+<ol><li>${t("先读「写作基础」", "Read Writing basics first")}</li><li>${t("再看「内容块」", "Then Content blocks")}</li></ol>
+<blockquote><p>${t("每一篇指南都是用 Quiet 写成的，放心修改。", "Every guide is written in Quiet. Edit them freely.")}</p></blockquote>
+<h2>${t("中英混排", "Mixed scripts")}</h2>
+<p>${t("笔记存成 Markdown（.md）和 DocxXML 文件，同步交给 iCloud、Git 或 Syncthing。中文与 English 混排时，引号写作“这样”，书名写作《瓦尔登湖》（<em>Walden, 1854</em>），数字 0123456789 对齐。", "Notes are stored as Markdown (.md) and DocxXML files; syncing is left to iCloud, Git or Syncthing. Mixed text keeps its own punctuation — “quotes”, (parentheses), <em>Walden</em> (1854) — and the figures 0123456789 line up.")}</p>
+<h3>${t("最常用的快捷键", "Shortcuts to know")}</h3>
+<table><thead><tr><th><p>${t("按键", "Keys")}</p></th><th><p>${t("作用", "Does")}</p></th></tr></thead><tbody><tr><td><p>⌘ N</p></td><td><p>${t("新建文档", "New document")}</p></td></tr><tr><td><p>⌘ J</p></td><td><p>${t("搜索", "Search")}</p></td></tr></tbody></table>
+<hr/>
+<pre lang="bash"><code># ${t("备份文档库", "back up your documents")}
+cd ~/Documents &amp;&amp; tar -czf "Quiet.tar.gz" "Quiet Notes"
+echo "done"</code></pre>`;
+
+function ThemePreview() {
+  useT();
+  const c = useCtx();
+  const p = useShell(c.store).prefs;
+  const lang = getLang();
+  // one sample a language: the engine's session, opened again only when the words change
+  const doc = useMemo(() => {
+    try { return c.engine?.open(new TextEncoder().encode(sample()), "xml", "sample.xml") ?? null; } catch { return null; }
+  }, [c.engine, lang]);
+  // the page's type only: its width the frame's, no title, info or properties
+  const hooks = useMemo(() => ({ doc: { size: p.docSize, line: p.lineHeight, gap: p.paraGap, width: "standard", font: p.docFont, codeFont: p.codeFont, title: "",
+    info: false, props: false, codeWrap: true, pastePlain: false, smoothCaret: false, typewriter: false, paraFocus: false, vim: false, imageWidth: p.imageWidth, imageAlign: p.imageAlign, commentPane: p.commentPane } satisfies DocPrefs }),
+    [p.docSize, p.lineHeight, p.paraGap, p.docFont, p.codeFont, p.imageWidth, p.imageAlign, p.commentPane]);
+  if (!doc) return null;
+  return (
+    <div className="relative h-[640px] overflow-hidden bg-[var(--q-bg-body)]" data-testid="theme-preview" data-look={p.docLook} aria-hidden inert>
+      <div className="pointer-events-none origin-top-left select-none [&_.q-cat-lane]:!hidden [&_.q-cat]:!hidden [&_.q-editor]:min-h-0 [&_.q-header]:!pt-0 [&_.q-root]:!pt-8 [&_.q-root]:!pb-0" style={{ zoom: 0.9 }}>
+        <Suspense fallback={null}><ReadView doc={doc} dark={isDarkNow()} look={p.docLook} lang={lang === "zh" ? "zh-CN" : lang} hooks={hooks} /></Suspense>
+      </div>
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-b from-transparent to-[var(--q-bg-body)]" />
+    </div>
+  );
 }

@@ -16,6 +16,7 @@ import { RefsList } from "./refs";
 const noChanges = new Set<() => void>();
 import { EditorStore } from "./store";
 import { t } from "./strings";
+import { docVars, themeType } from "./prefs";
 
 /** What a reading view needs of a document: a DocSession has it, so has a snapshot (`fromSnapshot`). */
 export interface ReadDoc {
@@ -126,9 +127,11 @@ export function ReadView({ doc, backend = null, docPath = null, dark = false, lo
   useEffect(() => { const off = store.subscribeStructure(() => { for (const l of changed) l() }); return () => { off() } }, [store, changed]);
   const outline = useOutline({ api, wrap: wrapRef, root: rootRef, changed, room: 0, t });
   const title = session.title();
+  // 外观 › 文档 (hooks.doc) over the look's type, as the Editor sets it (prefs.ts docVars)
+  const docStyle = useMemo(() => docVars(hooks?.doc, themeType(look)), [hooks?.doc, look]);
   return (
     <Ctx.Provider value={api}>
-      <div ref={wrapRef} className={`q-editor q-read q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC}>
+      <div ref={wrapRef} className={`q-editor q-read q-look-${look}${dark ? " q-dark" : ""} ${className ?? ""}`} data-theme={dark ? "dark" : "light"} data-doc-theme={look} data-blink-mac={BLINK_MAC} style={docStyle as React.CSSProperties}>
         <DocCover api={api} />
         {outline.node}
         <div ref={rootRef} className="q-root q-read-root" style={outline.layout?.cat.t === "pinned" ? { marginLeft: outline.layout.ml - 66, marginRight: outline.layout.mr - 66, maxWidth: "none" } : undefined} translate="no" role="document" aria-label={t("文档")}>

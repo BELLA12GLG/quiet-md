@@ -149,27 +149,35 @@ export async function openSettings(page: Page): Promise<void> {
   await ensureSidebar(page);
   await toSettings(page);
   await page.waitForTimeout(400);
-  await settingsList(page);
+  // a phone opens on 设置's list (settings.rs render_settings_index): into 通用, where a wider window opens
+  if (isPhone(page) && await page.getByTestId('settings-index').count()) { await page.getByTestId('settings-index-general').click(); await page.waitForTimeout(300); }
 }
 
-/** 设置's list of pages in sight: on a phone it is in the drawer, which closes as a page opens. */
+/** 设置's list of pages in sight: beside the page on a wide screen; on a phone the page 设置 opens on
+ *  (settings.rs render_settings_index), its pages' 返回 going back to it. */
 export async function settingsList(page: Page): Promise<void> {
   if (!isPhone(page)) return;
-  if ((await page.getByTestId('drawer').getAttribute('aria-hidden').catch(() => 'true')) === 'true') {
-    await page.getByTestId('open-sidebar').click();
-    await page.waitForTimeout(350);
-  }
+  if (await page.getByTestId('settings-index').count()) return;
+  if (await page.getByTestId('settings-back').count()) { await page.getByTestId('settings-back').click(); await page.waitForTimeout(300); }
 }
 
-/** One of 设置's pages, by its id (settings-pages.ts), from its list (in the drawer on a phone). */
+/** One of 设置's pages, by its id (settings-pages.ts), from its list. A phone's lists no 快捷键 or Agent
+ *  (no keyboard, no terminal): those by their address, as a link to them would. */
 export async function settingsPage(page: Page, id: string): Promise<void> {
   await settingsList(page);
-  await page.getByTestId(`settings-${id}`).click();
+  const row = page.getByTestId(isPhone(page) ? `settings-index-${id}` : `settings-${id}`);
+  if (isPhone(page) && !(await row.count())) {
+    await page.evaluate((x) => { history.pushState(null, '', `/settings/${x}`); dispatchEvent(new PopStateEvent('popstate')); }, id);
+  } else await row.click();
   await page.waitForTimeout(300);
 }
 
-/** Out of 设置 (返回 at the top of its list). */
+/** Out of 设置: 返回 at the top of its list; a phone goes back past its pages. */
 export async function leaveSettings(page: Page): Promise<void> {
+  if (isPhone(page)) {
+    for (let i = 0; i < 8 && /\/(settings|trash)\b/.test(new URL(page.url()).pathname); i++) { await page.goBack(); await page.waitForTimeout(250); }
+    return;
+  }
   await settingsList(page);
   await page.getByTestId('settings-back').click();
 }

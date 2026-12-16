@@ -41,6 +41,9 @@ export interface Prefs {
   uiFont: string;
   docFont: string;
   codeFont: string;
+  /** The font lists' 收藏 (font_favorites, one list for the three) and 最近使用 by list (recent_*_fonts: newest first, 10 kept). */
+  fontFavorites: string[];
+  fontRecent: { ui: string[]; doc: string[]; code: string[] };
   sidebarWidth: number;
   sidebarOpen: boolean;
   /** Sections folded in the sidebar: "pinned", or a top-level folder's path. */
@@ -112,7 +115,7 @@ export interface Prefs {
 
 export const DEFAULTS: Prefs = {
   look: "system", lang: null, docLook: "feishu", docSize: "", lineHeight: "", paraGap: "", pageWidth: "standard",
-  titleSize: "", docInfo: false, docProps: false, outline: "left", uiFont: "", docFont: "", codeFont: "",
+  titleSize: "", docInfo: false, docProps: false, outline: "left", uiFont: "", docFont: "", codeFont: "", fontFavorites: [], fontRecent: { ui: [], doc: [], code: [] },
   sidebarWidth: 280, sidebarOpen: true, folded: [], expanded: [], folders: {},
   pageSort: { sort: "manual", desc: false, foldersFirst: true, hiddenCols: [] }, visited: {},
   typing: { mdShortcuts: true, autoPair: false, smartPunct: false, cjkSpacing: false, calc: false, codeIndent: 4, backspaceToTitle: true },
@@ -132,7 +135,7 @@ export function loadPrefs(storage: Storage | null = globalThis.localStorage ?? n
     const raw = storage?.getItem(KEY);
     if (!raw) return structuredClone(DEFAULTS);
     const p = JSON.parse(raw) as Partial<Prefs>;
-    const out = { ...structuredClone(DEFAULTS), ...p, typing: { ...DEFAULTS.typing, ...p.typing }, pageSort: { ...DEFAULTS.pageSort, ...p.pageSort } };
+    const out = { ...structuredClone(DEFAULTS), ...p, typing: { ...DEFAULTS.typing, ...p.typing }, fontRecent: { ...DEFAULTS.fontRecent, ...p.fontRecent }, pageSort: { ...DEFAULTS.pageSort, ...p.pageSort } };
     // 字号 before 2026-12-16, a size in px (14 / 15 / 17 / 19): the desktop's presets by name
     const old = (p as { fontSize?: number }).fontSize;
     if (old !== undefined && p.docSize === undefined) out.docSize = ({ 14: "small", 17: "large", 19: "xlarge" } as Record<number, string>)[old] ?? "";

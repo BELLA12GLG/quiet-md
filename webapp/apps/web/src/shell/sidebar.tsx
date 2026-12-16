@@ -28,7 +28,7 @@ export function Sidebar({ drawer = false }: { drawer?: boolean }) {
   const s = useShell(c.store);
   const cur = s.current();
   const keys = useTreeKeys();
-  if (cur?.t === "settings" || cur?.t === "trash") return <SettingsNav page={cur.t === "trash" ? "trash" : cur.page} drawer={drawer} />;
+  if ((cur?.t === "settings" || cur?.t === "trash") && !c.ui.narrow) return <SettingsNav page={cur.t === "trash" ? "trash" : cur.page} drawer={drawer} />;
   const pinned = s.pinned();
   return (
     <nav ref={keys.ref} tabIndex={-1} onKeyDown={keys.down} onMouseDown={keys.mouse} className="flex h-full min-h-0 flex-col outline-none select-none" aria-label={t("侧栏", "Sidebar")} data-testid="sidebar">
@@ -610,7 +610,7 @@ function Footer() {
       {/* a phone's drawer: 设置 over who is signed in, two rows of one list (one tap rather than two through
           the menu, #624); a wider window only the account, 设置 in its menu (sidebar.rs footer) */}
       {c.ui.batch ? <BatchTools /> : <>
-        {c.ui.narrow && <FooterRow icon="settings-gear" label={t("设置", "Settings")} onClick={() => c.store.open({ t: "settings", page: "general" })} testid="open-settings" />}
+        {c.ui.narrow && <FooterRow icon="settings-gear" label={t("设置", "Settings")} onClick={() => c.store.open({ t: "settings", page: "index" })} testid="open-settings" />}
         <AccountRow />
       </>}
     </div>
@@ -649,7 +649,7 @@ function AccountRow() {
       <DropdownMenuContent data-testid="account-menu" side="top" align="start" sideOffset={4} width="auto" className="w-[max(var(--anchor-width),14rem)]">
         <div className="flex h-11 items-center px-1"><Who account={a} size={32} gap={8} /></div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem data-testid="am-settings" onClick={() => { c.store.open({ t: "settings", page: "general" }); close(); }}>{t("设置", "Settings")}</DropdownMenuItem>
+        <DropdownMenuItem data-testid="am-settings" onClick={() => { c.store.open({ t: "settings", page: c.ui.narrow ? "index" : "general" }); close(); }}>{t("设置", "Settings")}</DropdownMenuItem>
         <DropdownMenuItem data-testid="am-account" onClick={() => { c.store.open({ t: "settings", page: "sync" }); close(); }}>{t("账号", "Account")}</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem data-testid="am-sign-out" onClick={() => void out.signOut?.(false)}>{t("退出登录", "Sign Out")}</DropdownMenuItem>

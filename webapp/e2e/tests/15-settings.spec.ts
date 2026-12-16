@@ -8,6 +8,7 @@ import {
   leaveSettings,
   openSettings,
   settingsPage,
+  settingsList,
   isPhone,
 } from './helpers';
 
@@ -16,6 +17,8 @@ test.describe('设置 (ST)', () => {
     await openApp(page);
     await openSettings(page);
     await expect(page).toHaveURL(/\/settings/);
+    // the pages' list: beside the page; a phone's own page, 返回 from 通用 (settings.rs render_settings_index)
+    await settingsList(page);
     await expect(page.getByText('外观').first()).toBeVisible();
     await leaveSettings(page);
     await page.waitForTimeout(400);
@@ -184,7 +187,7 @@ test.describe('设置 (ST)', () => {
   test('ST-019 网络与隐私 › 自动下载网络图片与匿名使用统计开关', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText(/网络与隐私|隐私/).first().click();
+    await settingsPage(page, 'privacy');
     await page.waitForTimeout(300);
     await expect(page.getByText(/网络图片|统计/).first()).toBeVisible();
   });
@@ -201,7 +204,7 @@ test.describe('设置 (ST)', () => {
   test('ST-021 更新日志页：展示版本历史说明列表', async ({ page }) => {
     await openApp(page);
     await openSettings(page);
-    await page.getByText(/更新日志/).first().click();
+    await settingsPage(page, 'changelog');
     await page.waitForTimeout(300);
     await expect(page.getByText(/0\./).first()).toBeVisible();
   });

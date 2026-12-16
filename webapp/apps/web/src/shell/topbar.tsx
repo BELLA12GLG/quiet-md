@@ -23,14 +23,19 @@ export function crumbsFor(c: ReturnType<typeof useCtx>, path: string, self = tru
 }
 
 /** `heading`: a page of its own (回收站, 评论…), its name as the page's title (trash.rs `page_header`). */
-export function TopBar({ crumbs, actions, paneFirst, heading }: { crumbs: Crumb[]; actions: React.ReactNode; paneFirst: boolean; heading?: boolean }) {
+/** `back`: a phone's page pushed from a list (设置's, settings.rs): 返回 where the drawer's button would be. */
+export function TopBar({ crumbs, actions, paneFirst, heading, back }: { crumbs: Crumb[]; actions: React.ReactNode; paneFirst: boolean; heading?: boolean; back?: () => void }) {
   const c = useCtx();
   const sidebarHidden = !c.store.prefs.sidebarOpen || c.ui.narrow;
   const lead = paneFirst && sidebarHidden;
   const shown = c.ui.narrow ? crumbs.slice(-1) : crumbs.length > 4 ? [crumbs[0]!, { label: "…", fold: crumbs.slice(1, -2) } as Crumb & { fold?: Crumb[] }, ...crumbs.slice(-2)] : crumbs;
   return (
     <header className="flex h-12 flex-none items-center pr-2" style={{ paddingLeft: lead ? 12 : 18 }} data-testid="top-bar">
-      {lead && <>
+      {lead && back && c.ui.narrow && <>
+        <Button variant="ghost" size="icon-sm" aria-label={t("返回", "Back")} data-testid="settings-back" onClick={back}><Glyph name="arrow-left" size={18} /></Button>
+        <span className="w-1.5 flex-none" />
+      </>}
+      {lead && !(back && c.ui.narrow) && <>
         <Tip label={t("展开侧栏", "Show sidebar")} shortcut="⌘ ⌥ B"><Button variant="ghost" size="icon-sm" aria-label={t("展开侧栏", "Show sidebar")} data-testid="open-sidebar"
           onClick={() => c.ui.narrow ? c.ui.drawer(true) : c.store.setPrefs((p) => { p.sidebarOpen = true; })}><Glyph name={c.ui.narrow ? "menu" : "sidebar"} size={18} /></Button></Tip>
         <span className="w-1.5 flex-none" />

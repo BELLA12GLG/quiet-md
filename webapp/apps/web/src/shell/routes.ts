@@ -6,7 +6,8 @@
 // <folder> is the top-level folder's name; the backend's path is `<its path>#<id>`.
 import type { Path, Root } from "@quiet/backend";
 
-export type SettingsPage = "general" | "appearance" | "editing" | "shortcuts" | "sync" | "privacy" | "agents" | "library" | "changelog" | "about";
+/** `index`: a phone's 设置, the pages as iOS's grouped list (settings.rs render_settings_index). */
+export type SettingsPage = "index" | "general" | "appearance" | "editing" | "shortcuts" | "sync" | "privacy" | "agents" | "library" | "changelog" | "about";
 
 export type Route =
   | { t: "folder"; path: Path }
