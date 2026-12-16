@@ -107,6 +107,8 @@ impl WasmLibrary {
     /// A new page's name when it has no title, in the interface's language (every library in this Worker).
     #[wasm_bindgen(js_name = setUntitled)]
     pub fn set_untitled(name: &str) { Library::set_untitled(name) }
+    /// 瀑布流's pictures: JSON `[{ path, name, w, h, modified, created }]`; `folder` "" for the top.
+    pub fn pictures(&mut self, folder: &str, deep: bool) -> Result<String, JsError> { self.0.pictures(opt(folder), deep).map(|v| v.to_string()).map_err(js) }
     #[wasm_bindgen(js_name = setFolderPinned)]
     pub fn set_folder_pinned(&mut self, id: &str, on: bool) -> Result<(), JsError> { self.0.set_folder_pinned(id, on).map_err(js) }
     #[wasm_bindgen(js_name = setPinned)]
@@ -195,7 +197,15 @@ pub fn vfs_list(path: &str) -> Vec<String> {
 pub fn vfs_seed_backed(path: &str, len: f64, modified_ms: f64) { fdl_core::vfs::seed_backed(Path::new(path), Path::new(path), len as u64, modified_ms as u64) }
 /// Files left in OPFS are read by the script's global `quietRead(key)` (synchronous, Uint8Array or null).
 #[wasm_bindgen(js_name = vfsSetLoader)]
-pub fn vfs_set_loader() { fdl_core::vfs::set_loader(load) }
+pub fn vfs_set_loader() { fdl_core::vfs::set_loader(load); fdl_core::vfs::set_head_loader(load_head) }
+/// A backed file's first `n` bytes (a picture's header): `self.quietReadHead(key, n)`, the worker's.
+fn load_head(key: &Path, n: usize) -> Option<Vec<u8>> {
+    use wasm_bindgen::JsCast;
+    let f = js_sys::Reflect::get(&js_sys::global(), &"quietReadHead".into()).ok()?.dyn_into::<js_sys::Function>().ok()?;
+    let v = f.call2(&JsValue::NULL, &key.to_string_lossy().as_ref().into(), &(n as f64).into()).ok()?;
+    if v.is_null() || v.is_undefined() { return None }
+    Some(Uint8Array::new(&v).to_vec())
+}
 fn load(key: &Path) -> Option<Vec<u8>> {
     use wasm_bindgen::JsCast;
     let f = js_sys::Reflect::get(&js_sys::global(), &"quietRead".into()).ok()?.dyn_into::<js_sys::Function>().ok()?;

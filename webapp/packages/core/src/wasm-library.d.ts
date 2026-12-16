@@ -51,6 +51,10 @@ export class Library {
      */
     static pickTag(raw: string, tag: string): string;
     /**
+     * 瀑布流's pictures: JSON `[{ path, name, w, h, modified, created }]`; `folder` "" for the top.
+     */
+    pictures(folder: string, deep: boolean): string;
+    /**
      * `order`: JSON `[[id, key | null], …]`; JSON `[[id, key], …]` back.
      */
     static pinKeysFor(order: string): string;
@@ -194,6 +198,7 @@ export interface InitOutput {
     readonly library_openDoc: (a: number, b: number, c: number, d: number) => void;
     readonly library_pageTags: (a: number, b: number) => void;
     readonly library_pickTag: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly library_pictures: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_pinKeysFor: (a: number, b: number, c: number) => void;
     readonly library_pinTopKey: (a: number, b: number, c: number) => void;
     readonly library_propKeys: (a: number, b: number) => void;
