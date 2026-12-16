@@ -1,11 +1,11 @@
-//! 设置 › 更新日志: every version's notes, newest first (no 回滚 since 0.2.13, the user's call of
-//! 2026-12-16: 「就做成单纯的更新日志」). The notes are compiled in (`assets/releases/<version>.md`, the 中文 and English halves of
+//! 设置 › 更新日志: every version's notes, newest first, and 回滚 to the two versions before this
+//! one. The notes are compiled in (`assets/releases/<version>.md`, the 中文 and English halves of
 //! the release's `dist/notes-<version>.md` with its date), so the page reads offline; a Chinese
 //! interface reads the Chinese half, every other the English one.
 //!
-//! The look of the list follows a changelog's quiet form (shadcn's, Linear's): a version and its date as a
+//! 回滚 stands first, a group of two rows. The look of the list follows a changelog's quiet form (shadcn's, Linear's): a version and its date as a
 //! small heading, a muted outline badge on the current one, the points as a list. The newest
-//! stands open, the rest fold
+//! stands open (its notes are long: the two rollback rows stay in sight below it), the rest fold
 //! to one line each and open on a click. Only the newest `PAGE_SIZE` versions show at first;
 //! 「更早的版本」 loads the next page of `PAGE_SIZE` below them.
 
@@ -25,9 +25,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const PAGE_SIZE: usize = 5;
 
 /// One release: its version, date (yyyy-mm-dd, may be empty), the library layout it writes
-/// (`store::FORMAT` at its tag; 0 when not given; only a test reads it now, the one that keeps each
-/// release's notes saying it) and notes in the reader's language.
-pub struct Release { pub version: &'static str, pub date: &'static str, #[cfg_attr(not(test), allow(dead_code))] pub format: u32, pub intro: Vec<&'static str>, pub items: Vec<Item>, pub outro: Vec<&'static str> }
+/// (`store::FORMAT` at its tag; 0 when not given) and notes in the reader's language.
+pub struct Release { pub version: &'static str, pub date: &'static str, pub format: u32, pub intro: Vec<&'static str>, pub items: Vec<Item>, pub outro: Vec<&'static str> }
 
 /// A point, the points under it, and the one line the update card shows for it (`card`, written
 /// under the point as `<!-- card: … -->`: hidden on the page and on GitHub).
@@ -85,6 +84,16 @@ pub fn all() -> &'static [Release] {
 
 /// This version's notes, if they are there.
 pub fn current() -> Option<&'static Release> { all().iter().find(|r| r.version == VERSION) }
+
+/// Why `version` can't be gone back to, if it can't. A release opens a library only of its own
+/// layout (`format` in its notes, `store::FORMAT` at its tag) or an older one: one in a newer
+/// layout it would misread (an empty library, pins lost) or write over. A release whose layout
+/// isn't known isn't offered either.
+pub fn blocked(format: u32, library: u32) -> Option<&'static str> {
+    if format == 0 { Some(tr("无法确认这个版本能否打开当前文档库", "Can't tell whether this version can open your library")) }
+    else if format < library { Some(tr("这个版本无法打开当前文档库", "This version can't open your current library")) }
+    else { None }
+}
 
 thread_local! {
     /// Releases opened by a click past the newest, and the newest if folded.
@@ -167,10 +176,23 @@ pub(crate) fn rich(s: &str) -> StyledText {
 }
 
 impl Workspace {
-    /// 设置 › 更新日志: the notes of every version.
+    /// 设置 › 更新日志: 回滚 (the two versions before this one) over the notes of every version.
     pub(crate) fn changelog_page(&self, cx: &mut Context<Self>) -> AnyElement {
         let releases = all();
+        let library = self.store.library_format();
+        let busy = crate::update::rollback_state(cx);
         let size = theme::ui_font();
+        // 回滚: one row each, the version and its date, the button or why not; offered where
+        // an update is (not the web, not iOS)
+        let back: Vec<AnyElement> = if cfg!(any(target_family = "wasm", target_os = "ios")) { vec![] } else {
+            releases.iter().filter(|r| crate::update::newer(VERSION, r.version)).take(2).map(|r| {
+                let desc = match blocked(r.format, library) {
+                    Some(why) => why.into(),
+                    None => tr("文档、文件夹和设置都会保留。", "Your documents, folders and settings stay.").into(),
+                };
+                crate::settings::row(crate::localized_format!("Quiet {}（{}）", "Quiet {} ({})", r.version, r.date), Some(desc), self.rollback_control(r.version, r.format, library, &busy, cx)).into_any_element()
+            }).collect()
+        };
         let mut card = Card::new("changelog").w_full().overflow_hidden();
         let total = releases.len();
         let (n, has_more) = page_slice(total, SHOWN.with(|s| s.get()));
@@ -208,6 +230,8 @@ impl Workspace {
         }
         let g = crate::design::geo();
         div().w_full().flex().flex_col().gap(px(g.section_gap))
+            .when(!back.is_empty(), |d| d.child(crate::settings::group("group-rollback", Some(tr("回滚到旧版本", "Roll back")), back)
+                .when_some(busy.error.clone(), |d, e| d.child(div().px(px(4.)).text_size(px(theme::ui_font_small())).text_color(color::destructive()).child(e)))))
             .child(div().w_full().flex().flex_col().gap(px(g.label_gap))
                 .child(crate::settings::caption(tr("所有版本", "All versions")))
                 .child(card)
@@ -220,11 +244,31 @@ impl Workspace {
                         }))))))
             .into_any_element()
     }
+
+    /// 回滚 for `version`: the button, its progress while the package comes down, off when the
+    /// version can't open this library; a copy that can't replace itself gets the version's page.
+    fn rollback_control(&self, version: &'static str, format: u32, library: u32, busy: &crate::update::RollbackState, cx: &mut Context<Self>) -> AnyElement {
+        let id = SharedString::from(format!("rollback-{version}"));
+        if busy.version.as_deref() == Some(version) {
+            return div().text_size(px(theme::ui_font_small())).text_color(color::muted_foreground())
+                .child(crate::localized_format!("正在下载 {}…", "Downloading {}…", version)).into_any_element();
+        }
+        if !crate::update::can_replace_itself() {
+            let url = format!("https://github.com/s1dashu/quiet-md/releases/tag/v{version}");
+            return Button::outline(id).sized(ButtonSize::Sm).label(tr("下载此版本", "Download this version"))
+                .on_click(move |_, _, cx| { crate::editor::open_link(cx, &url); }).into_any_element();
+        }
+        let off = blocked(format, library).is_some() || busy.version.is_some();
+        Button::outline(id.clone()).sized(ButtonSize::Sm).label(tr("回滚", "Roll back")).disabled(off)
+            .relative().children(crate::devtools::anchor_probe(id))
+            .when(!off, |b| b.on_click(cx.listener(move |w, _, _, cx| { w.confirm = Some(crate::app::Confirm::Rollback(version.to_string())); cx.notify() })))
+            .into_any_element()
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{next_shown, page_slice, parse, Release, PAGE_SIZE};
+    use super::{blocked, next_shown, page_slice, parse, Release, PAGE_SIZE};
 
     #[test]
     fn pagination_starts_at_five_and_loads_five_more() {
@@ -274,6 +318,14 @@ mod tests {
         let crlf: &'static str = Box::leak(t.replace('\n', "\r\n").into_boxed_str());
         let w = parse(crlf, true).unwrap();
         assert_eq!((w.version, w.date, w.intro, w.items.len(), w.items[0].text, w.items[0].sub.clone(), w.outro), ("9.9.9", "2026-12-10", vec!["引言"], 2, "**甲**：一", vec!["子"], vec!["感谢贡献者。"]));
+    }
+
+    #[test]
+    fn a_library_newer_than_the_release_blocks_it() {
+        assert!(blocked(6, 6).is_none());
+        assert!(blocked(6, 5).is_none());
+        assert!(blocked(6, 7).is_some());
+        assert!(blocked(0, 6).is_some());
     }
 
     #[test]
