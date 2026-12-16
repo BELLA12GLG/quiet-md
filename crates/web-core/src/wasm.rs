@@ -87,6 +87,20 @@ impl WasmLibrary {
     pub fn set_untitled(name: &str) { Library::set_untitled(name) }
     #[wasm_bindgen(js_name = setPinned)]
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), JsError> { self.0.set_pinned(id, on).map_err(js) }
+    #[wasm_bindgen(js_name = setPinKey)]
+    pub fn set_pin_key(&mut self, id: &str, key: &str) -> Result<(), JsError> { self.0.set_pin_key(id, key).map_err(js) }
+    /// `order`: JSON `[[id, key | null], …]`; JSON `[[id, key], …]` back.
+    #[wasm_bindgen(js_name = pinKeysFor)]
+    pub fn pin_keys_for(order: &str) -> Result<String, JsError> {
+        let v: serde_json::Value = serde_json::from_str(order).map_err(|e| js(e.to_string()))?;
+        Library::pin_keys_for(&v).map(|v| v.to_string()).map_err(js)
+    }
+    /// `keys`: JSON `[key | null, …]`, the pins' in 置顶's order.
+    #[wasm_bindgen(js_name = pinTopKey)]
+    pub fn pin_top_key(keys: &str) -> Result<String, JsError> {
+        let v: Vec<Option<String>> = serde_json::from_str(keys).map_err(|e| js(e.to_string()))?;
+        Ok(Library::pin_top_key(&v))
+    }
     #[wasm_bindgen(js_name = newTableAsset)]
     pub fn new_table_asset(&mut self, name: &str, column: &str) -> Result<String, JsError> { self.0.new_table_asset(name, column).map_err(js) }
     #[wasm_bindgen(js_name = keepReplaced)]

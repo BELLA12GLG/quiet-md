@@ -897,3 +897,34 @@ fn copies_and_templates_as_the_core_makes_them() {
     assert!(xml.contains("Wednesday") && xml.contains("<title>乙 12/16</title>"), "a page's title and text filled: {xml}");
     assert!(lib.from_template("nope", None, now, true).is_err());
 }
+
+/// 置顶's own order kept in the library (`pins`): each entry's key and pin time, a key written alone,
+/// the keys for an order across top-level folders (ids opaque), a new pin's key on top.
+#[test]
+fn pins_keep_their_order_in_the_library() {
+    use crate::library::Library;
+    let dir = fdl_core::vfs::TestDir::new("web-core-pins");
+    let mut lib = Library::open(dir.path().to_str().unwrap()).unwrap();
+    let (a, b) = (lib.create("doc", "甲", None).unwrap(), lib.create("doc", "乙", None).unwrap());
+    lib.set_pinned(&a, true).unwrap();
+    let e = |lib: &mut Library, id: &str| lib.list().as_array().unwrap().iter().find(|e| e["id"] == id).unwrap().clone();
+    let ea = e(&mut lib, &a);
+    assert_eq!(ea["pinOrder"], json!(null));
+    assert!(ea["pinnedAt"].as_u64().unwrap() > 1_700_000_000_000, "ms: {ea}");
+    let top = Library::pin_top_key(&[None]);
+    lib.set_pin_key(&b, &top).unwrap();
+    assert_eq!((e(&mut lib, &b)["pinned"].clone(), e(&mut lib, &b)["pinOrder"].clone()), (json!(true), json!(top)), "pinned, at its key");
+    // 乙 placed, 甲 not: 甲 dragged above 乙 places 甲 alone, before 乙's key
+    let w = Library::pin_keys_for(&json!([["r2#甲", null], ["r1#乙", top]])).unwrap();
+    let w = w.as_array().unwrap();
+    assert_eq!(w.len(), 1, "{w:?}");
+    assert_eq!(w[0][0], "r2#甲");
+    assert!(w[0][1].as_str().unwrap() < top.as_str());
+    lib.set_pin_key(&a, w[0][1].as_str().unwrap()).unwrap();
+    let again = Library::open(dir.path().to_str().unwrap()).map(|mut l| e(&mut l, &a)).unwrap();
+    assert_eq!(again["pinOrder"], w[0][1], "kept in the meta");
+    assert!(again["pinnedAt"].is_u64(), "read back as the core dates it (never written): {again}");
+    let new = Library::pin_top_key(&[None, Some("bad key".into()), Some(top.clone())]);
+    assert!(new < top, "a new pin goes on top: {new} {top}");
+    assert!(Library::pin_keys_for(&json!({"no": 1})).is_err());
+}
