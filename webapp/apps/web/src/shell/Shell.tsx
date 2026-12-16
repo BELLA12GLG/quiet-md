@@ -5,8 +5,8 @@
 // browser's back walks the app's own history (store.ts). The app mounts `<Shell backend={…} />`;
 // `Editor` is L2's editor in a wrapper (EditorSlotProps), `syncPanel` L6's 同步 settings.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Toaster, TooltipProvider, cn, setLook } from "@quiet/ui";
-import { getLang, setLang, preferredLang, strings, useT, type Lang } from "@quiet/ui/i18n";
+import { Button, Toaster, TooltipProvider, cn, setLook } from "@quiet/ui";
+import { getLang, setLang, preferredLang, strings, t, useT, type Lang } from "@quiet/ui/i18n";
 import { stack } from "./fonts";
 import type { Engine } from "@quiet/core";
 import type { Path } from "@quiet/backend";
@@ -19,6 +19,7 @@ import { PaneTree } from "./pane";
 import { Search } from "./search";
 import { ExportMdDialog } from "./transfer";
 import { ConfirmDialog, HistoryView, InfoDialog, MoveToDialog, type Confirm } from "./overlays";
+import { ShortcutsPanel, overlayOpen } from "./shortcuts-panel";
 import { SHORTCUTS, match, type Action } from "./keys";
 import { copyMarkdown, make, routeFor } from "./actions";
 import { useCarry } from "./drag";
@@ -85,6 +86,7 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded
   const [info, setInfo] = useState<Path | null>(null);
   const [history, setHistory] = useState<Path | null>(null);
   const [exporting, setExporting] = useState<Path | null>(null);
+  const [shortcuts, setShortcuts] = useState(false);
   const [batch, setBatch] = useState<Path[] | null>(null);
 
   useEffect(() => { void store.start(); return () => store.dispose(); }, [store]);
@@ -110,16 +112,20 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded
   const ui: ShellUi = {
     search: (open, q) => setSearch({ open, q }), drawer: setDrawer, rename: setRenaming, renaming,
     confirm: setConfirm, moveTo: setMoving, info: setInfo, history: setHistory, exportMd: setExporting, batch, setBatch, narrow,
+    shortcuts: setShortcuts,
   };
   const ctx: ShellCtx = { store, docs, engine, backend, ui, syncPanel, Editor, FileView };
 
   useKeys(ctx);
   const width = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.min(s.prefs.sidebarWidth, innerWidth - SIDEBAR_MIN_CONTENT)));
-  const open = s.prefs.sidebarOpen && !narrow;
+  // 专注模式 (focus.rs): the sidebar folds away and the bars go; a strip along the top brings 退出
+  const focus = s.view.focus && !narrow;
+  const open = s.prefs.sidebarOpen && !narrow && !focus;
   return (
     <Ctx.Provider value={ctx}>
       <TooltipProvider>
-        <div className="q-shell relative flex h-dvh w-full overflow-hidden select-none" data-narrow={narrow || undefined} data-testid="shell">
+        <div className="q-shell relative flex h-dvh w-full overflow-hidden select-none" data-narrow={narrow || undefined} data-focus={focus || undefined} data-testid="shell">
+          {focus && <FocusStrip />}
           {open && <>
             <aside className="relative flex h-full flex-none flex-col" style={{ width }}><Sidebar /></aside>
             <Resizer width={width} />
@@ -127,6 +133,7 @@ function Ready({ backend, engine, loading, Editor, FileView, syncPanel, embedded
           <main className="q-note relative flex h-full min-w-0 flex-1 select-text" data-testid="note">
             {s.loaded ? <PaneTree /> : <div className="flex-1" />}
             {history && <HistoryView path={history} close={() => setHistory(null)} />}
+            <ShortcutsPanel open={shortcuts && !narrow} close={() => setShortcuts(false)} />
           </main>
           {narrow && <Drawer open={drawer} close={() => setDrawer(false)} />}
           <CarryGhost />
@@ -211,9 +218,18 @@ function useKeys(c: ShellCtx) {
       fullWidth: () => {},
       up: () => { const s = ref.current.store, r = s.current(); if (r?.t !== "doc" && r?.t !== "folder") return; const up = s.ancestors(r.path).at(-1); if (up) s.open(routeFor(up)); },
       copyMd: () => { const r = ref.current.store.current(); if (r?.t === "doc") void copyMarkdown(ref.current, r.path); },
+      shortcuts: () => { if (!ref.current.ui.narrow) ref.current.ui.shortcuts(true); },
+      // 阅读模式 / 编辑模式 (⌃⌥V / ⌃⌥E): the page in front
+      read: () => { const r = ref.current.store.current(); if (r?.t === "doc") ref.current.store.setReading(r.path, true); },
+      edit: () => { const r = ref.current.store.current(); if (r?.t === "doc") ref.current.store.setReading(r.path, false); },
+      focus: () => ref.current.store.setView((v) => { v.focus = !v.focus; }),
     };
     const down = (e: KeyboardEvent) => {
       const c = ref.current;
+      // focus.rs: Esc leaves 专注模式 too, when nothing over the page (a menu, a dialog, the editor's own) took it
+      if (e.key === "Escape" && c.store.view.focus && !e.defaultPrevented && !overlayOpen()) {
+        e.preventDefault(); c.store.setView((v) => { v.focus = false; }); return;
+      }
       const field = (e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable=true], [contenteditable='']");
       // ⌥1–8: that tab
       if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-8]$/.test(e.code)) { e.preventDefault(); c.store.selectIndex(Number(e.code.slice(5))); return; }
@@ -221,7 +237,7 @@ function useKeys(c: ShellCtx) {
         if (sc.id === "tab1") continue;
         if (!match(e, c.store.prefs.keys[sc.id] ?? sc.keys)) continue;
         // in a field only the ones that can't be typing
-        if (field && !["search", "sidebar", "newTab", "closeTab", "reopen", "nextTab", "prevTab", "splitRight", "settings", "copyMd"].includes(sc.id)) return;
+        if (field && !["search", "sidebar", "newTab", "closeTab", "reopen", "nextTab", "prevTab", "splitRight", "settings", "copyMd", "shortcuts", "read", "edit", "focus"].includes(sc.id)) return;
         // the editor took it (⇧Ctrl C marks code off a Mac)
         if (e.defaultPrevented) return;
         e.preventDefault();
@@ -235,3 +251,16 @@ function useKeys(c: ShellCtx) {
   }, []);
 }
 
+
+/** 专注模式's strip along the top (focus.rs): the pointer on it shows 退出 where the bar's buttons were. */
+function FocusStrip() {
+  const c = useCtxStore();
+  const [on, setOn] = useState(false);
+  return (
+    <div className="absolute inset-x-0 top-0 z-40 flex h-12 items-center justify-end px-3" data-testid="focus-strip"
+      onPointerEnter={() => setOn(true)} onPointerLeave={() => setOn(false)}>
+      <Button variant="outline" size="sm" className={cn("transition-opacity duration-150", on ? "opacity-100" : "pointer-events-none opacity-0")}
+        onClick={() => c.setView((v) => { v.focus = false; })} data-testid="focus-exit">{t("退出专注模式", "Exit Focus Mode")}</Button>
+    </div>
+  );
+}

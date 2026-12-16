@@ -61,7 +61,7 @@ function Row({ r, D }: { r: MenuRow; D: boolean }) {
   }
   if (r.checked !== undefined) {
     const C = D ? DropdownMenuCheckboxItem : ContextMenuCheckboxItem;
-    return <C icon={icon} label={r.label} checked={r.checked} disabled={r.disabled} data-testid={r.testid} closeOnClick={!r.keep} onClick={() => r.run?.()} />;
+    return <C icon={icon} label={r.label} checked={r.checked} shortcut={r.shortcut} disabled={r.disabled} data-testid={r.testid} closeOnClick={!r.keep} onClick={() => r.run?.()} />;
   }
   const I = D ? DropdownMenuItem : ContextMenuItem;
   return <I icon={icon} label={r.label} shortcut={r.shortcut} disabled={r.disabled} data-testid={r.testid} variant={r.destructive ? "destructive" : "default"} closeOnClick={!r.keep} onClick={() => r.run?.()} />;

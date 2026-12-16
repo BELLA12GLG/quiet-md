@@ -112,6 +112,13 @@ export class ShellStore {
     this.emit();
   }
 
+  /** This window's 视图 (docmenu.rs, focus.rs), not kept over a reload: a page width picked for it from 页面设置
+   *  (else 设置's 默认页宽), 阅读模式 per page, 专注模式 (the page alone, the sidebar and the bars away). */
+  view: { width: "standard" | "wide" | "full" | null; reading: Set<Path>; focus: boolean } = { width: null, reading: new Set(), focus: false };
+  setView(f: (v: ShellStore["view"]) => void) { f(this.view); this.view = { ...this.view, reading: new Set(this.view.reading) }; this.emit(); }
+  reading(p: Path) { return this.view.reading.has(p); }
+  setReading(p: Path, on: boolean) { this.setView((v) => { if (on) v.reading.add(p); else v.reading.delete(p); }); }
+
   /** The title of a page with unsaved edits (Shell: docs.pendingTitle). */
   liveTitle?: (p: Path) => string | null;
 

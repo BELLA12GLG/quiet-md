@@ -138,7 +138,7 @@
 | BK-045 | @ 提及另一篇文档创建双向链接并在目标页显示反向链接 | 在新建文档输入 @ 选择「欢迎使用 Quiet」，点击生成的提及链接跳转 | 生成可点击文档提及芯片，跳转至目标文档且底部「引用」区列出反向链接 | `shared-mock/guides/src/zh/08-organize.xml:14; src/editor/comments.rs:1497` | 是 |
 | BK-046 | 行内算式自动计算（输入 12+34= 自动出结果） | 确保设置中开启自动计算，在段落输入 12+34= 后按空格 | 自动补全计算结果 46 | `crates/core/src/editor/core.rs:5659; crates/core/src/editor/calc.rs:123` | 是 |
 | BK-047 | 阅读模式与编辑模式切换（⌃⌥V / ⌃⌥E） | 在文档页按 ⌃⌥V 或通过「…」›「视图」切换为阅读模式，尝试键入文字；再切回编辑模式 | 阅读模式下只读不可输入，可选择复制与折叠；切回编辑模式恢复输入 | `src/modes.rs:10; shared-mock/guides/src/zh/08-organize.xml:18` | 是 |
-| BK-048 | 页面宽度切换（标准 / 宽幅 / 全宽）与首行缩进 | 打开文档「…」›「页面设置」，依次切换标准、宽幅、全宽及首行缩进开关 | 正文容器宽度类按选项变化，首行缩进对正文段落生效 | `src/docmenu.rs:569,720; shared-mock/guides/src/zh/08-organize.xml:18` | 是 |
+| BK-048 | 页面宽度切换（标准 / 较宽 / 全宽）与首行缩进 | 打开文档「…」›「页面设置」，依次切换标准、较宽、全宽及首行缩进开关 | 正文容器宽度类按选项变化，首行缩进对正文段落生效 | `src/docmenu.rs:569,720; shared-mock/guides/src/zh/08-organize.xml:18` | 是 |
 | BK-049 | 专注模式（⌘.）、打字机模式（⌃⌘T）、段落聚焦（⌘⇧F） | 通过文档「…」›「视图」依次开启专注模式、打字机模式与段落聚焦 | 专注模式隐藏侧栏和顶栏（Esc 退出）；打字机保持当前行居中；段落聚焦淡化非当前段 | `src/focus.rs:14; src/typewriter.rs:13; shared-mock/guides/src/zh/08-organize.xml:19` | 是 |
 | BK-050 | 文档信息弹窗（字数、字符数、创建/修改时间） | 点击文档「…」›「文档信息」 | 显示文档字数、字符数、创建时间与修改时间统计 | `src/docmenu.rs:480; shared-mock/guides/src/zh/08-organize.xml:18` | 是 |
 | BK-051 | 快捷键速查面板（⌘/）打开与 Esc 关闭 | 在文档页按 ⌘/（或点「…」›「快捷键」），检查内容后按 Esc | 弹出快捷键列表面板，按 Esc 关闭 | `src/modes.rs:15; shared-mock/guides/src/zh/01-welcome.xml:21` | 是 |

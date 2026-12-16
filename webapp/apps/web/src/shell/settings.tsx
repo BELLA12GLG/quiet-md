@@ -10,7 +10,7 @@ import { useCtx, type ShellCtx } from "./ctx";
 import { useShell } from "./store";
 import { TopBar } from "./topbar";
 import { Glyph } from "./glyph";
-import { SHORTCUTS, keysOf } from "./keys";
+import { allShortcuts } from "./keys";
 import type { SettingsPage } from "./routes";
 import { SETTINGS_PAGES } from "./settings-pages";
 import type { DocLook, Prefs } from "./prefs";
@@ -386,17 +386,18 @@ const bytes = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).t
 function Shortcuts({ q }: { q: string }) {
   const c = useCtx();
   useShell(c.store);
+  // shortcuts.rs's groups: the shell's keys, then the page's own (the editor's EDITOR_SHORTCUTS)
   const groups = useMemo(() => {
     const k = q.trim().toLowerCase();
-    return SHORTCUTS().map((g) => ({ ...g, rows: g.rows.filter((r) => !k || r.label.toLowerCase().includes(k) || keysOf(c.store.prefs, r).join(" ").toLowerCase().includes(k)) })).filter((g) => g.rows.length);
-  }, [q, c.store.prefs.keys]);
+    return allShortcuts(c.store.prefs).map((g) => ({ ...g, rows: g.rows.filter((r) => !k || r.label.toLowerCase().includes(k) || r.caps.join(" ").toLowerCase().includes(k)) })).filter((g) => g.rows.length);
+  }, [q, c.store.prefs]);
   return <>{groups.map((g) => (
     <Group key={g.title} title={g.title}>
       {g.rows.map((r) => (
-        <div key={r.id} className="flex h-[47px] items-center gap-4 px-4">
+        <div key={r.label} className="flex h-[47px] items-center gap-4 px-4">
           <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--q-text)]">{r.label}</span>
           <span className="flex h-8 w-[144px] flex-none items-center justify-center rounded-lg bg-[var(--q-bg-body)] shadow-[0_0_0_0.5px_var(--q-line-sheet),0_1px_2px_rgb(0_0_0/0.04)]">
-            <KbdGroup strokes={[keysOf(c.store.prefs, r)]} />
+            <KbdGroup strokes={[r.caps]} />
           </span>
         </div>
       ))}
