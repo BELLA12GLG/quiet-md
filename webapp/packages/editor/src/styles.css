@@ -153,6 +153,8 @@
 /* Vim's mode at the note's bottom right (vim.rs render_vim_badge) */
 .q-vim-dock { position: sticky; bottom: 12px; height: 0; display: flex; justify-content: flex-end; padding-right: 16px; pointer-events: none; z-index: 3; }
 .q-vim-badge { transform: translateY(-100%); font-family: var(--q-mono); letter-spacing: .02em; }
+/* Flash's labels (vim.rs): a small primary tag over each match's first letter */
+.q-vim-flash { position: fixed; display: inline-flex; align-items: center; padding: 0 3px; border-radius: 3px; background: var(--q-primary); color: #fff; font: 600 12px/1 var(--q-mono); pointer-events: none; z-index: 40; }
 /* 属性 (props.rs props_el): 属性 ▾ in the muted small type, rows a field high, the name 148 wide */
 .q-props { margin-top: 4px; padding-bottom: 8px; display: flex; flex-direction: column; font-size: 14px; line-height: 20px; }
 .q-props-head { align-self: flex-start; height: 28px; margin-left: -8px; padding: 0 8px; display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 6px; background: none; color: var(--q-ds-muted-fg); font: inherit; cursor: default; }
@@ -166,6 +168,23 @@
 .q-props-val code { font-family: var(--q-mono); font-size: 13px; white-space: pre-wrap; }
 .q-props-chip { padding: 0 6px; border-radius: 4px; font-size: 13px; line-height: 20px; }
 .q-props-val .q-check { margin: 0; }
+button.q-props-key { border: 0; border-radius: 6px; background: none; font: inherit; text-align: left; }
+button.q-props-key:not(:disabled):hover, button.q-props-key[data-open] { background: var(--q-ds-accent); color: var(--q-text); }
+.q-props-add { margin-top: 2px; }
+.q-props-val .q-check { cursor: default; }
+.q-props-text { min-height: 20px; border-radius: 4px; }
+.q-props-empty { color: var(--q-ds-muted-fg); opacity: .6; }
+input.q-props-text, input.q-props-item, input.q-props-field { height: 28px; margin: -4px -8px; padding: 0 8px; flex: 1; min-width: 0; border: 0; border-radius: 6px; outline: 1px solid var(--q-ds-ring, var(--q-ds-border)); background: var(--q-page); color: var(--q-text); font: inherit; }
+input.q-props-field { margin: 0; flex: none; }
+input.q-props-item { margin: 0; flex: 0 1 120px; height: 22px; }
+.q-props-chip { display: inline-flex; align-items: center; gap: 2px; }
+.q-props-chip button { width: 14px; height: 14px; padding: 0; display: none; align-items: center; justify-content: center; border: 0; border-radius: 3px; background: none; color: inherit; opacity: .6; }
+.q-props-chip:hover button { display: inline-flex; }
+.q-props-chip button:hover { opacity: 1; background: rgb(0 0 0 / .08); }
+.q-props-more { height: 22px; padding: 0 6px; border: 0; border-radius: 4px; background: none; color: var(--q-ds-muted-fg); font: inherit; font-size: 13px; opacity: 0; }
+.q-props-row:hover .q-props-more { opacity: 1; }
+.q-props-more:hover { background: var(--q-ds-accent); }
+.q-props-yaml { margin: 4px 0; padding: 8px; border: 0; border-radius: 6px; outline: 1px solid var(--q-ds-border); background: var(--q-ds-muted, transparent); color: var(--q-text); font: 13px/20px var(--q-mono); resize: vertical; }
 /* 文档信息 (reading.rs info_row_el): 12 under the title, 8 over the blocks; 14 / 22 caption text, 20 apart */
 .q-info { display: flex; padding: 12px 0 8px; }
 .q-info-row { display: flex; align-items: center; gap: 20px; padding: 2px 0; font-size: 14px; line-height: 22px; color: var(--q-caption); user-select: none; }

@@ -118,7 +118,8 @@ export function renderSpans(spans: Span[], block: BlockId, highlight?: { from: n
     if (m.code) cls.push("q-code-i");
     if (m.color || m.bg) cls.push("q-colored");
     // a reader (ReadView) sees no comments: they are the editors' own
-    const comments = api?.readOnly ? undefined : m.comments;
+    // 阅读模式 keeps them (seen and added to, comments.rs); a page only shown (a version) doesn't
+    const comments = api?.readOnly && !api.reading ? undefined : m.comments;
     if (comments?.length) { const c = mc ? mc(api!, comments) : "q-comment"; if (c) cls.push(c) }
     const style: CSSProperties | undefined = m.color || m.bg ? { color: textColor(m.color), background: markBg(m.bg) } : undefined;
     const pieces: ReactNode[] = [];

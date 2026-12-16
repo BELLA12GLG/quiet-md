@@ -113,11 +113,17 @@ export class ShellStore {
   }
 
   /** This window's 视图 (docmenu.rs, focus.rs), not kept over a reload: a page width picked for it from 页面设置
-   *  (else 设置's 默认页宽), 阅读模式 per page, 专注模式 (the page alone, the sidebar and the bars away). */
-  view: { width: "standard" | "wide" | "full" | null; reading: Set<Path>; focus: boolean } = { width: null, reading: new Set(), focus: false };
-  setView(f: (v: ShellStore["view"]) => void) { f(this.view); this.view = { ...this.view, reading: new Set(this.view.reading) }; this.emit(); }
-  reading(p: Path) { return this.view.reading.has(p); }
-  setReading(p: Path, on: boolean) { this.setView((v) => { if (on) v.reading.add(p); else v.reading.delete(p); }); }
+   *  (else 设置's 默认页宽), 专注模式 (the page alone, the sidebar and the bars away); 阅读模式 as switched here,
+   *  over the page's own (its meta's `reading`, Entry.reading) until the list brings the saved one. */
+  view: { width: "standard" | "wide" | "full" | null; reading: Map<Path, boolean>; focus: boolean } = { width: null, reading: new Map(), focus: false };
+  setView(f: (v: ShellStore["view"]) => void) { f(this.view); this.view = { ...this.view, reading: new Map(this.view.reading) }; this.emit(); }
+  reading(p: Path) { return this.view.reading.get(p) ?? !!(this.entry(p) as { reading?: boolean } | null)?.reading; }
+  /** 阅读模式 for a page: kept in its meta where the backend can (store::Meta.reading), this window's meanwhile. */
+  setReading(p: Path, on: boolean) {
+    this.setView((v) => { v.reading.set(p, on); });
+    const b = this.backend as { setReading?(path: Path, on: boolean): Promise<void> };
+    void b.setReading?.(p, on).catch(() => {});
+  }
 
   /** The title of a page with unsaved edits (Shell: docs.pendingTitle). */
   liveTitle?: (p: Path) => string | null;

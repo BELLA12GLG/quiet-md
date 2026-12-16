@@ -11,6 +11,9 @@ import {
   openDoc,
   openDocMore,
   waitForSave,
+  leaveSettings,
+  openSettings,
+  settingsPage,
 } from './helpers';
 
 test.describe('编辑器各类 block (BK)', () => {
@@ -337,6 +340,8 @@ test.describe('编辑器各类 block (BK)', () => {
   test('BK-026 图片块：示例文档中图片正常渲染且加载成功', async ({ page }) => {
     await openApp(page);
     await openDoc(page, '图片、附件与封面');
+    // a picture is drawn as it comes near the screen (blocks/image: lazy), so scrolled to first
+    await page.locator('.q-image').first().scrollIntoViewIfNeeded();
     const img = page.locator('.q-image img').first();
     await expect(img).toBeVisible({ timeout: 10_000 });
     const w = await img.evaluate((el: HTMLImageElement) => el.naturalWidth);
@@ -358,6 +363,7 @@ test.describe('编辑器各类 block (BK)', () => {
   test('BK-028 图片双击打开全屏灯箱查看器并支持缩放/旋转/Esc 关闭', async ({ page }) => {
     await openApp(page);
     await openDoc(page, '图片、附件与封面');
+    await page.locator('.q-image').first().scrollIntoViewIfNeeded();
     const img = page.locator('.q-image img').first();
     await img.scrollIntoViewIfNeeded();
     await img.dblclick();
@@ -511,7 +517,9 @@ test.describe('编辑器各类 block (BK)', () => {
     await expect(icon).toBeVisible();
     const picker = page.locator('.q-emoji-picker');
     await expect(picker).toBeVisible();
-    // 更换: a search and Enter picks the first result
+    // 更换: a search and Enter picks the first result (a phone's sheet doesn't take the keyboard until its
+    // field is tapped: the keyboard would cover it — EmojiPicker.tsx)
+    if (isPhone(page)) await picker.getByPlaceholder('搜索').click();
     await page.keyboard.type('猫');
     await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);
@@ -659,8 +667,27 @@ test.describe('编辑器各类 block (BK)', () => {
 
   test('BK-052 Markdown 文件 YAML Front Matter 文档属性展示与编辑', async ({ page }) => {
     await openApp(page);
+    // off by default, as the desktop's (设置 › 外观 › 文档属性)
+    await openSettings(page);
+    await settingsPage(page, 'appearance');
+    const sw = page.getByTestId('pref-doc-props');
+    await expect(sw).toBeVisible();
+    if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await leaveSettings(page);
     await openDoc(page, 'Markdown 示例');
-    await expect(page.locator('.q-root')).toBeVisible();
-    await expect(page.locator('.q-props, [data-testid="doc-props"]').first()).toBeVisible();
+    // the guide has no front matter: one made from the header's 添加属性 (cover.rs header_entries)
+    await page.locator('.q-title-row').first().click();
+    await page.locator('.q-title-row').first().hover();
+    await page.getByTestId('add-doc-props').click();
+    await page.keyboard.type('评审');
+    await page.keyboard.press('Enter');
+    const panel = page.getByTestId('doc-props');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('.q-props-row', { hasText: '评审' })).toBeVisible();
+    // 移除属性 in its place takes them away again
+    await page.locator('.q-title-row').first().hover();
+    await page.getByTestId('remove-doc-props').click();
+    await expect(panel).toHaveCount(0);
   });
 });

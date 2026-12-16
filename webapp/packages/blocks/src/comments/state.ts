@@ -24,8 +24,10 @@ export interface CommentState {
 }
 
 type Store = { s: CommentState; ls: Set<() => void> };
-const stores = new WeakMap<BlockHost, Store>();
-const store = (e: BlockHost) => { let s = stores.get(e); if (!s) stores.set(e, (s = { s: { active: null, hover: null, draft: null, rev: 0, history: false }, ls: new Set() })); return s };
+// kept with the page's session: the editor makes its api afresh as a value of it changes (阅读模式), and
+// the picked thread, a draft, 历史评论 stay
+const stores = new WeakMap<object, Store>();
+const store = (e: BlockHost) => { const k = e.session ?? e; let s = stores.get(k); if (!s) stores.set(k, (s = { s: { active: null, hover: null, draft: null, rev: 0, history: false }, ls: new Set() })); return s };
 
 export function getCommentState(e: BlockHost): CommentState { return store(e).s }
 export function setCommentState(e: BlockHost, patch: Partial<CommentState>) {

@@ -24,7 +24,7 @@ function once(engine: Engine | null) {
   installLater(slots);
 }
 
-export function EditorSlot({ session, path, dark, look, reading = false, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands }: EditorSlotProps) {
+export function EditorSlot({ session, path, dark, look, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands }: EditorSlotProps) {
   const c = useCtx();
   once(c.engine ?? c.docs.engineNow);
   const s = c.store;
@@ -35,11 +35,12 @@ export function EditorSlot({ session, path, dark, look, reading = false, onChang
   const pinned = s.prefs.outlinePinned.includes(path);
   const md = s.entry(path)?.kind === "md";
   const refsHidden = !!s.entry(path)?.refsHidden;
+  const reading = s.reading(path);
   // setPrefs changes prefs in place: the typing helpers compared by value
   const typingKey = JSON.stringify(s.prefs.typing);
   // 设置 › 外观 › 文档 and 编辑, the editor's DocPrefs (compared by value too)
   const p = s.prefs;
-  const doc: DocPrefs = { size: p.docSize, line: p.lineHeight, gap: p.paraGap, width: p.pageWidth, font: p.docFont, codeFont: p.codeFont, title: p.titleSize,
+  const doc: DocPrefs = { size: p.docSize, line: p.lineHeight, gap: p.paraGap, width: s.view.width ?? p.pageWidth, font: p.docFont, codeFont: p.codeFont, title: p.titleSize,
     info: p.docInfo, props: p.docProps, codeWrap: p.codeWrap, pastePlain: p.pastePlain, smoothCaret: p.smoothCaret, typewriter: p.typewriter, paraFocus: p.paraFocus,
     vim: p.vim, imageWidth: p.imageWidth, imageAlign: p.imageAlign, commentPane: p.commentPane };
   const docKey = JSON.stringify(doc);
@@ -49,9 +50,17 @@ export function EditorSlot({ session, path, dark, look, reading = false, onChang
     // 显示引用列表 (the page's meta): the list's × asks to hide it
     refsHidden,
     hideRefs: () => askRefs(c, path, false),
-    // 阅读模式 (docmenu.rs Item::Read, ⌃⌥V / ⌃⌥E): this window's for this page; E in it goes back (modes.rs)
-    readOnly: reading,
-    leaveReading: () => s.setReading(path, false),
+    // 阅读模式 (modes.rs, the page's meta.reading): the editor takes ⌃⌥V / ⌃⌥E and E, with its toast
+    reading,
+    setReading: (on) => s.setReading(path, on),
+    // Vim's window keys (vim.rs view_cmd): ⌃O / ⌃I, Space b, Space e, Space ?
+    vimView: (v) => {
+      const k = cur.current;
+      if (v.t === "jumpHistory") { if (v.forward) s.forward(); else s.back(); }
+      else if (v.t === "openBufferSwitcher") k.ui.search(true);
+      else if (v.t === "toggleSidebar") { if (k.ui.narrow) k.ui.drawer(true); else s.setPrefs((p) => { p.sidebarOpen = !p.sidebarOpen; }); }
+      else if (v.t === "toggleShortcuts") { if (!k.ui.narrow) k.ui.shortcuts(true); }
+    },
     // 斜杠 › 数据库: a blank table in the library's assets (view.rs new_table_file); without it the menu leaves 数据库 out
     ...(c.backend.newTableAsset ? { newDataTable: () => c.backend.newTableAsset!(path) } : {}),
     openDocAt: (id, block) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}`, block: String(block) }),
@@ -98,6 +107,8 @@ export function EditorSlot({ session, path, dark, look, reading = false, onChang
     // 设置 › 编辑's typing helpers, done by the engine (ST-011)
     typing: { ...s.prefs.typing },
     doc: { ...doc, set: (ch) => s.setPrefs((x) => { Object.assign(x, ch); }) },
+    // 文档属性's edits through the engine's props:: (editor/props.rs)
+    engine: () => (cur.current.engine ?? cur.current.docs.engineNow) as never,
     toMarkdown: (xml, title) => {
       const w = (cur.current.engine ?? cur.current.docs.engineNow) as (Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } }) | null;
       return w?.wasm ? w.wasm.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;
