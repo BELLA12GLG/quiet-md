@@ -142,6 +142,9 @@ export interface FindProps {
   onClose(): void;
 }
 
+/** The open bar's 上一处 / 下一处, for Vim's n / N (vim.rs FindNext). */
+export const findSteps = new WeakMap<EditorApi, (forward: boolean) => void>();
+
 export function FindBar({ api, replace: openOnReplace, nonce, changed, exec, onClose }: FindProps) {
   const t = api.t;
   const [replace, setReplace] = useState(openOnReplace);
@@ -206,6 +209,8 @@ export function FindBar({ api, replace: openOnReplace, nonce, changed, exec, onC
 
   const n = found.hits.length;
   const step = (forward: boolean) => { if (!n) return; anchor.current.fromCaret = false; setCurrent(c => c === null ? 0 : (c + (forward ? 1 : n - 1)) % n) };
+  const stepRef = useRef(step); stepRef.current = step;
+  useEffect(() => { findSteps.set(api, f => stepRef.current(f)); return () => { findSteps.delete(api) } }, [api]);
   const close = () => {
     // the current hit stays selected
     if (cur) exec({ op: "select", selection: { anchor: { block: cur.block, offset: cur.from }, head: { block: cur.block, offset: cur.to } } });

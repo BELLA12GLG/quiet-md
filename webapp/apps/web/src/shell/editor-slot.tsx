@@ -95,6 +95,8 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
     // 设置 › 编辑's typing helpers, done by the engine (ST-011)
     typing: { ...s.prefs.typing },
     doc: { ...doc, set: (ch) => s.setPrefs((x) => { Object.assign(x, ch); }) },
+    // 文档属性's edits through the engine's props:: (editor/props.rs)
+    engine: () => (cur.current.engine ?? cur.current.docs.engineNow) as never,
     toMarkdown: (xml, title) => {
       const w = (cur.current.engine ?? cur.current.docs.engineNow) as (Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } }) | null;
       return w?.wasm ? w.wasm.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;

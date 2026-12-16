@@ -92,9 +92,23 @@ export interface EditorHooks extends OutlineHooks {
   readonly refsHidden?: boolean;
   /** The list's ×: turns 显示引用列表 off. */
   hideRefs?(): void;
+  /** 文档信息's row (reading.rs info_parts), drawn while `doc.info` is on: when the page was made (its
+   *  front matter's date, else the library's record: doc_stats::created) and last changed, in seconds,
+   *  and what this page shows (store::InfoRow, its meta's `info`). Null: no row. */
+  docInfo?(): { created: number; modified: number; row: InfoRow } | null;
+  /** 选择要展示的文档信息 / 隐藏文档信息 / the header's 展示文档信息: this page's row, saved in its meta. */
+  setInfoRow?(row: InfoRow): void;
+  /** The engine's props:: functions (文档属性 edited in place); left out, the panel is read-only. */
+  engine?(): import("./props").PropsEngine | null;
+  /** Vim's keys for the window (vim.rs: Ctrl+O / Ctrl+I 后退 / 前进, Space b 搜索文档, Space e 侧栏, Space ? 快捷键). */
+  vimView?(view: import("@quiet/core").VimView): void;
   readonly user?: string;
   focusComment?(id: string | null): void;
   readonly readOnly?: boolean;
+  /** 阅读模式 (modes.rs, the page's meta.reading): read, not typed into; ⌃⌥V / ⌃⌥E and E switch it, through
+   *  `setReading` (the shell keeps it, with the toast's 已切换为阅读模式 the editor shows). */
+  readonly reading?: boolean;
+  setReading?(on: boolean): void;
   toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }, description?: string): void;
   /** The page is a Markdown file: what Markdown can't keep isn't offered (menus.rs markdown_ok) — colours,
    *  alignment, 高亮块, objects without a Markdown form. */
@@ -118,6 +132,9 @@ export interface EditorHooks extends OutlineHooks {
 }
 
 /** EditorHooks.doc: what the shell's 设置 holds for the editor to draw and do (themes.rs, settings.rs). */
+/** store::InfoRow: what a page's 文档信息 row shows; 修改时间 alone by default. */
+export interface InfoRow { readonly hidden: boolean; readonly created: boolean; readonly modified: boolean }
+
 export interface DocPrefs {
   /** 正文字号: "" the theme's body, "small" / "large" / "xlarge" that −1 / +2 / +4 pt (themes::doc_step),
    *  or a size in pt ("17", 12–28); headings, code and tables scale with it (themes::doc_len). */

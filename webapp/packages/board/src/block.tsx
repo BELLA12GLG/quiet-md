@@ -76,7 +76,7 @@ export function BoardBlock({ block, editor }: BoardSlotProps) {
       {pic && !empty && !open && <BoardPicture pic={pic} />}
       {empty && <div className="qb-empty">{label(editor, "空画板", "Empty board")}</div>}
       <button type="button" className="qb-edit" tabIndex={-1} onMouseDown={e => e.stopPropagation()} onClick={() => setOpen(true)}>
-        <span className="qb-icon" style={{ ["--qb-i" as string]: ICON.whiteboard }} />{label(editor, ro ? "查看" : "编辑", ro ? "View" : "Edit")}
+        <span className="qb-board-icon" style={{ ["--qb-i" as string]: ICON.whiteboard }} />{label(editor, ro ? "查看" : "编辑", ro ? "View" : "Edit")}
       </button>
       {!ro && <div className="qb-resize" onPointerDown={startResize} title={label(editor, "拖动调整高度", "Drag to resize")} />}
       {open && <BoardOverlay scene={k.scene} editor={editor} readOnly={ro} onScene={s => write(s)} onClose={() => setOpen(false)} />}
@@ -94,8 +94,8 @@ export function BoardOverlay({ scene, editor, readOnly, onScene, onClose }: { sc
     <DialogContent closable={false} initialFocus={false} finalFocus={false} className="qb-overlay" data-theme={editor.dark ? "dark" : "light"} aria-label={label(editor, "画板", "Board")}>
       <DialogTitle className="sr-only">{label(editor, "画板", "Board")}</DialogTitle>
       <header className="qb-header">
-        <button type="button" className="qb-back" onClick={onClose} aria-label={label(editor, "返回", "Back")}><span className="qb-icon" style={{ ["--qb-i" as string]: ICON["arrow-left"] }} /></button>
-        <nav className="qb-crumbs"><button type="button" onClick={onClose}>{title}</button><span className="qb-icon qb-sep" style={{ ["--qb-i" as string]: ICON["chevron-right"] }} /><span>{label(editor, "画板", "Board")}</span></nav>
+        <button type="button" className="qb-back" onClick={onClose} aria-label={label(editor, "返回", "Back")}><span className="qb-board-icon" style={{ ["--qb-i" as string]: ICON["arrow-left"] }} /></button>
+        <nav className="qb-crumbs"><button type="button" onClick={onClose}>{title}</button><span className="qb-board-icon qb-sep" style={{ ["--qb-i" as string]: ICON["chevron-right"] }} /><span>{label(editor, "画板", "Board")}</span></nav>
       </header>
       <BoardEditor scene={scene} standin={scene} host={{ backend: editor.backend, docPath: editor.docPath }} dark={editor.dark} lang={editor.lang} readOnly={readOnly} onScene={onScene} onClose={onClose} />
     </DialogContent>

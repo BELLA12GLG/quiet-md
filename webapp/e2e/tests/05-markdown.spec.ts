@@ -3,6 +3,7 @@ import {
   MOD,
   expect,
   newBlankDoc,
+  leaveSettings,
   openApp,
   openSettings,
 } from './helpers';
@@ -199,7 +200,7 @@ test.describe('Markdown 快捷输入 (MD)', () => {
     const sw = page.getByRole('switch', { name: /配对/ }).first();
     await expect(sw).toBeVisible();
     if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
-    await page.getByTestId('settings-back').click();
+    await leaveSettings(page);
     await newBlankDoc(page, '自动配对');
     await page.keyboard.type('(内容');
     await expect(page.locator('.q-root > .q-blocks').first()).toContainText('(内容)');
@@ -215,7 +216,7 @@ test.describe('Markdown 快捷输入 (MD)', () => {
     await expect(sw).toBeVisible();
     if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
     await expect(sw).toHaveAttribute('aria-checked', 'true');
-    await page.getByTestId('settings-back').click();
+    await leaveSettings(page);
     await newBlankDoc(page, '盘古之白');
     await page.keyboard.type('使用Quiet写笔记');
     await expect(page.locator('.q-root > .q-blocks').first()).toContainText('使用 Quiet 写笔记');

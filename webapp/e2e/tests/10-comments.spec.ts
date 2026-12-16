@@ -103,6 +103,11 @@ test.describe('评论 (CM)', () => {
     await page.getByRole('menuitem', { name: /历史评论/ }).first().click();
     await page.waitForTimeout(300);
     await page.getByRole('button', { name: /重新打开/ }).first().click();
+    // a phone has no pane listing it: back in the words, a tap there opens it in the sheet (aside.tsx)
+    if (isPhone(page)) {
+      await page.keyboard.press('Escape');
+      await page.locator('[data-comments]').first().click();
+    }
     await expect(page.locator('body')).toContainText('请确认');
   });
 
@@ -128,6 +133,7 @@ test.describe('评论 (CM)', () => {
   });
 
   test('CM-010 收起与展开右侧评论栏（» 按钮与边缘悬浮计数标）', async ({ page }) => {
+    test.skip(isPhone(page), '手机上评论是底部面板，没有评论栏可收起（aside.tsx narrow，同桌面窄窗）');
     await addInlineComment(page);
     const collapse = page.getByRole('button', { name: /收起评论|»/ }).first();
     await expect(collapse).toBeVisible();

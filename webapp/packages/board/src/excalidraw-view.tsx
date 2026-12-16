@@ -194,9 +194,9 @@ export default function ExcalidrawView(p: ExcalidrawViewProps) {
   // into Excalidraw's own footer (its chrome, not one of ours: no popover, no @quiet/ui)
   const zoomBar = slot && createPortal(
     <div className="qb-zoom">
-      <button type="button" aria-label={t(p.lang, "缩小", "Zoom out")} title={t(p.lang, "缩小", "Zoom out")} disabled={zoom <= 0.1} onClick={() => zoomTo(zoom - 0.1)}><span className="qb-icon" style={{ ["--qb-i" as any]: "var(--qbi-minus)" }} /></button>
+      <button type="button" aria-label={t(p.lang, "缩小", "Zoom out")} title={t(p.lang, "缩小", "Zoom out")} disabled={zoom <= 0.1} onClick={() => zoomTo(zoom - 0.1)}><span className="qb-board-icon" style={{ ["--qb-i" as any]: "var(--qbi-minus)" }} /></button>
       <button type="button" className="qb-zoom-reset" title={t(p.lang, "重置缩放", "Reset zoom")} onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</button>
-      <button type="button" aria-label={t(p.lang, "放大", "Zoom in")} title={t(p.lang, "放大", "Zoom in")} disabled={zoom >= 30} onClick={() => zoomTo(zoom + 0.1)}><span className="qb-icon" style={{ ["--qb-i" as any]: "var(--qbi-plus)" }} /></button>
+      <button type="button" aria-label={t(p.lang, "放大", "Zoom in")} title={t(p.lang, "放大", "Zoom in")} disabled={zoom >= 30} onClick={() => zoomTo(zoom + 0.1)}><span className="qb-board-icon" style={{ ["--qb-i" as any]: "var(--qbi-plus)" }} /></button>
     </div>, slot);
 
   return (
