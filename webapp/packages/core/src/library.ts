@@ -22,6 +22,8 @@ export interface LibEntry {
   refsHidden: boolean;
   /** 阅读模式 kept for this page (its meta's `reading`). */
   reading: boolean;
+  /** Its 文档信息 row's settings (meta `info`). */
+  infoRow: InfoRow;
   /** Milliseconds since 1970, as every time here. */
   created: number;
   modified: number;
@@ -130,6 +132,11 @@ export class Library {
   setRefsHidden(id: DocId, hidden: boolean): void { this.lib.setRefsHidden(id, hidden) }
   /** 阅读模式 on or off, kept in the page's meta and synced, as the desktop's `Meta::reading`. */
   setReading(id: DocId, on: boolean): void { this.lib.setReading(id, on) }
+  /** 文档信息 (docinfo.rs): times in ms (created: its front matter's date first), 字数 / 字符数 as `quiet info`
+   *  counts them (the title too), size in bytes with the pictures and attachments it shows, the row's settings. */
+  docInfo(id: DocId): DocInfo { return JSON.parse(this.lib.docInfo(id)) }
+  /** The page's 文档信息 row, kept in its meta and synced (the desktop's `set_info_row`). */
+  setInfoRow(id: DocId, row: InfoRow): void { this.lib.setInfoRow(id, row.hidden, row.created, row.modified) }
   /** 斜杠菜单 › 数据库 (view.rs `new_table_file`): a blank table (`name`, its columns `column 1`…) as
    *  `.assets/<uuid>.sqlite` in this library, not a page of its own; the `<datatable src>` naming it. */
   newTableAsset(name: string, column: string): string { return this.lib.newTableAsset(name, column) }
@@ -211,3 +218,8 @@ export class Library {
 export interface ConflictPending { record: string; path: string; device: string; time: number; places: number; reverse: boolean; outside: boolean; gone: boolean }
 /** fdl_core `conflict::Conflict` with where it is kept (`record`): `theirs` the other side's whole file, base64. */
 export interface ConflictRecord { record: string; path: string; theirs: string; theirs_device: string; regions: { parent: number[]; start: number; len: number; ours: string; theirs: string; head?: boolean }[]; time: number; reverse?: boolean; outside?: boolean }
+
+/** store::InfoRow: what a page's 文档信息 row under the title shows (修改时间 alone by default). */
+export interface InfoRow { hidden: boolean; created: boolean; modified: boolean }
+/** Library.docInfo. */
+export interface DocInfo { created: number; modified: number; words: number; chars: number; size: number; row: InfoRow }

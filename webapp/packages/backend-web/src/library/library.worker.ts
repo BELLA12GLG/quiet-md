@@ -194,7 +194,7 @@ function kindOf(e: LibEntry): Entry["kind"] { return e.folder ? "folder" : e.kin
 // `order` beyond the contract, as the shell reads it (apps/web shell/backend.ts): the sidebar and a
 // folder's page list siblings in the library's places, as the desktop does.
 function entry(root: string, e: LibEntry): Entry {
-  return { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, refsHidden: e.refsHidden, reading: e.reading, icon: e.icon, gen: e.modified,
+  return { path: pathOf(root, e.id), title: e.title, kind: kindOf(e), parent: e.parent ? pathOf(root, e.parent) : null, modified: e.modified, created: e.created, pinned: e.pinned, refsHidden: e.refsHidden, reading: e.reading, infoRow: e.infoRow, icon: e.icon, gen: e.modified,
     // the contract's: its place among its siblings, a folder's 正文, its tags, its file from the top-level folder
     order: e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path };
 }
@@ -504,6 +504,8 @@ const api: Record<string, (...a: any[]) => unknown> = {
     pump();
     return src;
   },
+  docInfo(path: string) { const { root, id } = split(path); return libOf(root).docInfo(id!); },
+  setInfoRow(path: string, row: { hidden: boolean; created: boolean; modified: boolean }) { const { root, id } = split(path); libOf(root).setInfoRow(id!, row); pump(); },
   setReading(path: string, on: boolean) { const { root, id } = split(path); libOf(root).setReading(id!, on); pump(); },
   setRefsHidden(path: string, hidden: boolean) { const { root, id } = split(path); libOf(root).setRefsHidden(id!, hidden); pump(); },
   asset(doc: string, src: string): { bytes: Uint8Array; type: string } | null {

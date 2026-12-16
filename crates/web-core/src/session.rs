@@ -659,6 +659,14 @@ impl Session {
         out
     }
 
+    /// 文档信息 as the page stands, unsaved edits too (docinfo.rs counts the open editor's): 字数 and 字符数
+    /// (`doc_stats`), and the creation time its front matter gives (seconds; null: the library's record).
+    pub fn stats(&self) -> Value {
+        let text = fdl_core::doc_stats::doc_text(&self.core.doc);
+        let made = fdl_core::doc_stats::created(0, self.core.doc.props.as_deref());
+        json!({ "words": fdl_core::doc_stats::word_count(&text), "chars": fdl_core::doc_stats::char_count(&text), "created": (made > 0).then_some(made) })
+    }
+
     /// The document as DocxXML whatever its file is (the library's save path takes it so).
     pub fn docxml(&self) -> String { fdl_core::docxml::serialize(&self.core.doc) }
 

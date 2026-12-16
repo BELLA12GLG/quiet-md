@@ -17,6 +17,7 @@ export class Library {
     convert(id: string, markdown: boolean): string;
     create(kind_: string, title: string, parent: string): string;
     deleteVersion(id: string, name: string): void;
+    docInfo(id: string): string;
     historyLimit(): number;
     historyUsage(): string;
     importGuides(bundle: Uint8Array, title: string): string;
@@ -43,6 +44,7 @@ export class Library {
     saveVersion(id: string): boolean;
     search(q: string, limit: number): string;
     setHistoryLimit(n: number): number;
+    setInfoRow(id: string, hidden: boolean, created: boolean, modified: boolean): void;
     setKeepsHistory(on: boolean): void;
     setParent(id: string, parent: string): void;
     setPinned(id: string, on: boolean): void;
@@ -131,6 +133,7 @@ export interface InitOutput {
     readonly library_convertLosses: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_create: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly library_deleteVersion: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly library_docInfo: (a: number, b: number, c: number, d: number) => void;
     readonly library_historyLimit: (a: number) => number;
     readonly library_historyUsage: (a: number, b: number) => void;
     readonly library_importGuides: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
@@ -151,6 +154,7 @@ export interface InitOutput {
     readonly library_saveVersion: (a: number, b: number, c: number, d: number) => void;
     readonly library_search: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly library_setHistoryLimit: (a: number, b: number, c: number) => void;
+    readonly library_setInfoRow: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly library_setKeepsHistory: (a: number, b: number, c: number) => void;
     readonly library_setParent: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly library_setPinned: (a: number, b: number, c: number, d: number, e: number) => void;

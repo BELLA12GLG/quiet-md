@@ -800,3 +800,28 @@ fn indent_all_with_its_counts() {
     assert_eq!((c["indented"].clone(), c["paraIndents"].clone()), (json!(0), json!(0)), "文档中没有可缩进的正文段落");
     assert!(none.exec(&json!({ "op": "insertText", "text": "x" })).unwrap().get("indented").is_none(), "only after indentAll");
 }
+
+/// 文档信息 (docinfo.rs): times, counts, size and the row's settings, kept in the meta.
+#[test]
+fn doc_info_and_its_row() {
+    let dir = fdl_core::vfs::TestDir::new("web-core-info");
+    let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let id = lib.create("doc", "页", None).unwrap();
+    lib.save_doc(&id, "<title>页</title><p>Hello world 你好</p>").unwrap();
+    let i = lib.doc_info(&id).unwrap();
+    assert_eq!((i["words"].clone(), i["chars"].clone()), (json!(5), json!(13)), "the title counted, as quiet info counts: {i}");
+    assert!(i["size"].as_u64().unwrap() > 0 && i["created"].as_u64().unwrap() > 0 && i["modified"].as_u64().unwrap() > 0, "{i}");
+    assert_eq!(i["row"], json!({ "hidden": false, "created": false, "modified": true }), "the default: 修改时间 alone");
+    lib.set_info_row(&id, false, true, false).unwrap();
+    let mut again = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
+    let e = again.list().as_array().unwrap().iter().find(|e| e["id"] == id.as_str()).unwrap().clone();
+    assert_eq!(e["infoRow"], json!({ "hidden": false, "created": true, "modified": false }), "kept");
+    assert_eq!(again.doc_info(&id).unwrap()["row"]["created"], true);
+    assert!(again.doc_info("nope").is_err());
+    // the open page's own counts, unsaved edits too; a front-matter date as its creation
+    let s = open("<title>T</title><p>one two</p>");
+    assert_eq!(s.stats(), json!({ "words": 3, "chars": 7, "created": null }));
+    let p = crate::extras::palette();
+    assert_eq!((p["text"].as_array().unwrap().len(), p["highlight"].as_array().unwrap().len(), p["text"][2]["hex"].clone()), (8, 16, json!("#d83931")));
+    assert_eq!(crate::extras::custom_color("#37F").as_deref(), Some("#3377ff"));
+}

@@ -89,6 +89,10 @@ impl WasmLibrary {
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), JsError> { self.0.set_pinned(id, on).map_err(js) }
     #[wasm_bindgen(js_name = newTableAsset)]
     pub fn new_table_asset(&mut self, name: &str, column: &str) -> Result<String, JsError> { self.0.new_table_asset(name, column).map_err(js) }
+    #[wasm_bindgen(js_name = docInfo)]
+    pub fn doc_info(&mut self, id: &str) -> Result<String, JsError> { self.0.doc_info(id).map(|v| v.to_string()).map_err(js) }
+    #[wasm_bindgen(js_name = setInfoRow)]
+    pub fn set_info_row(&mut self, id: &str, hidden: bool, created: bool, modified: bool) -> Result<(), JsError> { self.0.set_info_row(id, hidden, created, modified).map_err(js) }
     #[wasm_bindgen(js_name = setReading)]
     pub fn set_reading(&mut self, id: &str, on: bool) -> Result<(), JsError> { self.0.set_reading(id, on).map_err(js) }
     #[wasm_bindgen(js_name = setRefsHidden)]
@@ -207,6 +211,7 @@ impl DocSession {
     pub fn serialize(&mut self) -> Vec<u8> { self.0.serialize().into_bytes() }
     pub fn docxml(&self) -> String { self.0.docxml() }
     pub fn saved(&mut self, xml: &str) -> Result<(), JsError> { self.0.saved(xml).map_err(js) }
+    pub fn stats(&self) -> String { self.0.stats().to_string() }
     pub fn receive(&mut self, bytes: &[u8]) -> Result<String, JsError> { self.0.receive(bytes).map(|c| c.to_string()).map_err(js) }
     #[wasm_bindgen(js_name = setTyping)]
     pub fn set_typing(&mut self, json: &str) { if let Ok(v) = serde_json::from_str(json) { self.0.set_typing(&v) } }
@@ -250,6 +255,10 @@ pub fn plain_text(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsErr
 pub fn markdown_to_docxml(md: &str) -> String { extras::markdown_to_docxml(md) }
 #[wasm_bindgen(js_name = htmlToDocxml)]
 pub fn html_to_docxml(html: &str) -> String { extras::html_to_docxml(html) }
+#[wasm_bindgen(js_name = colorPalette)]
+pub fn color_palette() -> String { extras::palette().to_string() }
+#[wasm_bindgen(js_name = customColor)]
+pub fn custom_color(input: &str) -> Option<String> { extras::custom_color(input) }
 #[wasm_bindgen(js_name = propsParse)]
 pub fn props_parse(yaml: &str) -> String { extras::props_parse(yaml).to_string() }
 #[wasm_bindgen(js_name = propsSet)]

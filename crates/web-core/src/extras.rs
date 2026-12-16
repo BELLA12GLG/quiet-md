@@ -191,3 +191,23 @@ pub fn props_rename(yaml: &str, from: &str, to: &str) -> String { fdl_core::prop
 pub fn props_move(yaml: &str, key: &str, to: usize) -> String { fdl_core::props::move_to(yaml, key, to) }
 /// A key not yet in `yaml`: `base`, else `base 1`, `base 2`…
 pub fn props_free_key(yaml: &str, base: &str) -> String { fdl_core::props::free_key(yaml, base) }
+
+/// The colour panels' swatches in their order (`fdl_core::palette`, the desktop's overlays.rs): 字体颜色
+/// (name, null first for the default, with its light-look hex), 背景颜色 (highlights), 高亮块 fills and
+/// cell / block fills, two rows of eight each, null restoring the default; and how many colours of one's
+/// own 最近使用 keeps and how many 我的配色 there are (settings.rs CUSTOM_COLORS, COLOR_PRESETS). Both
+/// lists are the desktop's preferences, kept per device (preferences.json `custom_colors`,
+/// `color_presets`, `last_colors`), not in the library.
+pub fn palette() -> Value {
+    use fdl_core::palette as p;
+    json!({
+        "text": p::FONT_COLORS.iter().map(|(n, v)| json!({ "name": n, "hex": format!("#{v:06x}") })).collect::<Vec<_>>(),
+        "highlight": p::BG_COLORS, "callout": p::CALLOUT_BG_COLORS, "block": p::CELL_BG_COLORS, "hues": p::HUES,
+        "recentMax": 8, "presetMax": 8,
+    })
+}
+
+/// What one types in a panel's hex field as a colour of one's own (`#3370FF`, `3370ff`, `#37f` →
+/// `#3370ff`), or None.
+pub fn custom_color(input: &str) -> Option<String> { fdl_core::palette::custom_from_input(input) }
+

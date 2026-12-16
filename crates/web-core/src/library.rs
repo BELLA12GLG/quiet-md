@@ -37,6 +37,8 @@ impl Library {
             "refsHidden": e.meta.refs_hidden,
             // 阅读模式 kept for this page (its meta, synced: the desktop's `Meta::reading`)
             "reading": e.meta.reading,
+            // 文档信息 row under the title (`store::InfoRow`, its meta, synced): hidden, or which times it shows
+            "infoRow": info_row(&e.meta.info),
         })
     }
 
@@ -196,6 +198,28 @@ impl Library {
     pub fn set_pinned(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.set_pinned(id, on).map_err(err) }
     /// 显示引用列表 / its ×: the page's `refs_hidden`, in its meta as the desktop's app.rs `set_refs_hidden` keeps it.
     pub fn set_refs_hidden(&mut self, id: &str, hidden: bool) -> Result<(), String> { self.store.update_meta(id, |m| m.refs_hidden = hidden).map_err(err) }
+    /// 文档信息 (docinfo.rs `open_doc_info`): when it was made (its front matter's date first, as the row under
+    /// the title says it), last changed, 字数 and 字符数 (`doc_stats`, as `quiet info` counts), its size with
+    /// the pictures and attachments it shows (`Store::size_of`), and its row's settings. Times in ms.
+    pub fn doc_info(&mut self, id: &str) -> Result<Value, String> {
+        let meta = self.store.list().into_iter().find(|e| e.id == id).map(|e| e.meta).ok_or_else(|| format!("no page {id}"))?;
+        let doc = self.store.load(id).map_err(err)?;
+        let text = fdl_core::doc_stats::doc_text(&doc);
+        let top = self.store.top_dir().to_path_buf();
+        let len = |p: &std::path::Path| fdl_core::vfs::metadata(p).map(|m| m.len()).unwrap_or(0);
+        let size = self.store.file_path(id).map_or(0, |p| len(&p))
+            + doc.asset_sources().iter().filter_map(|s| fdl_core::store::image_path_in(&top, s)).map(|p| len(&p)).sum::<u64>();
+        Ok(json!({
+            "created": fdl_core::doc_stats::created(meta.created, doc.props.as_deref()) * 1000, "modified": meta.modified * 1000,
+            "words": fdl_core::doc_stats::word_count(&text), "chars": fdl_core::doc_stats::char_count(&text), "size": size,
+            "row": info_row(&meta.info),
+        }))
+    }
+    /// 选择要展示的文档信息 / 隐藏文档信息 / 展示文档信息: the page's row, kept in its meta as the desktop's
+    /// `set_info_row` keeps it (synced).
+    pub fn set_info_row(&mut self, id: &str, hidden: bool, created: bool, modified: bool) -> Result<(), String> {
+        self.store.update_meta(id, |m| m.info = fdl_core::store::InfoRow { hidden, created, modified }).map_err(err)
+    }
     /// 阅读模式 on or off for the page, kept in its meta as the desktop keeps `Meta::reading`.
     pub fn set_reading(&mut self, id: &str, on: bool) -> Result<(), String> { self.store.update_meta(id, |m| m.reading = on).map_err(err) }
     pub fn trash(&mut self, id: &str) -> Result<(), String> { self.store.delete(id, None).map_err(err) }
@@ -291,3 +315,5 @@ impl Library {
 
     pub fn warnings(&mut self) -> Vec<String> { std::mem::take(&mut self.store.warnings) }
 }
+
+fn info_row(i: &fdl_core::store::InfoRow) -> Value { json!({ "hidden": i.hidden, "created": i.created, "modified": i.modified }) }

@@ -24,6 +24,8 @@ export interface Entry {
   refsHidden?: boolean;
   /** 阅读模式 kept for this page (the desktop's meta `reading`, synced): it opens in reading mode. */
   reading?: boolean;
+  /** Its 文档信息 row under the title (the desktop's meta `info`, synced); absent: 修改时间 alone. */
+  infoRow?: InfoRow;
   icon: string | null;
   /** The file's generation: a save carries the one it was read at (cloud-sync.md §12.3). */
   gen: number;
@@ -104,6 +106,14 @@ export interface Backend {
   /** 阅读模式 on or off for the page (⌃⌥V / ⌃⌥E, its menu), kept in its meta and synced as the desktop's
    *  `Meta::reading`; the entry's `reading` after. */
   setReading?(path: Path, on: boolean): Promise<void>;
+  /** 文档信息 (docinfo.rs `open_doc_info`) of the page as saved: times in ms (created: its front matter's
+   *  date first), 字数 / 字符数 counted as the desktop and `quiet info` count them (the title too), its size
+   *  in bytes with the pictures and attachments it shows, and its row's settings. Save an open page
+   *  first (the desktop flushes), or count its unsaved text with `DocSession.stats`. */
+  docInfo?(path: Path): Promise<DocInfo>;
+  /** 选择要展示的文档信息 / 隐藏文档信息 / 展示文档信息: the page's row, kept in its meta and synced as the
+   *  desktop's `set_info_row` keeps it; the entry's `infoRow` after. */
+  setInfoRow?(path: Path, row: InfoRow): Promise<void>;
   /** 斜杠菜单 › 数据库 (the desktop's editor/view.rs `new_table_file`): a blank table (「未命名数据库」,
    *  「文本 1」… in the interface's language) as `<uuid>.sqlite` in the assets of `page`'s top-level folder,
    *  synced, not a page of its own. The `<datatable src>` for it (from the library's top, as the desktop
@@ -178,3 +188,8 @@ export interface Backend {
   /** 数据库: the table engine's calls (fdl_core `table`), bytes in and out. */
   table(call: string, args: unknown): Promise<unknown>;
 }
+
+/** store::InfoRow: what a page's 文档信息 row under the title shows (修改时间 alone by default). */
+export interface InfoRow { hidden: boolean; created: boolean; modified: boolean }
+/** Backend.docInfo. */
+export interface DocInfo { created: number; modified: number; words: number; chars: number; size: number; row: InfoRow }

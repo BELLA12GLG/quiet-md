@@ -105,3 +105,14 @@ console.log(`edits: ${n} scripts match the desktop's Core; contract checks pass`
   s.setTyping({ codeWrap: false });
   console.log("edits: vim / codeWrap pass");
 }
+
+// 文档信息's counts of an open page; the colour panels' swatches
+{
+  const s = engine.open(new TextEncoder().encode("<title>T</title><p>one two</p>"), "xml", "t");
+  assert.deepEqual(s.stats(), { words: 3, chars: 7, created: null });
+  const p = engine.colorPalette();
+  assert.deepEqual([p.text.length, p.highlight.length, p.text[0].name, p.recentMax, p.presetMax], [8, 16, null, 8, 8]);
+  assert.equal(engine.customColor("#37F"), "#3377ff");
+  assert.equal(engine.customColor("nope"), null);
+  console.log("edits: stats / colorPalette pass");
+}

@@ -3,7 +3,7 @@
 // worker, and keeps what the sync worker says of the account, the folders' sync and end-to-end
 // encryption, for the shell and Settings › Sync (`WebState`, `onState`). Signing in is the site's
 // (cloud/web `/auth/*`, the session cookie); signing out clears this browser's copies first.
-import type { Backend, Backlink, Conflict, Entry, LocalHistory, Opened, Path, Root, RootSync, SiyuanImport, SyncState, Trashed, Version } from "@quiet/backend";
+import type { Backend, Backlink, Conflict, DocInfo, Entry, InfoRow, LocalHistory, Opened, Path, Root, RootSync, SiyuanImport, SyncState, Trashed, Version } from "@quiet/backend";
 import { Rpc } from "./rpc";
 import { stateText } from "./words";
 import { t } from "@quiet/ui/i18n";
@@ -243,6 +243,8 @@ export class WebBackend implements Backend {
   pin(path: Path, on: boolean) { return this.rpc.call<void>("pin", path, on); }
   newTableAsset(page: Path) { return this.rpc.call<string>("newTableAsset", page); }
   setReading(path: Path, on: boolean) { return this.rpc.call<void>("setReading", path, on); }
+  docInfo(path: Path) { return this.rpc.call<DocInfo>("docInfo", path); }
+  setInfoRow(path: Path, row: InfoRow) { return this.rpc.call<void>("setInfoRow", path, row); }
   setRefsHidden(path: Path, hidden: boolean) { return this.rpc.call<void>("setRefsHidden", path, hidden); }
   async assetUrl(doc: Path, src: string): Promise<string> {
     if (/^(https?|data|blob):/.test(src)) return src;

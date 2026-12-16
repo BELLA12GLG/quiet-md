@@ -170,6 +170,19 @@ console.log("library: reorder / move across top-level folders / saveVersion / un
   console.log("library: refsHidden pass");
 }
 
+// 文档信息: times, counts, size and the row's settings
+{
+  const r = Library.open("/info");
+  const id = r.create("doc", "页");
+  r.saveDoc(id, "<title>页</title><p>Hello world 你好</p>");
+  const i = r.docInfo(id);
+  assert.deepEqual([i.words, i.chars, i.row], [5, 13, { hidden: false, created: false, modified: true }]);
+  assert.ok(i.size > 0 && i.created > 0 && i.modified > 0);
+  r.setInfoRow(id, { hidden: true, created: true, modified: false });
+  assert.deepEqual(r.list().find((e) => e.id === id).infoRow, { hidden: true, created: true, modified: false });
+  console.log("library: docInfo / setInfoRow pass");
+}
+
 // 斜杠菜单 › 数据库: a blank table in the assets, not a page
 {
   const t = Library.open("/tableasset");

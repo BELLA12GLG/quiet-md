@@ -37,6 +37,7 @@ class Session implements DocSession {
   serialize(): Uint8Array { return this.s.serialize() }
   docxml(): string { return this.s.docxml() }
   saved(xml: string): void { this.s.saved(xml) }
+  stats() { return JSON.parse(this.s.stats()) }
   receive(bytes: Uint8Array): Change { return JSON.parse(this.s.receive(bytes)) }
   setTyping(t: Typing): void { this.s.setTyping(JSON.stringify(t)) }
   wordAt(block: BlockId, offset: number): [number, number] | null { return JSON.parse(this.s.wordAt(block, offset)) }
@@ -83,6 +84,8 @@ export async function loadEngine(opts: LoadOptions = {}): Promise<EngineExt> {
       return s;
     },
     highlight(code, lang) { return JSON.parse(w.highlight(code, lang)) },
+    colorPalette() { return JSON.parse(w.colorPalette()) },
+    customColor(input) { return w.customColor(input) ?? null },
     propsParse(yaml) { return JSON.parse(w.propsParse(yaml)) },
     propsSet(yaml, key, value) { return w.propsSet(yaml, key, JSON.stringify(value)) },
     propsRemove(yaml, key) { return w.propsRemove(yaml, key) },

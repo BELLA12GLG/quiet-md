@@ -22,6 +22,7 @@ export class DocSession {
     selection(): string;
     serialize(): Uint8Array;
     setTyping(json: string): void;
+    stats(): string;
     threads(): string;
     title(): string;
     units(): Float64Array;
@@ -77,6 +78,10 @@ export function boardScene(file: string): string;
  * `measure(text, size, family)` → width in px: the page's canvas with the board fonts.
  */
 export function boardSvg(scene: string, dark: boolean, hrefs: string, measure: Function): string | undefined;
+
+export function colorPalette(): string;
+
+export function customColor(input: string): string | undefined;
 
 export function exportMarkdown(bytes: Uint8Array, kind_: string, name: string, assets?: string | null, library?: string | null): string;
 
@@ -144,6 +149,8 @@ export interface InitOutput {
     readonly boardFromClipboard: (a: number, b: number, c: number) => void;
     readonly boardScene: (a: number, b: number, c: number) => void;
     readonly boardSvg: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly colorPalette: (a: number) => void;
+    readonly customColor: (a: number, b: number, c: number) => void;
     readonly docsession_block: (a: number, b: number, c: number) => void;
     readonly docsession_copy: (a: number, b: number) => void;
     readonly docsession_cover: (a: number, b: number) => void;
@@ -159,6 +166,7 @@ export interface InitOutput {
     readonly docsession_selection: (a: number, b: number) => void;
     readonly docsession_serialize: (a: number, b: number) => void;
     readonly docsession_setTyping: (a: number, b: number, c: number) => void;
+    readonly docsession_stats: (a: number, b: number) => void;
     readonly docsession_threads: (a: number, b: number) => void;
     readonly docsession_title: (a: number, b: number) => void;
     readonly docsession_units: (a: number, b: number) => void;

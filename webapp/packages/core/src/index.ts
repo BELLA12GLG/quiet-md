@@ -278,6 +278,9 @@ export interface DocSession {
   docxml(): string;
   /** `xml`, a `docxml()` of it, is now the file: the base the next `receive` merges against (as `serialize` makes it). */
   saved?(xml: string): void;
+  /** 文档信息's counts as the page stands, unsaved edits too: 字数 / 字符数 (the title counted, as the
+   *  desktop's), and the creation time its front matter gives (seconds; null: the library's record). */
+  stats?(): { words: number; chars: number; created: number | null };
   /** Another device's (or the sync's) version arrived: three-way merged in by the core. */
   receive(bytes: Uint8Array): Change;
   dispose(): void;
@@ -296,6 +299,12 @@ export interface Engine {
   // properties, write it back with these, then `{op:"setProps", yaml}`. Optional: an engine without them
   // (the playground's mock) shows the panel read-only
   /** The properties in order; a YAML the panel doesn't edit has `kind` null and its lines as `value`. */
+  /** The colour panels' swatches in order (fdl_core::palette, the desktop's overlays.rs), and how many
+   *  colours of one's own 最近使用 keeps and 我的配色 holds. Those two lists, like the colours last applied,
+   *  are the desktop's preferences (per device, not the library): the shell keeps them with its own. */
+  colorPalette?(): ColorPalette;
+  /** A colour typed in a panel's hex field (`#3370FF`, `3370ff`, `#37f`) as written (`#3370ff`), or null. */
+  customColor?(input: string): string | null;
   propsParse?(yaml: string): Prop[];
   /** `key` set to `value`, in its place or added last. Throws on an unknown kind. */
   propsSet?(yaml: string, key: string, value: PropValue): string;
@@ -318,3 +327,18 @@ export type PropValue =
   | { kind: "datetime"; value: string }
   | { kind: null; value: string };
 export type Prop = { key: string } & PropValue;
+
+/** Engine.colorPalette: DocxXML colour names, null for the default (row one's first swatch). */
+export interface ColorPalette {
+  /** 字体颜色, each with its light-look hex. */
+  text: { name: string | null; hex: string }[];
+  /** 背景颜色 (text highlights), 高亮块 fills, cell and block fills: two rows of eight. */
+  highlight: (string | null)[]; callout: (string | null)[]; block: (string | null)[];
+  hues: string[];
+  recentMax: number; presetMax: number;
+}
+
+/** 最近使用 after picking a colour of one's own (settings.rs `remember_color`): first, once, at most `max`. */
+export function rememberColor(recent: readonly string[], hex: string, max = 8): string[] {
+  return [hex, ...recent.filter((c) => c !== hex)].slice(0, max);
+}
