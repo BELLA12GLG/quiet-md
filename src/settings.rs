@@ -168,6 +168,9 @@ pub struct Preferences {
     /// document read last (#234). Named `start_home` in older files.
     #[serde(alias = "start_home")]
     pub start_folder: bool,
+    /// 点击文件夹名时展开 (#736): a click on a sidebar folder's name folds or unfolds it as well as
+    /// opening its page (the default since #623 was undone); off, only its chevron folds.
+    pub folder_name_unfolds: bool,
     /// 打开链接: the browser a link opens in ("Safari", "Microsoft Edge"…),
     /// empty for the system default.
     pub browser: String,
@@ -427,7 +430,7 @@ fn system_lang() -> Lang {
 impl Default for Preferences {
     fn default() -> Self {
         let lang = system_lang();
-        Preferences { theme: String::new(), feishu: true, english: lang != Lang::Zh, language: lang.code().into(), remote_images: true, quick_hotkey: true, auto_update: true, usage_stats: None, crash_reports: true, appearance: String::new(), seen_version: String::new(), update_offered: String::new(), close_to_tray: true, tray_hinted: false, motion: String::new(), new_default: String::new(), last_new: String::new(), search_engine: String::new(), start_folder: false, browser: String::new(), opaque_window: false, emoji_style: String::new(), hide_outline: false, outline_right: false, profile_name: String::new(), profile_avatar: String::new(), comment_pane: String::new(), sidebar_closed: false, ui_font: String::new(), ui_family: String::new(), doc_family: String::new(), code_family: String::new(), doc_size: String::new(), line_height: String::new(), para_gap: String::new(), title_size: String::new(), page_width: String::new(), migrate_later: 0, find_regex: false, backspace_to_title: true, cjk_spacing: false, font_favorites: vec![], recent_doc_fonts: vec![], recent_ui_fonts: vec![], recent_code_fonts: vec![], quick_note_folder: String::new(), quick_note_path: String::new(), quick_note_name: String::new(), quick_note_drop_empty: false, sync_proxy: String::new(), typewriter: false, paragraph_focus: false, insert_menu: String::new(), link_schemes: vec![], vim: false, vim_ime: true, spell_check: false, grammar_check: false, spell_lang: String::new(), doc_info: false, doc_props: false, smooth_caret: false, page_numbers: false, image_width: String::new(), image_align: String::new(), code_wrap: false, code_indent: String::new(), md_shortcuts: true, auto_pair: false, smart_punct: false, calc: false, paste_plain: false, custom_colors: vec![], last_colors: None, color_presets: vec![], board_top_picks: Default::default(), board: Default::default() }
+        Preferences { theme: String::new(), feishu: true, english: lang != Lang::Zh, language: lang.code().into(), remote_images: true, quick_hotkey: true, auto_update: true, usage_stats: None, crash_reports: true, appearance: String::new(), seen_version: String::new(), update_offered: String::new(), close_to_tray: true, tray_hinted: false, motion: String::new(), new_default: String::new(), last_new: String::new(), search_engine: String::new(), start_folder: false, folder_name_unfolds: true, browser: String::new(), opaque_window: false, emoji_style: String::new(), hide_outline: false, outline_right: false, profile_name: String::new(), profile_avatar: String::new(), comment_pane: String::new(), sidebar_closed: false, ui_font: String::new(), ui_family: String::new(), doc_family: String::new(), code_family: String::new(), doc_size: String::new(), line_height: String::new(), para_gap: String::new(), title_size: String::new(), page_width: String::new(), migrate_later: 0, find_regex: false, backspace_to_title: true, cjk_spacing: false, font_favorites: vec![], recent_doc_fonts: vec![], recent_ui_fonts: vec![], recent_code_fonts: vec![], quick_note_folder: String::new(), quick_note_path: String::new(), quick_note_name: String::new(), quick_note_drop_empty: false, sync_proxy: String::new(), typewriter: false, paragraph_focus: false, insert_menu: String::new(), link_schemes: vec![], vim: false, vim_ime: true, spell_check: false, grammar_check: false, spell_lang: String::new(), doc_info: false, doc_props: false, smooth_caret: false, page_numbers: false, image_width: String::new(), image_align: String::new(), code_wrap: false, code_indent: String::new(), md_shortcuts: true, auto_pair: false, smart_punct: false, calc: false, paste_plain: false, custom_colors: vec![], last_colors: None, color_presets: vec![], board_top_picks: Default::default(), board: Default::default() }
     }
 }
 
@@ -888,7 +891,7 @@ fn desc(s: &'static str) -> Option<SharedString> { Some(s.into()) }
 /// A `Switch` that takes the click (the switch itself only draws).
 pub(crate) fn switch(id: impl Into<ElementId>, on: bool) -> crate::design::focus::Focusable {
     let id = id.into();
-    crate::design::focus::focusable(div().id(id.clone()).flex_none().flex().items_center().cursor_control().child(Switch::new(on).keyed(id)), 10.)
+    crate::design::focus::focusable(div().id(id.clone()).flex_none().flex().items_center().cursor_control().child(Switch::new(id, on)), 10.)
 }
 
 /// 外观 › 主题 CSS (duplicate, edit, restore a theme's stylesheet): hidden in
@@ -1111,7 +1114,7 @@ fn font_row(family: &str, dl: Option<&'static str>, flat: bool, g: SharedString,
     let zh = matches!(lang(), Lang::Zh | Lang::ZhTw);
     let info = font_info(family, e);
     let small = |t: String| div().flex_none().text_size(px(crate::design::geo().text_xs)).text_color(crate::design::color::muted_foreground()).child(t);
-    let tag = |t: &str| crate::design::Badge::new(t.to_string());
+    let tag = |t: &str| crate::design::Badge::secondary(t.to_string());
     let here = e.is_none_or(|e| fd::on_disk(&e.id) || crate::fonts::installed(&e.family, cx) && !fd::registered(&e.id));
     let drawable = e.is_none_or(|e| crate::fonts::installed(&e.family, cx) || fd::fonts(&e.id).is_some() && fd::register(&e.id, cx.text_system()));
     let mut tags: Vec<&str> = vec![];
@@ -1162,7 +1165,7 @@ thread_local! {
 
 /// A segmented control, each segment `(id, i)`.
 fn segmented(id: &'static str, labels: &[&'static str], selected: usize, on: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + Clone + 'static, cx: &mut Context<Workspace>) -> Segmented {
-    Segmented::new().named(id).children(labels.iter().enumerate().map(|(i, label)| {
+    Segmented::new(id).children(labels.iter().enumerate().map(|(i, label)| {
         let on = on.clone();
         Segment::new((id, i), *label).selected(i == selected).on_click(cx.listener(move |w, _, _, cx| on(w, i, cx)))
     }))
@@ -1424,7 +1427,7 @@ impl Workspace {
             let g = SharedString::from(format!("theme-opt-{}", t.id));
             let (id, hover_id) = (t.id.clone(), t.id.clone());
             MenuItem::new(g).label(t.name().to_string()).selected(&t.id == focused)
-                .children(badge(t).map(|b| crate::design::Badge::new(label(b))))
+                .children(badge(t).map(|b| crate::design::Badge::secondary(label(b))))
                 .checked(t.id == current)
                 .on_hover(cx.listener(move |w, hovered: &bool, _, cx| if *hovered && w.theme_menu.as_ref() != Some(&hover_id) { w.theme_menu = Some(hover_id.clone()); cx.notify(); }))
                 .on_click(cx.listener(move |w, _, _, cx| apply_theme(w, id.clone(), cx)))
@@ -1484,6 +1487,7 @@ impl Workspace {
         let anchors = self.pref_anchors.clone();
         let id = m.id.clone();
         let menu = Popover::new("pref-menu").menu().w(px(crate::design::menu_w::SM))
+            .modal(crate::docmenu::on_ws(cx, |w, cx| { w.pref_menu = None; cx.notify(); }))
             .on_mouse_down_out(cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
                 if anchors.borrow().get(&id).is_some_and(|b| b.contains(&ev.position)) { return }
                 w.pref_menu = None;
@@ -1787,6 +1791,7 @@ impl Workspace {
         let b = self.lang_anchor.get()?;
         let anchor = self.lang_anchor.clone();
         let menu = Popover::new("lang-menu").menu().w(px(crate::design::menu_w::SM))
+            .modal(crate::docmenu::on_ws(cx, |w, cx| { w.lang_menu = None; cx.notify(); }))
             .on_mouse_down_out(cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
                 if anchor.get().is_some_and(|b| b.contains(&ev.position)) { return }
                 w.lang_menu = None;
@@ -1915,11 +1920,13 @@ impl Workspace {
     pub(crate) fn open_settings(&mut self, page: Page, cx: &mut Context<Self>) {
         self.cancel_shortcut_recording(cx);
         // Coming into 设置 opens a phone's on its list (`show_view`); a page asked for opens on that page.
+        let switching = self.view != View::Settings || self.settings_page != page;
         if self.view != View::Settings { self.show_view(View::Settings, cx); }
         self.settings_page = page;
         self.settings_index = false;
         // 同步 opens on its home, not on the page it was left on
         if page == Page::Sync { crate::cloud::Cloud::set_view(cx, |v| v.sub = None); crate::cloud::Cloud::check_joins(cx); }
+        if page == Page::Changelog && switching { crate::releases::reset_page(); }
         self.theme_menu = None;
         self.lang_menu = None;
         self.pref_menu = None;
@@ -2134,6 +2141,8 @@ impl Workspace {
                 (!cfg!(target_family = "wasm")).then(|| row(tr("启动时打开", "On launch"), desc(tr("上次阅读的文档，或文档文件夹。", "The document read last, or the documents folder.")),
                     segmented("pref-start", &[tr("上次文档", "Last document"), tr("文档文件夹", "Documents folder")], p.start_folder as usize,
                         |w, i, cx| w.set_pref(|p| p.start_folder = i == 1, cx), cx)).into_any_element()),
+                Some(row(tr("点击文件夹名时展开", "Clicking a folder's name unfolds it"), desc(tr("关闭后，点文件夹名只打开文件夹页，点左侧箭头才展开或收起。", "Off, the name only opens the folder's page; its arrow unfolds and folds it.")),
+                    switch("pref-folder-name-unfolds", p.folder_name_unfolds).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.folder_name_unfolds = !p.folder_name_unfolds, cx)))).into_any_element()),
                 // macOS keeps running after the last window closes anyway
                 crate::tray::SUPPORTED.then(|| row(tr("关闭窗口后在系统托盘中继续运行", "Keep running in the system tray when windows close"), desc(tr("同步、检查更新照常进行；从托盘菜单或按 Ctrl+Q 退出。", "Sync and update checks go on; quit from the tray menu or with Ctrl+Q.")),
                     switch("pref-tray", p.close_to_tray).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.close_to_tray = !p.close_to_tray, cx)))).into_any_element()),
@@ -2527,7 +2536,7 @@ impl Workspace {
         // one light row at the list's foot; what it does is its hover text
         let g = crate::design::geo();
         let add = div().w_full().px(px(g.item_px - 8.)).py(px(g.item_py - 6.)).flex()
-            .child(Button::ghost("open-folder").icon("plus").label(tr("添加文件夹", "Add a folder"))
+            .child(Button::ghost("open-folder").icon("plus").label(if cfg!(target_os = "android") { tr("导入文件夹副本…", "Import a folder copy…") } else { tr("添加文件夹", "Add a folder") })
                 .tip(tr("原位使用电脑上的文件夹，直接编辑里面的文件，显示在侧栏里；要新的文件夹，在选择窗口里新建。", "Uses a folder on your computer where it is, editing its files directly, and shows it in the sidebar; for a new one, make it in the picker."), None)
                 .on_click(cx.listener(|w, _, window, cx| w.open_folder_dialog(window, cx))))
             .into_any_element();

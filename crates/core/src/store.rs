@@ -48,6 +48,9 @@ pub struct Meta {
     /// build's 收藏时间. Read, never written.
     #[serde(skip)]
     pub pinned_at: u64,
+    /// 在文件夹内置顶 (#735): first in its own folder (its page and the sidebar), apart from 置顶.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub folder_pinned: bool,
     /// Last time the document was opened, for 最近访问 (this computer only).
     #[serde(default)]
     pub opened: u64,
@@ -200,7 +203,7 @@ fn catalogue_closed_default() -> bool { true }
 impl Default for Meta {
     fn default() -> Self {
         Self {
-            folder: None, top_order: None, created: 0, modified: 0, pinned: false, pin_order: None, pinned_at: 0, opened: 0,
+            folder: None, top_order: None, created: 0, modified: 0, pinned: false, pin_order: None, pinned_at: 0, folder_pinned: false, opened: 0,
             width: None, catalogue_closed: true,
             parent: None, order: 0, starred: 0, reading: false,
             info: InfoRow::default(), refs_hidden: false, kept: false, table_widths: vec![], table_nowrap: vec![], table_merges: vec![], table_merge_keys: vec![], folds: vec![], wraps: vec![], unwraps: vec![], code_captions: vec![],
@@ -771,6 +774,8 @@ struct Attached {
     /// `Meta::pinned_at`, carried along; never on disk.
     #[serde(skip)]
     pinned_at: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    folder_pinned: bool,
     #[serde(default, skip_serializing_if = "is_zero")]
     order: u64,
     #[serde(default, rename = "root_order", skip_serializing_if = "Option::is_none")]
@@ -809,13 +814,13 @@ type DiskIndex = BTreeMap<String, Attached>;
 
 impl Attached {
     fn of(id: &str, m: &Meta) -> Self {
-        Attached { id: id.to_string(), created: m.created, modified: m.modified, pinned: m.pinned, starred: 0, pin_order: m.pin_order.clone(), pinned_at: m.pinned_at, order: m.order, top_order: m.top_order,
+        Attached { id: id.to_string(), created: m.created, modified: m.modified, pinned: m.pinned, starred: 0, pin_order: m.pin_order.clone(), pinned_at: m.pinned_at, folder_pinned: m.folder_pinned, order: m.order, top_order: m.top_order,
             width: m.width, catalogue_closed: m.catalogue_closed, reading: m.reading, info: m.info, refs_hidden: m.refs_hidden, kept: m.kept, table_widths: m.table_widths.clone(), table_nowrap: m.table_nowrap.clone(), table_merges: m.table_merges.clone(), table_merge_keys: m.table_merge_keys.clone(), folds: m.folds.clone(), wraps: m.wraps.clone(), unwraps: m.unwraps.clone(), code_captions: m.code_captions.clone() }
     }
     /// `starred` is read (`take_star`), and `of` writes it no more: saving drops it from the disk.
     fn meta(&self) -> Meta {
         Meta { created: self.created, modified: self.modified, pinned: self.pinned || self.starred > 0, pin_order: self.pin_order.clone(),
-            pinned_at: if self.pinned_at > 0 || self.pinned { self.pinned_at } else { self.starred }, order: self.order, top_order: self.top_order,
+            pinned_at: if self.pinned_at > 0 || self.pinned { self.pinned_at } else { self.starred }, folder_pinned: self.folder_pinned, order: self.order, top_order: self.top_order,
             width: self.width, catalogue_closed: self.catalogue_closed, reading: self.reading, info: self.info, refs_hidden: self.refs_hidden, kept: self.kept, table_widths: self.table_widths.clone(), table_nowrap: self.table_nowrap.clone(), table_merges: self.table_merges.clone(), table_merge_keys: self.table_merge_keys.clone(), folds: self.folds.clone(), wraps: self.wraps.clone(), unwraps: self.unwraps.clone(), code_captions: self.code_captions.clone(), ..Default::default() }
     }
 }
@@ -5150,6 +5155,13 @@ impl Store {
         Ok(self.index[id].clone())
     }
 
+    /// 在文件夹内置顶 on or off (#735).
+    pub fn set_folder_pinned(&mut self, id: &str, on: bool) -> Result<()> {
+        let _lock = self.begin_write()?;
+        if let Some(m) = self.index.get_mut(id) { m.folder_pinned = on; }
+        self.save_index()
+    }
+
     /// 置顶 on or off; on, placed by when (`Meta::pinned_at`), as a pin from before 置顶 had an order.
     pub fn set_pinned(&mut self, id: &str, pinned: bool) -> Result<()> {
         self.set_pin(id, pinned.then_some(None))
@@ -6515,7 +6527,9 @@ mod tests {
             let asset = Store::assets_in(s.top_dir()).join("pasted.png");
             crate::vfs::create_dir_all(asset.parent().unwrap()).unwrap();
             crate::vfs::write(&asset, b"png").unwrap();
-            doc.blocks.push(crate::model::Block::new(crate::model::BlockKind::Image { src_kind: "src".into(), src: asset.to_string_lossy().into_owned(), width: None, height: None, caption: None, crop: None, share: None }, Default::default()));
+            let mut pasted = crate::model::Block::new(crate::model::BlockKind::Image { src_kind: "src".into(), src: asset.to_string_lossy().into_owned(), width: None, height: None, caption: None, crop: None, share: None }, Default::default());
+            pasted.align = crate::model::Align::Center;
+            doc.blocks.push(pasted);
             s.save(&id, &doc).unwrap();
             let text = crate::vfs::read_to_string(&file).unwrap();
             let want = if id == local {
@@ -6922,7 +6936,7 @@ mod tests {
         crate::vfs::write(dir.join("Plan.assets/Plan-1.png"), b"old").unwrap();
         let id = s.open_local(&file).unwrap();
         let mut d = s.load_for_edit(&id, false).unwrap();
-        let image = |src: &std::path::Path| crate::model::Block::new(crate::model::BlockKind::Image { src_kind: "src".into(), src: src.to_string_lossy().into(), width: None, height: None, caption: None, crop: None, share: None }, Default::default());
+        let image = |src: &std::path::Path| { let mut b = crate::model::Block::new(crate::model::BlockKind::Image { src_kind: "src".into(), src: src.to_string_lossy().into(), width: None, height: None, caption: None, crop: None, share: None }, Default::default()); b.align = crate::model::Align::Center; b };
         d.blocks.push(image(&pasted));
         d.blocks.push(image(&picked));
         s.save(&id, &d).unwrap();

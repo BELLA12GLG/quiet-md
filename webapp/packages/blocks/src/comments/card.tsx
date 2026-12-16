@@ -102,13 +102,15 @@ export function ThreadCard({ editor, thread: t, quote, active, sheet, onStep, ha
   const replyBox = useRef<HTMLTextAreaElement | null>(null);
   const open = active || !!sheet;
   // off its words (another picked, the pane folded) a half-typed reply is dropped, as the desktop's one box is
-  useEffect(() => { if (!active) { setReply(""); setEditing(null) } }, [active]);
+  // and its box lets go of the caret, so a step to another thread leaves no caret behind
+  useEffect(() => { if (!active) { setReply(""); setEditing(null); if (replyBox.current && document.activeElement === replyBox.current) replyBox.current.blur() } }, [active]);
   const many = t.replies.length > 3 && !open;
   const shown = many ? t.replies.slice(0, 1) : t.replies;
   const user = me(editor);
   const first = t.replies[0];
 
-  const pick = () => { if (!active) onPick(t.id, "card"); requestAnimationFrame(() => { if (!editing) replyBox.current?.focus({ preventScroll: true }) }) };
+  // picking a card shows its reply box without taking the caret (as Feishu and the desktop): a click into the box does; 回复 and a quote reply focus it themselves
+  const pick = () => { if (!active) onPick(t.id, "card") };
   const send = () => {
     if (!reply.trim()) return;
     execComment(editor, { op: "replyComment", id: t.id, author: user, spans: spansOf(reply) });

@@ -140,6 +140,7 @@ impl Workspace {
         let menu_h = 2. * crate::design::menu::PAD + ACCOUNT_LABEL_H + 3. * ROW_ITEM + 2. * ROW_DIVIDER;
         let (pos, corner) = crate::design::hang(b, crate::design::Align::Start, Some(menu_h));
         let menu = Popover::new("account-menu").menu().w(px(f32::from(b.size.width).max(224.)))
+            .modal(crate::docmenu::on_ws(cx, |w, cx| { w.account_menu = None; cx.notify(); }))
             .on_mouse_down_out(cx.listener(|w, _, _, cx| { w.account_menu = None; cx.notify(); }))
             .child(div().h(px(ACCOUNT_LABEL_H)).px(px(4.)).flex().items_center().child(account_who(&name, &email, picture, 32., 8.)))
             .child(MenuSeparator::new())
@@ -666,7 +667,7 @@ impl Workspace {
                     if batch && !w.batch.as_ref().is_some_and(|b| b.contains(&id2)) && !w.toggle_check(&id2) {
                         return;
                     }
-                    w.row_menu = Some(RowMenu { id: id2.clone(), pos: ev.position, corner: Anchor::TopLeft, sub: false, batch, from: None });
+                    w.row_menu = Some(RowMenu { id: id2.clone(), pos: crate::design::menu::at_pointer(ev.position), corner: Anchor::TopLeft, sub: false, batch, from: None });
                     // the keys go to the sidebar: ⌘Z after what the menu does undoes that, not the page's typing
                     window.focus(&w.focus, cx);
                     cx.notify();
@@ -703,7 +704,8 @@ impl Workspace {
                     if open { w.row_menu = None; cx.notify(); return; }
                     // Hung from the measured button, never the pointer; above it when there's no room below.
                     let Some(b) = lookup.borrow().get(&slot2).copied() else { return };
-                    let menu_h = row_menu_height(ROW_ITEMS + usize::from(w.takes_children(&id)), ROW_DIVIDERS);
+                    let in_folder = w.entries.iter().any(|e| e.id == id && e.meta.parent.is_some());
+                    let menu_h = row_menu_height(ROW_ITEMS + usize::from(w.takes_children(&id)) + usize::from(in_folder), ROW_DIVIDERS);
                     let (pos, corner) = crate::design::hang(b, crate::design::Align::Start, Some(menu_h));
                     w.row_menu = Some(RowMenu { id: id.clone(), pos, corner, sub: false, batch: false, from: Some(from.clone()) });
                     window.focus(&w.focus, cx);
@@ -819,7 +821,11 @@ impl Workspace {
                 .mr(px(give))
                 .text_color(if heading { Theme::sidebar_section() } else if drop_target || selected { Theme::sidebar_text_on() } else { Theme::sidebar_text() })
                 .when(heading, |d| d.font_weight(FontWeight::SEMIBOLD))
-                .child(ui_text(display_title(&e.title)))
+                // 在文件夹内置顶 (#735): a small pin after the name, in the tree (置顶's own list has none)
+                .when(key == "doc" && e.meta.folder_pinned, |d| d.flex().items_center().gap(px(4.))
+                    .child(div().min_w_0().overflow_hidden().text_ellipsis().child(ui_text(display_title(&e.title))))
+                    .child(icon("pin", 12., Theme::icon_muted()).flex_none()))
+                .when(!(key == "doc" && e.meta.folder_pinned), |d| d.child(ui_text(display_title(&e.title))))
                 .into_any_element(),
         };
         // A group heading stands out to the left of its rows (Codex's Projects): its name starts
@@ -913,9 +919,12 @@ impl Workspace {
                     .map(|d| match &e.icon {
                     _ if folder => {
                         let s = if key == "doc" { self.folder_drag.pop(&e.id) } else { 1. };
-                        d.child(div().absolute().inset_0().flex().items_center().justify_center().opacity(1. - chevron)
-                            .child(icon(if drop_target { "folder-input" } else { "folder" }, ROW_ICON, Theme::icon())
-                                .with_transformation(Transformation::scale(size(s, s)))))
+                        // Open, the open folder's icon, crossfading with the closed one as it opens and closes (#750).
+                        let o = if drop_target || !toggle { 0. } else if key == "doc" { self.folder_drag.open_icon(&e.id, open) } else if open { 1. } else { 0. };
+                        let face = |name: &'static str, a: f32| div().absolute().inset_0().flex().items_center().justify_center().opacity((1. - chevron) * a)
+                            .child(icon(name, ROW_ICON, Theme::icon()).with_transformation(Transformation::scale(size(s, s))));
+                        d.when(o < 0.995, |d| d.child(face(if drop_target { "folder-input" } else { "folder" }, 1. - o)))
+                            .when(o > 0.005, |d| d.child(face("folder-open", o)))
                         .when(chevron > 0.005, |d| d.child(div().absolute().inset_0().flex().items_center().justify_center().opacity(chevron)
                             .child(icon("disclosure", ROW_ICON, Theme::icon())
                                 .with_transformation(Transformation::rotate(radians(if open { std::f32::consts::FRAC_PI_2 } else { 0. }))))))
@@ -969,6 +978,9 @@ impl Workspace {
         // iOS offers no 新建子文档: child pages are kept low-key, for Feishu's documents (#357)
         let child = !m.batch && !cfg!(mobile) && self.takes_children(&m.id);
         let Some((pinned, kind, markdown, html)) = self.entries.iter().find(|e| e.id == doc).map(|e| (e.meta.pinned, e.meta.kind, e.meta.markdown, e.meta.html())) else { return vec![] };
+        // 在文件夹内置顶 is the row's own (a folder with a 正文 pins the folder)
+        let (in_folder, folder_pinned) = self.entries.iter().find(|e| e.id == m.id).map_or((false, false), |e| (e.meta.parent.is_some(), e.meta.folder_pinned));
+        let folder_pin = m.id.clone();
         // 转换为 Markdown / 转换为 Quiet 文档: documents only, not a 画板, a 数据表, a folder's 正文 or an HTML page.
         let convertible = !m.batch && kind.is_doc() && !html && doc == m.id;
         let item = |id: &'static str, ic: &'static str, label: &'static str| MenuItem::new(id).icon(ic).label(crate::settings::label(label));
@@ -1072,6 +1084,12 @@ impl Workspace {
                     .on_hover(set_sub(false))
                     .on_click(cx.listener(move |w, _, _, cx| w.toggle_pin(&pin, cx))),
             )
+            // #735: first in its own folder, apart from 置顶 (which lists it above every folder)
+            .when(!m.batch && in_folder, |d| d.child(
+                item("rm-folder-pin", if folder_pinned { "pin-off" } else { "pin" }, if folder_pinned { crate::settings::tr("取消在文件夹内置顶", "Unpin in Folder") } else { crate::settings::tr("在文件夹内置顶", "Pin in Folder") })
+                    .on_hover(set_sub(false))
+                    .on_click(cx.listener(move |w, _, _, cx| w.toggle_folder_pin(&folder_pin, cx))),
+            ))
             .child(divider())
             .child(
                 item("rm-download", "export", crate::settings::text("下载"))
@@ -1119,7 +1137,8 @@ impl Workspace {
             record.set(None);
             // Level the submenu's first item with 下载: only 新建子文档 comes before it
             // (转换为 Markdown is after it).
-            let top = row_sub_top(menu_top + usize::from(child) as f32 * ROW_ITEM);
+            // 在文件夹内置顶 (#735) comes before it too; `SUB_RISE` above 下载's row (its menu's rows start `PAD` in)
+            let top = row_sub_top(menu_top + (usize::from(child) + usize::from(in_folder)) as f32 * ROW_ITEM) + crate::design::menu::PAD - crate::design::menu::SUB_RISE;
             let menu_w = ROW_MENU_W;
             let left = match corner {
                 Anchor::TopRight | Anchor::BottomRight => origin.x - px(menu_w),
@@ -1127,8 +1146,8 @@ impl Workspace {
             };
             out.push(
                 deferred(
-                    // on the right, 4 off the menu; on its left when the right has no room
-                    crate::design::beside(Bounds::new(point(left, px(top)), size(px(menu_w), px(0.))), 4., false).child(
+                    // on the right, off 下载's edge (`SUB_GAP`); on its left when the right has no room
+                    crate::design::beside(Bounds::new(point(left, px(top)), size(px(menu_w), px(0.))), crate::design::menu::SUB_GAP, false).child(
                         Popover::new("rm-download-menu")
                             .menu()
                             .submenu()

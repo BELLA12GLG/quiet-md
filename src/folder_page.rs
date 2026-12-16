@@ -470,7 +470,7 @@ pub(crate) enum SortDir { Asc, Desc }
 impl SortDir {
     fn key(self) -> &'static str { match self { Self::Asc => "asc", Self::Desc => "desc" } }
     fn of(key: &str) -> Self { if key == "asc" { Self::Asc } else { Self::Desc } }
-    fn flip(self) -> Self { match self { Self::Asc => Self::Desc, Self::Desc => Self::Asc } }
+    pub(crate) fn flip(self) -> Self { match self { Self::Asc => Self::Desc, Self::Desc => Self::Asc } }
     fn label(self) -> &'static str { crate::settings::tr(if self == Self::Asc { "升序" } else { "降序" }, if self == Self::Asc { "Ascending" } else { "Descending" }) }
 }
 
@@ -494,7 +494,7 @@ impl PageSort {
         }
     }
     /// The direction a column sorts by the first time it is picked.
-    fn default_dir(self) -> SortDir { if matches!(self, Self::Title | Self::Kind) { SortDir::Asc } else { SortDir::Desc } }
+    pub(crate) fn default_dir(self) -> SortDir { if matches!(self, Self::Title | Self::Kind) { SortDir::Asc } else { SortDir::Desc } }
     /// 手动排序 has no direction; the others do.
     fn directional(self) -> bool { self != Self::Manual }
     /// A folder's own sort as saved (`Settings::folder_sorts`): `None` for a key this
@@ -759,6 +759,9 @@ pub(crate) struct Order {
 
 impl Order {
     pub(crate) fn cmp(&self, a: &Entry, b: &Entry) -> std::cmp::Ordering {
+        // 在文件夹内置顶 (#735): first in their folder whatever the order, in it among themselves.
+        let pin = b.meta.folder_pinned.cmp(&a.meta.folder_pinned);
+        if pin != std::cmp::Ordering::Equal { return pin }
         // 手动排序: every row keeps the hand order on disk, top-level folders' rows included
         // (`folders.json`'s order, which a drag rewrites).
         if self.field == PageSort::Manual {
@@ -977,9 +980,7 @@ impl Workspace {
         self.save_page_view();
         self.folder_page.folder_grid_scroll.scroll_to_item(0, ScrollStrategy::Top);
         self.folder_page.folder_list_scroll.scroll_to_item(0, ScrollStrategy::Top);
-        self.folder_page.view_menu = false;
-        self.folder_page.sort_sub = false;
-        self.row_menu = None;
+        // a radio row: the menu stays (Base UI's `closeOnClick` off), the order shows behind it
         cx.notify();
     }
 
@@ -1026,7 +1027,7 @@ impl Workspace {
         // back that runs off its edge, not one that stops in the safe area)
         use crate::design::menu::{PAD, ROW_H, SEP_H};
         let h = 2. * PAD + if own.is_some() { 8. * ROW_H + 2. * SEP_H } else { 6. * ROW_H + SEP_H };
-        let top = row.top() - pad;
+        let top = row.top() - px(crate::design::menu::SUB_RISE);
         let top = top - px((h - crate::design::room(point(row.left(), top), Anchor::TopLeft)).max(0.));
         let span = Bounds::new(point(row.left() - pad, top), size(row.size.width + pad * 2., px(0.)));
         let follow = folder.to_string();
@@ -1053,7 +1054,7 @@ impl Workspace {
                     .on_click(cx.listener(move |w, _, _, cx| w.set_folder_sort(&f, Some(SortSpec { field: spec.field, dir }), cx))));
             }
         }
-        Some(deferred(crate::design::beside(span, 4., false).child(sub)).with_priority(2).into_any_element())
+        Some(deferred(crate::design::beside(span, crate::design::menu::SUB_GAP, false).child(sub)).with_priority(2).into_any_element())
     }
 
     /// A phone: `folder`'s own sort, in a sheet. Under 手动排序 no folder has one, which it says.
@@ -1408,7 +1409,7 @@ impl Workspace {
                     .when(check.is_none(), |d| d.on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
-                            w.row_menu = Some(RowMenu { id: id2.clone(), pos: ev.position, corner: Anchor::TopLeft, sub: false, batch: false, from: None });
+                            w.row_menu = Some(RowMenu { id: id2.clone(), pos: crate::design::menu::at_pointer(ev.position), corner: Anchor::TopLeft, sub: false, batch: false, from: None });
                             cx.notify();
                         }),
                     ))
@@ -1567,7 +1568,7 @@ impl Workspace {
                     .when(check.is_none(), |d| d.on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
-                            w.row_menu = Some(RowMenu { id: id2.clone(), pos: ev.position, corner: Anchor::TopLeft, sub: false, batch: false, from: None });
+                            w.row_menu = Some(RowMenu { id: id2.clone(), pos: crate::design::menu::at_pointer(ev.position), corner: Anchor::TopLeft, sub: false, batch: false, from: None });
                             cx.notify();
                         }),
                     ))

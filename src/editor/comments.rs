@@ -999,7 +999,7 @@ impl Editor {
                 cx.stop_propagation();
                 e.cm.reacting = None;
                 e.cm.menu = Some((rid.clone(), None));
-                e.cm.menu_at = Some(ev.position);
+                e.cm.menu_at = Some(crate::design::menu::at_pointer(ev.position));
                 cx.notify()
             }))
             .on_hover(cx.listener(move |e, on: &bool, _, cx| {
@@ -1051,7 +1051,7 @@ impl Editor {
     fn thread_menu(&self, thread: &str, cx: &mut Context<Self>) -> AnyElement {
         let t = thread.to_string();
         let first = self.core.doc.comments.iter().find(|x| x.id == t).and_then(|x| x.replies.first()).map(|r| r.id.clone());
-        let mut p = Popover::new("cm-thread-menu").menu().w(px(crate::design::menu_w::SM))
+        let mut p = Popover::new("cm-thread-menu").menu().w(px(crate::design::menu_w::SM)).modal(super::view::on_editor(cx, |e, cx| { if e.cm.menu.take().is_some() { e.cm.menu_at = None; cx.notify() } }))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .on_mouse_down_out(cx.listener(|e, _, _, cx| { if e.cm.menu.take().is_some() { e.cm.menu_at = None; cx.notify() } }));
@@ -1259,7 +1259,7 @@ impl Editor {
     /// A reply's 更多: 编辑, 删除 (the first reply's 删除 takes the whole thread, as 飞书's does, without asking).
     fn card_menu(&self, thread: &str, reply: &str, cx: &mut Context<Self>) -> AnyElement {
         let (t, r) = (thread.to_string(), reply.to_string());
-        let mut p = Popover::new("cm-menu").menu().w(px(crate::design::menu_w::SM))
+        let mut p = Popover::new("cm-menu").menu().w(px(crate::design::menu_w::SM)).modal(super::view::on_editor(cx, |e, cx| { if e.cm.menu.take().is_some() { cx.notify() } }))
             .on_mouse_down_out(cx.listener(|e, _, _, cx| { if e.cm.menu.take().is_some() { cx.notify() } }));
         let words = self.core.doc.comments.iter().find(|x| x.id == t).and_then(|x| x.replies.iter().find(|y| y.id == r)).map(|y| Self::shown_text(&y.text).0).unwrap_or_default();
         p = p.child(MenuItem::new("cm-copy").label(tr("复制", "Copy")).on_click(cx.listener(move |e, _, _, cx| {

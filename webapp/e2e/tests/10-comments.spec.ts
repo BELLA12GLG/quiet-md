@@ -67,6 +67,8 @@ test.describe('评论 (CM)', () => {
     await page.locator('.qb-comments-card').first().click();
     const replyInput = page.locator('textarea[placeholder*="回复"], input[placeholder*="回复"]').first();
     await expect(replyInput).toBeVisible();
+    // 点卡片只显示回复框，不抢光标（用户 12-16 定，同飞书）；点进框里才聚焦
+    await expect(replyInput).not.toBeFocused();
     await replyInput.fill('收到，已修改');
     await page.getByRole('button', { name: /发送|回复/ }).last().click();
     await expect(page.locator('body')).toContainText('收到，已修改');
