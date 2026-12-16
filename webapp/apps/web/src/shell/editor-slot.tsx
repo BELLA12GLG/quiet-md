@@ -24,7 +24,7 @@ function once(engine: Engine | null) {
   installLater(slots);
 }
 
-export function EditorSlot({ session, path, dark, look, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands }: EditorSlotProps) {
+export function EditorSlot({ session, path, dark, look, reading = false, onChange, rev, remote, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands }: EditorSlotProps) {
   const c = useCtx();
   once(c.engine ?? c.docs.engineNow);
   const s = c.store;
@@ -49,6 +49,9 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
     // 显示引用列表 (the page's meta): the list's × asks to hide it
     refsHidden,
     hideRefs: () => askRefs(c, path, false),
+    // 阅读模式 (docmenu.rs Item::Read, ⌃⌥V / ⌃⌥E): this window's for this page; E in it goes back (modes.rs)
+    readOnly: reading,
+    leaveReading: () => s.setReading(path, false),
     // 斜杠 › 数据库: a blank table in the library's assets (view.rs new_table_file); without it the menu leaves 数据库 out
     ...(c.backend.newTableAsset ? { newDataTable: () => c.backend.newTableAsset!(path) } : {}),
     openDocAt: (id, block) => s.open({ t: "doc", path: id.includes("#") ? id : `${root}#${id}`, block: String(block) }),
@@ -101,7 +104,7 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
       const w = (cur.current.engine ?? cur.current.docs.engineNow) as (Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } }) | null;
       return w?.wasm ? w.wasm.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;
     },
-  }), [s, path, root, s.prefs.name, typingKey, docKey, s.prefs.outline, pinned, md, refsHidden, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands]);
+  }), [s, path, root, s.prefs.name, typingKey, docKey, s.prefs.outline, pinned, md, refsHidden, reading, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands]);
   const lang = getLang() === "zh" ? "zh-CN" : getLang();
   // The same element while nothing it shows changed: the shell renders afresh on every store change
   // (a title typed changes the store on each key), and a render of the editor from above writes its

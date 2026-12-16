@@ -6,6 +6,8 @@ import type { Docs } from "./docs";
 import type { ShellBackend } from "./backend";
 
 export interface ShellUi {
+  /** 快捷键 (⌘/, docmenu.rs): the drawer of them. */
+  shortcuts(open: boolean): void;
   /** 搜索 (⌘J) and 快速打开. */
   search(open: boolean, query?: string): void;
   /** A phone's drawer. */
@@ -45,7 +47,7 @@ export interface ShellCtx {
 
 export interface FileViewProps { path: string; kind: "board" | "table"; dark: boolean }
 
-export interface EditorSlotProps { session: import("@quiet/core").DocSession; path: string; dark: boolean; look: import("./prefs").DocLook; onChange(c: import("@quiet/core").Change): void; rev: number;
+export interface EditorSlotProps { session: import("@quiet/core").DocSession; path: string; dark: boolean; look: import("./prefs").DocLook; reading?: boolean; onChange(c: import("@quiet/core").Change): void; rev: number;
   /** A phone's 目录 drawer, opened from the top bar; whether the page has one (the button shows then). */
   outlineOpen?: boolean; onOutlineOpen?(open: boolean): void; onOutlineAvailable?(has: boolean): void;
   /** The page's commands (EditorHooks.onCommands), for the 「…」 menu's 全文评论 and 历史评论. */

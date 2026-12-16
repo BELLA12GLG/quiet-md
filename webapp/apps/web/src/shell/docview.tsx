@@ -8,6 +8,9 @@ import { t, useT } from "@quiet/ui/i18n";
 import { Spinner, cn } from "@quiet/ui";
 import type { Path } from "@quiet/backend";
 import { useCtx } from "./ctx";
+import { SHORTCUTS, keysOf, type Action } from "./keys";
+
+const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 import { useShell } from "./store";
 import { Act, ActMenu, TopBar, crumbsFor } from "./topbar";
 import { createRows, type MenuRow } from "./menus";
@@ -98,15 +101,26 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
   // the route's ?block= (反向引用's line, a search hit, an image in 图片和附件): there once the editor is up
   useEffect(() => { if (cmds && block) cmds.reveal(/^\d+$/.test(block) ? Number(block) : block); }, [cmds, block]);
   useEffect(() => { setOutlineOpen(false); }, [path]);
-  const width = s.prefs.pageWidth;
+  // 页面设置's width is this window's (docmenu.rs set_page_width), else 设置 › 默认页宽
+  const width = s.view.width ?? s.prefs.pageWidth;
+  const reading = s.reading(path);
+  const keyOf = (id: Action) => { const sc = SHORTCUTS().flatMap((g) => g.rows).find((r) => r.id === id); return sc ? keysOf(s.prefs, sc).join(" ") : undefined; };
   const rows: MenuRow[] = [
+    // 页面设置 ›: the width for this window, 全文首行缩进 (the editor's)
     { label: t("页面设置", "Page Setup"), icon: "page-width", sub: [
-      ...(["standard", "wide", "full"] as const).map((w) => ({ label: { standard: t("标准", "Standard"), wide: t("较宽", "Wide"), full: t("全宽", "Full Width") }[w], checked: width === w, run: () => s.setPrefs((p) => { p.pageWidth = w; }) })),
+      ...(["standard", "wide", "full"] as const).map((w) => ({ label: { standard: t("标准", "Standard"), wide: t("较宽", "Wide"), full: t("全宽", "Full Width") }[w], checked: width === w, run: () => s.setView((v) => { v.width = w; }) })),
+      ...(cmds?.indentAll ? ["sep" as const, { label: t("全文首行缩进", "Indent All Paragraphs"), icon: "indent-increase", run: () => cmds.indentAll!() }] : []),
     ] },
-    // 视图 › 显示引用列表 (docmenu.rs Item::Refs, a switch; asked either way)
-    ...(c.backend.setRefsHidden ? [{ label: t("视图", "View"), icon: "eye", sub: [
-      { label: t("显示引用列表", "Show References"), icon: "list", checked: !e?.refsHidden, run: () => askRefs(c, path, !!e?.refsHidden), testid: "dm-refs" },
-    ] }] : []),
+    // 视图 › (docmenu.rs sub_items, a document's): 阅读模式, 打字机模式, 段落聚焦, 专注模式; 显示引用列表, 标记阅读位置
+    { label: t("视图", "View"), icon: "eye", sub: [
+      { label: t("阅读模式", "Reading Mode"), icon: "eye-open", checked: reading, shortcut: keyOf("read"), run: () => s.setReading(path, !reading), testid: "dm-read" },
+      { label: t("打字机模式", "Typewriter Mode"), icon: "valign-middle", checked: s.prefs.typewriter, shortcut: mac ? "⌘ ⌃ T" : "Alt Shift T", run: () => s.setPrefs((p) => { p.typewriter = !p.typewriter; }), testid: "dm-typewriter" },
+      { label: t("段落聚焦", "Paragraph Focus"), icon: "pen-line", checked: s.prefs.paraFocus, shortcut: mac ? "⌘ ⇧ F" : "Ctrl Shift F", run: () => s.setPrefs((p) => { p.paraFocus = !p.paraFocus; }), testid: "dm-paragraph-focus" },
+      ...(!c.ui.narrow ? [{ label: s.view.focus ? t("退出专注模式", "Exit Focus Mode") : t("进入专注模式", "Enter Focus Mode"), icon: "expand", shortcut: keyOf("focus"), run: () => s.setView((v) => { v.focus = !v.focus; }), testid: "dm-focus-toggle" }] : []),
+      ...(c.backend.setRefsHidden || cmds?.markPlace ? ["sep" as const] : []),
+      ...(c.backend.setRefsHidden ? [{ label: t("显示引用列表", "Show References"), icon: "list", checked: !e?.refsHidden, run: () => askRefs(c, path, !!e?.refsHidden), testid: "dm-refs" }] : []),
+      ...(cmds?.markPlace ? [{ label: t("标记阅读位置", "Mark Place"), icon: "pin", run: () => cmds.markPlace!(), testid: "dm-mark" }] : []),
+    ] },
     // 查找和替换 (docmenu.rs Find, after 页面设置 / 视图): the page's own box, as ⌘⇧H
     ...(cmds ? [{ label: t("查找和替换", "Find and Replace"), icon: "text-search", shortcut: "⌘ ⇧ H", run: () => cmds.find(true) }] : []),
     "sep",
@@ -139,6 +153,9 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
     { label: t("历史评论", "Comment history"), icon: "comment", run: () => cmds ? cmds.commentHistory() : s.open({ t: "comments", root: s.root(path)?.path ?? path }) },
     "sep",
     { label: t("删除", "Delete"), icon: "bin", destructive: true, run: () => askDelete(c, [path]) },
+    // in no other menu: here, with its key (docmenu.rs Item::Shortcuts)
+    // (not on a phone: no keyboard, no room for the drawer)
+    ...(!c.ui.narrow ? ["sep" as const, { label: t("快捷键", "Shortcuts"), icon: "keyboard", shortcut: keyOf("shortcuts"), run: () => c.ui.shortcuts(true), testid: "dm-shortcuts" }] : []),
   ];
   const actions = <>
     {c.ui.narrow && hasOutline && <Act icon="catalogue-list" label={t("目录", "Outline")} onClick={() => setOutlineOpen((o) => !o)} selected={outlineOpen} testid="open-outline" />}
@@ -151,10 +168,10 @@ function PageView({ path, block, paneFirst, paneId }: { path: Path; block?: stri
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="doc-view" data-path={path}>
       <TopBar crumbs={crumbsFor(c, path)} actions={actions} paneFirst={paneFirst} />
-      <div className={cn("q-scroll relative min-h-0 flex-1 overflow-y-auto", `q-width-${width}`)} data-testid="doc-scroll">
+      <div className={cn("q-scroll relative min-h-0 flex-1 overflow-y-auto", `q-width-${width}`, reading && "q-reading")} data-testid="doc-scroll">
         {err ? <div className="p-10 text-[14px] text-[var(--q-text-caption)]">{t("无法打开这篇文档", "Couldn't open this document")}: {err}</div>
           : !doc ? <div className="flex h-40 items-center justify-center"><Spinner /></div>
-          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} rev={rev} onChange={edited} remote={remote}
+          : Editor ? <Editor key={`${path}:${doc.rev}`} session={doc.session} path={path} dark={dark} look={s.prefs.docLook} reading={reading} rev={rev} onChange={edited} remote={remote}
               outlineOpen={outlineOpen} onOutlineOpen={setOutlineOpen} onOutlineAvailable={setHasOutline} onCommands={onCommands} />
           : <ThumbBlockView session={doc.session} path={path} />}
       </div>

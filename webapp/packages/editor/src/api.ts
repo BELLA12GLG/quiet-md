@@ -5,6 +5,8 @@ import type { EditorStore } from "./store";
 import type { OutlineHooks } from "./outline";
 
 export interface EditorApi extends EditorHooks {
+  /** readOnly on the editable page: 阅读模式, which keeps the comments (a page only shown doesn't). */
+  readonly reading?: boolean;
   readonly store: EditorStore;
   readonly session: DocSession;
   readonly backend: Backend | null;
@@ -105,10 +107,9 @@ export interface EditorHooks extends OutlineHooks {
   readonly user?: string;
   focusComment?(id: string | null): void;
   readonly readOnly?: boolean;
-  /** 阅读模式 (modes.rs, the page's meta.reading): read, not typed into; ⌃⌥V / ⌃⌥E and E switch it, through
-   *  `setReading` (the shell keeps it, with the toast's 已切换为阅读模式 the editor shows). */
-  readonly reading?: boolean;
-  setReading?(on: boolean): void;
+  /** 阅读模式 is `readOnly` in the editable page (the shell's, ⌃⌥V / ⌃⌥E, meta.reading): read, selected, copied
+   *  and commented, not typed into. Its E (modes.rs STANDARD 阅读模式切回编辑): the shell turns it off for this page. */
+  leaveReading?(): void;
   toast?(message: string, kind?: "success" | "error" | "info", action?: { label: string; run(): void }, description?: string): void;
   /** The page is a Markdown file: what Markdown can't keep isn't offered (menus.rs markdown_ok) — colours,
    *  alignment, 高亮块, objects without a Markdown form. */
@@ -182,4 +183,8 @@ export interface EditorCommands {
   /** Scroll to a block and put the caret there: a number is its place in the page (for_each_block order, as
    *  反向引用's lines and search hits give it), a string its id. The shell calls it for a route's `?block=`. */
   reveal(block: number | string): void;
+  /** 页面设置 › 全文首行缩进 (docmenu.rs IndentAll, the editor's indent_all_paragraphs). */
+  indentAll?(): void;
+  /** 视图 › 标记阅读位置 (editor::place mark_place): the page's own button goes back to it. */
+  markPlace?(): void;
 }

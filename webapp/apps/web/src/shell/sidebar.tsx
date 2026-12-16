@@ -346,8 +346,17 @@ function Footer() {
   const sync = c.store.sync;
   // a browser that can't keep anything here (no OPFS: some private windows): said once, where it stays in
   // sight without covering a page; signing in keeps the edits in the cloud instead
+  // Backend.persistent says it (the sync worker's own probe, a write handle where it keeps the files); until
+  // it has, and where the backend doesn't say, the page's own probe (canKeep)
   const [memory, setMemory] = useState(false);
-  useEffect(() => { let live = true; void canKeep().then((ok) => live && setMemory(!ok)); return () => { live = false; }; }, []);
+  useEffect(() => {
+    let live = true;
+    const b = c.backend as typeof c.backend & { onState?(cb: (s: { persistent?: boolean }) => void): () => void };
+    const off = b.onState?.((st) => { if (live && typeof st.persistent === "boolean") setMemory(!st.persistent); });
+    if (typeof c.backend.persistent === "boolean") setMemory(!c.backend.persistent);
+    else void canKeep().then((ok) => { if (live && typeof c.backend.persistent !== "boolean") setMemory(!ok); });
+    return () => { live = false; off?.(); };
+  }, [c.backend]);
   return (
     <div className="flex flex-none flex-col gap-px px-[14px] pt-1.5 pb-2.5">
       {memory && !sync.signedIn && <Notice className="mb-2 bg-background px-3 py-2.5 text-[length:var(--ui-font)]" data-testid="memory-only"

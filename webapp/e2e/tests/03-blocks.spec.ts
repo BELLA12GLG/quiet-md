@@ -617,13 +617,14 @@ test.describe('编辑器各类 block (BK)', () => {
     await page.waitForTimeout(300);
   });
 
-  test('BK-048 页面宽度切换（标准 / 宽幅 / 全宽）与首行缩进', async ({ page }) => {
+  // docmenu.rs set_page_width's cards: 标准 / 较宽 / 全宽, for this window
+  test('BK-048 页面宽度切换（标准 / 较宽 / 全宽）与首行缩进', async ({ page }) => {
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
     await openDocMore(page);
-    await page.getByRole('menuitem', { name: /页面设置/ }).first().hover();
+    await page.getByRole('menuitem', { name: /页面设置/ }).first().click();
     await page.waitForTimeout(300);
-    await page.getByRole('menuitem', { name: /宽幅/ }).first().click();
+    await page.getByRole('menuitemcheckbox', { name: /较宽/ }).first().click();
     await page.waitForTimeout(300);
     await expect(page.locator('.q-width-wide').first()).toBeVisible();
   });
@@ -632,11 +633,14 @@ test.describe('编辑器各类 block (BK)', () => {
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
     await openDocMore(page);
-    await page.getByRole('menuitem', { name: /视图/ }).first().hover();
+    await page.getByRole('menuitem', { name: /视图/ }).first().click();
     await page.waitForTimeout(250);
-    await expect(page.getByRole('menuitem', { name: /专注模式/ }).first()).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: /打字机模式/ }).first()).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: /段落聚焦/ }).first()).toBeVisible();
+    // 专注模式 empties a window: not on a phone (focus.rs; the drawer and the bar are the phone's)
+    if (!isPhone(page)) await expect(page.getByRole('menuitem', { name: /专注模式/ }).first()).toBeVisible();
+    // switches (docmenu.rs .switch): checkbox rows
+    await expect(page.getByRole('menuitemcheckbox', { name: /阅读模式/ }).first()).toBeVisible();
+    await expect(page.getByRole('menuitemcheckbox', { name: /打字机模式/ }).first()).toBeVisible();
+    await expect(page.getByRole('menuitemcheckbox', { name: /段落聚焦/ }).first()).toBeVisible();
   });
 
   test('BK-050 文档信息弹窗（字数、字符数、创建/修改时间）', async ({ page }) => {
@@ -649,6 +653,8 @@ test.describe('编辑器各类 block (BK)', () => {
   });
 
   test('BK-051 快捷键速查面板（⌘/）打开与 Esc 关闭', async ({ page }) => {
+    // a phone has no keyboard and no room for the drawer: neither the key nor the menu's row there
+    test.skip(isPhone(page), '手机没有 ⌘/ 速查面板');
     await openApp(page);
     await openDoc(page, '欢迎使用 Quiet');
     await page.keyboard.press(`${MOD}+/`);

@@ -72,6 +72,8 @@ export class Docs {
     clearTimeout(this.timers.get(path));
     this.timers.set(path, setTimeout(() => void this.save(path), SAVE_AFTER) as unknown as number);
   }
+  /** The title line of a page with edits not yet saved: what the library's list can't know yet (store.refresh). */
+  pendingTitle(path: Path): string | null { const d = this.docs.get(path); return d && d.status !== "saved" ? this.titleOf(path) : null; }
   /** The title line as it is now (unsaved edits too). */
   titleOf(path: Path): string | null { const d = this.docs.get(path); return d ? d.session.title().map((x) => x.text).join("") : null; }
   /** `change`: what a view applied to the shared session (the others redraw those blocks); none: the
