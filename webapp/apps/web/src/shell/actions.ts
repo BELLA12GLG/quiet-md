@@ -7,6 +7,7 @@ import type { Engine } from "@quiet/core";
 import type { ShellCtx } from "./ctx";
 import type { ShellEntry } from "./backend";
 import { rootOf, toUrl, type Route } from "./routes";
+import { fileHistory, remember } from "./file-history";
 
 export type Make = "doc" | "md" | "table" | "board" | "folder";
 
@@ -22,6 +23,7 @@ export function untitled(kind: Make) {
 export async function make(c: ShellCtx, kind: Make, parent: Path, how: { newTab?: boolean } = {}) {
   try {
     const e = await c.backend.create(parent, untitled(kind), kind === "md" ? "md" : kind);
+    rememberMade(c, e.path, MADE[kind]);
     await c.store.refresh();
     if (parent !== rootOf(parent)) c.store.toggleExpanded(parent, true);
     if (kind === "folder") { c.ui.rename(e.path); return e; }
@@ -30,6 +32,43 @@ export async function make(c: ShellCtx, kind: Make, parent: Path, how: { newTab?
     if (kind === "doc" || kind === "md") focusNew();
     return e;
   } catch (err) { toast(t("无法新建", "Couldn't create it"), { description: String((err as Error).message ?? err) }, "error"); return null; }
+}
+
+/** The web's 新建文件夹 (⌘⇧O, the sidebar's button; local_folders.rs new_folder_dialog): named in the
+ *  confirmation, a top-level folder in the cloud when signed in, else kept in this browser. */
+export function askNewFolder(c: ShellCtx) {
+  c.ui.confirm({
+    title: t("新建文件夹", "New Folder"),
+    body: c.store.sync.signedIn ? t("文件夹在云端，登录这个账号的设备都会同步它。", "The folder is in the cloud; every device signed in to this account syncs it.")
+      : t("文件夹只保存在这个浏览器里。", "The folder is kept in this browser only."),
+    action: t("新建", "Create"),
+    field: { placeholder: t("文件夹名称", "Folder name") },
+    run: (_, text) => void newTopFolder(c, text.trim() || t("新建文件夹", "New Folder")),
+  });
+}
+async function newTopFolder(c: ShellCtx, name: string) {
+  try {
+    if (c.backend.newRoot) { await c.backend.newRoot(name); await c.store.refresh(); return; }
+    const r = c.store.roots[0];
+    if (!r) return;
+    const e = await c.backend.create(r.path, name, "folder");
+    rememberMade(c, e.path, MADE.folder);
+    await c.store.refresh();
+  } catch (err) { toast(t("无法新建", "Couldn't create it"), { description: String((err as Error).message ?? err) }, "error"); }
+}
+
+/** file_history.rs's words for a 新建 (folders.rs). */
+const MADE: Record<Make, [string, string]> = { doc: ["新建文档", "New document"], md: ["新建 Markdown", "New Markdown"], board: ["新建画板", "New board"], table: ["新建数据库", "New database"], folder: ["新建文件夹", "New folder"] };
+
+/** A 新建 undone: the new thing into the 回收站 (where 恢复 brings it back for 重做). */
+function rememberMade(c: ShellCtx, path: Path, [zh, en]: [string, string]) {
+  const restore = c.backend.restore;
+  if (!restore) return;
+  remember(c, {
+    label: t(zh, en),
+    undo: async () => { await c.docs.saveAll(); await c.backend.trash([path]); c.store.gone([path]); },
+    redo: async () => { await restore.call(c.backend, path); },
+  });
 }
 
 /** Once the new page's editor is up (it loads beside the shell), the caret into it: at its start, the title. */
@@ -70,24 +109,43 @@ export async function rename(c: ShellCtx, path: Path, title: string) {
   const e = c.store.entry(path);
   if (!e || title.trim() === "" || title === e.title) return;
   try {
-    // an open page's title lives in its session: changed there first, or its next save (and the
-    // sidebar following its title line) would put the old one back (SB-008)
-    await c.docs.setTitle(path, title.trim());
-    const to = await c.backend.rename(path, title.trim());
-    await c.store.refresh();
-    if (to !== path) c.store.renamed(path, to);
+    let at = await retitle(c, path, title.trim());
+    const was = e.title;
+    remember(c, { label: t("重命名", "Rename"), undo: async () => { at = await retitle(c, at, was); }, redo: async () => { at = await retitle(c, at, title.trim()); } });
   } catch (err) { toast(t("无法重命名", "Couldn't rename it"), { description: String((err as Error).message ?? err) }, "error"); }
 }
+async function retitle(c: ShellCtx, path: Path, title: string): Promise<Path> {
+  // an open page's title lives in its session: changed there first, or its next save (and the
+  // sidebar following its title line) would put the old one back (SB-008)
+  await c.docs.setTitle(path, title);
+  const to = await c.backend.rename(path, title);
+  await c.store.refresh();
+  if (to !== path) c.store.renamed(path, to);
+  return to;
+}
 
-export async function move(c: ShellCtx, paths: Path[], to: Path, before?: Path) {
+export async function move(c: ShellCtx, paths: Path[], to: Path, before?: Path, label: [string, string] = ["移动", "Move"]) {
   try {
     const parentNow = (p: Path) => c.store.entry(p)?.parent ?? rootOf(p);
-    const moving = paths.filter((p) => parentNow(p) !== to);
-    if (moving.length) await c.backend.move(moving, to, before);
-    c.store.place(paths, to, before);
-    await c.store.refresh();
-    if (to !== rootOf(to)) c.store.toggleExpanded(to, true);
+    // where each was: its folder and the one after it there (tree.rs remember_tree_move)
+    const was = paths.map((p) => { const parent = parentNow(p), sib = c.store.children(parent).map((x) => x.path); return { p, parent, before: sib[sib.indexOf(p) + 1] as Path | undefined }; });
+    await place(c, paths, to, before);
+    // within one top-level folder a page keeps its path; across them the host gives it another (not undone here)
+    if (paths.every((p) => rootOf(p) === rootOf(to)) && paths.some((p, i) => was[i]!.parent !== to || was[i]!.before !== before))
+      remember(c, {
+        label: t(label[0], label[1]),
+        undo: async () => { for (const w of [...was].reverse()) await place(c, [w.p], w.parent, w.before && !paths.includes(w.before) ? w.before : undefined); },
+        redo: async () => { await place(c, paths, to, before); },
+      });
   } catch (err) { toast(t("无法移动", "Couldn't move it"), { description: String((err as Error).message ?? err) }, "error"); }
+}
+async function place(c: ShellCtx, paths: Path[], to: Path, before?: Path) {
+  const parentNow = (p: Path) => c.store.entry(p)?.parent ?? rootOf(p);
+  const moving = paths.filter((p) => parentNow(p) !== to);
+  if (moving.length) await c.backend.move(moving, to, before);
+  c.store.place(paths, to, before);
+  await c.store.refresh();
+  if (to !== rootOf(to)) c.store.toggleExpanded(to, true);
 }
 
 export async function pin(c: ShellCtx, path: Path, on: boolean) { await c.backend.pin(path, on); await c.store.refresh(); }
@@ -109,7 +167,13 @@ export async function del(c: ShellCtx, paths: Path[]) {
   await c.backend.trash(paths);
   c.store.gone(paths);
   await c.store.refresh();
-  const undo = c.backend.restore ? { label: t("撤销", "Undo"), onClick: async () => { for (const p of paths) await c.backend.restore!(p); await c.store.refresh(); } } : undefined;
+  const restore = c.backend.restore;
+  const step = restore && { label: t("删除", "Delete"),
+    undo: async () => { for (const p of paths) await restore.call(c.backend, p); },
+    redo: async () => { await c.docs.saveAll(); await c.backend.trash(paths); c.store.gone(paths); } };
+  if (step) remember(c, step);
+  // the toast's 撤销 is ⌘Z's for this step (while it is the newest)
+  const undo = step ? { label: t("撤销", "Undo"), onClick: () => void fileHistory(c, false, step) } : undefined;
   toast(t("已移到回收站", "Moved to the trash"), { action: undo }, "success");
 }
 

@@ -11,6 +11,16 @@ export function docStep(pref: string): number { return pref === "small" ? -1 : p
 export function customSize(pref: string): number | null { const n = Number(pref.trim()); return pref.trim() && Number.isFinite(n) && n >= 12 && n <= 28 ? Math.round(n) : null }
 /** themes::doc_size_pt */
 export function docSize(pref: string, body: number): number { return customSize(pref) ?? body + docStep(pref) }
+/** 放大 / 缩小 / 实际大小 (zoom.rs zoom_text): 正文字号's next stop up or down (`up` null: the theme's own)
+ *  for a page in `look`, as the pref keeps it (themes::doc_zoom_step, doc_pref_for), and the percent shown. */
+export function docZoom(pref: string, look: string, up: boolean | null): { pref: string; pct: number } {
+  const body = themeType(look).body, pt = docSize(pref, body);
+  const stops = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 26, 28];
+  if (body >= 12 && body <= 28 && !stops.includes(body)) { stops.push(body); stops.sort((a, b) => a - b); }
+  const next = up === null ? body : up ? stops.find((s) => s > pt + 0.01) ?? Math.max(pt, 28) : [...stops].reverse().find((s) => s < pt - 0.01) ?? Math.min(pt, 12);
+  const preset = ["small", "", "large", "xlarge"].find((n) => docSize(n, body) === next);
+  return { pref: preset ?? String(next), pct: Math.round(next / body * 100) };
+}
 /** themes::line_factor: compact 1.4, loose 1.85, or a multiple 1.2–2.5 to a tenth; null the theme's. */
 export function lineFactor(pref: string): number | null {
   const p = pref.trim();

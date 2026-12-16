@@ -15,28 +15,34 @@ import { counts, diff, lines, textOf, type Op } from "./text";
 import { rootOf } from "./routes";
 import { when } from "./search";
 
-/** `noAsk`: a 「不再提示」 box under the text (trash.rs: 隐藏引用列表), its state given to `run`. */
-export interface Confirm { title: string; body?: string; action: string; destructive?: boolean; noAsk?: boolean; run(noAsk: boolean): void }
+/** `noAsk`: a 「不再提示」 box under the text (trash.rs: 隐藏引用列表), its state given to `run`. `field`: a
+ *  text field under it (the web's 新建文件夹: 文件夹名称), its text given to `run`; ↩ in it is the action. */
+export interface Confirm { title: string; body?: string; action: string; destructive?: boolean; noAsk?: boolean; field?: { placeholder: string; value?: string }; run(noAsk: boolean, text: string): void }
 
 export function ConfirmDialog({ ask, close }: { ask: Confirm | null; close(): void }) {
   const [noAsk, setNoAsk] = useState(false);
-  useEffect(() => { setNoAsk(false); }, [ask]);
+  const [text, setText] = useState("");
+  useEffect(() => { setNoAsk(false); setText(ask?.field?.value ?? ""); }, [ask]);
   // ↩ answers with the button that has the focus (trash.rs `autofocus`): the action, unless it deletes or
-  // empties, where 取消 has it (Radix's AlertDialog focuses Cancel), so a stray ↩ never throws anything away
-  const ok = useRef<HTMLButtonElement>(null), cancel = useRef<HTMLButtonElement>(null);
+  // empties, where 取消 has it (Radix's AlertDialog focuses Cancel), so a stray ↩ never throws anything away;
+  // a dialog with a field gives the field the focus, and ↩ there is the action
+  const okBtn = useRef<HTMLButtonElement>(null), cancel = useRef<HTMLButtonElement>(null), input = useRef<HTMLInputElement>(null);
+  const ok = () => { ask?.run(noAsk, text); close(); };
   return (
     <AlertDialog open={!!ask} onOpenChange={(v) => !v && close()}>
-      <AlertDialogContent data-testid="confirm" initialFocus={ask?.destructive ? cancel : ok}>
+      <AlertDialogContent data-testid="confirm" initialFocus={ask?.field ? input : ask?.destructive ? cancel : okBtn}>
         <AlertDialogHeader>
           <AlertDialogTitle>{ask?.title}</AlertDialogTitle>
           {ask?.body && <AlertDialogDescription>{ask.body}</AlertDialogDescription>}
         </AlertDialogHeader>
+        {ask?.field && <Input ref={input} autoFocus value={text} placeholder={ask.field.placeholder} aria-label={ask.field.placeholder} data-testid="confirm-field"
+          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); ok(); } }} />}
         <AlertDialogFooter>
           {ask?.noAsk !== undefined && <label className="mr-auto flex items-center gap-1.5 text-sm text-foreground">
             <Checkbox checked={noAsk} onCheckedChange={(v) => setNoAsk(!!v)} data-testid="confirm-no-ask" />{t("不再提示", "Don't ask again")}
           </label>}
           <AlertDialogCancel ref={cancel} data-testid="confirm-cancel">{t("取消", "Cancel")}</AlertDialogCancel>
-          <AlertDialogAction ref={ok} variant={ask?.destructive ? "destructive" : "primary"} data-testid="confirm-ok" onClick={() => { ask?.run(noAsk); close(); }}>{ask?.action}</AlertDialogAction>
+          <AlertDialogAction ref={okBtn} variant={ask?.destructive ? "destructive" : "primary"} data-testid="confirm-ok" onClick={ok}>{ask?.action}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

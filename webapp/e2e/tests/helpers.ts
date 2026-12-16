@@ -99,9 +99,8 @@ export async function newBlankDoc(page: Page, title?: string): Promise<void> {
       }
     }
   } else {
-    // ⌥N isn't taken from a field (on a Mac it types ñ, ã): out of the editor first
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await page.keyboard.press('Alt+n');
+    // ⌥⌘N (shortcuts.rs NEW_DOC on the web), from the page too
+    await page.keyboard.press(`${MOD}+Alt+KeyN`);
   }
   await page.waitForURL((u) => u.href !== before && u.pathname.startsWith('/d/'), { timeout: 15_000 }).catch(() => {});
   await page.locator('.q-root').first().waitFor({ state: 'visible', timeout: 15_000 });
@@ -168,7 +167,16 @@ export async function newFolder(page: Page, name: string): Promise<void> {
   if (isPhone(page)) {
     await page.getByTestId('root-heading').first().getByTestId('row-more').click();
     await page.getByRole('menuitem', { name: '新建文件夹' }).click();
-  } else await page.getByTestId('new-folder').click();
+  } else {
+    // the sidebar's 新建文件夹 (⌘⇧O) asks for the name (local_folders.rs new_folder_dialog)
+    await page.getByTestId('new-folder').click();
+    const named = page.getByTestId('confirm-field');
+    await expect(named).toBeVisible();
+    await named.fill(name);
+    await named.press('Enter');
+    await page.waitForTimeout(400);
+    return;
+  }
   const field = page.getByTestId('rename-field');
   await expect(field).toBeVisible();
   await field.fill(name);

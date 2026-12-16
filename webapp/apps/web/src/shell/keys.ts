@@ -1,5 +1,7 @@
-// The shell's shortcuts (设置 › 快捷键, the desktop's keymap): where a browser keeps a key for itself
-// (⌘N, ⌘T, ⌘W, ⌘⇧T, ⌘1…9) the web uses ⌥ in its place; ⌘J, ⌘[ ⌘], ⌘\ and ⌥⌘B are the desktop's.
+// The shell's shortcuts (设置 › 快捷键, the desktop's keymap as its web build binds it): 新建文档 ⌥⌘N where the
+// browser keeps ⌘N (shortcuts.rs NEW_DOC), ⌘\ beside ⌥⌘B for the sidebar (app.rs bind_keys), ⇧⌘D for dark
+// (the web is no macOS target), ⌃⇧↩ for 专注模式 (focus.rs KEY), ⌘= ⌘- ⌘0 the text's size (zoom.rs); the
+// splits have no key (the 窗口 menu's). The tabs' ⌥ keys are the web's own (tabs.rs binds none there).
 // A binding is written the desktop's way, "alt-cmd-b"; `match` reads a KeyboardEvent against it.
 import { t } from "@quiet/ui/i18n";
 import { EDITOR_SHORTCUTS } from "@quiet/editor";
@@ -7,23 +9,31 @@ import type { Prefs } from "./prefs";
 
 export type Action = "new" | "settings" | "sidebar" | "reveal" | "search" | "look" | "newTab" | "closeTab" | "reopen" | "nextTab" | "prevTab"
   | "back" | "forward" | "splitRight" | "splitDown" | "tab1" | "tabLast" | "fullWidth" | "copyMd" | "up"
-  | "shortcuts" | "read" | "edit" | "focus";
+  | "shortcuts" | "read" | "edit" | "focus" | "newFolder" | "zoomIn" | "zoomOut" | "zoomReset";
 
-export interface Shortcut { id: Action; label: string; keys: string }
+/** `also`: the action's other keys (⌘\ beside ⌥⌘B), not shown and not changed in 设置. */
+export interface Shortcut { id: Action; label: string; keys: string; also?: string[] }
 
-const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export const macKeys = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const mac = macKeys;
 
 export function SHORTCUTS(): { title: string; rows: Shortcut[] }[] {
   return [
     { title: t("应用与窗口", "App & Window"), rows: [
-      { id: "new", label: t("新建文档", "New Document"), keys: "alt-n" },
+      { id: "new", label: t("新建文档", "New Document"), keys: "alt-cmd-n" },
+      // local_folders.rs: the web's OpenFolder is 新建文件夹, named in a dialog
+      { id: "newFolder", label: t("新建文件夹", "New Folder"), keys: "shift-cmd-o" },
       { id: "settings", label: t("打开设置", "Open Settings"), keys: "cmd-," },
-      { id: "sidebar", label: t("展开 / 收起侧栏", "Show / Hide Sidebar"), keys: "alt-cmd-b" },
+      { id: "sidebar", label: t("展开 / 收起侧栏", "Show / Hide Sidebar"), keys: "alt-cmd-b", also: ["cmd-\\"] },
       { id: "reveal", label: t("在侧栏中显示", "Reveal in Sidebar"), keys: "shift-cmd-b" },
       { id: "search", label: t("搜索文档", "Search"), keys: "cmd-j" },
-      { id: "look", label: t("切换深色 / 浅色", "Toggle Dark / Light"), keys: "ctrl-cmd-d" },
+      { id: "look", label: t("切换深色 / 浅色", "Toggle Dark / Light"), keys: "shift-cmd-d" },
       // editor::CopyMarkdown (docmenu.rs 复制 › 复制为 Markdown)
       { id: "copyMd", label: t("复制为 Markdown", "Copy as Markdown"), keys: "shift-cmd-c" },
+      // zoom.rs: the note's text, not the page (⌘+ too)
+      { id: "zoomIn", label: t("放大", "Zoom In"), keys: "cmd-=", also: ["shift-cmd-="] },
+      { id: "zoomOut", label: t("缩小", "Zoom Out"), keys: "cmd--" },
+      { id: "zoomReset", label: t("实际大小", "Actual Size"), keys: "cmd-0" },
       // workspace::ToggleShortcuts (docmenu.rs 快捷键, the drawer of them)
       { id: "shortcuts", label: t("查看快捷键", "Show Shortcuts"), keys: "cmd-/" },
     ] },
@@ -31,8 +41,8 @@ export function SHORTCUTS(): { title: string; rows: Shortcut[] }[] {
     { title: t("文档", "Documents"), rows: [
       { id: "edit", label: t("编辑模式", "Edit Mode"), keys: "ctrl-alt-e" },
       { id: "read", label: t("阅读模式", "Reading Mode"), keys: "ctrl-alt-v" },
-      // focus.rs KEY: ⌘. on the Mac; Ctrl+. is Microsoft Pinyin's punctuation switch elsewhere
-      { id: "focus", label: t("进入 / 退出专注模式", "Enter / Exit Focus Mode"), keys: mac ? "cmd-." : "ctrl-shift-enter" },
+      // focus.rs KEY: the web is no macOS target, so ⌃⇧↩ in every browser (⌘. is the Mac app's)
+      { id: "focus", label: t("进入 / 退出专注模式", "Enter / Exit Focus Mode"), keys: "ctrl-shift-enter" },
     ] },
     { title: t("标签页与分屏", "Tabs & Splits"), rows: [
       { id: "newTab", label: t("新标签页", "New Tab"), keys: "alt-t" },
@@ -42,27 +52,26 @@ export function SHORTCUTS(): { title: string; rows: Shortcut[] }[] {
       { id: "prevTab", label: t("上一个标签页", "Previous Tab"), keys: "alt-cmd-left" },
       { id: "tab1", label: t("第 1–8 个标签页", "Tab 1–8"), keys: "alt-1" },
       { id: "tabLast", label: t("最后一个标签页", "Last Tab"), keys: "alt-9" },
-      { id: "back", label: t("后退", "Back"), keys: "cmd-[" },
-      { id: "forward", label: t("前进", "Forward"), keys: "cmd-]" },
+      // nav_history.rs: Alt+← / Alt+→ too off the Mac, as browsers and Explorer
+      { id: "back", label: t("后退", "Back"), keys: "cmd-[", also: mac ? undefined : ["alt-left"] },
+      { id: "forward", label: t("前进", "Forward"), keys: "cmd-]", also: mac ? undefined : ["alt-right"] },
       // nav_history.rs GoUp: a page's folder, a folder's own folder
       { id: "up", label: t("上层文件夹", "Enclosing Folder"), keys: mac ? "cmd-up" : "alt-up" },
-      { id: "splitRight", label: t("向右分屏", "Split Right"), keys: "cmd-\\" },
-      { id: "splitDown", label: t("向下分屏", "Split Down"), keys: "shift-cmd-\\" },
     ] },
   ];
 }
 
-const CAP: Record<string, string> = { cmd: mac ? "⌘" : "Ctrl", alt: mac ? "⌥" : "Alt", shift: mac ? "⇧" : "Shift", ctrl: mac ? "⌃" : "Ctrl", left: "←", right: "→", up: "↑", down: "↓", space: "Space", enter: mac ? "↩" : "Enter" };
+const CAP: Record<string, string> = { cmd: mac ? "⌘" : "Ctrl", alt: mac ? "⌥" : "Alt", shift: mac ? "⇧" : "Shift", ctrl: mac ? "⌃" : "Ctrl", left: "←", right: "→", up: "↑", down: "↓", space: "Space", enter: mac ? "↩\uFE0E" : "Enter" };
 
 /** A binding as key caps: "alt-cmd-b" → ["⌥", "⌘", "B"]. */
 export function caps(keys: string): string[] {
-  return keys.replace(/-$/, "-minus").split("-").map((k) => CAP[k] ?? (k === "minus" ? "-" : k.length === 1 ? k.toUpperCase() : k[0]!.toUpperCase() + k.slice(1)));
+  return keys.replace(/--$/, "-minus").replace(/^-$/, "minus").split("-").map((k) => CAP[k] ?? (k === "minus" ? "-" : k.length === 1 ? k.toUpperCase() : k[0]!.toUpperCase() + k.slice(1)));
 }
-export function keysOf(p: Prefs, s: Shortcut) { return caps(p.keys[s.id] ?? s.keys); }
+export function keysOf(p: Prefs, s: Shortcut) { const k = p.keys[s.id] ?? s.keys; return k ? caps(k) : []; }
 
 /** Whether `e` is `keys` (⌘ is Ctrl off a Mac). */
 export function match(e: KeyboardEvent, keys: string): boolean {
-  const parts = keys.split("-");
+  const parts = keys.replace(/--$/, "-minus").split("-");
   const key = parts.pop()!;
   const want = new Set(parts);
   const cmd = mac ? e.metaKey : e.ctrlKey;
@@ -71,7 +80,7 @@ export function match(e: KeyboardEvent, keys: string): boolean {
   if (mac && want.has("ctrl") !== e.ctrlKey) return false;
   const code = e.code;
   const name = /^Key[A-Z]$/.test(code) ? code.slice(3).toLowerCase() : /^Digit\d$/.test(code) ? code.slice(5)
-    : ({ Comma: ",", Period: ".", Enter: "enter", BracketLeft: "[", BracketRight: "]", Backslash: "\\", ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Space: "space", Slash: "/" } as Record<string, string>)[code];
+    : ({ Comma: ",", Period: ".", Enter: "enter", BracketLeft: "[", BracketRight: "]", Backslash: "\\", ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Space: "space", Slash: "/", Equal: "=", Minus: "minus" } as Record<string, string>)[code];
   return name === key;
 }
 
@@ -116,8 +125,8 @@ const EDITOR_EN: Record<string, string> = {
 
 /** Every group the 快捷键 page and drawer list, in shortcuts.rs's order: the shell's (each with its binding,
  *  `id` set) and then the page's own from the editor (fixed, `id` null). */
-export function allShortcuts(p: Prefs): { title: string; rows: { id: Action | null; label: string; caps: string[] }[] }[] {
-  const groups = SHORTCUTS().map((g) => ({ title: g.title, rows: g.rows.map((r) => ({ id: r.id as Action | null, label: r.label, caps: keysOf(p, r) })) }));
+export function allShortcuts(p: Prefs): { title: string; rows: { id: Action | null; label: string; caps: string[]; custom?: boolean }[] }[] {
+  const groups = SHORTCUTS().map((g) => ({ title: g.title, rows: g.rows.map((r) => ({ id: r.id as Action | null, label: r.label, caps: keysOf(p, r), custom: (p.keys[r.id] !== undefined) as boolean | undefined })) }));
   const GROUP_EN: Record<string, string> = { 文档: "Documents", 编辑: "Editing", 文字样式: "Text Styles", 段落与块: "Paragraphs & Blocks" };
   for (const e of EDITOR_SHORTCUTS) {
     const title = t(e.group, GROUP_EN[e.group] ?? e.group);
@@ -126,7 +135,43 @@ export function allShortcuts(p: Prefs): { title: string; rows: { id: Action | nu
     const label = t(e.label, EDITOR_EN[e.label] ?? e.label);
     // 复制为 Markdown is the shell's row too (with the user's keys)
     if (groups.some((x) => x.rows.some((r) => r.label === label))) continue;
-    g.rows.push({ id: null, label, caps: e.keys });
+    g.rows.push({ id: null, label, caps: e.keys, custom: false });
   }
   return groups;
+}
+
+// ---- 设置 › 快捷键 (shortcuts.rs change / record_shortcut): one stroke per action on the web
+
+/** While a row records, the window's shortcuts stand aside (shortcuts.rs start_recording clears the bindings). */
+export const recording = { on: false };
+
+/** `e` as a binding ("shift-cmd-k"; ⌘ is Ctrl off a Mac); null for a modifier alone. */
+export function strokeOf(e: KeyboardEvent): string | null {
+  const code = e.code;
+  const name = /^Key[A-Z]$/.test(code) ? code.slice(3).toLowerCase() : /^Digit\d$/.test(code) ? code.slice(5) : /^F\d{1,2}$/.test(code) ? code.toLowerCase()
+    : ({ Comma: ",", Period: ".", Enter: "enter", BracketLeft: "[", BracketRight: "]", Backslash: "\\", ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
+      Space: "space", Slash: "/", Equal: "=", Minus: "-", Semicolon: ";", Quote: "'", Backquote: "`", Tab: "tab", Backspace: "backspace", Delete: "delete", Home: "home", End: "end", PageUp: "pageup", PageDown: "pagedown" } as Record<string, string>)[code];
+  if (!name) return null;
+  const cmd = mac ? e.metaKey : e.ctrlKey;
+  return [mac && e.ctrlKey && "ctrl", e.altKey && "alt", e.shiftKey && "shift", cmd && "cmd", name].filter(Boolean).join("-");
+}
+/** shortcuts.rs first_group_hint: a stroke needs ⌘, ⌃ or ⌥ (Ctrl or Alt off a Mac). */
+export function needsModifier(keys: string): boolean { return !/(^|-)(cmd|ctrl|alt)-/.test(keys.replace(/--$/, "-minus")); }
+export function firstGroupHint() { return mac ? t("第一组请包含 ⌘、⌃ 或 ⌥", "Start with ⌘, ⌃ or ⌥") : t("第一组请包含 Ctrl 或 Alt", "Start with Ctrl or Alt"); }
+
+const norm = (k: string) => { const p = k.replace(/--$/, "-minus").split("-"); const key = p.pop(); return [...p.map((m) => (!mac && m === "ctrl" ? "cmd" : m)).sort(), key].join("-"); };
+/** The keys an action answers to now: the user's (empty: none) or its default. */
+export function effective(p: Prefs, s: Shortcut): string { return p.keys[s.id] ?? s.keys; }
+/** The other actions `keys` is already one of (shortcuts.rs conflicts): unbound when it is saved. */
+export function conflicts(p: Prefs, id: Action, keys: string): Shortcut[] {
+  if (!keys) return [];
+  const n = norm(keys);
+  return SHORTCUTS().flatMap((g) => g.rows).filter((s) => s.id !== id && [effective(p, s), ...(p.keys[s.id] === undefined ? s.also ?? [] : [])].some((k) => k && norm(k) === n));
+}
+/** Keep `keys` for `id` (its default: no entry), the ones it was taken from left with none. */
+export function rebind(p: Prefs, id: Action, keys: string) {
+  const s = SHORTCUTS().flatMap((g) => g.rows).find((r) => r.id === id);
+  if (!s) return;
+  for (const o of conflicts(p, id, keys)) p.keys[o.id] = "";
+  if (keys === s.keys) delete p.keys[id]; else p.keys[id] = keys;
 }

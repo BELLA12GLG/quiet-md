@@ -10,7 +10,7 @@ import { useCtx, type ShellCtx } from "./ctx";
 import { useShell } from "./store";
 import { TopBar } from "./topbar";
 import { Glyph } from "./glyph";
-import { allShortcuts } from "./keys";
+import { allShortcuts, caps } from "./keys";
 import type { SettingsPage } from "./routes";
 import { SETTINGS_PAGES } from "./settings-pages";
 import type { DocLook, Prefs } from "./prefs";
@@ -300,7 +300,7 @@ function Editing() {
       {!phone && <Row title={t("Vim 编辑模式", "Vim Mode")} desc={t("在正文里使用 Vim 的按键：普通、插入和可视模式，按 Esc 回到普通模式。按 ⌘⇧J 随时开关。", "Use Vim keys in the document: Normal, Insert and Visual modes, Esc back to Normal. ⌘⇧J turns it on or off.")}>{sw("vim", "pref-vim")}</Row>}
     </Group>
     {!phone && <Group title={t("新建", "New")}>
-      <Row title={t("快捷新建默认类型", "Quick New Makes")} desc={t("⌥N 新建时创建的类型；「记住上次」沿用你上次从新建菜单选的类型。", "What ⌥N makes; 'Last used' follows your last pick in the New menu.")}>
+      <Row title={t("快捷新建默认类型", "Quick New Makes")} desc={t("{} 新建时创建的类型；「记住上次」沿用你上次从新建菜单选的类型。", "What {} makes; 'Last used' follows your last pick in the New menu.", [caps(c.store.prefs.keys.new ?? "alt-cmd-n").join("")])}>
         <Pick value={p.quickNew} options={[{ value: "last", label: t("记住上次", "Last used") }, { value: "doc", label: t("文档", "Document") }, { value: "md", label: "Markdown" }]} set={(v) => set((x) => { x.quickNew = v; })} />
       </Row>
     </Group>}

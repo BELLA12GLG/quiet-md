@@ -14,14 +14,17 @@ import { Ctx, useCtx, type EditorSlotProps, type FileViewProps, type ShellCtx, t
 import { ShellStore, useShell } from "./store";
 import { Docs } from "./docs";
 import type { ShellBackend } from "./backend";
-import { Sidebar } from "./sidebar";
+import { FOCUS_TREE, Sidebar } from "./sidebar";
 import { PaneTree } from "./pane";
 import { Search } from "./search";
 import { ExportMdDialog } from "./transfer";
 import { ConfirmDialog, HistoryView, InfoDialog, MoveToDialog, type Confirm } from "./overlays";
 import { ShortcutsPanel, overlayOpen } from "./shortcuts-panel";
-import { SHORTCUTS, match, type Action } from "./keys";
-import { copyMarkdown, make, routeFor, switchReading } from "./actions";
+import { SHORTCUTS, macKeys as isMacKeys, match, recording, type Action } from "./keys";
+import { askNewFolder, copyMarkdown, make, routeFor, switchReading } from "./actions";
+import { fileHistory } from "./file-history";
+import { docZoom } from "@quiet/editor";
+import { toast } from "@quiet/ui";
 import { useCarry } from "./drag";
 import { Glyph } from "./glyph";
 import { SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_MIN_CONTENT } from "./prefs";
@@ -204,7 +207,8 @@ function useKeys(c: ShellCtx) {
       settings: () => ref.current.store.open({ t: "settings", page: "general" }),
       sidebar: () => ref.current.ui.narrow ? ref.current.ui.drawer(true) : ref.current.store.setPrefs((p) => { p.sidebarOpen = !p.sidebarOpen; }),
       reveal: () => { const s = ref.current.store, r = s.current(); if (r && (r.t === "doc" || r.t === "folder")) { for (const a of s.ancestors(r.path)) s.toggleExpanded(a.path, true); s.setPrefs((p) => { p.sidebarOpen = true; p.folded = p.folded.filter((x) => x !== s.root(r.path)?.path); }); setTimeout(() => document.querySelector(`[data-row-path="${CSS.escape(r.path)}"]`)?.scrollIntoView({ block: "nearest" }), 50); } },
-      search: () => ref.current.ui.search(true),
+      // app.rs FocusSearch: ⌘J again closes it
+      search: () => ref.current.ui.search(!document.querySelector("[data-testid=search-dialog], [data-testid=search-page]")),
       look: () => ref.current.store.setPrefs((p) => { p.look = isDarkNow() ? "light" : "dark"; }),
       newTab: () => ref.current.store.newTab(),
       closeTab: () => { const s = ref.current.store, tb = s.tab(); if (tb && !tb.pinned) s.closeTab(tb.id); else s.cycle(1); },
@@ -214,6 +218,7 @@ function useKeys(c: ShellCtx) {
       tab1: () => {}, tabLast: () => ref.current.store.selectIndex(9),
       back: () => ref.current.store.back(),
       forward: () => ref.current.store.forward(),
+      // no key on the web (the 窗口 menu's), kept for a binding set in 设置
       splitRight: () => ref.current.store.split("right"),
       splitDown: () => ref.current.store.split("down"),
       fullWidth: () => {},
@@ -224,24 +229,47 @@ function useKeys(c: ShellCtx) {
       read: () => reading(true),
       edit: () => reading(false),
       focus: () => ref.current.store.setView((v) => { v.focus = !v.focus; }),
+      newFolder: () => askNewFolder(ref.current),
+      zoomIn: () => zoom(true), zoomOut: () => zoom(false), zoomReset: () => zoom(null),
+    };
+    // zoom.rs: 正文字号 a stop up or down (外观 follows), its percent shown
+    const zoom = (up: boolean | null) => {
+      const s = ref.current.store, z = docZoom(s.prefs.docSize, s.prefs.docLook, up);
+      if (z.pref !== s.prefs.docSize) s.setPrefs((p) => { p.docSize = z.pref; });
+      toast(`${z.pct}%`, { id: "doc-zoom", duration: 1200 });
     };
     const reading = (on: boolean) => { const r = ref.current.store.current(); if (r?.t === "doc") switchReading(ref.current, r.path, on); };
     const down = (e: KeyboardEvent) => {
       const c = ref.current;
+      // 设置 › 快捷键 is recording one: every key is its
+      if (recording.on) return;
+      // regions.rs: F6 / ⇧F6 the next or previous part of the window, the page's too
+      if (e.key === "F6" && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); focusPart(c, !e.shiftKey); return; }
       // ⌃⌥V / ⌃⌥E in the page: the editor's
       if ((e.target as HTMLElement | null)?.closest?.(".q-editor") && SHORTCUTS().some((g) => g.rows.some((sc) => (sc.id === "read" || sc.id === "edit") && match(e, c.store.prefs.keys[sc.id] ?? sc.keys)))) return;
       // focus.rs: Esc leaves 专注模式 too, when nothing over the page (a menu, a dialog, the editor's own) took it
       if (e.key === "Escape" && c.store.view.focus && !e.defaultPrevented && !overlayOpen()) {
         e.preventDefault(); c.store.setView((v) => { v.focus = false; }); return;
       }
-      const field = (e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable=true], [contenteditable='']");
+      const target = e.target as HTMLElement | null;
+      const field = target?.closest?.("input, textarea, [contenteditable=true], [contenteditable='']");
+      // file_history.rs: ⌘Z / ⇧⌘Z / ⌘Y on the files while no page, field, table or dialog has the keys
+      const mod = isMacKeys ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      if (mod && !e.altKey && (e.code === "KeyZ" || (e.code === "KeyY" && !e.shiftKey))) {
+        if (field || e.defaultPrevented || overlayOpen() || target?.closest?.(".q-editor, [role=dialog], [role=alertdialog], [data-testid=table-grid]")) return;
+        e.preventDefault();
+        void fileHistory(c, e.shiftKey || e.code === "KeyY");
+        return;
+      }
       // ⌥1–8: that tab
       if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-8]$/.test(e.code)) { e.preventDefault(); c.store.selectIndex(Number(e.code.slice(5))); return; }
       for (const g of SHORTCUTS()) for (const sc of g.rows) {
         if (sc.id === "tab1") continue;
-        if (!match(e, c.store.prefs.keys[sc.id] ?? sc.keys)) continue;
-        // in a field only the ones that can't be typing
-        if (field && !["search", "sidebar", "newTab", "closeTab", "reopen", "nextTab", "prevTab", "splitRight", "settings", "copyMd", "shortcuts", "read", "edit", "focus"].includes(sc.id)) return;
+        const own = c.store.prefs.keys[sc.id];
+        if (!match(e, own ?? sc.keys) && (own !== undefined || !sc.also?.some((k) => match(e, k)))) continue;
+        // in a field (the page too) every one of them but 上层文件夹, whose ⌘↑ / ⌥↑ moves the caret (the
+        // desktop binds them with no context: the editor binds none of the rest)
+        if (field && sc.id === "up") return;
         // the editor took it (⇧Ctrl C marks code off a Mac)
         if (e.defaultPrevented) return;
         e.preventDefault();
@@ -255,6 +283,23 @@ function useKeys(c: ShellCtx) {
   }, []);
 }
 
+
+/** regions.rs focus_part: the sidebar (its tree's cursor), the open page's bar (its first control), the page
+ *  (its caret), round the end; the ones shown (专注模式 hides the first two). */
+function focusPart(c: ShellCtx, forward: boolean) {
+  const focus = c.store.view.focus;
+  const pane = document.querySelector<HTMLElement>("[data-testid=pane]:not(.q-pane-idle)") ?? document.querySelector<HTMLElement>("[data-testid=pane]");
+  const side = document.querySelector<HTMLElement>("[data-testid=sidebar]");
+  const bar = pane?.querySelector<HTMLElement>("[data-testid=top-bar]");
+  const parts: { el: HTMLElement; go(): void }[] = [];
+  if (side && !focus && !c.ui.narrow && side.offsetParent) parts.push({ el: side, go: () => dispatchEvent(new Event(FOCUS_TREE)) });
+  if (bar && !focus && bar.offsetParent) parts.push({ el: bar, go: () => bar.querySelector<HTMLElement>("button:not([disabled]), [href], input, [tabindex]:not([tabindex='-1'])")?.focus() });
+  if (pane) parts.push({ el: pane, go: () => { const ed = pane.querySelector<HTMLElement>("[contenteditable=true]"); if (ed) ed.focus(); else pane.querySelector<HTMLElement>("button, [href], input, [tabindex]:not([tabindex='-1'])")?.focus(); } });
+  if (!parts.length) return;
+  const at = parts.findIndex((p) => p.el.contains(document.activeElement));
+  const next = at < 0 ? (forward ? 0 : parts.length - 1) : (at + (forward ? 1 : parts.length - 1)) % parts.length;
+  parts[next]!.go();
+}
 
 /** 专注模式's strip along the top (focus.rs): the pointer on it shows 退出 where the bar's buttons were. */
 function FocusStrip() {

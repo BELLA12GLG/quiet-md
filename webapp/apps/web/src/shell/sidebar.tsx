@@ -11,7 +11,7 @@ import { Glyph } from "./glyph";
 import { canKeep } from "./storage";
 import { useCtx } from "./ctx";
 import { useShell } from "./store";
-import { KIND_GLYPH, make, move, rename, routeFor } from "./actions";
+import { askNewFolder, KIND_GLYPH, make, move, rename, routeFor } from "./actions";
 import { createRows, MenuRows, rowRows, type MenuRow } from "./menus";
 import { ownSortRow } from "./viewmenu";
 import { aimAt, pressToCarry, useCarry, type Carry } from "./drag";
@@ -53,7 +53,7 @@ function Header({ drawer }: { drawer: boolean }) {
   return (
     <div className="-mb-1 flex h-12 flex-none items-center justify-end gap-0.5 pr-[18px] pl-3">
       {!drawer && <Tip label={t("新建文件夹", "New Folder")} shortcut="⌘ ⇧ O"><Button variant="ghost" size="icon-sm" aria-label={t("新建文件夹", "New Folder")} data-testid="new-folder"
-        onClick={() => { const r = c.store.roots[0]; if (c.backend.newRoot) void c.backend.newRoot(t("新建文件夹", "New Folder")).then(() => c.store.refresh()); else if (r) void make(c, "folder", r.path); }}><Glyph name="folder-plus" size={18} /></Button></Tip>}
+        onClick={() => askNewFolder(c)}><Glyph name="folder-plus" size={18} /></Button></Tip>}
       {c.backend.addFolder && <Tip label={t("打开文件夹…", "Open Folder…")}><Button variant="ghost" size="icon-sm" aria-label={t("打开文件夹…", "Open Folder…")} data-testid="open-folder"
         onClick={() => void c.backend.addFolder!().then((p) => { void c.store.refresh(); if (p) c.store.open({ t: "folder", path: p }); })}><Glyph name="folder-open" size={18} /></Button></Tip>}
       {toggle}
@@ -171,10 +171,10 @@ function useTreeKeys() {
   useEffect(() => {
     for (const r of rows()) if (r.dataset.rowPath === at && ref.current?.contains(document.activeElement)) { r.setAttribute("data-key-ring", "1"); r.scrollIntoView({ block: "nearest" }); } else r.removeAttribute("data-key-ring");
   });
-  // F6: the keys here, the cursor on the open page's row
+  // F6 (the shell's regions.rs cycle) bringing the keys here: the cursor on the open page's row
   useEffect(() => {
-    const f = (e: KeyboardEvent) => { if (e.key === "F6" && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); ref.current?.focus(); setAt((x) => x ?? (rows().find((r) => r.dataset.selected) ?? rows()[0])?.dataset.rowPath ?? null); } };
-    addEventListener("keydown", f); return () => removeEventListener("keydown", f);
+    const f = () => { ref.current?.focus(); setAt((x) => x ?? (rows().find((r) => r.dataset.selected) ?? rows()[0])?.dataset.rowPath ?? null); };
+    addEventListener(FOCUS_TREE, f); return () => removeEventListener(FOCUS_TREE, f);
   }, []);
   const down = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).closest("input") || c.ui.renaming || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -201,6 +201,14 @@ function useTreeKeys() {
         if (opens(i) && isOpen(i)) { toggle(i, false); return; }
         for (let j = i - 1; j >= 0; j--) if (depth(j) < depth(i)) { setAt(id(j)); return; }
         return;
+      // tree_keys.rs: ⇧F10 or the menu key, the row's menu below its start
+      case "F10": case "ContextMenu": {
+        if (i < 0 || (e.key === "F10" && !e.shiftKey)) return;
+        e.preventDefault();
+        const b = list[i]!.getBoundingClientRect();
+        list[i]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 24, clientY: b.bottom, button: 2 }));
+        return;
+      }
       case "Enter": case " ": case "F2": {
         if (i < 0) return; e.preventDefault();
         const p = id(i), heading = list[i]!.dataset.rowHeading;
@@ -319,18 +327,23 @@ function RenameField({ path, title, heading = false }: { path: Path; title: stri
 }
 
 /** A carried row let go: into a folder, before or after a row, or onto a pane. */
+/** The tree takes the keys (F6 from the shell, regions.rs). */
+export const FOCUS_TREE = "quiet:focus-tree";
+
+/** file_history.rs's word for a drop */
+const DRAG: [string, string] = ["拖拽移动", "Drag move"];
 export async function land(c: ReturnType<typeof useCtx>, cr: Carry) {
   const d = cr.drop;
   if (!d) return;
   const s = c.store;
   if (d.t === "row") {
     const target = s.entry(d.path);
-    if (d.place === "into") { await move(c, cr.paths, d.path); return; }
+    if (d.place === "into") { await move(c, cr.paths, d.path, undefined, DRAG); return; }
     const parent = target?.parent ?? rootOf(d.path);
     const sibs = s.children(parent).map((x) => x.path).filter((p) => !cr.paths.includes(p));
     const i = sibs.indexOf(d.path);
     const before = d.place === "before" ? d.path : sibs[i + 1];
-    await move(c, cr.paths, parent, before);
+    await move(c, cr.paths, parent, before, DRAG);
     return;
   }
   const e = s.entry(cr.paths[0]);
