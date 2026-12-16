@@ -11,7 +11,7 @@ import { toast } from "@quiet/ui";
 import { useCtx, type EditorSlotProps } from "./ctx";
 import { rootOf } from "./routes";
 import { fromUrl } from "./routes";
-import { askRefs, duplicate, switchReading } from "./actions";
+import { askRefs, duplicate } from "./actions";
 
 let installed = false;
 function once(engine: Engine | null) {
@@ -50,9 +50,9 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
     // 显示引用列表 (the page's meta): the list's × asks to hide it
     refsHidden,
     hideRefs: () => askRefs(c, path, false),
-    // 阅读模式 (modes.rs, the page's meta.reading): read-only, its E back to editing; ⌃⌥V / ⌃⌥E are the shell's
-    readOnly: reading,
-    leaveReading: () => switchReading(cur.current, path, false),
+    // 阅读模式 (modes.rs, the page's meta.reading): in the page the editor takes ⌃⌥V / ⌃⌥E and E, with its toast
+    reading,
+    setReading: (on) => s.setReading(path, on),
     // Vim's window keys (vim.rs view_cmd): ⌃O / ⌃I, Space b, Space e, Space ?
     vimView: (v) => {
       const k = cur.current;

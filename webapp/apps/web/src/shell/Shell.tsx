@@ -219,7 +219,7 @@ function useKeys(c: ShellCtx) {
       up: () => { const s = ref.current.store, r = s.current(); if (r?.t !== "doc" && r?.t !== "folder") return; const up = s.ancestors(r.path).at(-1); if (up) s.open(routeFor(up)); },
       copyMd: () => { const r = ref.current.store.current(); if (r?.t === "doc") void copyMarkdown(ref.current, r.path); },
       shortcuts: () => { if (!ref.current.ui.narrow) ref.current.ui.shortcuts(true); },
-      // 阅读模式 / 编辑模式 (⌃⌥V / ⌃⌥E), the page in front, focused or not
+      // 阅读模式 / 编辑模式 (⌃⌥V / ⌃⌥E) while the page isn't focused (in it the editor takes them, with its toast)
       read: () => reading(true),
       edit: () => reading(false),
       focus: () => ref.current.store.setView((v) => { v.focus = !v.focus; }),
@@ -227,6 +227,8 @@ function useKeys(c: ShellCtx) {
     const reading = (on: boolean) => { const r = ref.current.store.current(); if (r?.t === "doc") switchReading(ref.current, r.path, on); };
     const down = (e: KeyboardEvent) => {
       const c = ref.current;
+      // ⌃⌥V / ⌃⌥E in the page: the editor's
+      if ((e.target as HTMLElement | null)?.closest?.(".q-editor") && SHORTCUTS().some((g) => g.rows.some((sc) => (sc.id === "read" || sc.id === "edit") && match(e, c.store.prefs.keys[sc.id] ?? sc.keys)))) return;
       // focus.rs: Esc leaves 专注模式 too, when nothing over the page (a menu, a dialog, the editor's own) took it
       if (e.key === "Escape" && c.store.view.focus && !e.defaultPrevented && !overlayOpen()) {
         e.preventDefault(); c.store.setView((v) => { v.focus = false; }); return;
