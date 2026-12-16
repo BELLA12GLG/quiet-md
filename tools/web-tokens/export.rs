@@ -159,10 +159,10 @@ fn doc_themes() -> Vec<(&'static str, &'static crate::themes::Style)> {
 fn geo_pairs(g: &Geo) -> Vec<(String, f32)> {
     macro_rules! f { ($($n:ident),* $(,)?) => { vec![$((kebab(stringify!($n)), g.$n)),*] } }
     f!(text, text_xs, button_h, button_r, button_px, button_sm_h, field_h, field_r, field_sm_h, field_sm_r, field_px,
-        area_r, area_pad, menu_r, menu_pad, menu_row_h, menu_row_r, menu_row_px, menu_gap, rule_inset, sidebar_gap,
-        popover_pad, popover_gap, panel_gap, label_gap, section_gap, dialog_r, dialog_pad, dialog_gap, badge_h, badge_r,
+        area_r, area_px, area_py, menu_r, menu_pad, menu_row_h, menu_row_r, menu_row_px, menu_gap, rule_inset, sidebar_gap,
+        popover_pad, popover_gap, panel_gap, label_gap, field_group_gap, section_gap, dialog_r, dialog_pad, dialog_gap, badge_h, badge_r,
         badge_px, checkbox, checkbox_r, switch_w, switch_h, thumb, tool_h, tool_r, seg_h, seg_pad, seg_r, table_head,
-        row_short, row_medium, cell_px, frame_r, card_r, item_h, item_px, item_py, toast_r, toast_px, toast_py, tip_r,
+        row_short, row_medium, cell_px, frame_r, card_r, item_px, item_py, toast_r, toast_px, toast_py, tip_r,
         tip_px, tip_py, add_row_h, footer_h, group_h)
 }
 

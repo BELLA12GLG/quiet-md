@@ -921,7 +921,8 @@ impl Editor {
                 }
             }))
         };
-        let mut m = Popover::new("block-menu").menu().w(px(MENU_W));
+        // modal (Base UI): a press outside, its handle too, only closes it, as the handle's second click did
+        let mut m = Popover::new("block-menu").menu().w(px(MENU_W)).modal(super::view::on_editor(cx, |e, cx| { e.menu = None; e.core.clear_block_sel(); cx.notify(); }));
         let mut turn = shape.turn_items();
         if self.markdown { turn.retain(|t| !matches!((t.kind)(), BlockKind::Callout { .. })); }
         if !turn.is_empty() {
@@ -970,10 +971,12 @@ impl Editor {
             .child(row("bm-comment", "comment", crate::settings::text("评论"), false, false).on_mouse_move(set_sub(None)).on_mouse_down(MouseButton::Left, act(BlockAct::Comment)))
             .when(menu_json(&kind), |m| {
                 use fdl_core::editor::json::JsonFormat;
-                m.child(row("bm-json", "indent-increase", crate::settings::tr("格式化 JSON", "Format JSON"), false, false).on_mouse_move(set_sub(None)).on_mouse_down(MouseButton::Left, act(BlockAct::Json(JsonFormat::Pretty)))
-                        .tip_right(crate::settings::tr("格式化 JSON", "Format JSON"), Some(crate::shortcuts::hint("editor::FormatJson", "⌥ + Shift + M"))))
-                    .child(row("bm-json-min", "indent-decrease", crate::settings::tr("压缩 JSON", "Compact JSON"), false, false).on_mouse_move(set_sub(None)).on_mouse_down(MouseButton::Left, act(BlockAct::Json(JsonFormat::Compact)))
-                        .tip_right(crate::settings::tr("压缩 JSON", "Compact JSON"), Some(crate::shortcuts::hint("editor::CompactJson", "⌥ + Shift + N"))))
+                m.child(row("bm-json", "indent-increase", crate::settings::tr("格式化 JSON", "Format JSON"), false, false)
+                        .shortcut(crate::shortcuts::hint("editor::FormatJson", "⌥ + Shift + M"))
+                        .on_mouse_move(set_sub(None)).on_mouse_down(MouseButton::Left, act(BlockAct::Json(JsonFormat::Pretty))))
+                    .child(row("bm-json-min", "indent-decrease", crate::settings::tr("压缩 JSON", "Compact JSON"), false, false)
+                        .shortcut(crate::shortcuts::hint("editor::CompactJson", "⌥ + Shift + N"))
+                        .on_mouse_move(set_sub(None)).on_mouse_down(MouseButton::Left, act(BlockAct::Json(JsonFormat::Compact))))
             })
             .when(menu_downloads(&kind), |m| m.child(row("bm-download", "download", crate::settings::text("下载"), false, false).on_mouse_move(set_sub(None)).on_mouse_down(MouseButton::Left, act(BlockAct::Download))))
             .child(row("bm-del", "trash-2", crate::settings::text("删除"), false, false).on_mouse_move(set_sub(None)).on_mouse_down(MouseButton::Left, act(BlockAct::Delete)))
@@ -983,7 +986,7 @@ impl Editor {
         let sub_el: Option<AnyElement> = match sub {
             Some(BlockSub::Indent) => {
                 // Order: the three alignments, a divider, then indent /
-                // outdent. Shortcuts show as tooltips on the right; indent items
+                // outdent. Shortcuts show on the right; indent items
                 // are greyed out when they wouldn't apply.
                 let align = b.align;
                 let can_in = self.core.can_indent(block);
@@ -991,14 +994,14 @@ impl Editor {
                 let align_row = |id: &'static str, ic: &'static str, label: &'static str, keys: &'static str, a: Align| {
                     row(id, ic, label, false, false)
                         .checked(align == a)
-                        .tip_right(label, Some(keys))
+                        .shortcut(keys)
                         .on_mouse_down(MouseButton::Left, act(BlockAct::Align(a)))
                 };
                 let indent_row = |id: &'static str, ic: &'static str, label: &'static str, keys: Option<&'static str>, enabled: bool, a: BlockAct| {
                     if enabled {
                         let r = row(id, ic, label, false, false).on_mouse_down(MouseButton::Left, act(a));
                         match keys {
-                            Some(k) => r.tip_right(label, Some(k)),
+                            Some(k) => r.shortcut(k),
                             None => r,
                         }
                     } else {
@@ -1007,8 +1010,8 @@ impl Editor {
                 };
                 Some(crate::design::beside_in(
                     MENU_W,
-                    indent_y - PAD,
-                    4.,
+                    indent_y - crate::design::menu::SUB_RISE,
+                    crate::design::menu::SUB_GAP,
                     Popover::new("bm-indent-sub")
                         .menu()
                         .submenu()
@@ -1032,7 +1035,7 @@ impl Editor {
                 } else {
                     self.color_panel(Some(block), cx).into_any_element()
                 };
-                Some(crate::design::beside_in(MENU_W, color_y - PAD, 4., div().relative().child(p).child(crate::design::submenu_area())))
+                Some(crate::design::beside_in(MENU_W, color_y - crate::design::menu::SUB_RISE, crate::design::menu::SUB_GAP, div().relative().child(p).child(crate::design::submenu_area())))
             }
             _ => None,
         };
@@ -1620,7 +1623,7 @@ impl Editor {
         let align = self.current_align();
         let mark_btn = |id: &'static str, ic: &'static str, tip: &'static str, keys: &'static str, md: Option<&'static str>, mark: Mark, get: fn(&Marks) -> bool| {
             let active = self.mark_active(get);
-            Toggle::new(id).editor_icon(ic).pressed(active)
+            Toggle::tool(id).editor_icon(ic).pressed(active)
                 .tip_md(tip, Some(keys), md)
                 .on_mouse_down(
                     MouseButton::Left,
@@ -1690,7 +1693,7 @@ impl Editor {
             .when(on(Tool::Underline), |d| d.child(mark_btn("tb-u", "underline", crate::settings::text("下划线"), crate::shortcuts::hint("editor::Underline", "⌘ + U"), Some(crate::settings::text("~文本~ 空格")), Mark::Underline, |m| m.underline)))
             .when(on(Tool::Link), |d| d.child(
                 // 链接 makes one, so it is never pressed; a toggle for its size
-                Toggle::new("tb-link")
+                Toggle::tool("tb-link")
                     .editor_icon("link")
                     .tip_above(crate::settings::text("链接"), Some(crate::shortcuts::hint("editor::Link", "⌘ + K")))
                     .on_mouse_down(
@@ -1704,7 +1707,7 @@ impl Editor {
             .when(on(Tool::Code), |d| d.child(mark_btn("tb-code", "code", crate::settings::text("代码"), crate::shortcuts::hint("editor::InlineCode", "⌘ + Control + C"), Some(crate::settings::text("`代码`")), Mark::Code, |m| m.code)))
             .when(on(Tool::Equation), |d| d.child(
                 // 转为公式 acts, it is never pressed; a toggle for its size, as 链接
-                Toggle::new("tb-equation")
+                Toggle::tool("tb-equation")
                     .editor_icon("sigma")
                     .tip_md(crate::settings::text("转为公式"), None, Some(crate::settings::text("$$文字$$")))
                     .on_mouse_down(
@@ -1735,7 +1738,7 @@ impl Editor {
             )
             .when(on(Tool::Comment), |d| d.child(
                 // 评论 (comments.md 5): a card for a new comment beside the page
-                Toggle::new("tb-comment")
+                Toggle::tool("tb-comment")
                     .editor_icon("comment")
                     .tip_above(crate::settings::text("评论"), Some(crate::shortcuts::hint("editor::AddComment", "⌘ + Option + M")))
                     .on_mouse_down(
@@ -1775,7 +1778,7 @@ impl Editor {
                 Some(drop(Menu::TurnInto, x_turn).child(list).into_any_element())
             }
             Some(Menu::Align) => {
-                let list = Popover::new("tb-align-menu").menu().w(px(crate::design::menu_w::SM)).children(self.align_rows(s.block).into_iter().map(|a| self.align_row(a, cx)));
+                let list = Popover::new("tb-align-menu").menu().w(px(MENU_W)).children(self.align_rows(s.block).into_iter().map(|a| self.align_row(a, cx)));
                 Some(drop(Menu::Align, x_align).child(list).into_any_element())
             }
             Some(Menu::Color) => Some(drop(Menu::Color, x_color).child(self.color_panel(None, cx)).into_any_element()),
@@ -1799,7 +1802,7 @@ impl Editor {
             Align::Right => ("ta-r", "align-right", crate::settings::text("右对齐"), crate::shortcuts::hint("editor::AlignRight", "⌘ + Shift + R")),
             Align::Justify => ("ta-j", "align-justify", crate::settings::text("两端对齐"), crate::shortcuts::hint("editor::AlignJustify", "⌘ + Shift + J")),
         };
-        row(id, ic, label, false, false).checked(self.current_align() == a).tip_above(label, Some(keys)).on_mouse_down(
+        row(id, ic, label, false, false).checked(self.current_align() == a).shortcut(keys).on_mouse_down(
             MouseButton::Left,
             cx.listener(move |e, _, window, cx| {
                 cx.stop_propagation();
@@ -1966,7 +1969,7 @@ impl Editor {
         };
         let mark_btn = |id: &'static str, ic: &'static str, tip: &'static str, keys: &'static str, md: Option<&'static str>, mark: Mark, get: fn(&Marks) -> bool| {
             let active = self.mark_active(get);
-            Toggle::new(id).editor_icon(ic).pressed(active)
+            Toggle::tool(id).editor_icon(ic).pressed(active)
                 .tip_md(tip, Some(keys), md)
                 .on_mouse_down(
                     MouseButton::Left,
@@ -2038,7 +2041,7 @@ impl Editor {
             .child(mark_btn("ttb-code", "code", crate::settings::text("代码"), crate::shortcuts::hint("editor::InlineCode", "⌘ + Control + C"), Some(crate::settings::text("`代码`")), Mark::Code, |m| m.code))
             .child(
                 // 转为公式, as on the text toolbar: each selected cell's words (Feishu's)
-                Toggle::new("ttb-equation")
+                Toggle::tool("ttb-equation")
                     .editor_icon("sigma")
                     .tip_md(crate::settings::text("转为公式"), None, Some(crate::settings::text("$$文字$$")))
                     .on_mouse_down(
@@ -2111,7 +2114,7 @@ impl Editor {
                 let item = |id: &'static str, ic: &'static str, label: &'static str, active: bool, keys: Option<&'static str>| {
                     let r = row(id, ic, label, false, false).checked(active);
                     match keys {
-                        Some(k) => r.tip_right(label, Some(k)),
+                        Some(k) => r.shortcut(k),
                         None => r,
                     }
                 };
@@ -2138,7 +2141,7 @@ impl Editor {
                 };
                 let list = Popover::new("ttb-align-menu")
                     .menu()
-                    .w(px(crate::design::menu_w::SM))
+                    .w(px(MENU_W))
                     .child(h("tta-l", "align-left", crate::settings::text("左对齐"), crate::shortcuts::hint("editor::AlignLeft", "⌘ + Shift + L"), Align::Left))
                     .child(h("tta-c", "align-center", crate::settings::text("居中对齐"), crate::shortcuts::hint("editor::AlignCenter", "⌘ + Shift + E"), Align::Center))
                     .child(h("tta-r", "align-right", crate::settings::text("右对齐"), crate::shortcuts::hint("editor::AlignRight", "⌘ + Shift + R"), Align::Right))
@@ -2239,14 +2242,14 @@ impl Editor {
                 if enabled {
                     let r = row(id, ic, label, false, false).on_mouse_down(MouseButton::Left, act(a));
                     match keys {
-                        Some(k) => r.tip_right(label, Some(k)),
+                        Some(k) => r.shortcut(k),
                         None => r,
                     }
                 } else {
                     row_off(id, ic, label).on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 }
             };
-            crate::design::beside_in(MENU_W, 0., 4., Popover::new("bm-indent-sub")
+            crate::design::beside_in(MENU_W, 0., crate::design::menu::SUB_GAP, Popover::new("bm-indent-sub")
                 .menu()
                 .submenu()
                 .w(px(MENU_W))

@@ -8,7 +8,6 @@ use crate::settings::display_title;
 use crate::store::PageWidth;
 use crate::design::{MenuItem, MenuSeparator, Popover, menu};
 use crate::design::Pointer;
-use crate::ui::TipExt;
 use gpui::{prelude::FluentBuilder, *};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -384,7 +383,6 @@ impl Workspace {
                 Item::Typewriter => menu_item("dm-typewriter", crate::typewriter::ICON, crate::settings::tr("打字机模式", "Typewriter Mode"), false, false)
                     .switch(typewriter)
                     .shortcut(k("workspace::ToggleTypewriter", if cfg!(target_os = "macos") { "⌘ + Control + T" } else { "Alt + Shift + T" }))
-                    .tip_right(crate::settings::tr("正在写的一行停在窗口中间", "Keeps the line you write in the middle"), None)
                     .on_hover(hover_sub(stay))
                     .on_click(cx.listener(move |w, _, _, cx| w.set_typewriter(!typewriter, false, cx))).into_any_element(),
                 // 段落聚焦: its own switch, in 专注模式 or out of it (typewriter.rs)
@@ -395,7 +393,6 @@ impl Workspace {
                     .on_click(cx.listener(move |w, _, _, cx| w.set_paragraph_focus(!paragraph, false, cx))).into_any_element(),
                 Item::FocusToggle => menu_item("dm-focus-toggle", crate::focus::ICON, if focus { crate::settings::tr("退出专注模式", "Exit Focus Mode") } else { crate::settings::tr("进入专注模式", "Enter Focus Mode") }, false, false)
                     .shortcut(crate::focus::hint())
-                    .tip_right(crate::settings::tr("只留正文，鼠标移到顶部可退出", "Just the page; point at the top to exit"), None)
                     .on_hover(hover_sub(stay))
                     .on_click(cx.listener(|w, _, _, cx| { w.close_doc_menu(cx); w.focus_switch(cx) })).into_any_element(),
                 Item::Refs => menu_item("dm-refs", "list", crate::settings::text("显示引用列表"), false, false)
@@ -404,12 +401,10 @@ impl Workspace {
                     .on_click(cx.listener(move |w, _, _, cx| w.ask_refs(!refs_shown, cx))).into_any_element(),
                 // 阅读位置标记 (#710): the page's own button goes back (`editor::place`)
                 Item::Mark => menu_item("dm-mark", "pin", crate::settings::tr("标记阅读位置", "Mark Place"), false, false)
-                    .tip_right(crate::settings::tr("滚到别处后，点右下角的「回到标记」回来", "Scroll away, then click Back to mark at the lower right"), None)
                     .on_hover(hover_sub(stay))
                     .on_click(cx.listener(|w, _, _, cx| { w.close_doc_menu(cx); if let Some(e) = w.editor.clone() { e.update(cx, |e, cx| e.mark_place(cx)) } })).into_any_element(),
                 Item::OnTop => menu_item("dm-on-top", crate::on_top::ICON, crate::settings::tr("窗口保持在最前", "Keep Window on Top"), false, false)
                     .switch(on_top)
-                    .tip_right(crate::settings::tr("窗口会一直显示在其他应用的窗口之上", "Stays above other apps' windows"), None)
                     .on_hover(hover_sub(stay))
                     .on_click(cx.listener(move |w, _, window, cx| w.set_on_top(!on_top, window, cx))).into_any_element(),
                 Item::Find => menu_item("dm-find", "text-search", crate::settings::text("查找和替换"), false, false)
@@ -542,10 +537,12 @@ impl Workspace {
             rows.into_iter().fold(Popover::new(key).menu().submenu().keyboard(shut_to(back)).w(px(w)).child(recorder()), |m, i| m.child(make(i, Some(stay)))).into_any_element()
         };
         let lists = sub_items(page);
-        // a submenu beside its row as last painted: the row's menu's span across, its top a padding above the row
+        // a submenu beside its row as last painted (shadcn's `DropdownMenuSubContent`): off the row's
+        // edge, its top `SUB_RISE` above the row's
         let beside_row = |key: &'static str, el: AnyElement| ROWS.with(|m| m.borrow().get(key).copied()).map(|row| {
-            let span = Bounds::new(point(row.left() - px(PAD), row.top() - px(PAD)), size(row.size.width + px(2. * PAD), px(0.)));
-            deferred(crate::design::beside(span, 4., true).child(el)).with_priority(2).into_any_element()
+            use crate::design::menu::{SUB_GAP, SUB_RISE};
+            let span = Bounds::new(point(row.left() - px(PAD), row.top() - px(SUB_RISE)), size(row.size.width + px(2. * PAD), px(0.)));
+            deferred(crate::design::beside(span, SUB_GAP, true).child(el)).with_priority(2).into_any_element()
         });
         let view = || sub_menu("dm-view-menu", lists.view.clone(), DocSub::View, None, crate::design::menu_w::LG);
         let subs: Vec<(&'static str, AnyElement)> = match sub {
@@ -644,9 +641,9 @@ impl Workspace {
                 .on_click(cx.listener(|w, _, window, cx| { w.close_doc_menu(cx); if let Some(id) = w.current.clone() { w.open_history(&id, window, cx) } })).into_any_element(),
         ];
         let switches = (!board_file).then(|| vec![
-            row("ds-read", "eye-open", t("阅读模式").into(), false).child(crate::design::Switch::new(reading))
+            row("ds-read", "eye-open", t("阅读模式").into(), false).child(crate::design::Switch::new("ds-read-switch", reading))
                 .on_click(cx.listener(move |w, _, window, cx| { crate::phone::haptic(crate::phone::Haptic::Selection); w.close_doc_menu(cx); w.set_mode(!reading, window, cx); })).into_any_element(),
-            row("ds-refs", "list", t("显示引用列表").into(), false).child(crate::design::Switch::new(refs_shown))
+            row("ds-refs", "list", t("显示引用列表").into(), false).child(crate::design::Switch::new("ds-refs-switch", refs_shown))
                 .on_click(cx.listener(move |w, _, _, cx| { crate::phone::haptic(crate::phone::Haptic::Selection); w.close_doc_menu(cx); w.ask_refs(!refs_shown, cx); })).into_any_element(),
         ]);
         let delete = vec![row("ds-delete", "bin", t("删除").into(), true)

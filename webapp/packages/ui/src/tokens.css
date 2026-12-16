@@ -46,7 +46,8 @@
   --g-field-sm-r: 10px;
   --g-field-px: 10px;
   --g-area-r: 10px;
-  --g-area-pad: 10px;
+  --g-area-px: 10px;
+  --g-area-py: 8px;
   --g-menu-r: 10px;
   --g-menu-pad: 4px;
   --g-menu-row-h: 32px;
@@ -58,7 +59,8 @@
   --g-popover-pad: 16px;
   --g-popover-gap: 16px;
   --g-panel-gap: 8px;
-  --g-label-gap: 8px;
+  --g-label-gap: 12px;
+  --g-field-group-gap: 28px;
   --g-section-gap: 32px;
   --g-dialog-r: 16px;
   --g-dialog-pad: 24px;
@@ -82,7 +84,6 @@
   --g-cell-px: 8px;
   --g-frame-r: 16px;
   --g-card-r: 16px;
-  --g-item-h: 48px;
   --g-item-px: 16px;
   --g-item-py: 14px;
   --g-toast-r: 20px;
@@ -233,10 +234,10 @@
   --field-hover: #ffffff;
   --muted-half: rgb(245 245 245 / 50%);
   --primary-hover: rgb(23 23 23 / 80%);
-  --secondary-hover: #e9e9e9;
+  --secondary-hover: #e7e7e7;
   --focus-ring: rgb(161 161 161 / 50%);
   --switch-off: #e5e5e5;
-  --disabled: rgb(115 115 115 / 50%);
+  --disabled: rgb(10 10 10 / 50%);
   --overlay: rgb(0 0 0 / 10%);
   --sidebar: #eff0f1;
   --sidebar-foreground: rgb(31 34 37 / 85%);
@@ -647,10 +648,10 @@
   --field-hover: rgb(255 255 255 / 7.5%);
   --muted-half: rgb(38 38 38 / 50%);
   --primary-hover: rgb(229 229 229 / 80%);
-  --secondary-hover: #313131;
+  --secondary-hover: #2f2f2f;
   --focus-ring: rgb(115 115 115 / 50%);
   --switch-off: rgb(255 255 255 / 12%);
-  --disabled: rgb(161 161 161 / 50%);
+  --disabled: rgb(250 250 250 / 50%);
   --overlay: rgb(0 0 0 / 10%);
   --sidebar: #262727;
   --sidebar-foreground: #fafafa;
@@ -1050,10 +1051,10 @@
     --field-hover: rgb(255 255 255 / 7.5%);
     --muted-half: rgb(38 38 38 / 50%);
     --primary-hover: rgb(229 229 229 / 80%);
-    --secondary-hover: #313131;
+    --secondary-hover: #2f2f2f;
     --focus-ring: rgb(115 115 115 / 50%);
     --switch-off: rgb(255 255 255 / 12%);
-    --disabled: rgb(161 161 161 / 50%);
+    --disabled: rgb(250 250 250 / 50%);
     --overlay: rgb(0 0 0 / 10%);
     --sidebar: #262727;
     --sidebar-foreground: #fafafa;

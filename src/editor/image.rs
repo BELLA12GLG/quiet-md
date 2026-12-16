@@ -1055,6 +1055,8 @@ fn geometry(width: Option<f32>, height: Option<f32>, crop: Option<[f32; 4]>, sha
         (_, _, Some((nw, nh))) if nw > 0. && nh > 0. => (nw * frw, nh * frh),
         _ => FALLBACK,
     };
+    // A share short of the whole column ends where 分栏's columns do (#737), not a gap's width past them.
+    let share = share.map(|s| if !in_row && s > 0. && s < 1. && container > 0. { (super::grid::column_span(s, container) / container).max(s * 0.5) } else { s });
     let dw = fdl_core::picture::shown_width(Some(w), share, None, container, in_row).unwrap_or(w);
     let dh = h * dw / w;
     Geo { w: dw, h: dh, fw: dw / frw, fh: dh / frh, crop: c }
@@ -1598,7 +1600,7 @@ impl Editor {
     /// #639: the picture `frac` of the room it has (the page, or its column), keeping its shape; one undo step.
     pub(super) fn set_image_fraction(&mut self, id: BlockId, frac: f32, window: &mut Window, cx: &mut Context<Self>) {
         let Some((g, container)) = self.image_geo(id) else { return };
-        let w = clampf((container * frac).round(), MIN, container.max(MIN));
+        let w = clampf(super::grid::column_span(frac, container).round(), MIN, container.max(MIN));
         let kept = matches!(self.core.kind_of(id), Some(BlockKind::Image { share: Some(s), .. }) if (s - frac).abs() < 1e-4);
         if kept || g.w <= 0. { return }
         let h = w * g.h / g.w;
@@ -1856,12 +1858,12 @@ impl Editor {
         let mut widths = vec![];
         if ok {
             let crop_btn = if small {
-                Toggle::new("itb-crop")
+                Toggle::tool("itb-crop")
                     .editor_icon("crop")
                     .disabled(true)
                     .tip_above(crate::settings::text("图片过小，请放大后重试"), None)
             } else {
-                Toggle::new("itb-crop")
+                Toggle::tool("itb-crop")
                     .editor_icon("crop")
                     .pressed(cropping)
                     .tip_above(if cropping { crate::settings::text("保存裁剪") } else { crate::settings::text("裁剪") }, None)
@@ -1914,7 +1916,7 @@ impl Editor {
             let (_, ic, tip, _) = sides[at];
             let next = sides[(at + 1) % 3].3;
             bar = bar.child(
-                Toggle::new("itb-side").editor_icon(ic).tip_above(tip, None).on_mouse_down(
+                Toggle::tool("itb-side").editor_icon(ic).tip_above(tip, None).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |e, _, window, cx| {
                         cx.stop_propagation();
@@ -1929,7 +1931,7 @@ impl Editor {
         for (key, ic, tip, a) in sides.into_iter().filter(|_| !row && !tight) {
             let on = align == a;
             bar = bar.child(
-                Toggle::new(key)
+                Toggle::tool(key)
                     .editor_icon(ic)
                     .pressed(on)
                     .tip_above(tip, None)
@@ -1959,7 +1961,7 @@ impl Editor {
                 let lw = f32::from(window.text_system().shape_line(text.clone().into(), px(g.text), &[style.to_run(text.len())], None).width);
                 let on = now.is_some_and(|f| (f * 100. - pct as f32).abs() < 0.5);
                 bar = bar.child(
-                    Toggle::new(key).label(text).pressed(on)
+                    Toggle::tool(key).label(text).pressed(on)
                         .tip_above(match pct { 25 => crate::settings::tr("页宽的 25%", "25% of the page"), 50 => crate::settings::tr("页宽的 50%", "50% of the page"), 75 => crate::settings::tr("页宽的 75%", "75% of the page"), _ => crate::settings::tr("页宽的 100%", "100% of the page") }, None)
                         .on_mouse_down(MouseButton::Left, cx.listener(move |e, _, window, cx| {
                             cx.stop_propagation();
@@ -3073,6 +3075,37 @@ const FETCH_FOR: std::time::Duration = std::time::Duration::from_secs(90);
 fn fetch(url: &str, dest: &Path, refs: &[Option<String>], within: std::time::Duration) -> bool {
     let until = Instant::now() + within;
     refs.iter().any(|r| Instant::now() < until && download(url, dest, r.as_deref(), until))
+        // (#756: curl can fail where the browser didn't — missing on an older Windows 10, Schannel unable to
+        // check a certificate's revocation, the system proxy it doesn't read — so in-process once more)
+        || refs.iter().any(|r| Instant::now() < until && download_in_process(url, dest, r.as_deref()))
+}
+
+/// [`download`] without curl: ureq over rustls, through the proxy Settings or the system gives.
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+fn download_in_process(url: &str, dest: &Path, referer: Option<&str>) -> bool {
+    use fdl_core::remote::Http;
+    if !url.starts_with("https://") { return false }
+    let Some(dir) = dest.parent() else { return false };
+    if fdl_core::vfs::create_dir_all(dir).is_err() { return false }
+    let mut headers = vec![("User-Agent".to_string(), BROWSER_UA.to_string()), ("Accept".to_string(), "image/avif,image/webp,image/png,image/*,*/*;q=0.8".to_string())];
+    if let Some(r) = referer { headers.push(("Referer".into(), r.into())) }
+    let req = fdl_core::remote::Request { method: "GET".into(), url: url.into(), headers, body: None };
+    let Ok(res) = fdl_core::remote::UreqHttp::new(None).send(req) else { return false };
+    if !(200..300).contains(&res.status) || !downloaded_picture(&res.body) { return false }
+    let tmp = dest.with_extension(format!("{}.part", uuid::Uuid::new_v4()));
+    let ok = fdl_core::vfs::write(&tmp, &res.body).is_ok() && fdl_core::vfs::rename(&tmp, dest).is_ok();
+    if !ok { let _ = fdl_core::vfs::remove_file(&tmp); }
+    ok
+}
+
+#[cfg(any(target_family = "wasm", target_os = "ios"))]
+fn download_in_process(_: &str, _: &Path, _: Option<&str>) -> bool { false }
+
+/// Bytes that read as a picture we show: a size from the header, or an SVG with one.
+#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+fn downloaded_picture(b: &[u8]) -> bool {
+    image::ImageReader::new(std::io::Cursor::new(b)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok()).is_some()
+        || looks_svg(b) && svg_size(b).is_some()
 }
 
 /// Waits for `child`, ended once `until` is past; whether it did its work.
@@ -3096,6 +3129,8 @@ fn download(url: &str, dest: &Path, referer: Option<&str>, until: Instant) -> bo
     let mut curl = std::process::Command::new("curl");
     curl.args(["-q", "-gfsSL", "--proto", "=http,https", "--proto-redir", "=http,https", "--connect-timeout", "15", "--max-time", "60", "--speed-time", "20", "--speed-limit", "1", "--retry", "2", "--retry-delay", "1", "-A", BROWSER_UA])
         .args(referer.map(|r| ["-e", r]).into_iter().flatten())
+        // (Schannel fails the whole fetch when it can't reach a certificate's revocation server; a browser goes on, #756)
+        .args(cfg!(target_os = "windows").then_some("--ssl-no-revoke"))
         .arg("--")
         .arg(url)
         .stdin(std::process::Stdio::null())
@@ -3398,6 +3433,18 @@ mod tests {
             assert!(start.elapsed() < std::time::Duration::from_secs(10), "{:?}", start.elapsed());
             assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 0, "no part left");
         }
+    }
+
+    /// #756: the in-process fallback keeps only a picture, and takes no plain http.
+    #[test]
+    fn in_process_fetch_keeps_only_pictures() {
+        let mut png = vec![];
+        image::DynamicImage::new_rgba8(3, 2).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        assert!(super::downloaded_picture(&png));
+        assert!(super::downloaded_picture(b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"/>"));
+        assert!(!super::downloaded_picture(b"<html><body>404 Not Found</body></html>"));
+        let dir = fdl_core::vfs::TestDir::new("quiet-fetch-ip");
+        assert!(!super::download_in_process("http://127.0.0.1:9/a.png", &dir.join("c/a"), None));
     }
 
     /// #674: an animated WebP keeps its frames and their times, shrunk like a still; a still one is one frame.
