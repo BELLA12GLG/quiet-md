@@ -130,10 +130,24 @@ export function bodyBlocks(page: Page): Locator {
   return page.locator('.q-root > .q-blocks').first();
 }
 
-/** Open Settings page via sidebar settings button. */
+/** Into 设置 as a person gets there: a phone's 设置 row (over the account); a wider window, 设置 in the
+ *  account's menu (sidebar.rs footer: who is signed in, NavUser), or ⌘, where no one is signed in. */
+export async function toSettings(page: Page): Promise<void> {
+  const row = page.getByTestId('open-settings');
+  if (await row.isVisible().catch(() => false)) return row.click();
+  const account = page.getByTestId('account');
+  if (await account.isVisible().catch(() => false)) {
+    await account.click();
+    await page.getByTestId('am-settings').click();
+    return;
+  }
+  await page.keyboard.press('ControlOrMeta+Comma');
+}
+
+/** Open Settings page via the sidebar's foot. */
 export async function openSettings(page: Page): Promise<void> {
   await ensureSidebar(page);
-  await page.getByTestId('open-settings').click();
+  await toSettings(page);
   await page.waitForTimeout(400);
   await settingsList(page);
 }

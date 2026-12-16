@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeDrawer, ensureSidebar, expect, isPhone } from './helpers';
+import { closeDrawer, ensureSidebar, expect, isPhone, toSettings } from './helpers';
 
 const local = (page: Page) => /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(page.url() || process.env.QUIET_WEB_URL || '');
 const token = (page: Page) => process.env.QUIET_TEST_TOKEN ?? (local(page) ? 'dev:' : null);
@@ -61,14 +61,14 @@ export async function openSyncSettings(page: Page) {
   await expect(page.getByTestId('sync-settings')).toBeVisible({ timeout: 15_000 });
 }
 
-/** One of 设置's pages: 设置 at the sidebar's foot, then the page in the list that takes the tree's
+/** One of 设置's pages: 设置 from the sidebar's foot (`toSettings`), then the page in the list that takes the tree's
  *  place (a phone: in the drawer, opened again). */
 export async function openSettingsPage(page: Page, id: string) {
   const item = page.getByTestId(`settings-${id}`);
   if (!(await item.isVisible().catch(() => false))) {
     await ensureSidebar(page);
-    await page.getByTestId('open-settings').waitFor({ state: 'visible', timeout: 20_000 });
-    await page.getByTestId('open-settings').click();
+    await page.getByTestId('tree').or(page.getByTestId('account')).or(page.getByTestId('sign-in')).first().waitFor({ state: 'visible', timeout: 20_000 });
+    await toSettings(page);
     await page.waitForTimeout(300);
   }
   // a phone: the list is in the drawer, which closes once a page opens (off-screen, still "visible")

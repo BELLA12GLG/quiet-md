@@ -3,6 +3,8 @@
 // usage: node shots.mjs <out dir> [name filter]
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+// 设置: a phone's 设置 row; a wider window has it in the account's menu, ⌘, signed out (sidebar.tsx Footer)
+const toSettings = async (p) => { const r = p.getByTestId("open-settings"); if (await r.isVisible().catch(() => false)) await r.click(); else await p.keyboard.press("ControlOrMeta+Comma"); };
 
 const [, , out = "/tmp/l5-web", only = ""] = process.argv;
 mkdirSync(out, { recursive: true });
@@ -27,11 +29,11 @@ const desktop = {
     await row(p, "文档").click({ modifiers: ["Meta"] }); await wait(p, 600);
     await p.keyboard.press("Meta+\\"); await wait(p, 1500);
   },
-  ...Object.fromEntries(["general", "appearance", "editing", "shortcuts", "sync", "changelog", "about"].map((k) => [`settings-${k}`, async (p) => { await p.getByTestId("open-settings").click(); await wait(p, 500); await p.getByTestId(`settings-${k}`).click(); await wait(p, 900); }])),
+  ...Object.fromEntries(["general", "appearance", "editing", "shortcuts", "sync", "changelog", "about"].map((k) => [`settings-${k}`, async (p) => { await toSettings(p); await wait(p, 500); await p.getByTestId(`settings-${k}`).click(); await wait(p, 900); }])),
   comments: async (p) => { await p.goto(`${URL}/comments/Quiet%20Notes`); await wait(p, 2500); },
   assets: async (p) => { await p.goto(`${URL}/assets/Quiet%20Notes`); await wait(p, 2500); },
   templates: async (p) => { await p.goto(`${URL}/templates`); await wait(p, 1500); },
-  trash: async (p) => { await p.getByTestId("open-settings").click(); await wait(p, 400); await p.getByTestId("settings-trash").click(); await wait(p, 900); },
+  trash: async (p) => { await toSettings(p); await wait(p, 400); await p.getByTestId("settings-trash").click(); await wait(p, 900); },
 };
 const phone = {
   "phone-home": async () => {},

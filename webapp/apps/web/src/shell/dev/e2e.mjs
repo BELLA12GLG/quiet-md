@@ -2,6 +2,8 @@
 // tabs, split, back and forward, URL routing, search, settings. Headless; the dev server must be up.
 // usage: node e2e.mjs
 import { chromium } from "playwright";
+// 设置: a phone's 设置 row; a wider window has it in the account's menu, ⌘, signed out (sidebar.tsx Footer)
+const toSettings = async (p) => { const r = p.getByTestId("open-settings"); if (await r.isVisible().catch(() => false)) await r.click(); else await p.keyboard.press("ControlOrMeta+Comma"); };
 
 const URL = process.env.ORIGIN ?? "http://localhost:5195";
 const b = await chromium.launch();
@@ -51,7 +53,7 @@ await p.getByRole("menuitem", { name: "删除" }).click(); await wait(300);
 if (await p.getByTestId("confirm-ok").count()) { await p.getByTestId("confirm-ok").click(); await wait(700); }
 ok("delete moves it out of the tree", !(await tree()).some((x) => x.includes("改名测试")));
 // (in the app: a reload starts the in-memory library afresh)
-await p.getByTestId("open-settings").click(); await wait(400); await p.getByTestId("settings-trash").click(); await wait(1200);
+await toSettings(p); await wait(400); await p.getByTestId("settings-trash").click(); await wait(1200);
 const trashed = p.getByTestId("trash-row").filter({ hasText: "改名测试" });
 ok("trash lists it", await trashed.count() === 1);
 if (await trashed.count()) {

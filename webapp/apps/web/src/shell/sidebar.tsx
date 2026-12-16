@@ -2,9 +2,10 @@
 // panel, border or shadow. 30px rows 1px apart, the selection pill 14 in with radius 9, glyphs in a
 // 20px box after 6, labels 9 after it; each top-level folder a group heading (its name semibold, a
 // chevron that only folds), its tree under it, 14 a level. Folders open only when the person opens
-// them. 置顶 above, 设置 at the foot; in 设置 the list is 设置's pages.
+// them. 置顶 above; at the foot who is signed in (NavUser, 设置 in its menu) or 登录, on a phone 设置 over it;
+// in 设置 the list is 设置's pages.
 import { useEffect, useRef, useState } from "react";
-import { Button, ContextMenu, Notice, ContextMenuTrigger, DropdownMenu, DropdownMenuTrigger, Spinner, StatusDot, Tip, cn } from "@quiet/ui";
+import { Avatar, Button, ContextMenu, Notice, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Spinner, StatusDot, Tip, cn } from "@quiet/ui";
 import { t, useT } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import { Glyph } from "./glyph";
@@ -371,17 +372,74 @@ function Footer() {
     return () => { live = false; off?.(); };
   }, [c.backend]);
   return (
-    <div className="flex flex-none flex-col gap-px px-[14px] pt-1.5 pb-2.5">
+    // 6 over, 10 under; on a phone the rows rest just above the gesture bar, not 10 more (footer_pad)
+    <div className="flex flex-none flex-col gap-px px-[14px] pt-1.5 pb-[max(2px,calc(10px-env(safe-area-inset-bottom)))]">
       {memory && !sync.signedIn && <Notice className="mb-2 bg-background px-3 py-2.5 text-[length:var(--ui-font)]" data-testid="memory-only"
         title={t("这个浏览器不能在本地保存", "This browser can't keep your notes")}
         actions={<Button variant="outline" size="sm" onClick={() => c.store.open({ t: "settings", page: "sync" })}>{t("登录", "Sign In")}</Button>}>
         {t("刷新或关闭页面后，改动会丢失。登录后可同步到云端。", "Reloading or closing the page loses your changes. Sign in to keep them in the cloud.")}
       </Notice>}
-      {sync.signedIn && sync.account
-        ? <FooterRow icon="user" label={sync.account.name || sync.account.email} onClick={() => c.store.open({ t: "settings", page: "sync" })} testid="account" />
-        : null}
-      <FooterRow icon="settings-gear" label={t("设置", "Settings")} onClick={() => c.store.open({ t: "settings", page: "general" })} testid="open-settings" />
+      {/* a phone's drawer: 设置 over who is signed in, two rows of one list (one tap rather than two through
+          the menu, #624); a wider window only the account, 设置 in its menu (sidebar.rs footer) */}
+      {c.ui.narrow && <FooterRow icon="settings-gear" label={t("设置", "Settings")} onClick={() => c.store.open({ t: "settings", page: "general" })} testid="open-settings" />}
+      <AccountRow />
     </div>
+  );
+}
+
+/** Who is signed in, shadcn's NavUser (sidebar-07; sidebar.rs `account_row`): 44 high, the avatar (the
+ *  picture, else the initial) 28, the name over the email, ChevronsUpDown; it opens 设置, 账号 and 退出登录
+ *  hung over the row (`account_menu`: side top, sideOffset 4, as wide as the row and no narrower than
+ *  min-w-56). Signed out, one action, as ChatGPT's or Linear's sidebars: the whole row is 登录, the person
+ *  in the avatar's place so nothing moves when it turns into the account; it opens the ways to sign in
+ *  (设置 › 同步: where accounts.google.com doesn't load, 用邮箱登录 is right there). On a phone the
+ *  avatar is centred on the rows' icon column (16 in) and the name starts on their label column (35). */
+function AccountRow() {
+  const c = useCtx();
+  const sync = c.store.sync;
+  const a = sync.signedIn ? sync.account : null;
+  // where the avatar starts and the room after it (ACCOUNT_LEFT, ACCOUNT_GAP)
+  const gap = c.ui.narrow ? 5 : 8;
+  const row = cn("flex h-11 w-full cursor-default items-center rounded-[9px] pr-1 text-left text-[length:var(--ui-font)] leading-[18px] text-[var(--q-sidebar-text)] hover:bg-[var(--q-sidebar-hover)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+    c.ui.narrow ? "pl-0.5" : "pl-1.5");
+  if (!a) return (
+    <button data-testid="sign-in" className={row} style={{ gap }} onClick={() => c.store.open({ t: "settings", page: "sync" })}>
+      <span className="flex size-7 flex-none items-center justify-center"><Glyph name="ft-person" size={18} className="text-[var(--q-icon)]" /></span>
+      <span className="min-w-0 flex-1 truncate font-medium">{t("登录", "Sign In")}</span>
+    </button>
+  );
+  const close = () => { if (c.ui.narrow) c.ui.drawer(false); };
+  const out = c.backend as typeof c.backend & { signOut?(everywhere: boolean): Promise<void> };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger data-testid="account" className={cn(row, "data-[popup-open]:bg-[var(--q-sidebar-hover)]")}>
+        <Who account={a} size={28} gap={gap} />
+        <Glyph name="chevrons-up-down" size={16} className="ml-2 flex-none text-[var(--q-icon)]" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent data-testid="account-menu" side="top" align="start" sideOffset={4} width="auto" className="w-[max(var(--anchor-width),14rem)]">
+        <div className="flex h-11 items-center px-1"><Who account={a} size={32} gap={8} /></div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem data-testid="am-settings" onClick={() => { c.store.open({ t: "settings", page: "general" }); close(); }}>{t("设置", "Settings")}</DropdownMenuItem>
+        <DropdownMenuItem data-testid="am-account" onClick={() => { c.store.open({ t: "settings", page: "sync" }); close(); }}>{t("账号", "Account")}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem data-testid="am-sign-out" onClick={() => void out.signOut?.(false)}>{t("退出登录", "Sign Out")}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The avatar and the name over the email (one line when they're the same, or there is no name):
+ *  NavUser's `grid text-sm leading-tight`, the email in text-xs (sidebar.rs `account_who`). */
+function Who({ account: a, size, gap }: { account: { name: string; email: string; picture?: string | null }; size: number; gap: number }) {
+  const shown = a.name || a.email;
+  return (
+    <span className="flex min-w-0 flex-1 items-center" style={{ gap }}>
+      <Avatar name={shown} src={a.picture ?? undefined} size={size} />
+      <span className="flex min-w-0 flex-1 flex-col text-left leading-[18px]">
+        <span className="truncate font-medium text-foreground">{shown}</span>
+        {a.name && a.name !== a.email && <span className="truncate text-xs leading-4 text-muted-foreground">{a.email}</span>}
+      </span>
+    </span>
   );
 }
 

@@ -45,7 +45,8 @@ export interface Opened { bytes: Uint8Array; gen: number; kind: "xml" | "md" }
 
 export interface SyncState {
   signedIn: boolean;
-  account: { email: string; name: string } | null;
+  /** Who is signed in; `picture` their Google avatar's URL, where there is one (cloud `User.picture`). */
+  account: { email: string; name: string; picture?: string | null } | null;
   status: "idle" | "syncing" | "offline" | "error" | "locked";
   message?: string;
   unsynced: number;

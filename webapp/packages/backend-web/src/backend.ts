@@ -303,7 +303,7 @@ export class WebBackend implements Backend {
       else if (x.state === "attention") roots[o.path] = { state: "attention", line };
       else if (pend) roots[o.path] = { state: "attention", line: t("{n} 处改动待确认", "{n|one:# edit|other:# edits} to review", { n: pend }) };
     }
-    return { signedIn, account: s.user ? { email: s.user.email, name: s.user.name } : null, status, message, unsynced: states.filter((x) => x.state === "offline" || x.state === "attention").length, roots };
+    return { signedIn, account: s.user ? { email: s.user.email, name: s.user.name, picture: s.user.picture ?? null } : null, status, message, unsynced: states.filter((x) => x.state === "offline" || x.state === "attention").length, roots };
   }
 
   // ---- the account

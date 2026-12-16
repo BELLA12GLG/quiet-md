@@ -4,6 +4,8 @@
 // `node src/shell/dev/cases.mjs [id-prefix…]` with the shell's page up (`npm run shell`, :5195), or
 // ORIGIN=<a deployed site>. Cases the web can't have, or that wait on another part, say so as "skip".
 import { chromium } from "playwright";
+// 设置: a phone's 设置 row; a wider window has it in the account's menu, ⌘, signed out (sidebar.tsx Footer)
+const toSettings = async (p) => { const r = p.getByTestId("open-settings"); if (await r.isVisible().catch(() => false)) await r.click(); else await p.keyboard.press("ControlOrMeta+Comma"); };
 
 const URL = process.env.ORIGIN ?? "http://localhost:5195";
 const MOCK = URL.includes(":5195");
@@ -195,6 +197,53 @@ test("SB-025", "Web 不出「在新窗口中打开」", async (p) => {
   expect(await p.getByRole("menuitem", { name: "在新窗口中打开" }).count() === 0);
 });
 skip("SB-026", "添加本机文件夹 ⌘⇧O", "Web 另有「打开文件夹…」（File System Access，Chromium），在 L6 的设备文件夹里测");
+
+// the sidebar's foot (sidebar.rs account_row / account_menu): the mock backend signs someone in
+const signIn = async (p, picture = null) => { await p.evaluate((a) => window.__shell.backend.devAccount(a), { name: "Han Meimei", email: "hanmeimei@example.com", picture }); await wait(p, 300); };
+const box = (l) => l.evaluate((x) => x.getBoundingClientRect().toJSON());
+test("SB-030", "未登录：底部只有一行「登录」，点开 设置 › 同步", async (p) => {
+  expect(await p.getByTestId("open-settings").count() === 0, "a wider window has no 设置 row");
+  const r = p.getByTestId("sign-in"); const b = await box(r);
+  expect(Math.round(b.height) === 44, `登录 ${b.height} high`);
+  await r.click(); await wait(p, 600);
+  expect(/\/settings\/sync$/.test(new globalThis.URL(p.url()).pathname), p.url());
+});
+test("SB-031", "已登录：头像、名字和邮箱、上下箭头；菜单挂在行上方", async (p) => {
+  await signIn(p);
+  const r = p.getByTestId("account"); const b = await box(r);
+  expect(Math.round(b.height) === 44, `row ${b.height} high`);
+  expect(await r.locator("[data-slot=avatar]").evaluate((x) => Math.round(x.getBoundingClientRect().width)) === 28, "avatar 28");
+  expect((await r.innerText()).includes("hanmeimei@example.com"), "the email under the name");
+  await r.click(); await wait(p, 400);
+  const m = await box(p.getByTestId("account-menu"));
+  expect(Math.abs(b.y - (m.y + m.height) - 4) <= 1, `menu ${b.y - (m.y + m.height)} over the row, not 4`);
+  expect(Math.abs(m.x - b.x) <= 1 && m.width >= Math.max(224, b.width) - 1, `menu at ${m.x} ${m.width} wide; row ${b.x} ${b.width}`);
+  const items = (await p.getByTestId("account-menu").getByRole("menuitem").allInnerTexts()).map((x) => x.trim());
+  expect(items.join("|") === "设置|账号|退出登录", items.join("|"));
+});
+test("SB-032", "账号菜单：设置、账号、退出登录", async (p) => {
+  await signIn(p);
+  await p.getByTestId("account").click(); await wait(p, 300); await p.getByTestId("am-account").click(); await wait(p, 600);
+  expect(/\/settings\/sync$/.test(new globalThis.URL(p.url()).pathname), `账号 → ${p.url()}`);
+  await p.goBack(); await wait(p, 600);
+  await p.getByTestId("account").click(); await wait(p, 300); await p.getByTestId("am-settings").click(); await wait(p, 600);
+  expect(/\/settings$/.test(new globalThis.URL(p.url()).pathname), `设置 → ${p.url()}`);
+  await p.goBack(); await wait(p, 600);
+  await p.getByTestId("account").click(); await wait(p, 300); await p.getByTestId("am-sign-out").click(); await wait(p, 500);
+  expect(await p.getByTestId("account").count() === 0 && await p.getByTestId("sign-in").count() === 1, "signed out: 登录 again");
+});
+test("SB-033", "手机抽屉：设置在账号上面，头像对齐图标列、名字对齐文字列", async (p) => {
+  await signIn(p);
+  await p.getByTestId("open-sidebar").click(); await wait(p, 500);
+  const s = p.getByTestId("open-settings"), a = p.getByTestId("account");
+  const sb = await box(s), ab = await box(a);
+  expect(ab.y > sb.y && Math.abs(ab.y - (sb.y + sb.height) - 1) <= 1, `设置 ${sb.y}+${sb.height}, account ${ab.y}`);
+  const icon = await s.locator("svg").first().evaluate((x) => { const r = x.getBoundingClientRect(); return r.x + r.width / 2; });
+  const label = await s.locator("span").nth(1).evaluate((x) => x.getBoundingClientRect().x);
+  const av = await a.locator("[data-slot=avatar]").evaluate((x) => { const r = x.getBoundingClientRect(); return r.x + r.width / 2; });
+  const name = await a.getByText("Han Meimei").evaluate((x) => x.getBoundingClientRect().x);
+  expect(Math.abs(av - icon) <= 1 && Math.abs(name - label) <= 1, `avatar ${av} / icon ${icon}, name ${name} / label ${label}`);
+}, { phone: true });
 
 // ---- 文件夹页
 
@@ -629,7 +678,7 @@ test("VH-011", "进回收站再恢复后历史还在", async (p) => {
   const n = await p.getByTestId("history-row").count();
   await p.getByTestId("history-panel").getByRole("button", { name: "关闭" }).click(); await wait(p, 300);
   await ctxMenu(p, row(p, "欢迎使用 Quiet"), "删除"); await confirm(p);
-  await p.getByTestId("open-settings").click(); await wait(p, 400); await p.getByTestId("settings-trash").click(); await wait(p, 1200);
+  await toSettings(p); await wait(p, 400); await p.getByTestId("settings-trash").click(); await wait(p, 1200);
   await ctxMenu(p, p.getByTestId("trash-row").filter({ hasText: "欢迎使用 Quiet" }), "恢复"); await wait(p, 800);
   await p.getByTestId("settings-back").click(); await wait(p, 800);
   await openHistory(p);
@@ -639,7 +688,7 @@ skip("VH-012", "导出为 Git 仓库", "Web 不适用");
 
 // ---- 回收站
 
-const toTrash = async (p) => { await p.getByTestId("open-settings").click(); await wait(p, 400); await p.getByTestId("settings-trash").click(); await wait(p, 1200); };
+const toTrash = async (p) => { await toSettings(p); await wait(p, 400); await p.getByTestId("settings-trash").click(); await wait(p, 1200); };
 const delRow = async (p, name) => { await ctxMenu(p, row(p, name), "删除"); await confirm(p); };
 test("TR-001", "回收站列出删除的文档", async (p) => {
   await delRow(p, "欢迎使用 Quiet"); await toTrash(p);
@@ -694,7 +743,7 @@ skip("TR-010", "回收站按关键字筛选", "桌面没有（回收站的搜索
 
 // ---- 设置
 
-const settings = async (p, id) => { await p.getByTestId("open-settings").click(); await wait(p, 400); if (id) { await p.getByTestId(`settings-${id}`).click(); await wait(p, 600); } };
+const settings = async (p, id) => { await toSettings(p); await wait(p, 400); if (id) { await p.getByTestId(`settings-${id}`).click(); await wait(p, 600); } };
 test("ST-001", "⌘, 打开设置并返回", async (p) => {
   await row(p, "欢迎使用 Quiet").click(); await wait(p, 900);
   await p.keyboard.press("Meta+,"); await wait(p, 600);
