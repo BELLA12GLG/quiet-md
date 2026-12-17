@@ -163,9 +163,10 @@ pub(super) fn scan_observing(root: &Path, ours: &mut dyn FnMut(&str, &Path, DocK
             entries.push((name, kind));
         }
         let names: Vec<String> = entries.iter().map(|(n, _)| n.clone()).collect();
-        let git = entries.iter().any(|(n, k)| n == ".git" && k.fs_is_dir());
+        // a repository's own `.git` folder, or a worktree's `.git` file
+        let git = entries.iter().any(|(n, k)| n == ".git" && (k.fs_is_dir() || k.fs_is_file()));
         let ignore = entries.iter().any(|(n, k)| n == ".gitignore" && k.fs_is_file());
-        if git { observe(&dir.join(".git/info/exclude")); }
+        if git && let Some(x) = crate::shown::exclude_of(&dir.join(".git")) { observe(&x); }
         if ignore { observe(&dir.join(".gitignore")); }
         let pushed = crate::shown::Ignore::read(&dir, rel, git, ignore);
         let n_rules = pushed.len();
@@ -182,7 +183,7 @@ pub(super) fn scan_observing(root: &Path, ours: &mut dyn FnMut(&str, &Path, DocK
             // Links to folders are not followed: a link to a parent would never end.
             let child = join_rel(rel, &name);
             if kind.fs_is_dir() {
-                if crate::shown::skips_dir(&name, base_name(rel), &names) || crate::shown::ignored(rules, &child, true) { out.skipped.push(child); continue; }
+                if crate::shown::skips_folder(&dir.join(&name), &name, base_name(rel), &names) || crate::shown::ignored(rules, &child, true) { out.skipped.push(child); continue; }
                 match walk(root, &child, rules, ours, out, observe) {
                     (true, _) => { out.dirs.push(child); shows = true; }
                     (false, p) => { pictured |= p; out.empty.push(child); }

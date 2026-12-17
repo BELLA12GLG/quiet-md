@@ -7020,6 +7020,41 @@ mod tests {
         assert!(again.list().iter().any(|e| e.meta.rel == "Claude 指示 › 汇总/失效.md"));
     }
 
+    /// Build output and caches are not listed (a `CACHEDIR.TAG` whatever the folder's name,
+    /// `node_modules`, what a `.gitignore` or a worktree's `info/exclude` leaves out), an empty
+    /// folder of the user's still is, and a skipped folder goes with its folder to the 回收站.
+    #[test]
+    fn build_output_and_caches_are_not_listed_but_move_with_their_folder() {
+        let lib = Lib::new("skip-build");
+        let w = |rel: &str, text: &str| { let p = lib.0.join(rel); crate::vfs::create_dir_all(p.parent().unwrap()).unwrap(); crate::vfs::write(p, text).unwrap(); };
+        w("项目/说明.md", "# 说明");
+        w("项目/target-promo/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55\n");
+        w("项目/target-promo/release/build/serde_json-1/out/notes.md", "编译产物");
+        crate::vfs::create_dir_all(lib.0.join("项目/target-promo/release/build/serde_json-2/out")).unwrap();
+        w("项目/node_modules/pkg/README.md", "依赖");
+        w("项目/.gitignore", "生成/\n");
+        w("项目/生成/页.md", "生成的");
+        // a worktree: `.git` a file, its repository's `info/exclude` leaving `草稿/` out
+        w("仓库/.git/info/exclude", "草稿/\n");
+        w("仓库/.git/worktrees/wt/commondir", "../..\n");
+        w("wt/.git", &format!("gitdir: {}\n", lib.0.join("仓库/.git/worktrees/wt").display()));
+        w("wt/草稿/页.md", "不显示");
+        w("wt/正文.md", "显示");
+        crate::vfs::create_dir_all(lib.0.join("项目/空文件夹")).unwrap();
+        let mut s = lib.open();
+        let rels: Vec<String> = s.list().into_iter().map(|e| e.meta.rel).chain(s.index.values().map(|m| m.rel.clone())).collect();
+        for gone in ["target-promo", "node_modules", "生成", "草稿", "serde_json"] { assert!(!rels.iter().any(|r| r.contains(gone)), "{gone} in {rels:?}"); }
+        for here in ["项目/说明.md", "wt/正文.md", "项目/空文件夹"] { assert!(rels.iter().any(|r| r == here), "{here} not in {rels:?}"); }
+        // the folder deleted: what was not listed in it goes along, nothing left behind
+        let proj = s.index.iter().find(|(_, m)| m.rel == "项目" && m.folder.is_some()).map(|(k, _)| k.clone()).unwrap();
+        s.delete(&proj, None).unwrap();
+        assert!(!lib.0.join("项目").fs_exists());
+        let t = s.trash_path(&proj);
+        for kept in ["target-promo/CACHEDIR.TAG", "target-promo/release/build/serde_json-1/out/notes.md", "node_modules/pkg/README.md", "生成/页.md"] { assert!(t.join(kept).fs_is_file(), "{kept}"); }
+        s.restore(&proj).unwrap();
+        assert!(lib.0.join("项目/target-promo/release/build/serde_json-2/out").fs_is_dir() && lib.0.join("项目/node_modules/pkg/README.md").fs_is_file());
+    }
+
     /// A folder of a couple of hundred links lists and opens as quickly as one of files.
     #[cfg(unix)]
     #[test]
