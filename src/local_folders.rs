@@ -3,7 +3,7 @@
 //! sidebar, edited where it is (a new one is made in the system's open panel); 从侧栏移除
 //! forgets one and leaves every file alone. See docs/design/workspaces.md.
 
-use crate::app::{RowMenu, View, Workspace};
+use crate::app::Workspace; use crate::shell::{RowMenu, View};
 use crate::theme::Theme;
 use crate::l10n::tr;
 use crate::ui::ToastKind;

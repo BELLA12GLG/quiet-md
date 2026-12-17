@@ -2,7 +2,7 @@
 //! no panel, border or shadow, straight on the window surface (only the note
 //! floats). 30pt rows 1pt apart (`ROW_GAP`), selection pill radius 9.
 
-use crate::app::{Confirm, RowMenu, View, Workspace};
+use crate::app::{Confirm, Workspace}; use crate::shell::{RowMenu, View};
 use crate::l10n::display_title;
 use crate::store::Entry;
 use crate::theme::{self, Theme};
@@ -284,25 +284,25 @@ impl Workspace {
             .tip(crate::l10n::tr("收起侧栏", "Hide sidebar"), Some(crate::shortcuts::hint("workspace::ToggleSidebar", "⌘ + ⌥ + B")))
             .on_click(cx.listener(|w, _, _, cx| w.set_sidebar(false, cx)));
         let head = div()
-            .h(px(crate::app::HEADER_H))
+            .h(px(crate::design::HEADER_H))
             .mb(px(-LIST_LIFT))
             .flex_none()
             .flex()
             .items_center()
             .title_bar();
         if crate::design::touch() { return head.pl(px(TOUCH_BUTTON_X)).pr(px(SB_X + 4.)).child(div().flex_1())
-            .child(div().flex_none().flex().items_center().gap(px(crate::app::HEADER_ACTIONS_GAP)).children(first).child(toggle)); }
+            .child(div().flex_none().flex().items_center().gap(px(crate::design::HEADER_ACTIONS_GAP)).children(first).child(toggle)); }
         if !theme::traffic_lights() {
             return head.pl(px(theme::traffic_lights_w() + 4.)).pr(px(SB_X + 4.))
-                .child(div().flex_none().flex().items_center().gap(px(crate::app::HEADER_ACTIONS_GAP)).child(toggle).children(first))
-                .children(crate::settings::update_pill(cx).map(|p| div().ml(px(crate::app::HEADER_ACTIONS_GAP)).flex().child(p)))
+                .child(div().flex_none().flex().items_center().gap(px(crate::design::HEADER_ACTIONS_GAP)).child(toggle).children(first))
+                .children(crate::settings::update_pill(cx).map(|p| div().ml(px(crate::design::HEADER_ACTIONS_GAP)).flex().child(p)))
                 .child(div().flex_1());
         }
         head.pl(px(theme::traffic_lights_w()))
             .pr(px(SB_X + 4.))
             .child(div().flex_1())
             .children(crate::settings::update_pill(cx))
-            .child(div().flex_none().flex().items_center().gap(px(crate::app::HEADER_ACTIONS_GAP))
+            .child(div().flex_none().flex().items_center().gap(px(crate::design::HEADER_ACTIONS_GAP))
                 .children(first)
                 .child(toggle))
     }

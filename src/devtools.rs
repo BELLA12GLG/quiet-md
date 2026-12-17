@@ -362,7 +362,7 @@ pub fn start(window: &mut Window, cx: &mut App) {
                     let shown = handle.update(cx, |root, _, cx| {
                         let ws = root.downcast::<crate::app::Workspace>().ok()?;
                         let w = ws.read(cx);
-                        let id = match w.view { crate::app::View::Doc => w.current.as_deref()?, crate::app::View::Folder => w.folder_current.as_deref()?, _ => return None };
+                        let id = match w.view { crate::shell::View::Doc => w.current.as_deref()?, crate::shell::View::Folder => w.folder_current.as_deref()?, _ => return None };
                         w.entries.iter().find(|e| e.id == id).map(|e| e.title.trim().to_string())
                     }).ok().flatten();
                     if shown.as_deref() == Some(want) { eprintln!("devtools: showing {want:?}"); continue }
@@ -397,7 +397,7 @@ pub fn start(window: &mut Window, cx: &mut App) {
                         let ws = root.downcast::<crate::app::Workspace>().ok()?;
                         let w = ws.read(cx);
                         let title = |id: &str| w.entries.iter().find(|e| e.id == id).map_or_else(|| id.to_string(), |e| e.title.to_string());
-                        let page = match w.view { crate::app::View::Folder => w.folder_current.as_deref().map(title), _ => w.current.as_deref().map(title) };
+                        let page = match w.view { crate::shell::View::Folder => w.folder_current.as_deref().map(title), _ => w.current.as_deref().map(title) };
                         let mut open: Vec<String> = w.expanded.iter().map(|id| title(id)).collect();
                         open.sort();
                         let ed = w.editor.as_ref().map(|e| e.read(cx));
@@ -516,7 +516,7 @@ pub fn start(window: &mut Window, cx: &mut App) {
                             if window.needs_draw() { window.draw(cx).clear(cx); }
                             let ws = root.downcast::<crate::app::Workspace>().ok()?;
                             let w = ws.read(cx);
-                            Some(if w.view == crate::app::View::Settings { -f32::from(w.settings_scroll.offset().y) }
+                            Some(if w.view == crate::shell::View::Settings { -f32::from(w.settings_scroll.offset().y) }
                                  else { f32::from(w.editor.as_ref()?.read(cx).list.scroll_px_offset_for_scrollbar().y).abs() })
                         }).ok().flatten();
                         eprintln!("devtools: trace {label} {:.1} {}", start.elapsed().as_secs_f64() * 1e3, y.map_or("none".into(), |y| format!("{y:.1}")));
@@ -759,7 +759,7 @@ pub fn start(window: &mut Window, cx: &mut App) {
                         return;
                     }
                     // An open page (not a folder page) takes it as the editor's drop target does.
-                    let page = handle.update(cx, |ws, _, _| (!matches!(ws.view, crate::app::View::Default | crate::app::View::Folder)).then(|| ws.editor.clone()).flatten()).ok().flatten();
+                    let page = handle.update(cx, |ws, _, _| (!matches!(ws.view, crate::shell::View::Default | crate::shell::View::Folder)).then(|| ws.editor.clone()).flatten()).ok().flatten();
                     if let (Some(ed), Some(p)) = (page, paths.as_ref()) {
                         let p = p.clone();
                         handle.update(cx, |_, window, cx| ed.update(cx, |e, cx| {

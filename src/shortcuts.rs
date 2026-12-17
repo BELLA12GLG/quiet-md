@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(keys(KeyBinding::new("alt-left", GoBack, None)), ["alt-left"]);
         assert_eq!(keys(KeyBinding::new("alt-right", GoForward, None)), ["alt-right"]);
         assert_eq!(keys(KeyBinding::new("alt-up", crate::nav_history::GoUp, None)), ["alt-up"]);
-        assert_eq!(keys(KeyBinding::new("cmd-alt-b", crate::app::ToggleSidebar, None)), ["ctrl-alt-b"]);
+        assert_eq!(keys(KeyBinding::new("cmd-alt-b", crate::shell::ToggleSidebar, None)), ["ctrl-alt-b"]);
         for words in [KeyBinding::new("alt-left", crate::editor::keymap::WordLeft, Some("Editor")), KeyBinding::new("alt-right", crate::input::WordRight, Some("TextField"))] {
             assert_ne!(pc_binding(words).unwrap().keystrokes().iter().map(unparse).collect::<Vec<_>>(), ["alt-left"]);
         }

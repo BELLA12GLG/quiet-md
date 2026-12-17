@@ -9,7 +9,7 @@
 //! is no page above the top-level folders; iOS's `Place::Home` is only the page
 //! held while no folder is on the device yet).
 
-use crate::app::{View, Workspace};
+use crate::app::Workspace; use crate::shell::View;
 use crate::l10n::{display_title, tr};
 use crate::theme::Theme;
 use gpui::{prelude::FluentBuilder, *};

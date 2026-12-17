@@ -124,8 +124,8 @@ impl Workspace {
     pub(crate) fn go_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.layer_open(window) { return }
         let at = match self.view {
-            crate::app::View::Doc => self.current.clone(),
-            crate::app::View::Folder => self.folder_current.clone(),
+            crate::shell::View::Doc => self.current.clone(),
+            crate::shell::View::Folder => self.folder_current.clone(),
             _ => None,
         };
         let Some(up) = at.and_then(|id| self.ancestors(&id).last().map(|e| e.id.clone())) else { return };

@@ -1451,7 +1451,7 @@ impl Workspace {
         }
         let open = self.sidebar_open;
         // Touch: the button's glyph on the drawer's icon column, as on the document's bar.
-        div().flex().items_center().ml(px(if crate::design::touch() { sb::TOUCH_BUTTON_X - theme::traffic_lights_w() } else { 4. })).gap(px(crate::app::HEADER_ACTIONS_GAP))
+        div().flex().items_center().ml(px(if crate::design::touch() { sb::TOUCH_BUTTON_X - theme::traffic_lights_w() } else { 4. })).gap(px(crate::design::HEADER_ACTIONS_GAP))
             .child(if crate::design::touch() { Button::ghost("settings-collapse").icon(sb::toggle_glyph(open)).no_drag() } else { crate::ui::sidebar_opener("settings-collapse") }
                 .tip(if open { tr("收起侧栏", "Hide sidebar") } else { tr("展开侧栏", "Show sidebar") }, Some(crate::shortcuts::hint("workspace::ToggleSidebar", "⌘ + ⌥ + B")))
                 .on_click(cx.listener(|w, _, _, cx| { let open = !w.sidebar_open; w.set_sidebar(open, cx); })))
@@ -1519,7 +1519,7 @@ impl Workspace {
         if crate::cloud::web_client() { main.push(item(Some(Page::Privacy), cx)); }
         let more = vec![item(None, cx), item(Some(Page::Changelog), cx), item(Some(Page::About), cx)];
         div().flex_1().min_w_0().h_full().flex().flex_col().bg(Theme::bg_body()).text_color(Theme::text()).font_family(theme::ui_family())
-            .child(div().h(px(crate::app::HEADER_H)).flex_none().flex().items_center().title_bar()
+            .child(div().h(px(crate::design::HEADER_H)).flex_none().flex().items_center().title_bar()
                 .when(self.tabs.corner.get(), |d| d.pl(px(theme::traffic_lights_w())).child(self.header_navigation(cx))))
             .child(div().id("settings-index").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.settings_scroll)
                 .child(div().w_full().px(px(16.)).pb(px(64.)).flex().flex_col().gap(px(24.))
@@ -1553,7 +1553,7 @@ impl Workspace {
         let shown = if phone { ((-f32::from(self.settings_scroll.offset().y) - 18.) / 10.).clamp(0., 1.) } else { 0. };
         div().flex_1().min_w_0().h_full().flex().flex_col().bg(Theme::bg_body()).text_color(Theme::text()).font_family(theme::ui_family())
             // The bar only drags the window; the page title heads the centred column.
-            .child(div().relative().h(px(crate::app::HEADER_H)).flex_none().flex().items_center().title_bar()
+            .child(div().relative().h(px(crate::design::HEADER_H)).flex_none().flex().items_center().title_bar()
                 .when(phone, |d| d
                     .child(div().absolute().top_0().bottom_0().left(px(96.)).right(px(96.)).flex().items_center().justify_center().opacity(shown)
                         .child(div().truncate().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).text_color(Theme::text()).child(crate::ui::ui_text(title))))
@@ -2167,7 +2167,7 @@ pub(crate) fn update_pill(cx: &mut Context<Workspace>) -> Option<AnyElement> {
     let disc = div().size(px(20.)).flex_none().rounded_full().flex().items_center().justify_center().bg(color::success())
         .when(busy, |d| d.opacity(0.6).child(Spinner::new(14.).color(color::success_foreground()).id("update-busy")))
         .when(!busy, |d| d.child(crate::ui::icon("update-arrow", 12., color::success_foreground())));
-    Some(div().id("update-pill").no_drag().size(px(crate::app::HEADER_ACTIONS_H)).flex_none().flex().items_center().justify_center()
+    Some(div().id("update-pill").no_drag().size(px(crate::design::HEADER_ACTIONS_H)).flex_none().flex().items_center().justify_center()
         .when(!busy, |d| d.cursor_control().hover(|s| s.opacity(0.9)))
         .child(disc)
         .children(crate::devtools::anchor_probe("update-pill"))

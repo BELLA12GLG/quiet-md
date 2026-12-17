@@ -1,6 +1,6 @@
 //! Assertions for the temporary library in tools/harness/priority.py.
 use super::*;
-use crate::app::{RowMenu, Workspace};
+use crate::app::Workspace; use crate::shell::RowMenu;
 
 pub(super) fn step(phase: &str, ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     let dir = std::path::PathBuf::from(std::env::var_os("FDL_SHOTS").unwrap());

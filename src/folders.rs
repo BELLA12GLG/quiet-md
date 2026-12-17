@@ -1,4 +1,4 @@
-use crate::app::{View, Workspace};
+use crate::app::Workspace; use crate::shell::View;
 use crate::design::Pointer;
 use crate::l10n::{display_title, tr};
 use crate::ui::{TipExt, TitleBarExt, icon, ui_text};
@@ -71,7 +71,7 @@ impl Workspace {
                 self.open(&id, window, cx);
                 if let Some(ed) = &self.editor { { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); } }
             }
-            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
+            Err(e) => self.status = crate::shell::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
         }
         self.set_pref(|p| p.last_new = if markdown { "markdown" } else { "doc" }.into(), cx);
         self.remember_files(file_before, crate::l10n::tr(if markdown { "新建 Markdown" } else { "新建文档" }, if markdown { "New Markdown" } else { "New document" }));
@@ -94,7 +94,7 @@ impl Workspace {
                 self.search.update(cx, |s, cx| s.set_text("", cx));
                 self.open(&id, window, cx);
             }
-            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
+            Err(e) => self.status = crate::shell::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
         }
         self.remember_files(file_before, tr("新建画板", "New board"));
         cx.notify();
@@ -116,7 +116,7 @@ impl Workspace {
                 self.search.update(cx, |s, cx| s.set_text("", cx));
                 self.open(&id, window, cx);
             }
-            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
+            Err(e) => self.status = crate::shell::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
         }
         self.remember_files(file_before, tr("新建数据库", "New database"));
         cx.notify();
@@ -461,7 +461,7 @@ impl Workspace {
         div().size_full().flex().flex_col().child(header).children(banner).when(!grid, |d| d.child(div().h(px(8.)).flex_none())).child(body).into_any_element()
     }
 
-    pub(crate) fn folder_row_menu(&self, m: crate::app::RowMenu, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(crate) fn folder_row_menu(&self, m: crate::shell::RowMenu, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let (doc, folder, rename, dup, mv, del, win, cm) = (m.id.clone(), m.id.clone(), m.id.clone(), m.id.clone(), m.id.clone(), m.id.clone(), m.id.clone(), m.id.clone());
         let (tpl, pin) = (m.id.clone(), m.id.clone());
         let pinned = self.entries.iter().any(|e| e.id == m.id && e.meta.pinned);

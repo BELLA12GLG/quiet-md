@@ -9,7 +9,7 @@
 //! Only `theme::compact` panes come here; every other window draws folder
 //! pages as before (`folders.rs`, `folder_page.rs`).
 
-use crate::app::{RowMenu, Workspace};
+use crate::app::Workspace; use crate::shell::RowMenu;
 use crate::design::{MenuItem, MenuSeparator, color};
 use crate::l10n::{display_title, tr};
 use crate::store::Entry;
@@ -917,8 +917,8 @@ impl Workspace {
     /// A tap on the status bar: the list or the document goes back to its top.
     pub(crate) fn scroll_to_top(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.view {
-            crate::app::View::Doc => if let Some(e) = self.editor.clone() { e.update(cx, |e, cx| { e.list.scroll_to(ListOffset { item_ix: 0, offset_in_item: px(0.) }); cx.notify(); }) },
-            crate::app::View::Folder if self.phone_pages(window) => {
+            crate::shell::View::Doc => if let Some(e) = self.editor.clone() { e.update(cx, |e, cx| { e.list.scroll_to(ListOffset { item_ix: 0, offset_in_item: px(0.) }); cx.notify(); }) },
+            crate::shell::View::Folder if self.phone_pages(window) => {
                 let scroll = self.phone_scroll_handle();
                 let y = -f32::from(scroll.offset().y);
                 // To the large title; from there, on to the search field.

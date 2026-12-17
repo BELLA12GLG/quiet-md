@@ -99,7 +99,7 @@ impl Workspace {
                             let file = self.store.file_path(&id).and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
                             state.update(cx, |s, _| s.folder_restored(rec, &file, &title));
                         }
-                        Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("恢复失败：{}", "Could not restore: {}", crate::l10n::diagnostic(&e.to_string()))),
+                        Err(e) => self.status = crate::shell::SaveStatus::Failed(crate::localized_format!("恢复失败：{}", "Could not restore: {}", crate::l10n::diagnostic(&e.to_string()))),
                     }
                 }
                 Change::Create { rec, title, sets } => {
@@ -110,7 +110,7 @@ impl Workspace {
                             let file = self.store.file_path(&id).and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
                             state.update(cx, |s, cx| s.folder_created(rec, &file, &title, cx));
                         }
-                        Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
+                        Err(e) => self.status = crate::shell::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
                     }
                 }
                 Change::Rename { file, title } => {

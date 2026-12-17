@@ -14,7 +14,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-alt-e", EditMode, None),
         KeyBinding::new("ctrl-alt-v", ReadMode, None),
         KeyBinding::new("cmd-/", ToggleShortcuts, None),
-        KeyBinding::new("cmd-alt-n", crate::app::NewDoc, None),
+        KeyBinding::new("cmd-alt-n", crate::shell::NewDoc, None),
     ]);
 }
 

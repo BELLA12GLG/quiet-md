@@ -220,7 +220,7 @@ impl Workspace {
     fn convert_failed(&mut self, e: &anyhow::Error, cx: &mut Context<Self>) {
         let msg = crate::localized_format!("转换失败：{}", "Could not convert document: {}", crate::l10n::diagnostic(&e.to_string()));
         self.show_toast_kind(crate::ui::ToastKind::Error, &msg, cx);
-        self.status = crate::app::SaveStatus::Failed(msg);
+        self.status = crate::shell::SaveStatus::Failed(msg);
         cx.notify();
     }
 
@@ -291,7 +291,7 @@ impl Workspace {
                 if !errors.is_empty() {
                     let msg = errors.join("；");
                     w.show_toast_kind(crate::ui::ToastKind::Error, &msg, cx);
-                    w.status = crate::app::SaveStatus::Failed(msg);
+                    w.status = crate::shell::SaveStatus::Failed(msg);
                 }
                 // the copy is on disk and the window's: the task is over, so opening it (`save_before`) isn't held back
                 drop(task_guard);

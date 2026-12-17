@@ -5,7 +5,7 @@
 //! sidebar comes back as it was. Page width, size and 阅读模式 are the document's, untouched.
 //! Not remembered, like 窗口保持在最前 and iA Writer's or Typora's own: a reopened window shows
 //! everything. See docs/design/FOCUS_MODE.md.
-use crate::app::{HEADER_H, Workspace};
+use crate::app::Workspace; use crate::design::HEADER_H;
 use crate::ui::{TipExt, TitleBarExt};
 use gpui::{prelude::FluentBuilder, *};
 use std::time::Duration;
@@ -117,7 +117,7 @@ pub fn exit_button(id: impl Into<ElementId>) -> crate::design::Button {
 impl Workspace {
     /// Whether 专注模式 can start here: a document's own page (not a 数据库 or 画板 file).
     pub fn can_focus(&self, cx: &App) -> bool {
-        self.view == crate::app::View::Doc && self.current.is_some()
+        self.view == crate::shell::View::Doc && self.current.is_some()
             && self.editor.as_ref().is_none_or(|e| { let e = e.read(cx); !e.table_file && !e.board_file })
     }
 

@@ -3,7 +3,7 @@
 //! control, for the sidebar its tree's cursor (`tree_keys`), for a document its caret; Esc in the sidebar or the header goes back to the
 //! document. Tab then walks the part's controls. Neither key reaches into the page's own: the editor
 //! keeps its Tab, Esc and Vim keys, F6 is the only key taken there. See docs/design/FOCUS.md.
-use crate::app::{View, Workspace};
+use crate::app::Workspace; use crate::shell::View;
 use gpui::*;
 
 actions!(workspace, [FocusNextPart, FocusPrevPart]);

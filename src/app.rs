@@ -17,6 +17,14 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 use web_time::Instant;
+// The window's shared words and sizes, at the bottom for the features that use them (`shell`,
+// `design`); here too for branches in flight.
+#[allow(unused_imports)]
+pub use crate::shell::{View, SaveStatus, RowMenu, DropImport, NewDoc, OpenFile, OpenFolder, ImportDoc, ImportFolder, ImportFromApps, ToggleSidebar, RevealInSidebar, FocusSearch, FindInDoc, ReplaceInDoc, OpenSettings, OpenAbout, CheckForUpdates, CloseWindow, Quit, HideApp, HideOthers, ShowAll, Minimize, Zoom, ToggleFullScreen, ToggleDarkMode, ConfirmOk, ConfirmCancel};
+#[allow(unused_imports)]
+pub use crate::design::{HEADER_H, DOC_MIN_W};
+#[allow(unused_imports)]
+pub(crate) use crate::design::{HEADER_ACTIONS_H, HEADER_INSET_L, HEADER_ACTIONS_GAP};
 
 /// Autosave waits for this pause in editing, but never longer than
 /// SAVE_MAX_DELAY after the oldest change not yet on disk.
@@ -25,10 +33,7 @@ const SAVE_DELAY: Duration = Duration::from_millis(500);
 const SAVE_DELAY_WATCHED: Duration = Duration::from_millis(300);
 const SAVE_MAX_DELAY: Duration = Duration::from_secs(2);
 
-actions!(workspace, [NewDoc, OpenFile, OpenFolder, ImportDoc, ImportFolder, ImportFromApps, ToggleSidebar, RevealInSidebar, FocusSearch, FindInDoc, ReplaceInDoc, OpenSettings, OpenAbout, CheckForUpdates, CloseWindow, Quit,
-    HideApp, HideOthers, ShowAll, Minimize, Zoom, ToggleFullScreen, ToggleDarkMode]);
-// A confirmation dialog's keys, in its own key context: ↩ is the action button, Esc 取消.
-actions!(confirm, [ConfirmOk, ConfirmCancel]);
+
 
 thread_local! {
     /// The menu bar is for a Markdown file: 插入 / 格式 leave out what it can't hold.
@@ -310,41 +315,8 @@ pub fn quit(cx: &mut App) {
 }
 
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum SaveStatus {
-    /// Freshly opened, nothing saved this session: show the modification time.
-    Idle,
-    Saved,
-    Saving,
-    Failed(String),
-}
 
-/// Right-click / "…" menu on a sidebar row.
-#[derive(Clone, Debug)]
-pub struct RowMenu {
-    pub id: String,
-    pub pos: Point<Pixels>,
-    /// Which corner of the menu sits at `pos`.
-    pub corner: Anchor,
-    /// 下载 submenu open.
-    pub sub: bool,
-    /// The 批量操作 menu for the checked rows.
-    pub batch: bool,
-    /// The "…" button it hangs from (`design::hang`), by its bounds' slot; None: a right-click, at the pointer.
-    pub from: Option<String>,
-}
 
-/// What the main pane shows: the open document, a folder's page, 回收站 or 设置.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum View {
-    Doc,
-    /// No page picked (a start, what was open went away): the default folder's page
-    /// (`Workspace::default_folder`), or the empty state when no folder is open.
-    Default,
-    Folder,
-    Trash,
-    Settings,
-}
 
 /// A confirmation dialog and the pages it is about.
 #[derive(Clone, Debug)]
@@ -409,9 +381,6 @@ pub enum Confirm {
     LibraryFailed { at: std::path::PathBuf, why: String, denied: bool },
 }
 
-/// What a sidebar drop would import: files and folders from the Finder.
-#[derive(Clone, Debug)]
-pub enum DropImport { Files(Vec<std::path::PathBuf>) }
 
 /// What to do once the open document is safely on disk (or its changes given up).
 pub type AfterSave = Box<dyn FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
@@ -2612,18 +2581,6 @@ impl Workspace {
 /// Whether a window at `at` has `by` more of `screen` to its right (no display known: it is taken to).
 fn widens(at: Bounds<Pixels>, by: f32, screen: Option<Bounds<Pixels>>) -> bool { screen.is_none_or(|s| at.right() + px(by) <= s.right() + px(1.)) }
 
-/// Header and action group share an 8px top/right inset.
-pub const HEADER_H: f32 = 48.;
-/// The narrowest the main pane (document, folder page, settings) gets and the
-/// window's minimum width: a narrower window hides the sidebar.
-pub const DOC_MIN_W: f32 = 480.;
-/// 44pt on touch (the HIG's smallest target).
-pub(crate) const HEADER_ACTIONS_H: f32 = if crate::design::touch() { 44. } else { 32. };
-/// The header's left inset beside the sidebar: where the breadcrumbs start, and the board's chrome under them (#526).
-pub(crate) const HEADER_INSET_L: f32 = 18.;
-/// Between the icon buttons of a header row: a folder page's (搜索 … "+") and the sidebar's
-/// (添加文件夹, the toggle). 2, the folder header's spacing since #421.
-pub(crate) const HEADER_ACTIONS_GAP: f32 = 2.;
 
 impl Workspace {
     /// No page picked: the default folder's page (iOS: the top-level folder read in last, `start_top`);

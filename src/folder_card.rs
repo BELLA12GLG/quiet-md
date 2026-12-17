@@ -10,7 +10,7 @@
 //! the folder opens its mouth under it, and a drop slides it in behind the
 //! glass while the folder dips.
 use fdl_core::vfs::PathExt as _;
-use crate::app::{RowMenu, Workspace};
+use crate::app::Workspace; use crate::shell::RowMenu;
 use crate::design::Pointer;
 use crate::l10n::display_title;
 use crate::sidebar_drag::{Fade, Spring};
@@ -860,7 +860,7 @@ impl Workspace {
     }
 
     pub(crate) fn render_card_drag_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !matches!(self.view, crate::app::View::Default | crate::app::View::Folder) { self.folder_page.folders.drag = None; return None; }
+        if !matches!(self.view, crate::shell::View::Default | crate::shell::View::Folder) { self.folder_page.folders.drag = None; return None; }
         let now = Instant::now();
         let dt = self.folder_page.folders.drag.as_ref().and_then(|d| d.last).map_or(1. / 120., |t| now.duration_since(t).as_secs_f32().min(0.032));
         // Touch: held near the grid's top or bottom, the grid scrolls under the
@@ -1034,7 +1034,7 @@ impl Workspace {
 
     /// `file_drag_move` from a position and the dragged paths (scripted runs too).
     pub(crate) fn file_drag_at(&mut self, at: Point<Pixels>, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
-        if !matches!(self.view, crate::app::View::Default | crate::app::View::Folder) { return; }
+        if !matches!(self.view, crate::shell::View::Default | crate::shell::View::Folder) { return; }
         let fresh = self.folder_page.folders.file_drop.as_ref().is_none_or(|d| d.landed.is_some());
         if fresh { self.folder_page.folders.file_drop = Some(FileDrop::new(paths)); }
         let shown = self.level_entries(self.folder_current.as_deref());
@@ -1060,7 +1060,7 @@ impl Workspace {
     }
 
     pub(crate) fn file_drop_paths(&mut self, paths: Vec<std::path::PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
-        if !matches!(self.view, crate::app::View::Default | crate::app::View::Folder) { return; }
+        if !matches!(self.view, crate::shell::View::Default | crate::shell::View::Folder) { return; }
         // The first listing still running: Markdown files and folders open where they are, as from the Finder.
         if self.store.loading() {
             self.folder_page.folders.file_drop = None;
@@ -1069,7 +1069,7 @@ impl Workspace {
             return;
         }
         if self.folder_page.folders.file_drop.is_none() { self.folder_page.folders.file_drop = Some(FileDrop::new(paths)); }
-        let page = if self.view == crate::app::View::Folder { self.folder_current.clone() } else { None };
+        let page = if self.view == crate::shell::View::Folder { self.folder_current.clone() } else { None };
         let Some(d) = self.folder_page.folders.file_drop.as_mut() else { return };
         if d.importable() == 0 {
             d.shake.v += 34.;
@@ -1096,11 +1096,11 @@ impl Workspace {
 
     /// The veil and the tray, over the page while files are dragged in.
     pub(crate) fn render_file_drop(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !matches!(self.view, crate::app::View::Default | crate::app::View::Folder) { self.folder_page.folders.file_drop = None; return None; }
+        if !matches!(self.view, crate::shell::View::Default | crate::shell::View::Folder) { self.folder_page.folders.file_drop = None; return None; }
         let dragging = cx.has_active_drag() || crate::devtools::file_drag();
         let target_title = |w: &Self, id: Option<&String>| id.and_then(|id| w.entries.iter().find(|e| &e.id == id)).map(|e| display_title(&e.title))
             .unwrap_or_else(|| w.front_top_name());
-        let page = if self.view == crate::app::View::Folder { self.folder_current.clone() } else { None };
+        let page = if self.view == crate::shell::View::Folder { self.folder_current.clone() } else { None };
         let d = self.folder_page.folders.file_drop.as_ref()?;
         let place = target_title(self, d.landed.clone().flatten().as_ref().or(d.over.as_ref()).or(page.as_ref()));
         let d = self.folder_page.folders.file_drop.as_mut()?;

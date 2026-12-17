@@ -2557,7 +2557,7 @@ impl Editor {
             .absolute()
             // Windows and Linux draw their caption buttons in the header's top right: clear the row;
             // touch: under the status bar, a 44pt target
-            .top(px(if touch { f32::from(window.insets().safe_area.top) + 8. } else if cfg!(any(target_os = "windows", target_os = "linux")) { crate::app::HEADER_H + 12. } else { 20. }))
+            .top(px(if touch { f32::from(window.insets().safe_area.top) + 8. } else if cfg!(any(target_os = "windows", target_os = "linux")) { crate::design::HEADER_H + 12. } else { 20. }))
             .right(px(if touch { 16. } else { 20. }))
             .size(px(if touch { 44. } else { 40. }))
             .rounded_full()

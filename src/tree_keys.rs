@@ -4,7 +4,7 @@
 //! then has the keys), Space opens it and keeps them here, F2 renames, ⇧F10 or the menu key opens
 //! its menu. F6 brings the keys here with the cursor on the open page's row. The cursor row shows
 //! the focus ring while the keyboard moved last. See docs/design/FOCUS.md.
-use crate::app::{RowMenu, Workspace};
+use crate::app::Workspace; use crate::shell::RowMenu;
 use gpui::*;
 
 /// Where `key` takes the cursor at `at` among rows of `depths`; `opens(i)` / `open(i)`: row `i` has

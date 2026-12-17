@@ -46,7 +46,7 @@ const LIFE_LASTING: f32 = 3600.;
 const FADE: f32 = 0.4;
 /// A phone's: below the window's header (and the status bar above it), clear of the path in it (a toast over the breadcrumbs hid
 /// where a move went), above the keyboard.
-const TOP: f32 = crate::app::HEADER_H + 8.;
+const TOP: f32 = crate::design::HEADER_H + 8.;
 /// Elsewhere Sonner's `bottom-right` (shadcn's `Toaster` keeps it), its offset 24 from both edges.
 const BOTTOM: Option<f32> = if super::touch() { None } else { Some(24.) };
 

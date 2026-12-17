@@ -11,7 +11,7 @@
 //! (`save_before`). The same document in two tabs or panes is one document, kept in step as two
 //! windows on it are (`document_peers`), and the one in front saves it.
 
-use crate::app::{SaveStatus, View, Workspace};
+use crate::app::Workspace; use crate::shell::{SaveStatus, View};
 use crate::editor::view::Editor;
 use crate::theme::{self, Theme};
 use crate::ui::{TipExt, TitleBarExt, icon, ui_text};
@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 /// The most closed tabs ⇧⌘T can bring back.
 const CLOSED_MAX: usize = 20;
 /// The strip's height, its tabs' widths and the narrowest a pane gets.
-pub const STRIP_H: f32 = crate::app::HEADER_H;
+pub const STRIP_H: f32 = crate::design::HEADER_H;
 /// Chrome's geometry (chrome/browser/ui/tabs/tab_style.cc, layout_constants.cc, 2026-12): a tab 256
 /// wide with its feet (`kTabWidth` 232 + 2 × 12), pinned 64, the face rounded 10 at the top
 /// (`GetTopCornerRadius`) and flaring 12 at the foot (`GetBottomCornerRadius`), neighbours overlapping
@@ -1026,13 +1026,13 @@ impl Workspace {
             // a step under the page, which the tab in front joins
             .bg(strip_bg)
             .title_bar()
-            .when(corner, |d| d.child(div().self_start().flex_none().h(px(crate::app::HEADER_H - 2. * STRIP_TOP)).flex().items_center().child(
+            .when(corner, |d| d.child(div().self_start().flex_none().h(px(crate::design::HEADER_H - 2. * STRIP_TOP)).flex().items_center().child(
                 crate::ui::sidebar_opener("open-sidebar-tabs").icon(crate::sidebar::toggle_glyph(false))
                     .on_click(cx.listener(|w, _, _, cx| w.set_sidebar(true, cx))))))
             // the tabs take what they want up to the room there is, then scroll; "+" right after the last
             // (Chrome's: 6 from its face, as two faces stand), so it stays at the right end once they scroll
             .child(div().relative().flex_1().min_w_0().max_w(px(want)).h_full().child(row).child(strip_bar(sc)))
-            .child(div().self_start().flex_none().h(px(crate::app::HEADER_H - 2. * STRIP_TOP)).flex().items_center().ml(px(6. - FLARE - 2.)).child(
+            .child(div().self_start().flex_none().h(px(crate::design::HEADER_H - 2. * STRIP_TOP)).flex().items_center().ml(px(6. - FLARE - 2.)).child(
                 crate::design::Button::ghost(("tab-new", pane)).no_drag().icon("plus")
                     .tip(crate::l10n::tr("新建标签页", "New Tab"), Some(crate::shortcuts::hint("tabs::NewTab", "⌘ + T")))
                     .on_click(cx.listener(move |w, _, window, cx| {

@@ -149,6 +149,7 @@ mod pin_drag;
 mod profile;
 mod profile_ui;
 mod settings;
+mod shell;
 mod prefs;
 mod table;
 mod tabs;
@@ -251,7 +252,7 @@ pub(crate) fn main_window_options(scripted: bool, at: Option<Bounds<Pixels>>, cx
             appears_transparent: cfg!(any(target_os = "macos", target_os = "windows")),
             traffic_light_position: Some(crate::focus::lights_at()),
         }),
-        window_min_size: Some(size(px(app::DOC_MIN_W), px(480.))),
+        window_min_size: Some(size(px(crate::design::DOC_MIN_W), px(480.))),
         // AppKit does not drag from the transparent title bar: the app marks its
         // own drag areas (ui::TitleBarExt) and moves the window itself.
         app_owns_titlebar_drag: true,

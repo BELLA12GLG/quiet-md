@@ -6,7 +6,7 @@
 //! files made since kept, after asking). 导出为 Git 仓库 writes the history as a Git repository.
 //! Desktop only: on the web and phones the menus don't offer it.
 
-use crate::app::{Workspace, HEADER_H, Confirm};
+use crate::app::{Workspace, Confirm}; use crate::design::HEADER_H;
 use crate::design::{Button, ButtonSize, Popover, menu as dmenu};
 use crate::history::{Folder, FolderChange, HistoryView, DRAWER_W, change_file_row, change_row, day_key, day_label, hhmm, here, writers_named};
 use crate::theme::Theme;

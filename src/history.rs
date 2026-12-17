@@ -6,7 +6,7 @@
 //! Nothing here writes the previewed text back: the editor is put in reading
 //! mode (`Editor::set_preview`) and `flush` refuses while a preview is up.
 
-use crate::app::{Workspace, HEADER_H};
+use crate::app::Workspace; use crate::design::HEADER_H;
 use crate::editor::core::Core;
 use crate::input::{TextField, TextFieldEvent};
 use crate::theme::{self, Theme};
@@ -432,7 +432,7 @@ impl Workspace {
             ed.update(cx, |e, cx| { if e.table_file { e.reset_tables(); } e.receive_document(&Core::new(doc), cx) });
         }
         self.unsaved = false;
-        self.status = crate::app::SaveStatus::Saved;
+        self.status = crate::shell::SaveStatus::Saved;
         self.sync_document(window, cx);
         self.entries.set(self.store.list());
         self.sort();

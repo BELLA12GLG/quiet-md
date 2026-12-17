@@ -3,7 +3,7 @@
 //! Space to open it (in 批量管理, to check it), F2 to rename, ⇧F10 or the menu key for its menu. The
 //! cursor follows the items' list, not the cards drawn (the page draws only what shows), and
 //! scrolls the page to show its item. See docs/design/FOCUS.md.
-use crate::app::{RowMenu, Workspace};
+use crate::app::Workspace; use crate::shell::RowMenu;
 use gpui::*;
 use std::cell::{Cell, RefCell};
 
@@ -66,7 +66,7 @@ impl Workspace {
         if let Some(i) = at {
             let id = ids[i].clone();
             match k.key.as_str() {
-                "enter" | "space" => { self.card_click(&id, window, cx); if self.view == crate::app::View::Folder && self.batch.is_some() { window.focus(&self.page_nav.handle, cx); } cx.notify(); return true }
+                "enter" | "space" => { self.card_click(&id, window, cx); if self.view == crate::shell::View::Folder && self.batch.is_some() { window.focus(&self.page_nav.handle, cx); } cx.notify(); return true }
                 "f2" => { self.start_rename(&id, window, cx); return true }
                 _ if menu => {
                     let b = self.folder_page.folders.slots.borrow().get(&id).copied();

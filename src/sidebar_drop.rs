@@ -26,7 +26,7 @@ impl Workspace {
     /// Something dragged over the sidebar at `at`: where it would land
     /// (`Some(None)`: the top of 我的文档).
     pub(crate) fn sidebar_drop_at(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) -> bool {
-        let target = if self.view == crate::app::View::Settings || self.view == crate::app::View::Trash { None } else { self.sidebar_target(at) };
+        let target = if self.view == crate::shell::View::Settings || self.view == crate::shell::View::Trash { None } else { self.sidebar_target(at) };
         if target != self.sidebar_drop {
             if let Some(f) = target.as_ref().filter(|t| t.slot.is_none()).and_then(|t| t.parent.as_ref()) { self.folder_drag.kick(f, 3.2); }
             self.sidebar_drop = target;
@@ -46,11 +46,11 @@ impl Workspace {
             cx.notify();
             return;
         }
-        self.ask_import(crate::app::DropImport::Files(dirs.into_iter().chain(files).collect()), target, cx);
+        self.ask_import(crate::shell::DropImport::Files(dirs.into_iter().chain(files).collect()), target, cx);
     }
 
     /// 是否导入: asked before anything from outside comes into the library.
-    fn ask_import(&mut self, what: crate::app::DropImport, target: SidebarDropAt, cx: &mut Context<Self>) {
+    fn ask_import(&mut self, what: crate::shell::DropImport, target: SidebarDropAt, cx: &mut Context<Self>) {
         self.row_menu = None;
         self.confirm = Some(crate::app::Confirm::Import { what, target });
         cx.notify();
@@ -63,8 +63,8 @@ impl Workspace {
     }
 
     /// 导入 confirmed: bring it in where it was dropped.
-    pub(crate) fn import_dropped(&mut self, what: crate::app::DropImport, target: SidebarDropAt, window: &mut Window, cx: &mut Context<Self>) {
-        let crate::app::DropImport::Files(paths) = what;
+    pub(crate) fn import_dropped(&mut self, what: crate::shell::DropImport, target: SidebarDropAt, window: &mut Window, cx: &mut Context<Self>) {
+        let crate::shell::DropImport::Files(paths) = what;
         self.import_dropped_files(paths, target, window, cx)
     }
 

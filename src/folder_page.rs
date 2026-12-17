@@ -2,7 +2,7 @@
 //! tree as cards or a list, in the order 显示 picks. Dressed as 所有文档: a hairline list with quiet
 //! hover fills, white cards and pills, native menus.
 
-use crate::app::{RowMenu, Workspace};
+use crate::app::Workspace; use crate::shell::RowMenu;
 #[path = "thumb_style.rs"]
 mod bs;
 #[path = "thumb_text.rs"]
@@ -1591,7 +1591,7 @@ impl Workspace {
     /// native menu row.
     pub(crate) fn render_page_menus(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut out = vec![];
-        if !matches!(self.view, crate::app::View::Default | crate::app::View::Folder) {
+        if !matches!(self.view, crate::shell::View::Default | crate::shell::View::Folder) {
             return out;
         }
         let place = |pos: Point<Pixels>, corner: Anchor, menu: Popover| {

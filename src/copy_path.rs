@@ -55,8 +55,8 @@ impl Workspace {
     /// The shortcuts: the page in front, a document or a folder's page.
     pub(crate) fn copy_current_path(&mut self, relative: bool, cx: &mut Context<Self>) {
         let id = match self.view {
-            crate::app::View::Doc => self.current.clone(),
-            crate::app::View::Folder => self.folder_current.clone(),
+            crate::shell::View::Doc => self.current.clone(),
+            crate::shell::View::Folder => self.folder_current.clone(),
             _ => None,
         };
         if let Some(id) = id { self.copy_path(&id, relative, cx); }

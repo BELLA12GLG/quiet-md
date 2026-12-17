@@ -3,7 +3,7 @@
 //! header's dropdown); each row is a
 //! deleted page together with the child pages that went with it.
 
-use crate::app::{Confirm, ConfirmCancel, ConfirmOk, Workspace};
+use crate::app::{Confirm, Workspace}; use crate::shell::{ConfirmCancel, ConfirmOk};
 use crate::l10n::display_title;
 use crate::search::doc_icon_named;
 use crate::store::{TRASH_DAYS, TrashEntry};
@@ -57,27 +57,27 @@ pub(crate) fn page_header_with(ws: &Workspace, title: impl IntoElement, left: f3
     let ios = cfg!(mobile);
     div()
         .id("page-header")
-        .h(px(crate::app::HEADER_H))
+        .h(px(crate::design::HEADER_H))
         .flex_none()
         .flex()
         .items_center()
         // Clear of the traffic lights, like the document header.
-        .pl(if !ws.tabs.corner.get() { px(left) } else if ios && ws.view != crate::app::View::Trash { px(crate::sidebar::TOUCH_BUTTON_X) } else { px(theme::traffic_lights_w()) })
+        .pl(if !ws.tabs.corner.get() { px(left) } else if ios && ws.view != crate::shell::View::Trash { px(crate::sidebar::TOUCH_BUTTON_X) } else { px(theme::traffic_lights_w()) })
         .pr(px(crate::ui::header_right_inset()))
         .title_bar()
         // 回收站 (设置's sidebar): 展开侧栏, as 设置's own header; a folder's page: the toggle. Either
         // way then the document header's rule, so the text after it starts where a document's
         // path does (a plain title 4 further in: a path's links carry 4 of padding).
-        .when(ws.tabs.corner.get() && ws.view == crate::app::View::Trash, |d| d.child(ws.header_navigation(cx))
+        .when(ws.tabs.corner.get() && ws.view == crate::shell::View::Trash, |d| d.child(ws.header_navigation(cx))
             .child(div().ml(px(12.)).mr(px(16.)).child(crate::design::Separator::new().vertical().h(px(18.)))))
-        .when(ws.tabs.corner.get() && ws.view != crate::app::View::Trash, |d| {
+        .when(ws.tabs.corner.get() && ws.view != crate::shell::View::Trash, |d| {
             d.child(
                 if ios { Button::ghost("open-sidebar").no_drag().icon(crate::sidebar::toggle_glyph(false)) } else { crate::ui::sidebar_opener("open-sidebar").ml(px(4.)) }
                     .tip(crate::l10n::tr("展开侧栏", "Show sidebar"), Some(crate::shortcuts::hint("workspace::ToggleSidebar", "⌘ + ⌥ + B")))
                     .on_click(cx.listener(|w, _, _, cx| w.set_sidebar(true, cx))),
             )
             // the sidebar's update button (a downloaded update), by its button while it is hidden, as on a document's header
-            .children(if ios { None } else { crate::settings::update_pill(cx) }.map(|p| div().ml(px(crate::app::HEADER_ACTIONS_GAP)).flex().child(p)))
+            .children(if ios { None } else { crate::settings::update_pill(cx) }.map(|p| div().ml(px(crate::design::HEADER_ACTIONS_GAP)).flex().child(p)))
             .child(div().mx(px(12.)).child(crate::design::Separator::new().vertical().h(px(18.))))
         })
         .child(title)
@@ -135,7 +135,7 @@ impl Workspace {
         let header = page_header(self, "回收站", 26., cx).child(auto).children(empty).child(
             crate::ui::header_icon("trash-search", "search").has_popup()
                 .tip_label(crate::shortcuts::keys(crate::l10n::text("搜索(⌘ + J)")).into(), crate::ui::TipSide::Below)
-                .on_click(cx.listener(|_, _, window, cx| window.dispatch_action(Box::new(crate::app::FocusSearch), cx))),
+                .on_click(cx.listener(|_, _, window, cx| window.dispatch_action(Box::new(crate::shell::FocusSearch), cx))),
         );
         let mut page = div().flex_1().min_w_0().h_full().flex().flex_col().child(header);
         if self.trash.is_empty() {
@@ -277,7 +277,7 @@ impl Workspace {
 
     /// 自动删除's menu: the usual days, then 自定义 a day at a time (1–30).
     fn render_trash_days_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let b = self.view.eq(&crate::app::View::Trash).then(|| self.folder_page.anchor("trash-days")).flatten()?;
+        let b = self.view.eq(&crate::shell::View::Trash).then(|| self.folder_page.anchor("trash-days")).flatten()?;
         let days = self.store.trash_days();
         let set = |n: u64, close: bool| cx.listener(move |w: &mut Workspace, _: &ClickEvent, _: &mut Window, cx: &mut Context<Workspace>| {
             if w.store.set_trash_days(n).is_err() { w.show_toast(crate::l10n::tr("设置保存失败", "Saving the setting failed"), cx); }
@@ -316,7 +316,7 @@ impl Workspace {
                 let detail = e.chain().map(|cause| crate::l10n::diagnostic(&cause.to_string())).collect::<Vec<_>>().join(": ");
                 let msg = crate::localized_format!("恢复失败：{}", "Restoring the document failed: {}", detail);
                 self.show_toast_kind(crate::ui::ToastKind::Error, &msg, cx);
-                self.status = crate::app::SaveStatus::Failed(msg);
+                self.status = crate::shell::SaveStatus::Failed(msg);
             }
         }
         self.entries.set(self.store.list());
@@ -391,7 +391,7 @@ impl Workspace {
                 } else {
                     let msg = errors.iter().map(|e| crate::localized_format!("删除失败：{}", "Deleting the document failed: {}", crate::l10n::diagnostic(e))).collect::<Vec<_>>().join("；");
                     w.show_toast_kind(crate::ui::ToastKind::Error, &msg, cx);
-                    w.status = crate::app::SaveStatus::Failed(msg);
+                    w.status = crate::shell::SaveStatus::Failed(msg);
                 }
                 cx.notify();
             });
@@ -448,7 +448,7 @@ impl Workspace {
         if !warnings.is_empty() {
             let msg = warnings.iter().map(|s| crate::l10n::diagnostic(s)).collect::<Vec<_>>().join(crate::l10n::tr("；", "; "));
             self.show_toast_kind(crate::ui::ToastKind::Error, &msg, cx);
-            self.status = crate::app::SaveStatus::Failed(msg);
+            self.status = crate::shell::SaveStatus::Failed(msg);
         }
     }
 
@@ -743,8 +743,8 @@ impl Workspace {
             Confirm::Import { what, target } => {
                 let place = self.drop_place(target);
                 let what_s = match what {
-                    crate::app::DropImport::Files(p) if p.len() == 1 => crate::localized_format!("「{}」", "“{}”", p[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
-                    crate::app::DropImport::Files(p) => crate::localized_format!("这 {} 项", "these {} items", p.len()),
+                    crate::shell::DropImport::Files(p) if p.len() == 1 => crate::localized_format!("「{}」", "“{}”", p[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+                    crate::shell::DropImport::Files(p) => crate::localized_format!("这 {} 项", "these {} items", p.len()),
                 };
                 (
                     crate::localized_format!("是否将{}导入到「{}」？", "Import {} into “{}”?", what_s, place),

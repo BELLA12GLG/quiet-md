@@ -220,7 +220,7 @@ impl Workspace {
         let white = gpui::white();
         let chrome = (if v.closing { e } else { (e - 0.4) / 0.6 }).clamp(0., 1.);
         let close = div().id("masonry-view-close").absolute()
-            .top(px(if cfg!(any(target_os = "windows", target_os = "linux")) { crate::app::HEADER_H + 12. } else { 20. })).right(px(20.)).size(px(40.)).rounded_full()
+            .top(px(if cfg!(any(target_os = "windows", target_os = "linux")) { crate::design::HEADER_H + 12. } else { 20. })).right(px(20.)).size(px(40.)).rounded_full()
             .bg(theme::rgbaf(0x14, 0x15, 0x17, 0.6)).hover(|s| s.bg(theme::rgbaf(0x30, 0x33, 0x35, 0.75))).border_1().border_color(theme::rgbaf(255, 255, 255, 0.1))
             .flex().items_center().justify_center().cursor_pointer().opacity(chrome).child(icon("x", 20., white))
             .on_mouse_down(MouseButton::Left, cx.listener(|w, _, window, cx| { cx.stop_propagation(); w.close_picture(window, cx); }));

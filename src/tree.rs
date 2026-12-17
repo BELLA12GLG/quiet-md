@@ -282,8 +282,8 @@ impl Workspace {
     /// or, inside folded folders, the outermost folded one holding it (#556).
     pub(crate) fn here_row(&self) -> Option<String> {
         let id = match self.view {
-            crate::app::View::Doc => self.row_of(self.current.as_deref()?),
-            crate::app::View::Folder => self.folder_current.clone()?,
+            crate::shell::View::Doc => self.row_of(self.current.as_deref()?),
+            crate::shell::View::Folder => self.folder_current.clone()?,
             _ => return None,
         };
         let above: Vec<&str> = self.ancestors(&id).iter().map(|e| e.id.as_str()).collect();
@@ -302,8 +302,8 @@ impl Workspace {
     /// scrolled to it (after the next layout, which places the rows that just appeared).
     pub(crate) fn reveal_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let id = match self.view {
-            crate::app::View::Doc => self.current.as_deref().map(|c| self.row_of(c)),
-            crate::app::View::Folder => self.folder_current.clone(),
+            crate::shell::View::Doc => self.current.as_deref().map(|c| self.row_of(c)),
+            crate::shell::View::Folder => self.folder_current.clone(),
             _ => None,
         };
         let Some(id) = id else { return };
@@ -360,7 +360,7 @@ impl Workspace {
                 self.open(&id, window, cx);
                 if let Some(ed) = &self.editor { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); }
             }
-            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
+            Err(e) => self.status = crate::shell::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
         }
         self.remember_files(file_before, if plain_folder { crate::l10n::tr("新建文档", "New document") } else { crate::l10n::tr("新建子文档", "New subdocument") });
         cx.notify();

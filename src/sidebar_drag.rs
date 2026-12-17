@@ -1034,7 +1034,7 @@ impl Workspace {
             return;
         }
         if self.entries.iter().any(|e| e.id == id && e.meta.folder.is_some()) {
-            let shown = self.view == crate::app::View::Folder && self.folder_current.as_deref() == Some(id);
+            let shown = self.view == crate::shell::View::Folder && self.folder_current.as_deref() == Some(id);
             let (open_page, fold) = folder_click(on_icon, shown, self.expanded.contains(id), crate::prefs::prefs().folder_name_unfolds);
             if open_page && !self.open_folder(id, window, cx) { return; }
             let Some(opening) = fold else { cx.notify(); return };

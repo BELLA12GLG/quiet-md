@@ -168,7 +168,7 @@ impl Editor {
             VimViewCmd::JumpHistory { forward } => window.dispatch_action(if forward { Box::new(crate::nav_history::GoForward) } else { Box::new(crate::nav_history::GoBack) }, cx),
             VimViewCmd::OpenBufferSwitcher => cx.emit(EditorEvent::Search(String::new())),
             VimViewCmd::ToggleCatalogue => { let on = !self.cat_pinned; self.set_cat_pinned(on, cx); }
-            VimViewCmd::ToggleSidebar => window.dispatch_action(Box::new(crate::app::ToggleSidebar), cx),
+            VimViewCmd::ToggleSidebar => window.dispatch_action(Box::new(crate::shell::ToggleSidebar), cx),
             VimViewCmd::ToggleShortcuts => window.dispatch_action(Box::new(crate::modes::ToggleShortcuts), cx),
         }
         true
