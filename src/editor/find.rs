@@ -28,7 +28,7 @@ pub struct Find {
 }
 
 /// The matching and replacing itself: `fdl_core::find`, which `quiet replace-text` uses too.
-pub use fdl_core::find::{MAX_HITS, compile, expand_all, find_in, find_re, replace_in};
+pub use fdl_core::editor::find::{MAX_HITS, compile, expand_all, find_in, find_re, replace_in};
 
 /// The first hit of `q` below the title, on a line the page shows: where a
 /// 搜索 result found in the body opens (#64).

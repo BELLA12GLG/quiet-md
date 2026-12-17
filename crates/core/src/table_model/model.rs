@@ -256,7 +256,7 @@ pub enum Value {
     #[default]
     Empty,
     Text(String),
-    Number(#[serde(with = "super::wire::number")] f64),
+    Number(#[serde(with = "super::number")] f64),
     Bool(bool),
     /// Wall-clock milliseconds since 1970 (no time zone: what was typed is what shows).
     Date(i64),
@@ -405,7 +405,7 @@ impl Cond {
     /// from 具体日期 is none; `1.5` is a number that isn't whole, not the 5th of January.)
     pub fn days(&self) -> Option<&str> {
         let v = self.value.trim();
-        (matches!(self.date, DateRef::Past7 | DateRef::Next7) && !v.is_empty() && (v.parse::<f64>().is_ok() || crate::table::field::parse_date(v).is_none())).then_some(v)
+        (matches!(self.date, DateRef::Past7 | DateRef::Next7) && !v.is_empty() && (v.parse::<f64>().is_ok() || crate::table_model::field::parse_date(v).is_none())).then_some(v)
     }
 }
 
@@ -789,7 +789,7 @@ mod tests {
 
     #[test]
     fn unique_keys_find_and_clash() {
-        let mut d = super::super::Doc::new(Base::blank_seeded(0, 3));
+        let mut d = crate::table::Doc::new(Base::blank_seeded(0, 3));
         let t = d.base.tables[0].id;
         let text = d.base.tables[0].fields[0].id;
         let num = d.add_field(t, None, "数", FieldType::Number, FieldOpts::default()).unwrap();
@@ -829,10 +829,10 @@ mod tests {
 
     #[test]
     fn the_unique_mark_is_undone_and_dropped_with_the_type() {
-        let mut d = super::super::Doc::new(Base::blank_seeded(0, 4));
+        let mut d = crate::table::Doc::new(Base::blank_seeded(0, 4));
         let t = d.base.tables[0].id;
         let f = d.base.tables[0].fields[1].id;
-        let unique = |d: &super::super::Doc| d.base.tables[0].field(f).unwrap().opts.unique;
+        let unique = |d: &crate::table::Doc| d.base.tables[0].field(f).unwrap().opts.unique;
         assert!(d.set_unique(t, f, true) && unique(&d));
         assert!(!d.set_unique(t, f, true));
         // only `_fields` changes: the table's rows are left alone
@@ -857,7 +857,7 @@ mod tests {
     /// hidden, 筛选, 排序, 分组, 统计, 看板) come back as they were, in one step; the primary field stays.
     #[test]
     fn a_removed_field_comes_back_whole() {
-        let mut d = super::super::Doc::new(Base::blank_seeded(0, 3));
+        let mut d = crate::table::Doc::new(Base::blank_seeded(0, 3));
         let t = d.base.tables[0].id;
         let title = d.base.tables[0].fields[0].id;
         let pick = d.add_field(t, None, "状态", FieldType::SingleSelect, FieldOpts::default()).unwrap();

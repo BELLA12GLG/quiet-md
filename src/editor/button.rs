@@ -103,7 +103,8 @@ pub fn metrics(size: f32, weight: FontWeight) -> (f32, f32, FontWeight, bool) {
 
 // ---- UI: hover popover, 按钮设置 panel, clicks
 
-use super::core::{EQUATION, Pos, Selection};
+use super::core::{Pos, Selection};
+use crate::model::EQUATION;
 use super::link::is_link_input;
 use super::overlays::{Probe, at};
 use super::view::{Editor, EditorEvent, Menu};

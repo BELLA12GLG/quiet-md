@@ -22,16 +22,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 # (layer, pattern), from the bottom up; a module takes the first that matches. Keep in step with
 # docs/ARCHITECTURE.md (Layering). Feature layers of one level are listed one after the other: a use
-# from a later one to an earlier one is still counted as a violation by `siblings` below.
+# from a later one to an earlier one is counted as a violation only where `SIBLINGS` says so.
 LAYERS = [
-    ('核心·基础类型', r'core/(time|lang|paths|app_dirs|emoji|palette|natural|spacing|shape|picture|doc_stats|find|spell|reid|layout|app_url|file_ids|\(root\))$'),
-    ('核心·文档模型', r'core/(model|block_ref|props|comments|data_images|whiteboard|diagram)$'),
-    ('核心·格式读写', r'core/(markdown|docxml|writers|paste|clip_html|siyuan|html_page|template|guide_import|guides|zip_export|proofing|subdocs)$'),
+    ('核心·基础', r'core/(time|lang|paths|app_dirs|emoji|palette|natural|spell|file_ids|vfs|order_key|hash|provenance|xml|drop_later|\(root\))$'),
+    ('核心·实体', r'core/(model|props|comments|block_ref|diagram|picture|spacing|table_model|board_model|app_url|changes)$'),
+    ('核心·画板引擎', r'core/board$'),
+    ('核心·格式读写', r'core/(markdown|docxml|comment_sidecar|diff|paste|clip_html|siyuan|html_page|template|guides|zip_export|proofing|whiteboard|doc_stats)$'),
     ('核心·编辑内核', r'core/editor$'),
     ('核心·数据库引擎', r'core/table$'),
-    ('核心·画板引擎', r'core/board$'),
-    ('核心·文档库存储', r'core/(vfs|objects|meta|store|folders|top_folders|migrate|shown|pins|lock|workspace|home|file_history|mirror|asset_users)$'),
-    ('核心·同步与历史', r'core/(merge|merge_file|sync_base|diff|file_diff|changes|versions|history_ops|across|provenance|git_export|git_push|remote|control|drop_later)$'),
+    ('核心·文档库存储', r'core/(store|objects|meta|top_folders|shown|pins|lock|workspace|home|asset_users|versions|writers|data_images|object_codec)$'),
+    ('核心·同步与历史', r'core/(merge|merge_file|sync_base|file_diff|history_ops|provenance_log|git_export|git_push|remote|control|mirror)$'),
+    ('核心·接口', r'core/api$'),
     ('核心·其他', r'core/'),
     ('桌面·底层', r'app/(l10n|prefs|shell)$'),
     ('桌面·设计系统', r'app/(design|ui|theme|themes|input|fonts|font_\w+|emoji_style|toast|reduce_motion|editor_theme|feishu_theme|thumb_style|regions|focus|highlight)$'),
@@ -47,6 +48,8 @@ LAYERS = [
     ('桌面·外壳', r'app/(app|main|\(root\)|settings|shortcuts|window_control|native_header\w*|tray|on_top|zoom|single_instance|autostart|update|releases|crash|selftest|devtools|logging|big_alloc|hotpatch|changelog|usage|external_link|reminders|assets|profile)$'),
 ]
 SHELL = '桌面·外壳'
+# Layers side by side: a use between two of them, either way, is a violation too (engines don't use each other).
+SIBLINGS = [{'核心·编辑内核', '核心·数据库引擎'}]
 
 def modules(root, side):
     out = defaultdict(list)
@@ -90,6 +93,10 @@ def layer(m):
 
 ORDER = [n for n, _ in LAYERS]
 
+def bad(a, b):
+    """A use from layer `a` to layer `b` that breaks the layering: up, or across to a sibling."""
+    return ORDER.index(b) > ORDER.index(a) or any(a in g and b in g and a != b for g in SIBLINGS)
+
 def components(nodes, edges):
     """Tarjan's strongly connected components, iteratively."""
     out, index, low, stack, on, n = [], {}, {}, [], set(), [0]
@@ -118,7 +125,7 @@ def components(nodes, edges):
 def measure():
     nodes, edges = graph()
     pairs = Counter((layer(a), layer(b)) for a, b in edges if layer(a) != layer(b))
-    up = {k: v for k, v in pairs.items() if ORDER.index(k[1]) > ORDER.index(k[0])}
+    up = {k: v for k, v in pairs.items() if bad(*k)}
     cyc = lambda side: max((len(c) for c in components({n for n in nodes if n.startswith(side)}, {e for e in edges if e[0].startswith(side) and e[1].startswith(side)})), default=0)
     succ = defaultdict(set)
     for a, b in edges: succ[a].add(b)
@@ -167,7 +174,7 @@ def main():
         print(f'{m} uses:'); [print(f'  {b} ({layer(b)})') for a, b in sorted(edges) if a == m]
         return
     print(json.dumps(numbers, ensure_ascii=False))
-    ups = sorted(f'{a} → {b}' for a, b in edges if ORDER.index(layer(b)) > ORDER.index(layer(a)))
+    ups = sorted(f'{a} → {b}' for a, b in edges if bad(layer(a), layer(b)))
     if '--update' in sys.argv:
         open(base_path, 'w').write(json.dumps({**{k: numbers[k] for k in RATCHET}, 'uses_up': ups}, indent=1, ensure_ascii=False) + '\n'); print('baseline written'); return
     if '--check' in sys.argv:

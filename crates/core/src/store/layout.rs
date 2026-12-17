@@ -62,32 +62,6 @@ pub(super) fn base_name(rel: &str) -> &str { rel.rsplit_once('/').map_or(rel, |(
 pub(super) fn stem_of(name: &str) -> &str { name.rsplit_once('.').filter(|(s, _)| !s.is_empty()).map_or(name, |(s, _)| s) }
 pub(super) fn join_rel(dir: &str, name: &str) -> String { if dir.is_empty() { name.to_string() } else { format!("{dir}/{name}") } }
 
-/// `to` (relative to the library) as written in a file in folder `from`.
-pub fn relative(from: &str, to: &str) -> String {
-    let a: Vec<&str> = from.split('/').filter(|s| !s.is_empty()).collect();
-    let b: Vec<&str> = to.split('/').filter(|s| !s.is_empty()).collect();
-    let common = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let mut parts: Vec<&str> = std::iter::repeat_n("..", a.len() - common).collect();
-    parts.extend(&b[common..]);
-    parts.join("/")
-}
-
-/// A link written in a file in folder `from`, relative to the library;
-/// `None` when it is not a relative path or leaves the library.
-pub fn resolve(from: &str, href: &str) -> Option<String> {
-    if href.is_empty() || href.starts_with('/') || href.starts_with('\\') || href.contains("://") || href.starts_with('#') { return None; }
-    let href = href.split(['#', '?']).next().unwrap_or("");
-    let mut parts: Vec<&str> = from.split('/').filter(|s| !s.is_empty()).collect();
-    for p in href.split(['/', '\\']) {
-        match p {
-            "" | "." => {}
-            ".." => { parts.pop()?; }
-            p => parts.push(p),
-        }
-    }
-    (!parts.is_empty()).then(|| parts.join("/"))
-}
-
 /// A plain link to a file beside the document (`[报告](附件/报告.pdf)`,
 /// `[周报](../工作/周报.md)`): not a place on the page, a web address or a `[[wiki]]` link.
 pub fn file_link(url: &str) -> bool {
@@ -118,7 +92,7 @@ pub(super) fn rebase_link(from: &str, to: &str, href: &str, moved: &dyn Fn(&str)
     let path = link_path(from, href)?;
     let target = moved(&path).unwrap_or(path);
     let at = href.find(['#', '?']).unwrap_or(href.len());
-    let mut new = relative(to, &target);
+    let mut new = crate::paths::relative(to, &target);
     if new.is_empty() { return None; }
     // Written the way it was: `./` kept, escaped when it was.
     if href.starts_with("./") && !new.starts_with("../") { new.insert_str(0, "./"); }
@@ -316,20 +290,6 @@ mod tests {
         assert_eq!(unnumbered("周报 3"), "周报");
         assert_eq!(unnumbered("周报"), "周报");
         assert_eq!(unnumbered("Q 1"), "Q 1");
-    }
-
-    #[test]
-    fn relative_paths() {
-        assert_eq!(relative("", "a.xml"), "a.xml");
-        assert_eq!(relative("工作", "工作/周报.xml"), "周报.xml");
-        assert_eq!(relative("工作/子", "随手记.md"), "../../随手记.md");
-        assert_eq!(relative("工作/子", "工作/其他/b.xml"), "../其他/b.xml");
-        for (from, to) in [("", "a/b.xml"), ("a/b", "a/c/d.xml"), ("x", "y.md")] {
-            assert_eq!(resolve(from, &relative(from, to)).as_deref(), Some(to));
-        }
-        assert_eq!(resolve("", "../a.xml"), None);
-        assert_eq!(resolve("a", "https://x/y"), None);
-        assert_eq!(resolve("a", "./b/../c.xml#x"), Some("a/c.xml".into()));
     }
 
     #[test]

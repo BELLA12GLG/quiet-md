@@ -184,8 +184,8 @@ impl Store {
             if m.kind == DocKind::Table && crate::table::sqlite::available() {
                 // A 笔记 cell is a path from the table's file, as the original's.
                 let r = crate::table::sqlite::rewrite_notes(&self.path(new), |href| {
-                    let target = layout::resolve(&was, href)?;
-                    let to = layout::relative(&dir, &moved(&target).unwrap_or(target));
+                    let target = crate::paths::resolve_href(&was, href)?;
+                    let to = crate::paths::relative(&dir, &moved(&target).unwrap_or(target));
                     (to != href).then_some(to)
                 });
                 if let Err(e) = r { self.warnings.push(format!("未能更新数据表中的笔记路径（{}）：{e}", m.rel)); }

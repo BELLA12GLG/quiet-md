@@ -509,7 +509,7 @@ fn migrate(root: &Path, format: u32, plan: &mut Plan, warnings: &mut Vec<String>
                 let dir = parent_rel(rel);
                 layout::each_inline(&mut doc, &mut |i| {
                     let Some(l) = i.doc_link().cloned() else { return };
-                    if let Some(to) = target.get(l.id.as_str()) { i.xml = docxml::doc_link_href_xml(&layout::relative(dir, to), &l.title); }
+                    if let Some(to) = target.get(l.id.as_str()) { i.xml = docxml::doc_link_href_xml(&crate::paths::relative(dir, to), &l.title); }
                 });
                 out = docxml::serialize(&doc);
                 let again = docxml::parse(&out)?;

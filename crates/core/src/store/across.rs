@@ -285,8 +285,8 @@ impl Store {
         for (k, now) in new_rel.iter().filter(|(k, _)| crate::table::sqlite::available() && to.index.get(*k).is_some_and(|c| c.folder.is_none() && c.kind == DocKind::Table)) {
             let (was, now_dir) = (parent_rel(&self.index[k].rel).to_string(), parent_rel(now).to_string());
             let r = crate::table::sqlite::rewrite_notes(&to.abs(now), |href| {
-                let target = layout::resolve(&was, href)?;
-                let new = match moved(&target) { Some(r) => layout::relative(&now_dir, &r), None => crate::paths::portable(&src_top.join(&target), &dst_top.join(&now_dir))? };
+                let target = crate::paths::resolve_href(&was, href)?;
+                let new = match moved(&target) { Some(r) => crate::paths::relative(&now_dir, &r), None => crate::paths::portable(&src_top.join(&target), &dst_top.join(&now_dir))? };
                 (new != href).then_some(new)
             });
             if let Err(e) = r { to.warnings.push(format!("未能更新数据库中的笔记路径（{now}）：{e}")); }
@@ -342,7 +342,7 @@ impl Store {
             for now in tables {
                 let dir = parent_rel(&now).to_string();
                 let r = crate::table::sqlite::rewrite_notes(&self.abs(&now), |href| {
-                    let r = moved(&layout::resolve(&dir, href)?)?;
+                    let r = moved(&crate::paths::resolve_href(&dir, href)?)?;
                     crate::paths::portable(&dst_top.join(r), &src_top.join(&dir)).filter(|n| n != href)
                 });
                 if let Err(e) = r { self.warnings.push(format!("未能更新数据库中的笔记路径（{now}）：{e}")); }

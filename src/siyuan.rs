@@ -120,7 +120,7 @@ fn report_page(r: &Report) -> Document {
     }
     let refs = |list: &[siyuan::Ref], out: &mut Vec<Block>| for x in list {
         let mut t = RichText::default();
-        t.push(crate::editor::core::EQUATION, Marks { inline: Some(crate::docxml::to_inline(InlineKind::DocLink(InlineDocLink { id: x.page.clone(), title: x.doc.clone() }))), ..Default::default() });
+        t.push(crate::model::EQUATION, Marks { inline: Some(crate::docxml::to_inline(InlineKind::DocLink(InlineDocLink { id: x.page.clone(), title: x.doc.clone() }))), ..Default::default() });
         t.push(&format!("{}{}", tr("：", ": "), x.text), Marks::default());
         out.push(bullet(t));
     };

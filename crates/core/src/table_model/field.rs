@@ -278,13 +278,13 @@ pub fn convert(old: &Field, new: &mut Field, v: &Value, ids: &mut IdGen) -> Valu
 
 /// A 笔记 cell holds its note's path as the file has it: relative to the
 /// folder the `.sqlite` is in, like a document's `<cite type="doc" href>`
-/// (`layout::relative`), so the table and its notes can be moved together.
+/// (`paths::relative`), so the table and its notes can be moved together.
 /// `table` and `note` are paths from the library's top.
-pub fn note_href(table: &str, note: &str) -> String { crate::store::relative(folder_of(table), note) }
+pub fn note_href(table: &str, note: &str) -> String { crate::paths::relative(folder_of(table), note) }
 
 /// The note a 笔记 cell of the table at `table` points at, from the library's
 /// top. None: not a path, or one that leaves the library.
-pub fn note_rel(table: &str, href: &str) -> Option<String> { crate::store::resolve(folder_of(table), href) }
+pub fn note_rel(table: &str, href: &str) -> Option<String> { crate::paths::resolve_href(folder_of(table), href) }
 
 fn folder_of(rel: &str) -> &str { rel.rsplit_once('/').map_or("", |(d, _)| d) }
 

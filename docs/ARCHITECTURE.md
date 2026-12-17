@@ -37,18 +37,19 @@ Code is arranged in layers, and a module uses only the layers below it (and its 
 
 | Layer | Modules |
 |---|---|
-| Core: foundations | `time`, `lang`, `paths`, `natural`, `emoji`, `layout`, `find`… |
-| Core: the document | `model`, `props`, `comments`, `whiteboard`, `diagram`… |
-| Core: formats | `markdown`, `docxml`, `writers`, `paste`, `zip_export`… |
-| Core: engines, side by side | `editor`, `table`, `board` |
-| Core: the library on disk | `vfs`, `store`, `meta`, `folders`, `objects`… |
-| Core: sync and history | `merge`, `versions`, `remote`, `diff`, `changes`… |
+| Core: foundations | `time`, `lang`, `paths`, `vfs`, `order_key`, `file_ids`, `provenance`, `emoji`, `natural`… |
+| Core: entities | `model` (the document), `table_model` (a 数据表's data), `board_model` (a 画板's), `comments`, `props`, `block_ref`, `app_url`… |
+| Core: the board engine | `board` |
+| Core: formats, bytes ⇄ model | `markdown`, `docxml`, `comment_sidecar`, `whiteboard`, `paste`, `clip_html`, `siyuan`, `zip_export`, `diff`… |
+| Core: engines, side by side | `editor` (with `editor::find`), `table` |
+| Core: the library on disk | `store` (with its parts in `store/`), `objects`, `writers`, `meta`, `pins`, `shown`… |
+| Core: sync and history | `merge`, `remote`, `sync_base`, `history_ops`, `git_export`, `mirror`… |
 | App: the bottom | `l10n` (the language and its strings), `prefs` (preferences), `shell` (the window's commands and shared words) |
 | App: the design system | `design`, `ui`, `theme`, `themes`, `input`, `fonts`… |
 | App: features, side by side | the editor view, the data table, the board, the sidebar and folders, sync, files (import, export, printing), phone and web, the agent panel |
 | App: the shell | `app` (`Workspace`), `main`, `settings`, `update`, `tray`… |
 
-A use pointing up a layer (red in the matrix) makes a cycle: change one module and the others in it may need changing too. A feature that needs the window to do something sends it a command (an action in `shell.rs`, or an event the shell subscribes to); it doesn't call `Workspace`. A preference change reaches the window through `prefs::on_apply`, which the shell registers (`settings::install`).
+A use pointing up a layer (red in the matrix), or across between engines side by side, makes a cycle: change one module and the others in it may need changing too. A feature that needs the window to do something sends it a command (an action in `shell.rs`, or an event the shell subscribes to); it doesn't call `Workspace`. A preference change reaches the window through `prefs::on_apply`, which the shell registers (`settings::install`).
 
 `python3 tools/dsm/dsm.py` prints the numbers (uses up a layer, the largest cycle in the app and in core, the propagation cost: how much of the code a change reaches on average) and the worst pairs; `--module app/x` lists what uses a module and what it uses; `--svg FILE` draws the matrix. `scripts/check.sh` (when Rust or the tool changed) and CI's quick job run `--check`, a ratchet against `tools/dsm/baseline.json`: the counts may only go down, and it names any new use up a layer. After lowering them, write the new baseline with `--update` in the same commit. The patterns that sort modules into layers are at the top of `dsm.py`: a new top-level module goes into one.
 

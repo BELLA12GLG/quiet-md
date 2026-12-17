@@ -1585,7 +1585,7 @@ impl Editor {
         });
         self.core.clear_block_sel();
         self.core.break_coalescing();
-        self.core.sel = Selection { anchor: p, head: Pos::new(p.block, p.offset + core::EQUATION.len()) };
+        self.core.sel = Selection { anchor: p, head: Pos::new(p.block, p.offset + crate::model::EQUATION.len()) };
         self.dragging = false;
         self.menu = Some(Menu::Equation { block: p.block, offset: p.offset });
         self.focus_equation_field(8, window, cx);
@@ -1608,7 +1608,7 @@ impl Editor {
     fn close_equation_editor(&mut self, after: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Menu::Equation { block, offset }) = self.menu.take() else { return };
         self.core.break_coalescing();
-        let o = if after { offset + core::EQUATION.len() } else { offset };
+        let o = if after { offset + crate::model::EQUATION.len() } else { offset };
         self.core.sel = Selection::caret(Pos::new(block, o));
         window.focus(&self.focus, cx);
         self.restart_blink(window, cx);

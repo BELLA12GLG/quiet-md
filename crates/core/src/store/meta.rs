@@ -472,7 +472,7 @@ pub(super) fn keys_of(fields: &HashMap<String, BTreeMap<String, Value>>) -> Hash
 /// changes the moved page alone; when nothing fits between two equal keys
 /// (or a key cannot be read), the folder gets fresh keys throughout.
 pub(super) fn to_keys(fields: &mut HashMap<String, BTreeMap<String, Value>>, keys: &HashMap<String, String>) {
-    use crate::board::fractional_index::{generate_n_keys_between, validate_order_key};
+    use crate::order_key::{generate_n_keys_between, validate_order_key};
     let mut groups: BTreeMap<String, Vec<(u64, String)>> = BTreeMap::new();
     for (id, f) in fields.iter_mut() {
         let Some(path) = f.get("path").and_then(Value::as_str).map(str::to_string) else { continue };
@@ -932,6 +932,11 @@ impl Here {
 /// `created`): only that device makes its Feishu node (feishu-sync.md §4.6).
 pub fn origins(root: &Path) -> HashMap<String, String> {
     load(root, &device().id, &mut vec![]).items.iter().filter_map(|(id, f)| Some((id.clone(), f.get("created")?.dev.clone()))).collect()
+}
+
+impl crate::provenance::Actor {
+    /// The app on this device, named after it.
+    pub fn app() -> crate::provenance::Actor { crate::provenance::Actor::new(crate::provenance::ActorKind::App, device().name) }
 }
 
 /// This computer's id, made once and kept with its other local data; the

@@ -44,7 +44,7 @@ const PHONE_ROW_H: f32 = 60.;
 fn fold_text(s: &str, case: bool) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
-        if fdl_core::find::is_invisible(c) || c == '\r' { continue; }
+        if fdl_core::editor::find::is_invisible(c) || c == '\r' { continue; }
         let c = if c == '\u{a0}' { ' ' } else { c };
         if case { out.push(c); } else { for l in c.to_lowercase() { out.push(l); } }
     }
@@ -62,9 +62,9 @@ pub(crate) fn clean_query(s: &str, case: bool) -> String {
 /// length-changing case folds (e.g. `İ`), returning exact byte offsets in `hay`.
 fn find_normalized(hay: &str, needle: &str, case: bool) -> Option<Range<usize>> {
     let fold = |c: char| if c == '\u{a0}' { ' ' } else if case { c } else { c.to_lowercase().next().unwrap_or(c) };
-    let q: Vec<char> = needle.chars().filter(|&c| !fdl_core::find::is_invisible(c) && c != '\r').map(fold).collect();
+    let q: Vec<char> = needle.chars().filter(|&c| !fdl_core::editor::find::is_invisible(c) && c != '\r').map(fold).collect();
     if q.is_empty() { return None; }
-    let chars: Vec<(usize, char)> = hay.char_indices().filter(|&(_, c)| !fdl_core::find::is_invisible(c)).collect();
+    let chars: Vec<(usize, char)> = hay.char_indices().filter(|&(_, c)| !fdl_core::editor::find::is_invisible(c)).collect();
     if chars.len() < q.len() { return None; }
     for i in 0..=chars.len() - q.len() {
         if chars[i..i + q.len()].iter().zip(&q).all(|((_, c), k)| fold(*c) == *k) {
@@ -130,7 +130,7 @@ fn find_opt(hay: &str, lower: &str, q: &str, o: SearchOptions, mut from: usize) 
     }
     loop {
         let r = if o.case {
-            if hay[from..].contains(|c| fdl_core::find::is_invisible(c) || c == '\u{a0}') {
+            if hay[from..].contains(|c| fdl_core::editor::find::is_invisible(c) || c == '\u{a0}') {
                 find_normalized(&hay[from..], q, true)
             } else {
                 hay[from..].find(q).map(|i| i..i + q.len())
@@ -357,7 +357,7 @@ pub(crate) fn hit_anchor(body: &str, at: usize, q: &str, o: SearchOptions) -> Op
     let start = body[..m.start].rfind('\n').map_or(0, |i| i + 1);
     let end = body[m.start..].find('\n').map_or(body.len(), |i| m.start + i);
     let line = &body[start..end];
-    let count = |s: &str| fdl_core::find::find_in(&fdl_core::model::RichText::plain(s), &term).len();
+    let count = |s: &str| fdl_core::editor::find::find_in(&fdl_core::model::RichText::plain(s), &term).len();
     let nth = body[..start].split('\n').filter(|l| *l == line).map(count).sum::<usize>() + count(&line[..m.start - start]);
     Some((term, line.to_string(), nth))
 }
