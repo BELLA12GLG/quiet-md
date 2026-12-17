@@ -60,8 +60,11 @@ export function installed(family: string): boolean {
   return on;
 }
 
+/** Which list: 界面字体, 文档字体, 代码字体 or 第二字体 (settings.rs FontTarget). */
+export type FontKind = "ui" | "doc" | "code" | "fallback";
+
 /** The families to offer: 界面 and 文档 every text face, 代码 the monospace ones first. */
-export function families(kind: "ui" | "doc" | "code"): string[] {
+export function families(kind: FontKind): string[] {
   return KNOWN.filter((f) => (kind !== "code" || f.cls === "mono") && installed(f.family)).map((f) => f.family).sort((a, b) => a.localeCompare(b));
 }
 
@@ -108,7 +111,7 @@ export type FontChoice = { t: "reset" } | { t: "head"; label: [string, string] }
 
 /** settings.rs arrange: with no search, the reset, 收藏, 最近使用 (5 at most), then a heading per class in
  *  the interface language's order (代码字体: 等宽 first), then 其他语言和符号 folded; a search, every match flat. */
-export function fontChoices(term: string, kind: "ui" | "doc" | "code", favorites: string[], recent: string[], lang: string, others: boolean): FontChoice[] {
+export function fontChoices(term: string, kind: FontKind, favorites: string[], recent: string[], lang: string, others: boolean): FontChoice[] {
   const all = KNOWN.filter((f) => installed(f.family));
   const order = classOrder(lang);
   if (kind === "code") { order.splice(order.indexOf("mono"), 1); order.unshift("mono"); }

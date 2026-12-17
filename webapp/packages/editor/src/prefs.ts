@@ -86,8 +86,16 @@ export function docVars(doc: DocPrefs | undefined, t: ThemeType): Record<string,
   if (gap !== t.gap) v["--q-gap"] = `${gap}px`;
   const w = PAGE_WIDTH[doc.width ?? "standard"] ?? null;
   v["--q-width"] = w === null ? "100000px" : `${w}px`;
-  if (doc.font) v["--q-font"] = `${family(doc.font)}, ${t.font}`;
-  if (doc.codeFont) { v["--doc-pre-font"] = `${family(doc.codeFont)}, ${t.preFont}`; v["--q-mono"] = `${family(doc.codeFont)}, ${t.mono}` }
+  // 第二字体 right after the family (the one picked, else the theme's first), as html.rs stack_with
+  const second = doc.fallbackFont ? family(doc.fallbackFont) : "";
+  const stack = (picked: string, theme: string) => {
+    const s = picked ? `${family(picked)}, ${theme}` : theme;
+    if (!second) return s;
+    const i = s.indexOf(", ");
+    return i < 0 ? `${s}, ${second}` : `${s.slice(0, i)}, ${second}${s.slice(i)}`;
+  };
+  if (doc.font || second) v["--q-font"] = stack(doc.font, t.font);
+  if (doc.codeFont || second) { v["--doc-pre-font"] = stack(doc.codeFont, t.preFont); v["--q-mono"] = stack(doc.codeFont, t.mono) }
   // 标题 小: a first heading's size where that is smaller (editor_theme.rs title)
   if (doc.title === "small") { v["--q-ts"] = `min(var(--q-title-size), ${t.h1}px)`; v["--q-tl"] = `min(var(--q-title-line), ${t.h1Line}px)` }
   return v;

@@ -109,6 +109,28 @@ test.describe('设置 (ST)', () => {
     await expect(page.getByText(/字体/).first()).toBeVisible();
   });
 
+  test('ST-010b 外观 › 第二字体紧跟在文档字体、代码字体之后（settings.rs FontTarget::Fallback, html.rs stack_with）', async ({ page }) => {
+    await page.addInitScript(() => {
+      const k = 'quiet.shell.prefs', p = JSON.parse(localStorage.getItem(k) || '{}');
+      if (!p.fallbackFont) localStorage.setItem(k, JSON.stringify({ ...p, docFont: 'Georgia', fallbackFont: 'Songti SC' }));
+    });
+    await openApp(page);
+    await openDoc(page, '欢迎使用 Quiet');
+    const vars = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[style*="--q-font"]');
+      return el ? { font: el.style.getPropertyValue('--q-font'), mono: el.style.getPropertyValue('--q-mono'), pre: el.style.getPropertyValue('--doc-pre-font') } : null;
+    });
+    expect(vars, 'the page carries the font variables').not.toBeNull();
+    expect(vars!.font.startsWith('Georgia, "Songti SC", ')).toBe(true);
+    // no 代码字体 picked: 第二字体 after the theme's first family
+    expect(vars!.mono.split(', ')[1]).toBe('"Songti SC"');
+    expect(vars!.pre.split(', ')[1]).toBe('"Songti SC"');
+    await openSettings(page);
+    await settingsPage(page, 'appearance');
+    await expect(page.getByText('第二字体').first()).toBeVisible();
+    await expect(page.getByTestId('fallback-font-picker')).toContainText('Songti SC');
+  });
+
   test('ST-011 编辑 › Markdown 快捷输入开关关闭后「# 」不再转换', async ({ page }) => {
     await openApp(page);
     await openSettings(page);

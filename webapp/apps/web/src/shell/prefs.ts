@@ -43,9 +43,11 @@ export interface Prefs {
   uiFont: string;
   docFont: string;
   codeFont: string;
+  /** 第二字体 (fallback_family): what 文档字体 / 代码字体 lack comes from it first; "" the system's. */
+  fallbackFont: string;
   /** The font lists' 收藏 (font_favorites, one list for the three) and 最近使用 by list (recent_*_fonts: newest first, 10 kept). */
   fontFavorites: string[];
-  fontRecent: { ui: string[]; doc: string[]; code: string[] };
+  fontRecent: { ui: string[]; doc: string[]; code: string[]; fallback: string[] };
   sidebarWidth: number;
   sidebarOpen: boolean;
   /** Sections folded in the sidebar: "pinned", or a top-level folder's path. */
@@ -117,7 +119,7 @@ export interface Prefs {
 
 export const DEFAULTS: Prefs = {
   look: "system", lang: null, docLook: "feishu", docSize: "", lineHeight: "", paraGap: "", pageWidth: "standard",
-  titleSize: "", docInfo: false, docProps: false, outline: "left", uiFont: "", docFont: "", codeFont: "", fontFavorites: [], fontRecent: { ui: [], doc: [], code: [] },
+  titleSize: "", docInfo: false, docProps: false, outline: "left", uiFont: "", docFont: "", codeFont: "", fallbackFont: "", fontFavorites: [], fontRecent: { ui: [], doc: [], code: [], fallback: [] },
   sidebarWidth: 280, sidebarOpen: true, folded: [], expanded: [], folders: {},
   pageSort: { sort: "manual", desc: false, foldersFirst: true, hiddenCols: [] }, visited: {},
   typing: { mdShortcuts: true, autoPair: false, smartPunct: false, cjkSpacing: false, calc: false, codeIndent: 4, backspaceToTitle: true },

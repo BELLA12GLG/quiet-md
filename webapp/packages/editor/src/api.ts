@@ -159,6 +159,9 @@ export interface DocPrefs {
   /** 文档字体 / 代码字体: a family put before the theme's, "" the theme's alone. */
   readonly font: string;
   readonly codeFont: string;
+  /** 第二字体 (fallback_family): what the two above lack is drawn in, right after them and ahead of the
+   *  platform's faces (html.rs stack_with); "" leaves it to the platform. */
+  readonly fallbackFont: string;
   /** 标题: "" the theme's, "small", "hidden" (shown only with the caret in it). */
   readonly title: "" | "small" | "hidden";
   /** 文档信息 (created, modified under the title) / 文档属性 (the properties panel), both off by default. */

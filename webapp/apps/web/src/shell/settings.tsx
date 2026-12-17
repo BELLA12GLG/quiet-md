@@ -15,7 +15,7 @@ import type { SettingsPage } from "./routes";
 import { SETTINGS_PAGES } from "./settings-pages";
 import type { DocLook, Prefs } from "./prefs";
 import type { DocPrefs } from "@quiet/editor";
-import { fontChoices, fontSample, installed, stack } from "./fonts";
+import { fontChoices, fontSample, installed, stack, type FontKind } from "./fonts";
 import { isDarkNow } from "./theme";
 import icon from "../../../../../assets/branding/app-icon-352.png";
 
@@ -196,6 +196,9 @@ function Appearance() {
       <Row title={t("代码字体", "Code Font")} desc={fontDesc(p.codeFont, t("行内代码和代码块用这个字体，建议选等宽字体。", "Inline code and code blocks use it; a monospace face suits best."))}>
         <FontPick kind="code" value={p.codeFont} set={(v) => set((x) => { x.codeFont = v; })} />
       </Row>
+      <Row title={t("第二字体", "Fallback Font")} desc={fontDesc(p.fallbackFont, t("文档字体或代码字体缺字时，先用这个字体显示，再交给系统。", "Characters the document or code font lacks use it before the system's own."))}>
+        <FontPick kind="fallback" value={p.fallbackFont} set={(v) => set((x) => { x.fallbackFont = v; })} />
+      </Row>
       <Row title={t("正文字号", "Text Size")}>
         <Custom value={p.docSize} presets={[["small", t("小", "Small")], ["", t("标准", "Default")], ["large", t("大", "Large")], ["xlarge", t("特大", "Extra Large")]]}
           step={1} min={12} max={28} unit=" pt" start={DOC_PT} set={(v) => set((x) => { x.docSize = v; })} testid="doc-size" />
@@ -260,7 +263,7 @@ function Custom({ value, presets, step, min, max, unit, start, set, testid, ...a
 /** A font: shadcn's combobox (a button, then a list to search), as the desktop's font menu with its
  *  search field. 跟随系统字体 / 跟随主题 first; a family set here that this machine lacks still shows,
  *  with the row saying the default stands in. */
-function FontPick({ kind, value, set, ...aria }: { kind: "ui" | "doc" | "code"; value: string; set(v: string): void; "aria-labelledby"?: string; "aria-describedby"?: string }) {
+function FontPick({ kind, value, set, ...aria }: { kind: FontKind; value: string; set(v: string): void; "aria-labelledby"?: string; "aria-describedby"?: string }) {
   useT();
   const [p, setPrefs] = usePrefs();
   const [open, setOpen] = useState(false);
@@ -268,7 +271,7 @@ function FontPick({ kind, value, set, ...aria }: { kind: "ui" | "doc" | "code"; 
   const [others, setOthers] = useState(false);
   const lang = getLang();
   const list = useMemo(() => open ? fontChoices(q, kind, p.fontFavorites, p.fontRecent[kind], lang, others) : [], [open, q, kind, p.fontFavorites, p.fontRecent, lang, others]);
-  const reset = kind === "ui" ? t("跟随系统字体", "System font") : t("跟随主题", "Theme default");
+  const reset = kind === "ui" ? t("跟随系统字体", "System font") : kind === "fallback" ? t("跟随系统", "System default") : t("跟随主题", "Theme default");
   const sample = fontSample(lang);
   // settings.rs pick_font: the family in use, and first in this list's 最近使用
   const pick = (f: string) => {
@@ -724,9 +727,9 @@ function ThemePreview() {
     try { return c.engine?.open(new TextEncoder().encode(sample()), "xml", "sample.xml") ?? null; } catch { return null; }
   }, [c.engine, lang]);
   // the page's type only: its width the frame's, no title, info or properties
-  const hooks = useMemo(() => ({ doc: { size: p.docSize, line: p.lineHeight, gap: p.paraGap, width: "standard", font: p.docFont, codeFont: p.codeFont, title: "",
+  const hooks = useMemo(() => ({ doc: { size: p.docSize, line: p.lineHeight, gap: p.paraGap, width: "standard", font: p.docFont, codeFont: p.codeFont, fallbackFont: p.fallbackFont, title: "",
     info: false, props: false, codeWrap: true, pastePlain: false, smoothCaret: false, typewriter: false, paraFocus: false, vim: false, imageWidth: p.imageWidth, imageAlign: p.imageAlign, commentPane: p.commentPane } satisfies DocPrefs }),
-    [p.docSize, p.lineHeight, p.paraGap, p.docFont, p.codeFont, p.imageWidth, p.imageAlign, p.commentPane]);
+    [p.docSize, p.lineHeight, p.paraGap, p.docFont, p.codeFont, p.fallbackFont, p.imageWidth, p.imageAlign, p.commentPane]);
   if (!doc) return null;
   return (
     <div className="relative h-[640px] overflow-hidden bg-[var(--q-bg-body)]" data-testid="theme-preview" data-look={p.docLook} aria-hidden inert>

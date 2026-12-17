@@ -42,7 +42,7 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
   const typingKey = JSON.stringify(s.prefs.typing);
   // 设置 › 外观 › 文档 and 编辑, the editor's DocPrefs (compared by value too)
   const p = s.prefs;
-  const doc: DocPrefs = { size: p.docSize, line: p.lineHeight, gap: p.paraGap, width: s.view.width ?? p.pageWidth, font: p.docFont, codeFont: p.codeFont, title: p.titleSize,
+  const doc: DocPrefs = { size: p.docSize, line: p.lineHeight, gap: p.paraGap, width: s.view.width ?? p.pageWidth, font: p.docFont, codeFont: p.codeFont, fallbackFont: p.fallbackFont, title: p.titleSize,
     info: p.docInfo, props: p.docProps, codeWrap: p.codeWrap, pastePlain: p.pastePlain, smoothCaret: p.smoothCaret, typewriter: p.typewriter, paraFocus: p.paraFocus,
     vim: p.vim, imageWidth: p.imageWidth, imageAlign: p.imageAlign, commentPane: p.commentPane };
   const docKey = JSON.stringify(doc);
