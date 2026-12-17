@@ -3,7 +3,7 @@
 //! the toast that ends it, and the 导入报告 page listing what changed form.
 
 use crate::model::{Block, BlockKind, Document, InlineDocLink, InlineKind, Marks, RichText};
-use crate::settings::tr;
+use crate::l10n::tr;
 use fdl_core::siyuan::{self, Report};
 use std::path::Path;
 

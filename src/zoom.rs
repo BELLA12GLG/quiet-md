@@ -22,7 +22,7 @@ impl Workspace {
     /// One step up (`Some(true)`), down (`Some(false)`) or back to the theme's size (`None`).
     pub fn zoom_text(&mut self, up: Option<bool>, cx: &mut Context<Self>) {
         let body = themes::active().num("page.size");
-        let pt = themes::doc_size_pt(&crate::settings::prefs().doc_size, body);
+        let pt = themes::doc_size_pt(&crate::prefs::prefs().doc_size, body);
         let next = match up { Some(up) => themes::doc_zoom_step(pt, body, up), None => body };
         let pct = (next / body * 100.).round() as u32;
         if next != pt {

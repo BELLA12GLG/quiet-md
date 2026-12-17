@@ -56,7 +56,7 @@ impl R<'_> {
             .invisible()
             .group_hover(group.clone(), |s| s.visible())
             .icon("whiteboard")
-            .label(crate::settings::label("编辑"))
+            .label(crate::l10n::label("编辑"))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |e, _, window, cx| e.open_board(id, window, cx)));
         div()
@@ -72,7 +72,7 @@ impl R<'_> {
             .overflow_hidden()
             .child(thumb)
             .when(empty, |d| d.child(div().absolute().size_full().flex().items_center().justify_center()
-                .text_size(px(13.)).text_color(Theme::text_placeholder()).child(crate::settings::label("空画板"))))
+                .text_size(px(13.)).text_color(Theme::text_placeholder()).child(crate::l10n::label("空画板"))))
             .child(open_btn)
             .tip_above("双击打开画板", None)
             .on_click(cx.listener(move |e, ev: &ClickEvent, window, cx| {

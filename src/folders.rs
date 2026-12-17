@@ -1,6 +1,6 @@
 use crate::app::{View, Workspace};
 use crate::design::Pointer;
-use crate::settings::{display_title, tr};
+use crate::l10n::{display_title, tr};
 use crate::ui::{TipExt, TitleBarExt, icon, ui_text};
 use gpui::{prelude::FluentBuilder, *};
 
@@ -71,10 +71,10 @@ impl Workspace {
                 self.open(&id, window, cx);
                 if let Some(ed) = &self.editor { { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); } }
             }
-            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::settings::diagnostic(&e.to_string()))),
+            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
         }
         self.set_pref(|p| p.last_new = if markdown { "markdown" } else { "doc" }.into(), cx);
-        self.remember_files(file_before, crate::settings::tr(if markdown { "新建 Markdown" } else { "新建文档" }, if markdown { "New Markdown" } else { "New document" }));
+        self.remember_files(file_before, crate::l10n::tr(if markdown { "新建 Markdown" } else { "新建文档" }, if markdown { "New Markdown" } else { "New document" }));
         cx.notify();
     }
 
@@ -84,7 +84,7 @@ impl Workspace {
         let p = parent.clone();
         if !self.save_before(cx, move |w, window, cx| w.create_board(p.clone(), window, cx)) { return; }
         let file_before = self.store.track_file_changes();
-        match self.store.create_board_in(crate::settings::text("未命名画板"), &crate::whiteboard::Board::default(), parent.as_deref()) {
+        match self.store.create_board_in(crate::l10n::text("未命名画板"), &crate::whiteboard::Board::default(), parent.as_deref()) {
             Ok(id) => {
                 self.search_open = false;
                 self.doc_info = None;
@@ -94,7 +94,7 @@ impl Workspace {
                 self.search.update(cx, |s, cx| s.set_text("", cx));
                 self.open(&id, window, cx);
             }
-            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::settings::diagnostic(&e.to_string()))),
+            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
         }
         self.remember_files(file_before, tr("新建画板", "New board"));
         cx.notify();
@@ -106,7 +106,7 @@ impl Workspace {
         let p = parent.clone();
         if !self.save_before(cx, move |w, window, cx| w.create_table(p.clone(), window, cx)) { return; }
         let file_before = self.store.track_file_changes();
-        match self.store.create_table_in(crate::settings::text("未命名数据库"), &crate::table::blank_base(), parent.as_deref()) {
+        match self.store.create_table_in(crate::l10n::text("未命名数据库"), &crate::table::blank_base(), parent.as_deref()) {
             Ok(id) => {
                 self.search_open = false;
                 self.doc_info = None;
@@ -116,7 +116,7 @@ impl Workspace {
                 self.search.update(cx, |s, cx| s.set_text("", cx));
                 self.open(&id, window, cx);
             }
-            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::settings::diagnostic(&e.to_string()))),
+            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
         }
         self.remember_files(file_before, tr("新建数据库", "New database"));
         cx.notify();
@@ -130,7 +130,7 @@ impl Workspace {
             Some((p, None)) => self.store.folder_dir(Some(p)),
             None => self.store.folder_dir(None),
         };
-        crate::settings::quick_new_markdown_in(dir.is_some_and(|d| fdl_core::markdown::markdown_by_default(&d)))
+        crate::prefs::quick_new_markdown_in(dir.is_some_and(|d| fdl_core::markdown::markdown_by_default(&d)))
     }
 
     pub(crate) fn creation_parent(&self) -> Option<String> {
@@ -185,7 +185,7 @@ impl Workspace {
             }
             Err(e) => self.show_toast_kind(crate::ui::ToastKind::Error, &e.to_string(), cx),
         }
-        self.remember_files(file_before, crate::settings::tr("新建文件夹", "New folder"));
+        self.remember_files(file_before, crate::l10n::tr("新建文件夹", "New folder"));
         cx.notify();
     }
 
@@ -336,8 +336,8 @@ impl Workspace {
             ("create-document", "doc", tr("文档", "Document"), Make::Doc),
             ("create-markdown", "markdown", "Markdown", Make::Markdown),
             // 数据库 above 画板 (the maintainer, 2026-11-25: the more finished of the two first).
-            ("create-table", "datatable", crate::settings::text("数据库"), Make::Table),
-            ("create-board", "board", crate::settings::text("画板"), Make::Board),
+            ("create-table", "datatable", crate::l10n::text("数据库"), Make::Table),
+            ("create-board", "board", crate::l10n::text("画板"), Make::Board),
             ("create-folder", "folder", tr("文件夹", "Folder"), Make::Folder),
         ]
     }
@@ -479,7 +479,7 @@ impl Workspace {
             .on_mouse_down_out(cx.listener(|w, ev: &MouseDownEvent, _, cx| { if crate::folder_page::in_sort_sub(ev.position) { return } w.row_menu = None; cx.notify(); }))
             .on_mouse_move(self.sort_sub_shut(sub.clone(), cx))
             .keyboard(crate::docmenu::on_ws(cx, |w, cx| { w.row_menu = None; cx.notify(); }))
-            .when(page, |d| d.child(row("fr-batch", "batch", crate::settings::text("批量管理"))
+            .when(page, |d| d.child(row("fr-batch", "batch", crate::l10n::text("批量管理"))
                 .on_click(cx.listener(|w, _, _, cx| { w.row_menu = None; w.batch = Some(vec![]); w.batch_top = None; w.folder_page.view_menu = false; cx.notify(); }))))
             .when(create, |d| d
                 .child(row("fr-new-doc", "doc", tr("新建文档", "New document")).on_click(cx.listener(move |w, _, window, cx| { w.row_menu = None; w.new_child(&doc, window, cx); })))
@@ -487,7 +487,7 @@ impl Workspace {
             // as a page's row menu has it (after 新建, before the rest): its page in a window of its own
             .child(row("fr-tab", "plus", tr("在新标签页中打开", "Open in New Tab")).on_click(cx.listener({ let id = win.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_in_new_tab(&id, true, window, cx) } })))
             .child(row("fr-side", "page-width", tr("在右侧打开", "Open to the Side")).on_click(cx.listener({ let id = win.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_to_side(&id, window, cx) } })))
-            .when(!cfg!(any(target_family = "wasm", mobile)), |d| d.child(row("fr-window", "copy", crate::settings::text("在新窗口中打开")).on_click(cx.listener(move |w, _, window, cx| w.open_in_new_window(win.clone(), window, cx)))))
+            .when(!cfg!(any(target_family = "wasm", mobile)), |d| d.child(row("fr-window", "copy", crate::l10n::text("在新窗口中打开")).on_click(cx.listener(move |w, _, window, cx| w.open_in_new_window(win.clone(), window, cx)))))
             // 所有评论 under it (comments.md 6)
             .child(row("fr-comments", "comment", tr("查看评论", "Comments")).on_click(cx.listener(move |w, _, window, cx| w.open_comments_page(Some(cm.clone()), window, cx))))
             .child(row("fr-rename", "pen-line", tr("重命名", "Rename")).on_click(cx.listener(move |w, _, window, cx| w.start_rename(&rename, window, cx))))
@@ -498,13 +498,13 @@ impl Workspace {
             .child(row("fr-move", "folder-input", tr("移动到", "Move to")).on_click(cx.listener(move |w, _, window, cx| w.open_move(vec![mv.clone()], window, cx))))
             // 文件夹级排序: how this folder sorts what is in it; not in its page's "…", where 显示 › 仅此文件夹
             // is the same thing
-            .when(!page, |d| d.child(self.folder_sort_row("fr-sort", crate::settings::text("排序"), m.sub, sub.clone(), cx)))
+            .when(!page, |d| d.child(self.folder_sort_row("fr-sort", crate::l10n::text("排序"), m.sub, sub.clone(), cx)))
             .when_some(self.store.folder_dir(Some(&m.id)).filter(|_| crate::local_folders::can_reveal()), |d, dir| d.child(row("fr-reveal", "folder", crate::local_folders::show_in_files()).on_click(cx.listener(move |w, _, _, cx| { w.row_menu = None; cx.reveal_path(&dir); cx.notify(); }))))
             // the folder as one .zip, its pictures inside wherever the library keeps them (folder_zip)
             .when_some(self.store.folder_dir(Some(&m.id)).filter(|_| crate::folder_zip::offered()), |d, dir| d.child(row("fr-zip", "export", crate::folder_zip::label()).on_click(cx.listener(move |w, _, window, cx| w.export_folder_zip(dir.clone(), window, cx)))))
             .children(crate::copy_path::items(&m.id, true, cx))
             // 置顶 takes a folder as it takes a page: its row there opens the folder's page
-            .child(row("fr-pin", if pinned { "pin-off" } else { "pin" }, if pinned { crate::settings::text("从“置顶”移除") } else { crate::settings::text("添加到“置顶”") })
+            .child(row("fr-pin", if pinned { "pin-off" } else { "pin" }, if pinned { crate::l10n::text("从“置顶”移除") } else { crate::l10n::text("添加到“置顶”") })
                 .on_click(cx.listener(move |w, _, _, cx| w.toggle_pin(&pin, cx))))
             // 锁定 / 解锁 (lock_ui.rs): everything in it, also what is put in later
             .child(self.lock_row("fr-lock", &m.id, cx))

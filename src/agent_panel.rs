@@ -8,7 +8,7 @@
 
 use crate::app::Workspace;
 use crate::editor::core::Core;
-use crate::settings::Lang;
+use crate::l10n::Lang;
 use gpui::*;
 
 /// A quote put in the composer is cut here.
@@ -99,7 +99,7 @@ pub fn cli_path(top: &str, rel: &str) -> String {
 pub fn doc_of(ws: &Workspace, id: &str) -> Option<Doc> {
     let e = ws.entries.iter().find(|e| e.id == id && e.meta.folder.is_none())?;
     let top = ws.store.top_path(&e.top).and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
-    Some(Doc { title: crate::settings::display_title(&e.title), path: cli_path(&top, &e.meta.rel) })
+    Some(Doc { title: crate::l10n::display_title(&e.title), path: cli_path(&top, &e.meta.rel) })
 }
 
 /// Where a quote is: `工作/周报#3~k7f2`, more blocks after `、`.
@@ -117,7 +117,7 @@ fn quote(s: &str) -> String { s.trim_end().lines().map(|l| if l.is_empty() { ">"
 
 /// `localized_format!` in language `l` (the tests pick one).
 macro_rules! say {
-    ($l:expr, $zh:literal, $en:literal $(, $arg:expr)* $(,)?) => { crate::settings::localized($l, $zh, || format!($zh $(, $arg)*), || format!($en $(, $arg)*)) };
+    ($l:expr, $zh:literal, $en:literal $(, $arg:expr)* $(,)?) => { crate::l10n::localized($l, $zh, || format!($zh $(, $arg)*), || format!($en $(, $arg)*)) };
 }
 
 /// The quote's label: `Quiet · 周报 #3` (block numbers, without their fingerprints).
@@ -133,7 +133,7 @@ fn quoted(l: Lang, doc: &Doc, p: &Picked) -> Block {
 }
 
 /// 问 Codex / 问 Claude: the quote alone, for the user to ask about.
-pub fn ask_blocks(doc: &Doc, p: &Picked) -> Vec<Block> { ask_in(crate::settings::lang(), doc, p) }
+pub fn ask_blocks(doc: &Doc, p: &Picked) -> Vec<Block> { ask_in(crate::l10n::lang(), doc, p) }
 fn ask_in(l: Lang, doc: &Doc, p: &Picked) -> Vec<Block> { vec![quoted(l, doc, p)] }
 
 /// A 数据表's selection, as 问 Codex quotes it: the table's name, the columns picked (their names) and
@@ -151,7 +151,7 @@ fn at(doc: &Doc, block: Option<&str>) -> String { format!("{}{}", doc.path, bloc
 
 /// 问 Codex from a 数据表 (`block`: its block's ref in a page; None for a table file): the rows as a
 /// Markdown table, titled `Quiet · 书单 · 2 行`, with where they are, row ids as the CLI takes them (`r12`).
-pub fn table_blocks(doc: &Doc, block: Option<&str>, p: &TablePick) -> Vec<Block> { table_in(crate::settings::lang(), doc, block, p) }
+pub fn table_blocks(doc: &Doc, block: Option<&str>, p: &TablePick) -> Vec<Block> { table_in(crate::l10n::lang(), doc, block, p) }
 fn table_in(l: Lang, doc: &Doc, block: Option<&str>, p: &TablePick) -> Vec<Block> {
     let n = p.rows.len();
     let rows = &p.rows[..n.min(PICK_MAX)];
@@ -172,7 +172,7 @@ pub struct BoardItem { pub id: String, pub kind: String, pub text: String }
 
 /// 问 Codex from a 画板 (`block`: its block's ref in a page; None for a board file): the elements'
 /// words first, then each element by kind and id, titled `Quiet · 草图 · 3 个元素`.
-pub fn board_blocks(doc: &Doc, block: Option<&str>, items: &[BoardItem]) -> Vec<Block> { board_in(crate::settings::lang(), doc, block, items) }
+pub fn board_blocks(doc: &Doc, block: Option<&str>, items: &[BoardItem]) -> Vec<Block> { board_in(crate::l10n::lang(), doc, block, items) }
 fn board_in(l: Lang, doc: &Doc, block: Option<&str>, items: &[BoardItem]) -> Vec<Block> {
     let n = items.len();
     let shown = &items[..n.min(PICK_MAX)];
@@ -192,7 +192,7 @@ fn board_in(l: Lang, doc: &Doc, block: Option<&str>, items: &[BoardItem]) -> Vec
 /// The model context: which document is open, under a label naming it. Not the selection: that
 /// goes with 问 Codex, as the user picks it.
 #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
-pub fn context_block(doc: Option<&Doc>) -> Block { context_in(crate::settings::lang(), doc) }
+pub fn context_block(doc: Option<&Doc>) -> Block { context_in(crate::l10n::lang(), doc) }
 #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
 fn context_in(l: Lang, doc: Option<&Doc>) -> Block {
     match doc {
@@ -226,7 +226,7 @@ pub const ASK_W: f32 = 104.;
 /// 问 Codex / 问 Claude: the toolbar's one primary button, at its right end.
 pub fn ask_button(id: impl Into<ElementId>, host: &str) -> crate::design::Button {
     crate::design::Button::primary(id).sized(crate::design::ButtonSize::Sm).editor_icon("ask-agent")
-        .label(say!(crate::settings::lang(), "问 {}", "Ask {}", host)).w(px(ASK_W)).justify_center()
+        .label(say!(crate::l10n::lang(), "问 {}", "Ask {}", host)).w(px(ASK_W)).justify_center()
 }
 
 /// Cells or columns picked in a 数据表, in the panel: what they are | 问 Codex, floating over the grid's
@@ -297,13 +297,13 @@ fn take_asks(cx: &mut App) {
     let Some(h) = front(cx) else { return };
     if let Some(t) = THEME.with(|t| t.borrow_mut().take()) {
         let to = if t == "dark" { "dark" } else { "light" };
-        let _ = h.update(cx, |ws, _, cx| if crate::settings::prefs().appearance != to { ws.set_pref(|p| p.appearance = to.into(), cx) });
+        let _ = h.update(cx, |ws, _, cx| if crate::prefs::prefs().appearance != to { ws.set_pref(|p| p.appearance = to.into(), cx) });
     }
     if OPEN.with(|o| o.borrow().is_empty()) || h.read(cx).map_or(true, |ws| ws.store.loading()) { return }
     for t in OPEN.with(|o| std::mem::take(&mut *o.borrow_mut())) {
         let _ = h.update(cx, |ws, window, cx| match link_for(ws, &t) {
             Some(url) => ws.open_link(&url, window, cx),
-            None => { ws.show_toast_kind(crate::ui::ToastKind::Error, crate::settings::tr("找不到这篇文档：它可能已被移走或删除，或者所在的文件夹不在侧栏里", "Document not found: it may have been moved or deleted, or its folder isn't in the sidebar"), cx); cx.notify(); }
+            None => { ws.show_toast_kind(crate::ui::ToastKind::Error, crate::l10n::tr("找不到这篇文档：它可能已被移走或删除，或者所在的文件夹不在侧栏里", "Document not found: it may have been moved or deleted, or its folder isn't in the sidebar"), cx); cx.notify(); }
         });
     }
 }

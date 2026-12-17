@@ -4,7 +4,7 @@
 //! quiet row fills, monochrome page glyphs.
 
 use crate::app::Workspace;
-use crate::settings::display_title;
+use crate::l10n::display_title;
 use crate::store::Entry;
 use crate::design::{Button, ButtonSize, Dialog, Segment, Segmented, Separator, scrim};
 use crate::theme::{self, Theme};
@@ -1101,9 +1101,9 @@ impl Workspace {
             .child(text);
         let mut path = div().flex_none().flex().items_center().gap(px(4.));
         match &under {
-            None => path = path.child(div().flex_none().text_size(px(12.)).line_height(px(18.)).text_color(Theme::text_caption()).child(crate::settings::tr("标签", "Tags"))),
+            None => path = path.child(div().flex_none().text_size(px(12.)).line_height(px(18.)).text_color(Theme::text_caption()).child(crate::l10n::tr("标签", "Tags"))),
             Some(u) => {
-                path = path.child(caption("search-tag-root".into(), crate::settings::tr("标签", "Tags").into(), true, String::new()));
+                path = path.child(caption("search-tag-root".into(), crate::l10n::tr("标签", "Tags").into(), true, String::new()));
                 let parts: Vec<&str> = u.split('/').collect();
                 for (k, part) in parts.iter().enumerate() {
                     let to = parts[..=k].join("/");
@@ -1162,11 +1162,11 @@ impl Workspace {
             })
             // Aa / ab / T: 区分大小写, 全词匹配, 只搜标题 — styled as 文档内查找's `.*`.
             .child(div().flex_none().ml(px(8.)).flex().items_center().gap(px(2.))
-                .child(option_toggle("search-case", "Aa", false, o.case, crate::settings::tr("区分大小写", "Match case"))
+                .child(option_toggle("search-case", "Aa", false, o.case, crate::l10n::tr("区分大小写", "Match case"))
                     .on_click(cx.listener(|w, _, window, cx| w.toggle_search_option(|o| o.case = !o.case, window, cx))))
-                .child(option_toggle("search-word", "ab", true, o.word, crate::settings::tr("全词匹配", "Match whole word"))
+                .child(option_toggle("search-word", "ab", true, o.word, crate::l10n::tr("全词匹配", "Match whole word"))
                     .on_click(cx.listener(|w, _, window, cx| w.toggle_search_option(|o| o.word = !o.word, window, cx))))
-                .child(option_toggle("search-title", "T", false, o.title_only, crate::settings::tr("只搜标题", "Titles only"))
+                .child(option_toggle("search-title", "T", false, o.title_only, crate::l10n::tr("只搜标题", "Titles only"))
                     .on_click(cx.listener(|w, _, window, cx| w.toggle_search_option(|o| o.title_only = !o.title_only, window, cx)))));
 
         let mut list = div()
@@ -1193,7 +1193,7 @@ impl Workspace {
                     .text_size(px(12.))
                     .line_height(px(18.))
                     .text_color(Theme::text_caption())
-                    .child(crate::settings::tr("最近浏览", "Recently viewed")),
+                    .child(crate::l10n::tr("最近浏览", "Recently viewed")),
             );
         }
         if results.is_empty() && !q.is_empty() {
@@ -1205,7 +1205,7 @@ impl Workspace {
                     .text_size(px(12.))
                     .line_height(px(18.))
                     .text_color(Theme::text_caption())
-                    .child(crate::settings::text("没有找到匹配的结果，尝试其他关键词进行搜索")),
+                    .child(crate::l10n::text("没有找到匹配的结果，尝试其他关键词进行搜索")),
             );
         }
         if q.is_empty() {
@@ -1257,12 +1257,12 @@ impl Workspace {
             .text_color(Theme::text_caption())
             .whitespace_nowrap()
             .overflow_hidden()
-            .child(div().flex_1().min_w_0().overflow_hidden().child(ui_text(crate::settings::tr("支持 ↑↓ 键选择、Enter 键打开", "Use ↑↓ to select, Enter to open"))))
+            .child(div().flex_1().min_w_0().overflow_hidden().child(ui_text(crate::l10n::tr("支持 ↑↓ 键选择、Enter 键打开", "Use ↑↓ to select, Enter to open"))))
             // 搜索范围 (#744): every top-level folder, or the one in front; with one there is no choice.
             .children(self.search_scopes().map(|name| {
                 let here = o.here;
                 Segmented::new("search-scope").flex_none()
-                    .child(Segment::new(("search-scope", 0usize), crate::settings::tr("全部文件夹", "All folders")).selected(!here)
+                    .child(Segment::new(("search-scope", 0usize), crate::l10n::tr("全部文件夹", "All folders")).selected(!here)
                         .on_click(cx.listener(|w, _, window, cx| if w.search_options().here { w.toggle_search_option(|o| o.here = false, window, cx) })))
                     .child(Segment::new(("search-scope", 1usize), name).selected(here)
                         .on_click(cx.listener(|w, _, window, cx| if !w.search_options().here { w.toggle_search_option(|o| o.here = true, window, cx) })))
@@ -1321,14 +1321,14 @@ impl Workspace {
                 cx.notify();
             }))));
         let cancel = div().id("search-cancel").flex_none().h(px(36.)).pl(px(12.)).flex().items_center().cursor_pointer()
-            .text_size(px(16.)).text_color(crate::design::color::foreground()).child(crate::settings::text("取消"))
+            .text_size(px(16.)).text_color(crate::design::color::foreground()).child(crate::l10n::text("取消"))
             .on_click(cx.listener(|w, _, window, cx| w.close_search(window, cx)));
         let mut list = div().id("search-results").flex_1().min_h_0().flex().flex_col().overflow_y_scroll().track_scroll(&self.search_scroll).pb(px(if keyboard > 0. { 8. } else { bottom }));
         if q.is_empty() && !results.is_empty() {
-            list = list.child(div().flex_none().px(px(16.)).pt(px(12.)).pb(px(4.)).text_size(px(13.)).text_color(Theme::text_caption()).child(crate::settings::tr("最近浏览", "Recently viewed")));
+            list = list.child(div().flex_none().px(px(16.)).pt(px(12.)).pb(px(4.)).text_size(px(13.)).text_color(Theme::text_caption()).child(crate::l10n::tr("最近浏览", "Recently viewed")));
         }
         if results.is_empty() && !q.is_empty() {
-            list = list.child(div().flex_none().px(px(16.)).pt(px(16.)).text_size(px(14.)).line_height(px(20.)).text_color(Theme::text_caption()).child(crate::settings::text("没有找到匹配的结果，尝试其他关键词进行搜索")));
+            list = list.child(div().flex_none().px(px(16.)).pt(px(16.)).text_size(px(14.)).line_height(px(20.)).text_color(Theme::text_caption()).child(crate::l10n::text("没有找到匹配的结果，尝试其他关键词进行搜索")));
         }
         for (ix, &i) in results.iter().enumerate() {
             let e = &self.entries[i];

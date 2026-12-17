@@ -63,13 +63,13 @@ impl Focus {
         let target = if self.reveal { 1. } else { 0. };
         let now = Instant::now();
         if now < self.since { return self.from }
-        if !crate::settings::motion_high() { return target }
+        if !crate::prefs::motion_high() { return target }
         let t = ((now - self.since).as_secs_f32() / if self.reveal { FADE_IN } else { FADE_OUT }).min(1.);
         let e = 1. - (1. - t) * (1. - t);
         self.from + (target - self.from) * e
     }
     fn moving(&self) -> bool {
-        let fade = if crate::settings::motion_high() { if self.reveal { FADE_IN } else { FADE_OUT } } else { 0. };
+        let fade = if crate::prefs::motion_high() { if self.reveal { FADE_IN } else { FADE_OUT } } else { 0. };
         Instant::now() < self.since + Duration::from_secs_f32(fade)
     }
     pub fn set_reveal(&mut self, on: bool) {
@@ -111,7 +111,7 @@ fn lights(window: &Window, alpha: f32) {
 /// ✕ 退出: the button the strip shows at the right, on the header row's line (a ghost, as the
 /// header's buttons).
 pub fn exit_button(id: impl Into<ElementId>) -> crate::design::Button {
-    crate::design::Button::ghost(id).sized(crate::design::ButtonSize::Sm).optical().icon("x").label(crate::settings::text("退出"))
+    crate::design::Button::ghost(id).sized(crate::design::ButtonSize::Sm).optical().icon("x").label(crate::l10n::text("退出"))
 }
 
 impl Workspace {
@@ -188,7 +188,7 @@ impl Workspace {
             .on_hover(cx.listener(|w, on: &bool, _, cx| { w.focus_mode.set_reveal(*on); cx.notify(); }))
             .when(o > 0., |d| d.child(
                 div().opacity(o).child(exit_button("focus-exit").no_drag()
-                    .tip(crate::settings::tr("退出专注模式", "Exit Focus Mode"), Some(hint()))
+                    .tip(crate::l10n::tr("退出专注模式", "Exit Focus Mode"), Some(hint()))
                     .on_click(cx.listener(|w, _, window, cx| w.leave_focus(window, cx)))),
             ))
             .into_any_element()

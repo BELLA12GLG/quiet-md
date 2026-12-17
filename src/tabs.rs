@@ -843,14 +843,14 @@ impl Workspace {
 
     /// A tab's title and glyph, from what it shows.
     fn tab_face(&self, view: View, current: &Option<String>, folder: &Option<String>, pending: &Option<String>) -> (SharedString, Glyph) {
-        use crate::settings::tr;
+        use crate::l10n::tr;
         let entry = |id: &str| self.entries.iter().find(|e| e.id == id);
         let page = |id: &str| -> (SharedString, Glyph) {
             match entry(id) {
-                Some(e) if e.meta.folder.is_some() || crate::shared_store::top_of_row(id).is_some() => (crate::settings::display_title(&e.title).into(), Glyph::Icon("folder")),
+                Some(e) if e.meta.folder.is_some() || crate::shared_store::top_of_row(id).is_some() => (crate::l10n::display_title(&e.title).into(), Glyph::Icon("folder")),
                 Some(e) => {
                     let glyph = match &e.icon { Some(em) if !e.meta.named_by_file() => Glyph::Emoji(em.clone()), _ => Glyph::Icon(crate::search::file_glyph(&e.meta)) };
-                    (crate::settings::display_title(&e.title).into(), glyph)
+                    (crate::l10n::display_title(&e.title).into(), glyph)
                 }
                 None => (tr("未找到", "Not found").into(), Glyph::Icon("doc")),
             }
@@ -1034,7 +1034,7 @@ impl Workspace {
             .child(div().relative().flex_1().min_w_0().max_w(px(want)).h_full().child(row).child(strip_bar(sc)))
             .child(div().self_start().flex_none().h(px(crate::app::HEADER_H - 2. * STRIP_TOP)).flex().items_center().ml(px(6. - FLARE - 2.)).child(
                 crate::design::Button::ghost(("tab-new", pane)).no_drag().icon("plus")
-                    .tip(crate::settings::tr("新建标签页", "New Tab"), Some(crate::shortcuts::hint("tabs::NewTab", "⌘ + T")))
+                    .tip(crate::l10n::tr("新建标签页", "New Tab"), Some(crate::shortcuts::hint("tabs::NewTab", "⌘ + T")))
                     .on_click(cx.listener(move |w, _, window, cx| {
                         if w.tabs.focus != pane { let p = &w.tabs.panes[w.tabs.pane_ix(pane).unwrap_or(0)]; let t = p.tabs[p.active].id; if !w.activate_tab(t, window, cx) { return } }
                         w.new_tab(None, true, window, cx);
@@ -1047,7 +1047,7 @@ impl Workspace {
     /// The tab's right-click menu.
     pub(crate) fn render_tab_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         use crate::design::{MenuItem, MenuSeparator, Popover};
-        use crate::settings::tr;
+        use crate::l10n::tr;
         let (tab, pos) = self.tabs.menu?;
         let (pi, ti) = self.tabs.find(tab)?;
         let pane = &self.tabs.panes[pi];

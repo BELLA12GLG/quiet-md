@@ -65,9 +65,9 @@ struct Written { result: anyhow::Result<()>, entries: Option<Vec<Entry>>, change
 /// What a move into another top-level folder brings back: each library's writer and what it listed.
 struct Crossed { result: anyhow::Result<()>, lists: Vec<(String, u64, Store, Vec<Entry>)>, changes: Vec<FileDelta>, warnings: Vec<String> }
 
-fn move_failed(e: &anyhow::Error) -> String { crate::lock_ui::message(e).unwrap_or_else(|| crate::localized_format!("移动失败：{}", "Moving the document failed: {}", crate::settings::diagnostic(&e.to_string()))) }
-fn rename_failed(e: &anyhow::Error) -> String { crate::lock_ui::message(e).unwrap_or_else(|| crate::localized_format!("重命名失败：{}", "Renaming failed: {}", crate::settings::diagnostic(&e.to_string()))) }
-fn name_not_followed(e: &anyhow::Error) -> String { crate::localized_format!("按标题重命名文件失败：{}", "Renaming the file after its title failed: {}", crate::settings::diagnostic(&e.to_string())) }
+fn move_failed(e: &anyhow::Error) -> String { crate::lock_ui::message(e).unwrap_or_else(|| crate::localized_format!("移动失败：{}", "Moving the document failed: {}", crate::l10n::diagnostic(&e.to_string()))) }
+fn rename_failed(e: &anyhow::Error) -> String { crate::lock_ui::message(e).unwrap_or_else(|| crate::localized_format!("重命名失败：{}", "Renaming failed: {}", crate::l10n::diagnostic(&e.to_string()))) }
+fn name_not_followed(e: &anyhow::Error) -> String { crate::localized_format!("按标题重命名文件失败：{}", "Renaming the file after its title failed: {}", crate::l10n::diagnostic(&e.to_string())) }
 
 impl Workspace {
     pub(crate) fn tree_writes_pending(&self) -> bool { self.tree_writes.saving || !self.tree_writes.pending.is_empty() }
@@ -131,7 +131,7 @@ impl Workspace {
         let mut rename = PendingRename { id: id.to_string(), title: title.to_string(), gesture: None };
         self.apply_tree_rename(&rename);
         let new = self.entries.iter().find(|e| e.id == id).cloned();
-        let history = self.remember_title(old.clone(), new, crate::settings::tr("重命名", "Rename"));
+        let history = self.remember_title(old.clone(), new, crate::l10n::tr("重命名", "Rename"));
         rename.gesture = Some(RenameGesture { row: row.to_string(), was: old.title.trim().to_string(), history });
         if self.current.as_deref() == Some(id) && let Some(ed) = &self.editor { ed.update(cx, |e, cx| e.receive_file_title(title, cx)); }
         self.queue_tree_write(TreeWrite::Rename(rename), cx);

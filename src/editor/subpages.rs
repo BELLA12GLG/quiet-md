@@ -4,7 +4,7 @@
 
 use super::render::R;
 use super::view::{Editor, EditorEvent, Menu};
-use crate::settings::display_title;
+use crate::l10n::display_title;
 use crate::model::Block;
 use crate::editor_theme::Theme;
 use crate::editor_ui::{icon, ui_text};
@@ -72,7 +72,7 @@ impl R<'_> {
             });
         if ed.sub_pages.is_empty() {
             content = content.child(
-                div().h(px(240.)).flex().items_center().justify_center().text_size(px(13.)).line_height(px(20.)).text_color(Theme::text_caption()).child(crate::settings::tr("此文件夹中没有其他文档", "No other documents in this folder")),
+                div().h(px(240.)).flex().items_center().justify_center().text_size(px(13.)).line_height(px(20.)).text_color(Theme::text_caption()).child(crate::l10n::tr("此文件夹中没有其他文档", "No other documents in this folder")),
             );
         }
         for p in &ed.sub_pages {

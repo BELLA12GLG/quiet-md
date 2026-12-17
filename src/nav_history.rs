@@ -94,7 +94,7 @@ pub fn bind_keys(cx: &mut App) {
 
 /// The 前往 menu.
 pub fn menu() -> Menu {
-    use crate::settings::tr;
+    use crate::l10n::tr;
     Menu {
         name: tr("前往", "Go").into(),
         items: vec![MenuItem::action(tr("后退", "Back"), GoBack), MenuItem::action(tr("前进", "Forward"), GoForward), MenuItem::action(tr("上层文件夹", "Enclosing Folder"), GoUp)],

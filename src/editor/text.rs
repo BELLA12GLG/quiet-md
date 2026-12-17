@@ -493,8 +493,8 @@ fn doc_geom(ix: usize, l: &crate::model::InlineDocLink, spec: &TextSpec, row_w: 
     let live = DOC_TITLES.with(|t| t.borrow().get(&l.id).cloned());
     let deleted = live.is_none();
     let (title, emoji) = match live {
-        Some((t, e)) => (crate::settings::display_title(&t).to_string(), e),
-        None => (crate::settings::text("此文档已被删除").to_string(), None),
+        Some((t, e)) => (crate::l10n::display_title(&t).to_string(), e),
+        None => (crate::l10n::text("此文档已被删除").to_string(), None),
     };
     let font = Font {
         family: theme::DOC_UI_FONT.into(),
@@ -657,7 +657,7 @@ fn eq_geom(ix: usize, src: &str, fs: f32, caption: bool, row_w: f32, color: Hsla
         // `.equation-block-placeholder` / `-error-placeholder`: 14px/20px,
         // padding 3px 8px; the error text has margin-left 4 after the icon.
         let error = parsed.is_some();
-        let (label, tc) = if error { (crate::settings::text("无效公式"), Theme::text()) } else { (crate::settings::text("添加 LaTeX 公式"), Theme::text_caption()) };
+        let (label, tc) = if error { (crate::l10n::text("无效公式"), Theme::text()) } else { (crate::l10n::text("添加 LaTeX 公式"), Theme::text_caption()) };
         let font = Font {
             family: theme::DOC_UI_FONT.into(),
             features: FontFeatures::default(),
@@ -790,7 +790,7 @@ fn span_color(spec: &TextSpec, m: &Marks) -> Hsla {
         None => own.unwrap_or(spec.color),
     };
     // Strikethrough: colour blended 35% toward the background.
-    if m.strike && !crate::settings::feishu() { c.opacity(c.a * 0.65) } else { c }
+    if m.strike && !crate::prefs::feishu() { c.opacity(c.a * 0.65) } else { c }
 }
 
 /// A run's highlight, dimmed in a quote like its ink.
@@ -1316,11 +1316,11 @@ impl Element for RichTextElement {
                 for (k, r) in rects.into_iter().enumerate() {
                     // The end's room lies past the last glyph (#731): the chip stops a gap short of it.
                     let r = if k == last { Bounds::from_corners(r.origin, point(r.right() - room, r.bottom())) } else { r };
-                    let inset = if crate::settings::feishu() { px(3.) } else { ((r.size.height - px(self.spec.size * 1.32)) / 2.).max(px(0.)) };
+                    let inset = if crate::prefs::feishu() { px(3.) } else { ((r.size.height - px(self.spec.size * 1.32)) / 2.).max(px(0.)) };
                     let (pad, radius) = (theme::style().num("code.pad"), theme::style().num("code.radius"));
                     let r = Bounds::from_corners(point(r.left() - px(pad), r.top() + inset), point(r.right() + px(pad), r.bottom() - inset));
                     window.paint_quad(
-                        quad(r, px(radius), if crate::settings::feishu() { theme::style().color("code.bg").unwrap_or_else(Theme::bg_overlay) } else { Theme::code_chip() }, px(1.), if crate::settings::feishu() { theme::style().color("code.border").unwrap_or_else(Theme::line_border) } else { Theme::code_chip_border() }, BorderStyle::Solid),
+                        quad(r, px(radius), if crate::prefs::feishu() { theme::style().color("code.bg").unwrap_or_else(Theme::bg_overlay) } else { Theme::code_chip() }, px(1.), if crate::prefs::feishu() { theme::style().color("code.border").unwrap_or_else(Theme::line_border) } else { Theme::code_chip_border() }, BorderStyle::Solid),
                     );
                 }
             }

@@ -21,8 +21,7 @@ pub struct Options<'a> {
     pub base: Option<&'a Path>,
     /// In place, outside the library: the file's name (no extension). The
     /// library's own images and attachments it uses are copied beside it,
-    /// into `assets/` (as 下载为 › Markdown and 导出为压缩包 put them), a pasted
-    /// picture named `<name>-<n>`.
+    /// into `<name>.assets/`.
     pub name: Option<&'a str>,
     /// Copies already made: library file → path relative to the .md file.
     pub copied: Option<&'a std::collections::HashMap<PathBuf, String>>,
@@ -295,17 +294,13 @@ impl Writer<'_> {
         }
     }
 
-    /// Two neighbouring pieces Obsidian's lines can hold apart either way (`lines`): two
-    /// paragraphs, or a paragraph and an HTML block on the lines beside it (`<div>` under a
-    /// line, a line under `<!-- … -->`), as Obsidian keeps them.
-    /// (Where the two would read as something else together, a table's first rows, a line
-    /// taken into a `<div>` above it, they stay a blank line apart.)
+    /// Two neighbouring pieces Obsidian's lines can hold apart either way (`lines`).
+    /// (Where the two lines would read as something else together, a table's first rows, they stay a blank line apart.)
     fn soft(&self, a: &Piece, b: &Piece) -> bool {
-        let line = |p: &Piece| p.para && !p.text.contains('\n') || p.html;
-        if !(self.opts.file && self.opts.attach.is_some_and(|x| x.lines) && line(a) && line(b) && (a.para || b.para)) { return false }
+        if !(self.opts.file && self.opts.attach.is_some_and(|x| x.lines) && a.para && b.para && !a.text.contains('\n') && !b.text.contains('\n')) { return false }
         // Two lines of words alone are two paragraphs.
-        let plain = |p: &Piece| p.para && p.text.chars().next().is_some_and(char::is_alphanumeric) && !p.text.ends_with(' ') && p.text.chars().all(|c| c.is_alphanumeric() || !c.is_ascii() || " ,.;:!?()'\"%/-+=#@".contains(c));
-        if plain(a) && plain(b) { return true }
+        let plain = |s: &str| s.chars().next().is_some_and(char::is_alphanumeric) && !s.ends_with(' ') && s.chars().all(|c| c.is_alphanumeric() || !c.is_ascii() || " ,.;:!?()'\"%/-+=#@".contains(c));
+        if plain(&a.text) && plain(&b.text) { return true }
         let read = |s: String| -> Vec<String> {
             let bs = crate::paste::markdown_to_blocks(&s, crate::paste::Off { file: true, alt: true, ..Default::default() });
             let mut w = Writer { opts: self.opts, files: vec![], generated: vec![], missing: 0, nest: None };
@@ -579,14 +574,14 @@ impl Writer<'_> {
         }
     }
 
-    /// Where a library file goes beside a 本机文件: `assets/<name>-<n>.<ext>`
+    /// Where a library file goes beside a 本机文件: `<name>.assets/<name>-<n>.<ext>`
     /// for an image (pasted ones are named by a uuid), the attachment's own
     /// name otherwise; never over a file already there.
     fn beside(&mut self, src: &Path, base: &Path, name: &str, image: bool) -> String {
         if let Some(rel) = self.opts.copied.and_then(|c| c.get(src)).or_else(|| self.files.iter().find(|(p, _)| p == src).map(|(_, r)| r)) {
             return rel.clone();
         }
-        let dir = "assets";
+        let dir = format!("{}.assets", name.replace('/', "_"));
         let ext = src.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
         let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
         // A library image is `<uuid>` when pasted (no name), `<8 hex>-<name>` when it came from a file.
@@ -2417,16 +2412,6 @@ mod tests {
         assert_eq!(save(&|d| d.blocks[1].text = RichText::plain("第一段改了。")), "# 标题\n\n第一段改了。\n\n第二段。\n\n- a\n- b\n\n最后一段\n");
         assert_eq!(save(&|d| d.blocks.insert(2, Block::text(""))), "# 标题\n\n第一段。\n&nbsp;\n第二段。\n\n- a\n- b\n\n最后一段\n");
         assert_eq!(save(&|d| d.blocks.push(Block::text("新的一行"))), "# 标题\n\n第一段。\n\n第二段。\n\n- a\n- b\n\n最后一段\n新的一行\n");
-        // An HTML block under a line, a line under a comment: one line break apart, as Obsidian keeps
-        // them, written new or edited; a line a `<div>` above would take in stays a blank line below it.
-        for (md, out) in [("第一行\n<div>\nhi\n</div>\n\n下一段\n", None), ("第一行\n<!-- c -->\n下一行\n", None), ("前\n\n<div>x</div>\n\n后\n", Some("前\n<div>x</div>\n\n后\n"))] {
-            let mut d = parse_file(md, "t", None);
-            assert_eq!(write_file_with(&d, "", &opts(None)).text, out.unwrap_or(md));
-            d.blocks.insert(1, Block::text("新"));
-            let edited = write_file_with(&d, "", &opts(Some(md))).text;
-            assert_eq!(edited, out.unwrap_or(md).replacen('\n', "\n新\n", 1).replacen("新\n\n", "新\n", 1), "{md:?}");
-            assert_eq!(texts(&parse_file(&edited, "t", None)), texts(&d));
-        }
         // Words that would open or close another block on the next line still read back.
         let words = ["===", "---", "- - -", "***", "___", "```", "~~~", "    four", "\tTab", "   three", "| a | b |", "|---|---|", "<div>", "</div>", "$$", "* star", "+ plus",
             "1. one", "1) one", "# h", "> q", "[^1]: note", "[x]: http://a.b", "&nbsp;", "<br>", "a  ", "\\", ":::", "- [ ] todo", "<!-- c -->", "![[p.png]]", "", " ", "\u{a0}", "x $$", "$x$", "x `code", "**bold", "x <b>", "</b> y", "a | b", "-|-", ":-", "x\\", "Setext", "中文段落", "[[链接]]", "#tag", "%%c%%", "x ==hi", "Words, then (more): yes!", "50% = 1/2 + x-y", "a # b", "x - y"];

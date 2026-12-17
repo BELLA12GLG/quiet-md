@@ -33,7 +33,7 @@ impl Workspace {
         if open == self.sidebar_open { return }
         let now = Instant::now();
         let from = self.slide.and_then(|s| s.out(now - s.since)).unwrap_or(if open { 0. } else { 1. });
-        self.slide = (crate::settings::motion_high() && !cfg!(mobile) && !reduce_motion()).then_some(Slide { open, from, since: now });
+        self.slide = (crate::prefs::motion_high() && !cfg!(mobile) && !reduce_motion()).then_some(Slide { open, from, since: now });
     }
 
     /// Each frame: how much of the sidebar shows while it slides; None at rest, in a phone-sized window (its drawer

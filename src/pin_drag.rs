@@ -112,7 +112,7 @@ impl Workspace {
                 if let Err(err) = self.store.set_pin(&x, Some(Some(k.clone()))) { self.show_toast_kind(crate::ui::ToastKind::Error, &err.to_string(), cx); }
                 pins.push((x, was, Some(k)));
             }
-            self.remember_places(crate::file_history::Places { pins, tops: None }, crate::settings::tr("拖拽移动", "Drag move"));
+            self.remember_places(crate::file_history::Places { pins, tops: None }, crate::l10n::tr("拖拽移动", "Drag move"));
         }
         cx.notify();
     }
@@ -129,7 +129,7 @@ impl Workspace {
             let target = held.map_or(0., |(from, to)| aside(i, from, to));
             let s = p.springs.entry(id.clone()).or_insert_with(|| Spring::new([0.]));
             s.target = [target];
-            if !crate::settings::motion_high() { s.p = [target]; s.v = [0.]; }
+            if !crate::prefs::motion_high() { s.p = [target]; s.v = [0.]; }
             moving |= s.step(dt);
             s.p[0]
         }).collect();

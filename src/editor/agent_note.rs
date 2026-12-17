@@ -5,7 +5,7 @@
 
 use super::view::Editor;
 use crate::agent_panel as panel;
-use crate::settings::tr;
+use crate::l10n::tr;
 use crate::ui::ToastKind;
 use gpui::*;
 

@@ -47,7 +47,7 @@ impl Workspace {
                 Some(f) => { f.text = text; f.html = None; }
                 None => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             }
-            self.show_toast(if relative { crate::settings::tr("已复制相对路径", "Relative path copied") } else { crate::settings::tr("已复制路径", "Path copied") }, cx);
+            self.show_toast(if relative { crate::l10n::tr("已复制相对路径", "Relative path copied") } else { crate::l10n::tr("已复制路径", "Path copied") }, cx);
         }
         cx.notify();
     }
@@ -69,7 +69,7 @@ pub(crate) fn items(id: &str, relative: bool, cx: &Context<Workspace>) -> Vec<cr
     if cfg!(any(target_family = "wasm", mobile)) { return vec![] }
     let item = |key: &'static str, label: &'static str| crate::design::MenuItem::new(key).icon("copy").label(label);
     let (a, b) = (id.to_string(), id.to_string());
-    let mut out = vec![item("rm-copy-path", crate::settings::tr("复制路径", "Copy Path")).on_click(cx.listener(move |w, _, _, cx| w.copy_path(&a, false, cx)))];
-    if relative { out.push(item("rm-copy-rel", crate::settings::tr("复制相对路径", "Copy Relative Path")).on_click(cx.listener(move |w, _, _, cx| w.copy_path(&b, true, cx)))); }
+    let mut out = vec![item("rm-copy-path", crate::l10n::tr("复制路径", "Copy Path")).on_click(cx.listener(move |w, _, _, cx| w.copy_path(&a, false, cx)))];
+    if relative { out.push(item("rm-copy-rel", crate::l10n::tr("复制相对路径", "Copy Relative Path")).on_click(cx.listener(move |w, _, _, cx| w.copy_path(&b, true, cx)))); }
     out
 }

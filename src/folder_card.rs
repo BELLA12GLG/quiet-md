@@ -12,7 +12,7 @@
 use fdl_core::vfs::PathExt as _;
 use crate::app::{RowMenu, Workspace};
 use crate::design::Pointer;
-use crate::settings::display_title;
+use crate::l10n::display_title;
 use crate::sidebar_drag::{Fade, Spring};
 use crate::store::Entry;
 use crate::theme::{self, Theme, craft, ca};
@@ -515,7 +515,7 @@ impl Workspace {
             .when(self.batch.is_none() && !crate::design::touch(), |d| d.child(div().flex().items_end().gap(px(8.)).when(float, |b| b.absolute().right_0().bottom_0())
                 // Outline buttons floating on the tile, round.
                 .child(crate::design::Button::outline(SharedString::from(format!("page-fnew-{id}"))).sized(crate::design::ButtonSize::Tool).rounded_full().opacity(reveal)
-                    .tip(crate::settings::tr("新建文档", "New document"), None)
+                    .tip(crate::l10n::tr("新建文档", "New document"), None)
                     .child(crate::design::icon("plus", 16., crate::design::color::muted_foreground()).with_transformation(Transformation::scale(size(0.7 + 0.3 * reveal, 0.7 + 0.3 * reveal))))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |w, _, window, cx| { cx.stop_propagation(); w.new_child(&new_id, window, cx); })))
@@ -1170,9 +1170,9 @@ impl Workspace {
         let accent = Theme::primary();
         let quiet = if reject { 1. } else { 0. };
         let (title, sub) = if reject {
-            (crate::settings::tr("这些文件不能导入", "These files can't be imported").to_string(), crate::settings::tr("支持 Markdown、DocxXML 文件和文件夹", "Markdown, DocxXML files and folders are supported").to_string())
+            (crate::l10n::tr("这些文件不能导入", "These files can't be imported").to_string(), crate::l10n::tr("支持 Markdown、DocxXML 文件和文件夹", "Markdown, DocxXML files and folders are supported").to_string())
         } else if d.landed.is_some() {
-            (crate::localized_format!("已复制到「{}」", "Copied into “{}”", place), crate::settings::tr("原文件没有改动", "The originals are untouched").to_string())
+            (crate::localized_format!("已复制到「{}」", "Copied into “{}”", place), crate::l10n::tr("原文件没有改动", "The originals are untouched").to_string())
         } else {
             // 导入 copies: say so where the drop lands, and that the originals stay as they are.
             let _ = over;

@@ -6,7 +6,7 @@
 
 use fdl_core::vfs::PathExt as _;
 use crate::app::Workspace;
-use crate::settings::tr;
+use crate::l10n::tr;
 use crate::ui::ToastKind;
 use gpui::*;
 use std::path::PathBuf;
@@ -65,7 +65,7 @@ impl Workspace {
         for p in &md {
             match self.store.open_local(p) {
                 Ok(id) => if !opened.contains(&id) { opened.push(id) },
-                Err(e) => self.show_toast_with(crate::design::Toast::new(ToastKind::Error, tr("打开文件失败", "Opening the file failed")).description(crate::settings::diagnostic(&e.to_string())), cx),
+                Err(e) => self.show_toast_with(crate::design::Toast::new(ToastKind::Error, tr("打开文件失败", "Opening the file failed")).description(crate::l10n::diagnostic(&e.to_string())), cx),
             }
         }
         self.entries.set(self.store.list());
@@ -89,7 +89,7 @@ impl Workspace {
                 let here = window.window_handle();
                 cx.defer(move |cx| show_opened(id, here, Landing::Tab, cx));
             }
-            Err(e) => self.show_toast_with(crate::design::Toast::new(ToastKind::Error, tr("打开文件失败", "Opening the file failed")).description(crate::settings::diagnostic(&e.to_string())), cx),
+            Err(e) => self.show_toast_with(crate::design::Toast::new(ToastKind::Error, tr("打开文件失败", "Opening the file failed")).description(crate::l10n::diagnostic(&e.to_string())), cx),
         }
         cx.notify();
     }
@@ -421,7 +421,7 @@ mod tests {
     #[test]
     fn every_language_says_why_a_link_did_not_open() {
         const TEXTS: [&str; 5] = ["无法打开链接：{}", "找不到这篇文档：它可能已被移走或删除，或者所在的文件夹不在侧栏里", "已打开文档，但找不到那个块：文档可能已经改过", "找不到这个文件夹：它不在侧栏里", "找不到这个文件夹：它可能已被移走或删除"];
-        for l in crate::settings::Lang::ALL.into_iter().filter(|l| !matches!(l, crate::settings::Lang::Zh | crate::settings::Lang::En)) {
+        for l in crate::l10n::Lang::ALL.into_iter().filter(|l| !matches!(l, crate::l10n::Lang::Zh | crate::l10n::Lang::En)) {
             for k in TEXTS { assert!(crate::l10n::get(l, k).is_some(), "{l:?}: {k}"); }
         }
     }

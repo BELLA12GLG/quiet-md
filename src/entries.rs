@@ -105,7 +105,7 @@ impl Entries {
                         cur = p;
                     }
                     if up.first().is_some_and(|f| f.note.as_deref() == Some(e.id.as_str())) { up.remove(0); }
-                    all.insert(e.id.clone(), up.iter().rev().map(|f| crate::settings::display_title(&f.title).to_string()).collect());
+                    all.insert(e.id.clone(), up.iter().rev().map(|f| crate::l10n::display_title(&f.title).to_string()).collect());
                 }
                 let tops = all.values().filter_map(|p: &Vec<String>| p.first()).collect::<std::collections::HashSet<_>>().len();
                 if tops == 1 { for p in all.values_mut() { if !p.is_empty() { p.remove(0); } } }

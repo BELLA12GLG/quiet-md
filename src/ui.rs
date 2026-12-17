@@ -232,7 +232,7 @@ pub trait TipExt: Sized {
     /// Window chrome: below, the shortcut's keys as key caps after the text ("展开面板 ⌘ ⌥ B",
     /// shadcn's tooltip with a `Kbd`).
     fn tip(self, text: &str, keys: Option<&str>) -> Self {
-        let text = crate::settings::label(text);
+        let text = crate::l10n::label(text);
         let label = match keys { Some(k) => format!("{text}{TIP_KEYS}{k}"), None => text.to_string() };
         self.tip_label(label, TipSide::Below)
     }
@@ -296,10 +296,10 @@ pub(crate) fn window_controls(window: &Window) -> Option<Div> {
     // Native hit-test areas preserve Snap Layouts and the normal WM_CLOSE save guard.
     Some(div().absolute().top_0().right_0().h(px(crate::app::HEADER_H)).flex().items_center().title_bar()
         .child(div().mx(px(12.)).w(px(1.)).h(px(18.)).bg(Theme::line_divider()))
-        .child(button("window-minimize", WindowControlArea::Min, crate::settings::tr("最小化", "Minimize"))
+        .child(button("window-minimize", WindowControlArea::Min, crate::l10n::tr("最小化", "Minimize"))
             .child(icon("minus", 18., ink)))
-        .child(button("window-maximize", WindowControlArea::Max, if maximized { crate::settings::tr("还原", "Restore") } else { crate::settings::tr("最大化", "Maximize") }).child(icon(if maximized { "copy" } else { "expand" }, 18., ink)))
-        .child(button("window-close", WindowControlArea::Close, crate::settings::tr("关闭", "Close"))
+        .child(button("window-maximize", WindowControlArea::Max, if maximized { crate::l10n::tr("还原", "Restore") } else { crate::l10n::tr("最大化", "Maximize") }).child(icon(if maximized { "copy" } else { "expand" }, 18., ink)))
+        .child(button("window-close", WindowControlArea::Close, crate::l10n::tr("关闭", "Close"))
             .child(icon("x", 18., ink))))
 }
 
@@ -349,14 +349,14 @@ fn resize_zones(s: Size<Pixels>, held: Tiling) -> Vec<(ResizeEdge, Bounds<Pixels
 
 /// "名称" with its keys as key caps (`TIP_KEYS`), plus an optional "Markdown: …" line.
 pub fn doc_tip(text: &str, keys: Option<&str>, md: Option<&str>) -> String {
-    let text = crate::settings::text(text);
+    let text = crate::l10n::text(text);
     let mut s = match keys {
         Some(k) => format!("{text}{TIP_KEYS}{k}"),
         None => text.to_string(),
     };
     if let Some(m) = md {
         s.push_str("\nMarkdown: ");
-        s.push_str(crate::settings::text(m));
+        s.push_str(crate::l10n::text(m));
     }
     s
 }
@@ -454,7 +454,7 @@ pub fn format_date(secs: u64) -> String {
 pub fn format_relative(secs: u64) -> String {
     let ago = crate::time::now().saturating_sub(secs);
     match ago {
-        0..60 => crate::settings::text("几秒前").into(),
+        0..60 => crate::l10n::text("几秒前").into(),
         60..3600 => crate::localized_format!("{} 分钟前", "{} min ago", ago / 60),
         3600..86_400 => crate::localized_count!(ago / 3600, "{} 小时前", "{} hour ago", "{} hours ago", ago / 3600),
         _ => format_date(secs),
@@ -467,7 +467,7 @@ pub fn format_visit(secs: u64) -> String {
     let now = crate::time::now();
     let ago = now.saturating_sub(secs);
     if ago < 60 {
-        return crate::settings::tr("刚刚", "just now").into();
+        return crate::l10n::tr("刚刚", "just now").into();
     }
     if ago < 3600 {
         return crate::localized_format!("{} 分钟前", "{} min ago", ago / 60);
@@ -477,7 +477,7 @@ pub fn format_visit(secs: u64) -> String {
         let (y, mo, d, _, _) = civil(now.saturating_sub(back * 86_400));
         (y, mo, d)
     };
-    let names = [crate::settings::tr("今天", "Today"), crate::settings::tr("昨天", "Yesterday"), crate::settings::tr("前天", "Two days ago")];
+    let names = [crate::l10n::tr("今天", "Today"), crate::l10n::tr("昨天", "Yesterday"), crate::l10n::tr("前天", "Two days ago")];
     if let Some(name) = (0..3).find(|&b| day(b) == (y, mo, d)).map(|b| names[b as usize]) {
         format!("{name} {h:02}:{mi:02}")
     } else if y == civil(now).0 {

@@ -6,7 +6,7 @@ per Chinese key with its English text and where it is used.
     python3 tools/l10n/keys.py --missing ko   # keys src/l10n/ko.rs lacks
 
 Sources: the zh -> en `localize` table and diagnostic templates in
-src/settings.rs, `tr("…", "…")`, `localized_format!("…", "…")`, and
+src/l10n/en.rs, `tr("…", "…")`, `localized_format!("…", "…")`, and
 ("…", "…") pair tables (shortcuts, changelog of the running version, menus).
 """
 import json, re, sys

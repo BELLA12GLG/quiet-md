@@ -8,7 +8,8 @@ pub(crate) const APP_ID: &str = "com.s1dashu.quietmd";
 /// The tests never reach the system keychain nor this computer's cloud sign-in: `fdl_core` is a plain
 /// dependency here (its `cfg!(test)` is false), so without `QUIET_CLOUD_HOME` a test's cloud home is the
 /// real one and its token goes to the keychain, which asks for the password each time the test binary
-/// is rebuilt (signed anew). Set before `main`, while the process has one thread.
+/// is rebuilt (signed anew). Set before `main`, while the process has one thread; so is what a change of
+/// preferences does in the window (`settings::install`, as `main` does first).
 #[cfg(test)]
 #[used]
 #[cfg_attr(target_vendor = "apple", unsafe(link_section = "__DATA,__mod_init_func"))]
@@ -20,6 +21,7 @@ static TEST_CLOUD_HOME: extern "C" fn() = {
             let home = std::env::temp_dir().join(format!("quiet-test-cloud-{}", std::process::id()));
             unsafe { std::env::set_var("QUIET_CLOUD_HOME", home) }
         }
+        settings::install();
     }
     set
 };
@@ -147,6 +149,7 @@ mod pin_drag;
 mod profile;
 mod profile_ui;
 mod settings;
+mod prefs;
 mod table;
 mod tabs;
 mod restore;
@@ -302,7 +305,7 @@ fn start(existed: bool, scripted: bool, background: bool, opening: impl FnOnce()
     // Started to open files too: they come in its tabs once it has listed its folders (`Incoming::deliver`).
     else { open_main_window(scripted, None, cx) }
     // A synced library (or one used elsewhere) moves to real folders only once the user agrees.
-    if let store::MigrationState::NeedsConsent(r) = store::Store::migration_state(&store::Store::active_dir()) && settings::migrate_ask_due()
+    if let store::MigrationState::NeedsConsent(r) = store::Store::migration_state(&store::Store::active_dir()) && crate::prefs::migrate_ask_due()
         && let Some(ws) = cx.windows().into_iter().find_map(|w| w.downcast::<app::Workspace>()) {
         let _ = ws.update(cx, |w, _, cx| { w.confirm = Some(app::Confirm::Migrate(r)); cx.notify(); });
     }
@@ -337,10 +340,10 @@ pub(crate) fn init_app(cx: &mut App) {
     board::bind_keys(cx);
     board::bind_late_keys(cx);
     regions::bind_keys(cx);
-    settings::load();
-    settings::apply_appearance(&settings::prefs().appearance);
+    crate::prefs::load();
+    settings::apply_appearance(&crate::prefs::prefs().appearance);
     settings::sync_dark(cx);
-    themes::load(&settings::prefs().theme_id(), false, || cx.text_system().all_font_names());
+    themes::load(&crate::prefs::prefs().theme_id(), false, || cx.text_system().all_font_names());
     emoji_style::init(cx);
     settings::check_fonts(cx);
     cx.observe_global::<font_downloads::Changed>(settings::font_changed).detach();
@@ -363,6 +366,7 @@ fn cli_args() -> Option<Vec<String>> {
 
 #[cfg(not(target_family = "wasm"))]
 fn main() {
+    settings::install();
     // The restart into an update's helper (Windows), started by the copy that quits.
     #[cfg(windows)]
     if let Some(rest) = std::env::args_os().nth(1).filter(|a| a == "--update-swap").map(|_| std::env::args_os().skip(2).collect::<Vec<_>>()) { std::process::exit(update::swap_main(&rest)) }
@@ -418,7 +422,7 @@ fn main() {
     // FDL_SEED: a script on an empty library starts as a first launch does (tools/harness/sidebar_open.py)
     let seed = local && (fixed || !existed) && (!scripted || selftest::active() || (cfg!(feature = "devtools") && std::env::var_os("FDL_SEED").is_some()));
     let first = local && !existed && !scripted && !fixed;
-    let chinese = seed && settings::prefs().lang() == settings::Lang::Zh;
+    let chinese = seed && crate::prefs::prefs().lang() == crate::l10n::Lang::Zh;
     let opening = std::thread::spawn(move || {
         let mut failed = None;
         if seed && let Err(err) = guides::initialize(&root, chinese) {

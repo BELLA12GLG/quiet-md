@@ -12,7 +12,7 @@ const PITCH: f32 = crate::sidebar::ROW_H + crate::sidebar::ROW_GAP;
 /// Whether clicking a folder open or shut animates (the drawer below): 外观 ›
 /// 动画 › 丰富. Otherwise rows appear and go in the same frame. Lifting and
 /// dropping an open folder keep their drawers either way.
-fn animate_folding() -> bool { crate::settings::motion_high() }
+fn animate_folding() -> bool { crate::prefs::motion_high() }
 /// Where a row at tree depth `depth` is drawn: a top-level folder is a group heading at the left
 /// edge, and what it holds starts there too (no indent for the heading's level).
 fn vx(depth: usize) -> f32 { depth.saturating_sub(1) as f32 * crate::sidebar::INDENT }
@@ -260,7 +260,7 @@ pub(crate) fn row_face(e: &Entry) -> Div {
             None => d.child(icon("doc", crate::sidebar::ROW_ICON, Theme::icon())),
         }))
         .child(div().pl(px(9.)).flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_size(px(13.))
-            .child(ui_text(crate::settings::display_title(&e.title)).strut()))
+            .child(ui_text(crate::l10n::display_title(&e.title)).strut()))
 }
 
 pub(crate) fn faded(shadows: Vec<BoxShadow>, a: f32) -> Vec<BoxShadow> {
@@ -552,24 +552,24 @@ impl Workspace {
         if self.expanded.contains(&movement.id) { self.folder_drag.reopen = Some(movement.id.clone()); }
         if !cancel && let Some((was, now)) = tops {
             match self.store.arrange_tops(&now) {
-                Ok(()) => self.remember_places(crate::file_history::Places { pins: vec![], tops: Some((was, now)) }, crate::settings::tr("拖拽移动", "Drag move")),
+                Ok(()) => self.remember_places(crate::file_history::Places { pins: vec![], tops: Some((was, now)) }, crate::l10n::tr("拖拽移动", "Drag move")),
                 Err(e) => self.show_toast_kind(crate::ui::ToastKind::Error, &e.to_string(), cx),
             }
             self.tops_changed(cx);
         } else if !cancel && let Some(sel) = self.batch.clone().filter(|b| b.len() > 1 && b.contains(&movement.id)) {
             // the checked rows go together, in the list's order, before the first sibling there not among them
             let before = rows.iter().skip(index).filter(|r| r.entry.meta.parent == movement.parent).map(|r| r.entry.id.clone()).find(|id| !sel.contains(id));
-            self.place_docs(&sel, movement.parent.clone(), before, crate::settings::tr("拖拽移动", "Drag move"), cx);
+            self.place_docs(&sel, movement.parent.clone(), before, crate::l10n::tr("拖拽移动", "Drag move"), cx);
         } else if !cancel {
             if let Some(parent) = &movement.parent { self.expanded.insert(parent.clone()); }
             let file_before = self.entries.to_vec();
             self.apply_tree_move(&movement);
-            movement.history = self.remember_tree_move(file_before, crate::settings::tr("拖拽移动", "Drag move"));
+            movement.history = self.remember_tree_move(file_before, crate::l10n::tr("拖拽移动", "Drag move"));
             self.queue_tree_write(TreeWrite::Move(movement), cx);
             self.sync_sub_pages(cx);
         }
-        if reorder { self.show_toast_with(crate::design::Toast::new(crate::ui::ToastKind::Info, crate::settings::tr("当前按自动顺序排列", "Pages are sorted automatically"))
-            .description(crate::settings::tr("在文件夹页的「显示」里选「手动排序」后可以拖动", "Choose Manual order in a folder's View menu to drag them")), cx); }
+        if reorder { self.show_toast_with(crate::design::Toast::new(crate::ui::ToastKind::Info, crate::l10n::tr("当前按自动顺序排列", "Pages are sorted automatically"))
+            .description(crate::l10n::tr("在文件夹页的「显示」里选「手动排序」后可以拖动", "Choose Manual order in a folder's View menu to drag them")), cx); }
         cx.notify();
     }
 
@@ -579,7 +579,7 @@ impl Workspace {
         let mut movement = PendingMove { id: id.to_string(), parent: Some(folder.to_string()), before: None, history: 0, joined: false };
         let file_before = self.entries.to_vec();
         self.apply_tree_move(&movement);
-        movement.history = self.remember_tree_move(file_before, crate::settings::tr("拖拽移动", "Drag move"));
+        movement.history = self.remember_tree_move(file_before, crate::l10n::tr("拖拽移动", "Drag move"));
         self.queue_tree_write(TreeWrite::Move(movement), cx);
         self.sync_sub_pages(cx);
         cx.notify();
@@ -593,7 +593,7 @@ impl Workspace {
         let mut movement = PendingMove { id: id.to_string(), parent, before, history: 0, joined: false };
         let file_before = self.entries.to_vec();
         self.apply_tree_move(&movement);
-        movement.history = self.remember_tree_move(file_before, crate::settings::tr("拖拽移动", "Drag move"));
+        movement.history = self.remember_tree_move(file_before, crate::l10n::tr("拖拽移动", "Drag move"));
         self.queue_tree_write(TreeWrite::Move(movement), cx);
         self.sync_sub_pages(cx);
         cx.notify();
@@ -631,7 +631,7 @@ impl Workspace {
         let mut moving = false;
 
         let renaming = self.rename.as_ref().map(|r| r.id.clone());
-        let high = crate::settings::motion_high();
+        let high = crate::prefs::motion_high();
         // The visible band in this list's coordinates, from last frame's layout. Both edges are
         // measured against the list itself (sections above it scroll too), and padded so a
         // scroll since that frame doesn't uncover rows that were skipped.
@@ -1035,7 +1035,7 @@ impl Workspace {
         }
         if self.entries.iter().any(|e| e.id == id && e.meta.folder.is_some()) {
             let shown = self.view == crate::app::View::Folder && self.folder_current.as_deref() == Some(id);
-            let (open_page, fold) = folder_click(on_icon, shown, self.expanded.contains(id), crate::settings::prefs().folder_name_unfolds);
+            let (open_page, fold) = folder_click(on_icon, shown, self.expanded.contains(id), crate::prefs::prefs().folder_name_unfolds);
             if open_page && !self.open_folder(id, window, cx) { return; }
             let Some(opening) = fold else { cx.notify(); return };
             let folders: Vec<String> = if on_icon && all {

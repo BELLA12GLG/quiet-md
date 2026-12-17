@@ -822,7 +822,7 @@ impl Render for TextField {
             text: RichText::plain(if self.masked { "•".repeat(self.text.len()) } else { self.text.clone() }),
             spec,
             align: self.align,
-            placeholder: Some(crate::settings::label(self.placeholder.clone()).into()),
+            placeholder: Some(crate::l10n::label(self.placeholder.clone()).into()),
             placeholder_color: Some(self.placeholder_color),
             placeholder_dx: 0.,
             selection: (focused && !self.sel.is_empty()).then(|| self.shown(self.sel.start)..self.shown(self.sel.end)),

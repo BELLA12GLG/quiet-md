@@ -87,7 +87,7 @@ const VIM: &[Option<(&str, &str, &str)>] = &[
 fn vim_rows() -> Vec<AnyElement> {
     VIM.iter().map(|r| match r {
         None => div().h(px(12.)).into_any_element(),
-        Some((zh, en, keys)) => row(crate::settings::tr(zh, en), None, seq(crate::shortcuts::keys(keys))),
+        Some((zh, en, keys)) => row(crate::l10n::tr(zh, en), None, seq(crate::shortcuts::keys(keys))),
     }).collect()
 }
 
@@ -95,7 +95,7 @@ fn rows(list: &[Row]) -> Vec<AnyElement> {
     list.iter()
         .map(|r| match r {
             None => div().h(px(12.)).into_any_element(),
-            Some((ic, desc, keys)) => row(crate::settings::text(desc), (*ic != "keyboard").then_some(*ic), seq(crate::shortcuts::keys(crate::settings::text(keys)))),
+            Some((ic, desc, keys)) => row(crate::l10n::text(desc), (*ic != "keyboard").then_some(*ic), seq(crate::shortcuts::keys(crate::l10n::text(keys)))),
         })
         .collect()
 }
@@ -148,7 +148,7 @@ impl Workspace {
         cx.notify();
         let Some(id) = self.current.clone() else { return };
         // An HTML page is only read (#438).
-        if !reading && self.entries.iter().any(|e| e.id == id && e.meta.html()) { self.show_toast_kind(ToastKind::Info, crate::settings::tr("HTML 文件只能阅读", "HTML files are read-only"), cx); return }
+        if !reading && self.entries.iter().any(|e| e.id == id && e.meta.html()) { self.show_toast_kind(ToastKind::Info, crate::l10n::tr("HTML 文件只能阅读", "HTML files are read-only"), cx); return }
         // 锁定: read-only until unlocked (lock_ui.rs)
         if !reading && self.refuse_locked(&id, cx) { return }
         if self.reading() == reading {
@@ -166,7 +166,7 @@ impl Workspace {
             ed.update(cx, |e, cx| { let locked = e.locked; e.set_read_only(reading || locked, cx) });
             { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); }
         }
-        self.show_toast_kind(ToastKind::Info, if reading { crate::settings::text("已切换为阅读模式") } else { crate::settings::text("已切换为编辑模式") }, cx);
+        self.show_toast_kind(ToastKind::Info, if reading { crate::l10n::text("已切换为阅读模式") } else { crate::l10n::text("已切换为编辑模式") }, cx);
     }
 
     pub fn set_info_row(&mut self, info: crate::store::InfoRow) {
@@ -186,7 +186,7 @@ impl Workspace {
         let at = self.mode_btn_bounds.get()?;
         let reading = self.reading();
         let item = |id: &'static str, ic: &'static str, title: &'static str, desc: &'static str, selected: bool, to_reading: bool| {
-            MenuItem::new(id).icon(ic).label(crate::settings::label(title)).description(crate::settings::label(desc)).checked(selected)
+            MenuItem::new(id).icon(ic).label(crate::l10n::label(title)).description(crate::l10n::label(desc)).checked(selected)
                 .on_click(cx.listener(move |w, _, window, cx| w.set_mode(to_reading, window, cx)))
         };
         let btn = self.mode_btn_bounds.clone();
@@ -201,8 +201,8 @@ impl Workspace {
                 }
             }))
             .keyboard(crate::docmenu::on_ws(cx, |w, cx| { w.mode_menu = false; cx.notify(); }))
-            .child(item("mode-edit", "pen-line", crate::settings::text("编辑"), crate::settings::text("可编辑文档"), !reading, false))
-            .child(item("mode-read", "eye-open", crate::settings::text("阅读"), crate::settings::text("仅查看或评论文档"), reading, true));
+            .child(item("mode-edit", "pen-line", crate::l10n::text("编辑"), crate::l10n::text("可编辑文档"), !reading, false))
+            .child(item("mode-read", "eye-open", crate::l10n::text("阅读"), crate::l10n::text("仅查看或评论文档"), reading, true));
         let (pos, corner) = crate::design::hang(at, crate::design::Align::Start, None);
         Some(deferred(anchored().anchor(corner).position(pos).snap_to_window_with_margin(crate::design::menu::margin()).child(menu.fit(crate::design::room(pos, corner)))).with_priority(2).into_any_element())
     }
@@ -234,7 +234,7 @@ impl Workspace {
                         .pr(px(10.))
                         .flex()
                         .items_center()
-                        .child(div().flex_1().text_size(px(16.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(crate::design::color::foreground()).child(crate::settings::tr("快捷键", "Keyboard shortcuts")))
+                        .child(div().flex_1().text_size(px(16.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(crate::design::color::foreground()).child(crate::l10n::tr("快捷键", "Keyboard shortcuts")))
                         .child(crate::design::Button::ghost("shortcuts-close").sized(crate::design::ButtonSize::Sm).icon("x").on_click(cx.listener(|w, _, _, cx| {
                             w.shortcuts = false;
                             cx.notify();
@@ -250,7 +250,7 @@ impl Workspace {
                         .pt(px(4.))
                         .px(px(16.))
                         .pb(px(24.))
-                        .child(section(crate::settings::text("键盘快捷键")))
+                        .child(section(crate::l10n::text("键盘快捷键")))
                         .children(crate::shortcuts::rows(cx).into_iter().map(|(_, title, key)| row(title, None, caps(&key))))
                         .children(rows(STANDARD))
                         .child(crate::design::Separator::new().my(px(16.)))
@@ -261,10 +261,10 @@ impl Workspace {
                                 .text_size(px(g.text_xs))
                                 .line_height(px(crate::design::text::XS_LINE + 2.))
                                 .text_color(crate::design::color::muted_foreground())
-                                .child(crate::settings::text("Markdown 是一种快速输入带格式文本的方式，让你书写文档时行云流水，一气呵成，例如输入#空格，即可输入一级标题。")),
+                                .child(crate::l10n::text("Markdown 是一种快速输入带格式文本的方式，让你书写文档时行云流水，一气呵成，例如输入#空格，即可输入一级标题。")),
                         )
                         .children(rows(MARKDOWN))
-                        .when(crate::settings::vim(), |d| d.child(crate::design::Separator::new().my(px(16.))).child(section(crate::settings::tr("Vim 编辑模式", "Vim mode"))).children(vim_rows()))
+                        .when(crate::prefs::vim(), |d| d.child(crate::design::Separator::new().my(px(16.))).child(section(crate::l10n::tr("Vim 编辑模式", "Vim mode"))).children(vim_rows()))
                         // the shared scrollbar, down to the window's corner (the rows keep 16 from the side: room enough)
                         .child(crate::design::scroll::bar_corners("shortcuts-body", &crate::design::scroll::handle("shortcuts-body"), 0., crate::design::scroll::WINDOW_R)),
                 )

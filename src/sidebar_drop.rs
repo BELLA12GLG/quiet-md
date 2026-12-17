@@ -3,7 +3,7 @@
 //! row only opens a slot beside it, #418).
 use fdl_core::vfs::PathExt as _;
 use crate::app::Workspace;
-use crate::settings::tr;
+use crate::l10n::tr;
 use gpui::*;
 use std::path::PathBuf;
 
@@ -58,7 +58,7 @@ impl Workspace {
 
     /// The place a drop goes, for the dialog and the toast.
     pub(crate) fn drop_place(&self, target: &SidebarDropAt) -> String {
-        target.parent.as_ref().and_then(|t| self.entries.iter().find(|e| &e.id == t)).map(|e| crate::settings::display_title(&e.title))
+        target.parent.as_ref().and_then(|t| self.entries.iter().find(|e| &e.id == t)).map(|e| crate::l10n::display_title(&e.title))
             .unwrap_or_else(|| self.front_top_name())
     }
 

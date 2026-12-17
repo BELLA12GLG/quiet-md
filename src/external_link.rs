@@ -10,7 +10,7 @@
 //! (`javascript:`, `ms-msdt:`, `shell:` …) never open at all.
 
 use crate::app::{Confirm, Workspace};
-use crate::settings::tr;
+use crate::l10n::tr;
 use crate::ui::ToastKind;
 use fdl_core::vfs::PathExt as _;
 use gpui::*;
@@ -153,7 +153,7 @@ impl Workspace {
         match kind(url) {
             Kind::Path(p) => self.open_local_path(&p, "", window, cx),
             Kind::App(scheme) => {
-                if crate::settings::prefs().link_schemes.contains(&scheme) { self.open_app_link(url, &scheme, cx) }
+                if crate::prefs::prefs().link_schemes.contains(&scheme) { self.open_app_link(url, &scheme, cx) }
                 else { self.confirm = Some(Confirm::OpenApp { url: url.to_string(), scheme, always: false }); cx.notify(); }
             }
             Kind::Web => { crate::editor::open_link(cx, url); }
@@ -271,7 +271,7 @@ mod tests {
     fn every_language_asks_before_a_link_leaves() {
         const TEXTS: [&str; 9] = ["运行「{}」？", "这是一个程序、脚本或安装包，打开它会在这台电脑上运行。只打开来源可信的文件。", "运行",
             "用其他应用打开链接？", "这个链接会交给这台电脑上处理 {}: 链接的应用：{}", "始终允许 {}: 链接", "没有能打开 {}: 链接的应用", "本地文件…", "选择文件或文件夹"];
-        for l in crate::settings::Lang::ALL.into_iter().filter(|l| !matches!(l, crate::settings::Lang::Zh | crate::settings::Lang::En)) {
+        for l in crate::l10n::Lang::ALL.into_iter().filter(|l| !matches!(l, crate::l10n::Lang::Zh | crate::l10n::Lang::En)) {
             for k in TEXTS { assert!(crate::l10n::get(l, k).is_some(), "{l:?}: {k}"); }
         }
     }

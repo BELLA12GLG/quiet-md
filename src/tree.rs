@@ -3,7 +3,7 @@
 //! the ancestor chain used by the header breadcrumbs.
 
 use crate::app::Workspace;
-use crate::settings::display_title;
+use crate::l10n::display_title;
 use crate::editor::view::SubPage;
 use crate::input::{TextField, TextFieldEvent};
 use crate::store::Entry;
@@ -360,9 +360,9 @@ impl Workspace {
                 self.open(&id, window, cx);
                 if let Some(ed) = &self.editor { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); }
             }
-            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::settings::diagnostic(&e.to_string()))),
+            Err(e) => self.status = crate::app::SaveStatus::Failed(crate::localized_format!("新建失败：{}", "Could not create document: {}", crate::l10n::diagnostic(&e.to_string()))),
         }
-        self.remember_files(file_before, if plain_folder { crate::settings::tr("新建文档", "New document") } else { crate::settings::tr("新建子文档", "New subdocument") });
+        self.remember_files(file_before, if plain_folder { crate::l10n::tr("新建文档", "New document") } else { crate::l10n::tr("新建子文档", "New subdocument") });
         cx.notify();
     }
 
@@ -411,14 +411,14 @@ impl Workspace {
         let ids: Vec<String> = picked.iter().filter(|id| !target.as_ref().is_some_and(|t| tree.subtree(id).contains(t))).cloned().collect();
         if ids.is_empty() {
             // The dialog hides the picked folders; this is its safety net.
-            if !picked.is_empty() { self.show_toast_kind(crate::ui::ToastKind::Error, crate::settings::tr("请选所选文件夹以外的位置", "Pick a place outside the selected folders"), cx); }
+            if !picked.is_empty() { self.show_toast_kind(crate::ui::ToastKind::Error, crate::l10n::tr("请选所选文件夹以外的位置", "Pick a place outside the selected folders"), cx); }
             return;
         }
         let file_before = self.entries.to_vec();
         let mut moves: Vec<PendingMove> = ids.iter().map(|id| PendingMove { id: id.clone(), parent: target.clone(), before: None, history: 0, joined: ids.len() > 1 }).collect();
         for m in &moves { self.apply_tree_move(m); }
         // One step of the file history for all of them.
-        let history = self.remember_tree_move(file_before, crate::settings::tr("移动", "Move"));
+        let history = self.remember_tree_move(file_before, crate::l10n::tr("移动", "Move"));
         for mut m in moves.drain(..) { m.history = history; self.queue_tree_write(TreeWrite::Move(m), cx); }
         if let Some(t) = &target {
             self.expanded.insert(t.clone());
@@ -426,7 +426,7 @@ impl Workspace {
         }
         self.sync_sub_pages(cx);
         self.sort();
-        self.show_toast(crate::settings::text("移动成功"), cx);
+        self.show_toast(crate::l10n::text("移动成功"), cx);
         cx.notify();
     }
 
@@ -459,8 +459,8 @@ impl Workspace {
     /// their order. Under an automatic order nothing moves and a toast says why, as a drag's does.
     pub(crate) fn batch_to_end(&mut self, last: bool, cx: &mut Context<Self>) {
         if self.folder_page.order().field != crate::folder_page::PageSort::Manual {
-            self.show_toast_with(crate::design::Toast::new(crate::ui::ToastKind::Info, crate::settings::tr("当前按自动顺序排列", "Pages are sorted automatically"))
-                .description(crate::settings::tr("在文件夹页的「显示」里选「手动排序」后可以拖动", "Choose Manual order in a folder's View menu to drag them")), cx);
+            self.show_toast_with(crate::design::Toast::new(crate::ui::ToastKind::Info, crate::l10n::tr("当前按自动顺序排列", "Pages are sorted automatically"))
+                .description(crate::l10n::tr("在文件夹页的「显示」里选「手动排序」后可以拖动", "Choose Manual order in a folder's View menu to drag them")), cx);
             return;
         }
         let Some(sel) = self.batch.clone() else { return };
@@ -469,7 +469,7 @@ impl Workspace {
         let rows: Vec<(String, Option<String>)> = tree.rows(|_| true).into_iter().map(|(e, _)| (e.id.clone(), e.meta.parent.clone())).collect();
         let mut parents: Vec<Option<String>> = vec![];
         for (id, p) in &rows { if ids.contains(id) && !parents.contains(p) { parents.push(p.clone()); } }
-        let label = if last { crate::settings::tr("移到最后", "Move to Bottom") } else { crate::settings::tr("移到最前", "Move to Top") };
+        let label = if last { crate::l10n::tr("移到最后", "Move to Bottom") } else { crate::l10n::tr("移到最前", "Move to Top") };
         for parent in parents {
             let group: Vec<String> = rows.iter().filter(|(id, p)| *p == parent && ids.contains(id)).map(|(id, _)| id.clone()).collect();
             let before = if last { None } else { rows.iter().find(|(id, p)| *p == parent && !ids.contains(id)).map(|(id, _)| id.clone()) };
@@ -592,7 +592,7 @@ impl Workspace {
         } else {
             let hits: Vec<&Entry> = self.entries.iter().filter(|e| e.meta.folder.is_some() && !hidden.contains(&e.id) && { let t = display_title(&e.title); t.to_lowercase().contains(&q) || fdl_core::spell::matches(&t, &q) }).collect();
             if hits.is_empty() {
-                list = list.child(div().pt(px(80.)).flex().justify_center().text_size(px(theme::ui_font())).text_color(Theme::text_caption()).child(crate::settings::text("无搜索结果")));
+                list = list.child(div().pt(px(80.)).flex().justify_center().text_size(px(theme::ui_font())).text_color(Theme::text_caption()).child(crate::l10n::text("无搜索结果")));
             }
             for e in hits {
                 let pick = e.id.clone();
@@ -614,12 +614,12 @@ impl Workspace {
 
         let ready = dlg.target.is_some();
         // 确定 waits for a target.
-        let ok = Button::primary("move-ok").label(crate::settings::text("确定")).disabled(!ready).relative().children(crate::devtools::anchor_probe("move-ok"));
+        let ok = Button::primary("move-ok").label(crate::l10n::text("确定")).disabled(!ready).relative().children(crate::devtools::anchor_probe("move-ok"));
         let dialog = Dialog::new("move-dialog")
             .relative()
             .w(px(828.))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .title(match &from { Some(name) => crate::localized_format!("从「{}」移动到", "Move from {} to", name), None => crate::settings::text("移动到…").to_string() })
+            .title(match &from { Some(name) => crate::localized_format!("从「{}」移动到", "Move from {} to", name), None => crate::l10n::text("移动到…").to_string() })
             .closable(cx.listener(|w, _, window, cx| w.close_move(window, cx)))
             .child(
                 div()
@@ -638,7 +638,7 @@ impl Workspace {
                     .flex()
                     .justify_end()
                     .gap(px(8.))
-                    .child(Button::outline("move-cancel").label(crate::settings::text("取消")).on_click(cx.listener(|w, _, window, cx| w.close_move(window, cx))))
+                    .child(Button::outline("move-cancel").label(crate::l10n::text("取消")).on_click(cx.listener(|w, _, window, cx| w.close_move(window, cx))))
                     .child(ok.on_click(cx.listener(|w, _, window, cx| {
                         let Some(d) = w.move_dlg.as_ref() else { return };
                         let Some(target) = d.target.clone() else { return };
@@ -691,14 +691,14 @@ mod tests {
 
     #[test]
     fn move_title_names_the_folder_in_every_language() {
-        use crate::settings::{localized, Lang};
+        use crate::l10n::{localized, Lang};
         for l in Lang::ALL {
             let t = localized(l, "从「{}」移动到", || format!("从「{}」移动到", "Obsidian Vault"), || format!("Move from {} to", "Obsidian Vault"));
             assert!(t.contains("Obsidian Vault") && !t.contains("{}"), "{l:?}: {t}");
             if l != Lang::En { assert_ne!(t, "Move from Obsidian Vault to", "{l:?} falls back to English"); }
-            assert!(!crate::settings::translate("移动到…", l).is_empty());
+            assert!(!crate::l10n::translate("移动到…", l).is_empty());
         }
-        assert_eq!(crate::settings::translate("移动到…", Lang::En), "Move to…");
+        assert_eq!(crate::l10n::translate("移动到…", Lang::En), "Move to…");
     }
     use std::collections::{HashMap, HashSet};
     use crate::store::Entry;
