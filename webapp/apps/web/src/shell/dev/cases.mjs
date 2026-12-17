@@ -265,7 +265,10 @@ test("PR-007", "顶层文件夹标题拖动排序（自动排序时弹回并提�
   expect(await p.getByText("当前按自动顺序排列").count() > 0, "no toast");
 }, { path: "/?tops=2" });
 // 瀑布流 (masonry/mod.rs): pictures put in 文档 as a sync would bring them (MemoryBackend.devPictures)
+// a phone's sidebar is a drawer: opened before a row in it is clicked
+const drawer = async (p) => { if (await p.getByTestId("drawer").getAttribute("aria-hidden").catch(() => null) === "true") { await p.getByTestId("open-sidebar").click(); await wait(p, 500); } };
 async function withPictures(p, n = 8, sub = false) {
+  await drawer(p);
   await rootPage(p);
   await p.evaluate(async ([n, sub]) => {
     const be = window.__shell.backend, root = (await be.roots())[0].path;
@@ -279,12 +282,13 @@ async function withPictures(p, n = 8, sub = false) {
     }
     be.devPictures(doc.path, files);
     if (sub) {
-      const kids = await be.list(doc.path); const f = kids.find((e) => e.kind === "folder");
+      const f = (await be.list(root)).find((e) => e.parent === doc.path && e.kind === "folder");
       const c = new OffscreenCanvas(100, 100); c.getContext("2d").fillRect(0, 0, 100, 100);
       if (f) be.devPictures(f.path, [{ name: "子图.png", bytes: new Uint8Array(await (await c.convertToBlob()).arrayBuffer()) }]);
     }
   }, [n, sub]);
   await wait(p, 400);
+  await drawer(p);
   await row(p, "文档").click(); await wait(p, 1200);
 }
 test("PR-042", "图片为主的文件夹默认打开成图片瀑布流：上面一行是页面，下面按列排图片，显示菜单里勾着「图片瀑布流」", async (p) => {
@@ -303,11 +307,11 @@ test("PR-042b", "瀑布流的大小、间距滑杆改列宽和间距，恢复默
   const cols = async () => Number(await p.getByTestId("masonry").getAttribute("data-cols"));
   const before = await cols();
   await p.getByTestId("folder-view").click(); await wait(p, 300);
-  const thumb = p.getByTestId("masonry-size").locator("[data-slot=slider-thumb]");
+  const thumb = p.getByTestId("masonry-size").locator("[data-slot=slider-thumb] input");
   await thumb.focus(); for (let i = 0; i < 40; i++) await p.keyboard.press("ArrowRight"); await wait(p, 300);
   expect(await cols() < before, `bigger cards, fewer columns (${before} → ${await cols()})`);
   expect(await p.getByTestId("masonry-size-value").innerText() !== "240", "the size beside it");
-  const gap = p.getByTestId("masonry-gap").locator("[data-slot=slider-thumb]");
+  const gap = p.getByTestId("masonry-gap").locator("[data-slot=slider-thumb] input");
   await gap.focus(); for (let i = 0; i < 70; i++) await p.keyboard.press("ArrowLeft"); await wait(p, 300);
   expect(await p.getByTestId("masonry-gap-value").innerText() === "0", "no gap at the left end");
   await p.getByTestId("masonry-reset").click(); await wait(p, 300);

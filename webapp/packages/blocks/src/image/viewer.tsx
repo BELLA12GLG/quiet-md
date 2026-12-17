@@ -131,8 +131,9 @@ export function PictureViewer({ pictures, start, onClose, t = (x) => x, from, di
       else return;
       e.preventDefault();
     };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
+    // capture: the dialog's focus guard stops the arrows from bubbling up to the window
+    addEventListener("keydown", key, true);
+    return () => removeEventListener("keydown", key, true);
   });
 
   // Pointers: one drags (or, touch and fitting, swipes / pulls), two pinch.
