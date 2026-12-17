@@ -209,7 +209,7 @@ impl Workspace {
             .on_click(cx.listener(|w, _, _, cx| { w.create_nav.sub = Some(Sub::Import); cx.notify(); }));
         let focus = nav.focus.clone();
         let menu = Popover::new("create-items").menu().fit(crate::design::room(pos, corner)).w(px(menu_w::SM))
-            .modal(crate::docmenu::on_ws(cx, |w, cx| { w.create_menu = None; cx.notify(); }))
+            .modal(crate::app::docmenu::on_ws(cx, |w, cx| { w.create_menu = None; cx.notify(); }))
             .when_some(focus, |d, f| d.track_focus(&f))
             .on_key_down(cx.listener(|w, ev: &KeyDownEvent, window, cx| if w.create_menu_key(&ev.keystroke.key, window, cx) { cx.stop_propagation(); }))
             .on_mouse_down_out(cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
@@ -452,11 +452,11 @@ impl Workspace {
         // the page header's "…" leads with 批量管理 over the page (the header has no button of its own), as a
         // top-level folder's "…" does
         let page = m.from.as_deref() == Some(crate::folder_page::header::TB_MORE);
-        let sub = crate::folder_page::row_sort_sub();
+        let sub = crate::app::folder_page::row_sort_sub();
         let menu = crate::design::Popover::new("folder-row-menu").menu().fit(crate::design::room(pos, m.corner)).w(px(crate::design::menu_w::SM))
             .on_mouse_down_out(cx.listener(|w, ev: &MouseDownEvent, _, cx| { if crate::folder_page::in_sort_sub(ev.position) { return } w.row_menu = None; cx.notify(); }))
             .on_mouse_move(self.sort_sub_shut(sub.clone(), cx))
-            .keyboard(crate::docmenu::on_ws(cx, |w, cx| { w.row_menu = None; cx.notify(); }))
+            .keyboard(crate::app::docmenu::on_ws(cx, |w, cx| { w.row_menu = None; cx.notify(); }))
             .when(page, |d| d.child(row("fr-batch", "batch", crate::l10n::text("批量管理"))
                 .on_click(cx.listener(|w, _, _, cx| { w.row_menu = None; w.batch = Some(vec![]); w.batch_top = None; w.folder_page.view_menu = false; cx.notify(); }))))
             .when(create, |d| d
@@ -518,7 +518,7 @@ impl Workspace {
         let (items, pos, corner) = self.crumb_menu.clone()?;
         let menu = crate::design::Popover::new("crumb-menu").menu().fit(crate::design::room(pos, corner)).w(px(crate::design::menu_w::SM))
             .on_mouse_down_out(cx.listener(|w, _, _, cx| { w.crumb_menu = None; cx.notify(); }))
-            .keyboard(crate::docmenu::on_ws(cx, |w, cx| { w.crumb_menu = None; cx.notify(); }))
+            .keyboard(crate::app::docmenu::on_ws(cx, |w, cx| { w.crumb_menu = None; cx.notify(); }))
             .children(items.into_iter().enumerate().map(|(i, (label, target))| crate::design::MenuItem::new(("crumb-item", i)).label(label)
                 .on_click(cx.listener(move |w, _, window, cx| {
                     w.crumb_menu = None;

@@ -18,6 +18,25 @@ use std::rc::Rc;
 use std::time::Duration;
 use web_time::Instant;
 // The window's sides of the features (their `impl Workspace`), one file each beside the feature's own.
+pub(crate) mod templates;
+pub(crate) mod search;
+pub(crate) mod folder_page;
+pub(crate) mod folder_card;
+pub(crate) mod comments_page;
+pub(crate) mod lock_ui;
+pub(crate) mod assets_page;
+pub(crate) mod docinfo;
+pub(crate) mod docmenu;
+pub(crate) mod file_history;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) mod history_folder;
+pub(crate) mod history;
+pub(crate) mod restore;
+pub(crate) mod trash;
+pub(crate) mod masonry;
+pub(crate) mod folder_zip;
+pub(crate) mod folder_table;
+pub(crate) mod folder_header;
 pub(crate) mod copy_path;
 pub(crate) mod entries;
 pub(crate) mod folders;
