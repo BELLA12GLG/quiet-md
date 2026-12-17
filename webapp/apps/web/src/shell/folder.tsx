@@ -20,20 +20,23 @@ import { aimAt, pressToCarry, useCarry } from "./drag";
 import { land, rootRows } from "./sidebar";
 import { rootOf } from "./routes";
 import type { ShellEntry } from "./backend";
-import { defaultDesc, type ListCol, type SortKey } from "./prefs";
+import { defaultDesc, type FolderView, type ListCol, type SortKey } from "./prefs";
+import { Masonry } from "./masonry";
+import { autoMasonry } from "./masonry-layout";
 
 export function FolderPage({ path, paneFirst }: { path: Path; paneFirst: boolean }) {
   useT();
   const c = useCtx();
   const s = useShell(c.store);
-  const view = c.ui.narrow ? (s.folderPrefs(path).view === "list" ? "list" : "card") : s.folderPrefs(path).view ?? "card";
+  const view = useView(path);
   const kids = useMemo(() => s.sorted(path), [s.snapshot(), path, s.prefs.pageSort, s.prefs.folders, s.prefs.visited]);
   const e = s.entry(path);
   const batch = c.ui.batch;
   const startBatch: MenuRow = { label: t("批量管理", "Select documents"), icon: "batch", run: () => c.ui.setBatch([]), testid: "batch-start" };
   const actions = <>
     <ActMenu icon="plus" label={t("新建", "New")} rows={createRows(c, path)} testid="folder-new" />
-    <ActMenu icon={view === "list" ? "view-list" : view === "table" ? "table" : "view-grid"} label={t("显示", "View")} rows={viewRows(c, path)} testid="folder-view" />
+    <ActMenu icon={view === "list" ? "view-list" : view === "table" ? "table" : view === "masonry" ? "view-masonry" : "view-grid"} label={t("显示", "View")}
+      rows={viewRows(c, path, view ?? undefined)} width={view === "masonry" ? "lg" : "sm"} testid="folder-view" />
     <Act icon="search" label={t("搜索", "Search")} shortcut="⌘ J" onClick={() => c.ui.search(true)} testid="open-search" />
     {/* a top-level folder's page: its menu's page version (folder_header.rs 43-52, local_folders.rs top_row_menu) */}
     <ActMenu icon="ellipsis" label={t("更多", "More")} testid="folder-more" rows={e ? [startBatch, ...rowRows(c, path, { page: true })] : rootRows(c, path, { page: true })} />
@@ -41,10 +44,40 @@ export function FolderPage({ path, paneFirst }: { path: Path; paneFirst: boolean
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="folder-page">
       {batch ? <BatchBar items={kids} /> : <TopBar crumbs={crumbsFor(c, path)} actions={actions} paneFirst={paneFirst} />}
-      {kids.length === 0 ? <EmptyFolder path={path} /> : <Keys items={kids} view={view}>{view === "list" ? <List items={kids} /> : view === "table" ? <Table items={kids} /> : <Grid items={kids} />}</Keys>}
+      {view === null ? <div className="flex-1" />
+        : view === "masonry" ? <Masonry path={path} items={kids} Tile={Tile} empty={<EmptyFolder path={path} />} />
+        : kids.length === 0 ? <EmptyFolder path={path} /> : <Keys items={kids} view={view}>{view === "list" ? <List items={kids} /> : view === "table" ? <Table items={kids} /> : <Grid items={kids} />}</Keys>}
       {c.ui.narrow && !batch && <PhoneNew path={path} />}
     </div>
   );
+}
+
+/** The view a folder's page shows (masonry/mod.rs page_view): the one picked for it; unset, 瀑布流 when it
+ *  holds mostly pictures (AUTO), else 宫格; null while its pictures are first counted. A phone shows 瀑布流
+ *  as 宫格 and 表格 as 列表 (phone_list). */
+function useView(path: Path): FolderView | null {
+  const c = useCtx();
+  const s = useShell(c.store);
+  const set = s.folderPrefs(path).view;
+  const rev = s.snapshot();
+  const [auto, setAuto] = useState<{ path: Path; view: FolderView } | null>(null);
+  const ask = !set && !c.ui.narrow && !!c.backend.pictures;
+  useEffect(() => {
+    if (!ask) return;
+    let live = true;
+    const docs = s.children(path).filter((e) => !(e.kind === "folder" && !e.note)).length;
+    c.backend.pictures!(path, false).then((p) => { if (live) setAuto({ path, view: autoMasonry(p.length, docs) ? "masonry" : "card" }); }, () => { if (live) setAuto({ path, view: "card" }); });
+    return () => { live = false; };
+  }, [ask, path, rev]);
+  if (c.ui.narrow) return set === "list" || set === "table" ? "list" : "card";
+  if (set) return set;
+  if (!ask) return "card";
+  return auto?.path === path ? auto.view : null;
+}
+
+/** A 瀑布流's tile (the row above its pictures): the 宫格's folder or page card, a size down. */
+function Tile({ e, w, h }: { e: ShellEntry; w: number; h: number }) {
+  return e.kind === "folder" && !e.note ? <FolderCard e={e} w={w} h={h} /> : <DocCard e={e} h={h} />;
 }
 
 /** 批量管理's bar in the header's place (folder_header.rs `batch_bar`): 全选 and 已选 n 项, then 创建副本,

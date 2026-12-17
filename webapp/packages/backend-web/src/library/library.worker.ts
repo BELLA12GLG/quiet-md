@@ -656,6 +656,12 @@ const api: Record<string, (...a: any[]) => unknown> = {
   },
   pickTag(raw: string, tag: string) { return (Library as unknown as { pickTag(raw: string, t: string): string }).pickTag(raw, tag); },
   setFolderPinned(path: string, on: boolean) { const { root, id } = split(path); libOf(root).setFolderPinned(id!, on); pump(); },
+  /** 瀑布流's pictures (Library.pictures); none while the wasm has no way to list them (an older build). */
+  pictures(folder: string, deep: boolean) {
+    const { root, id } = split(folder);
+    const lib = libOf(root) as Library & { pictures?: (f: string | null, d: boolean) => unknown[] };
+    return lib.pictures ? lib.pictures(id ?? null, deep) : [];
+  },
   versions(path: string) { const { root, id } = split(path); return libOf(root).versions(id!).map((v) => ({ id: v.name, at: v.ms, device: v.label ?? "", size: v.size })); },
   version(path: string, name: string) { const { root, id } = split(path); return { bytes: new TextEncoder().encode(libOf(root).version(id!, name)), gen: 0, kind: "xml" as const }; },
   restoreVersion(path: string, name: string) { const { root, id } = split(path); const x = libOf(root).restoreVersion(id!, name); pump(); return { bytes: new TextEncoder().encode(x), gen: find(root, id!).modified, kind: "xml" as const }; },

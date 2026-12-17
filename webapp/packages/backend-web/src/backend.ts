@@ -3,7 +3,7 @@
 // worker, and keeps what the sync worker says of the account, the folders' sync and end-to-end
 // encryption, for the shell and Settings › Sync (`WebState`, `onState`). Signing in is the site's
 // (cloud/web `/auth/*`, the session cookie); signing out clears this browser's copies first.
-import type { Backend, Backlink, Conflict, Copied, DocInfo, Entry, InfoRow, LocalHistory, Opened, Path, Root, RootSync, SearchHit, SearchOptions, SiyuanImport, SyncState, TagLine, Trashed, Version } from "@quiet/backend";
+import type { Backend, Backlink, Conflict, Copied, DocInfo, Entry, InfoRow, LocalHistory, Opened, Path, Picture, Root, RootSync, SearchHit, SearchOptions, SiyuanImport, SyncState, TagLine, Trashed, Version } from "@quiet/backend";
 import { Rpc } from "./rpc";
 import { stateText } from "./words";
 import { t } from "@quiet/ui/i18n";
@@ -271,6 +271,7 @@ export class WebBackend implements Backend {
   tagLine(raw: string) { return this.rpc.call<TagLine | null>("tagLine", raw); }
   pickTag(raw: string, tag: string) { return this.rpc.call<string>("pickTag", raw, tag); }
   setFolderPinned(path: Path, on: boolean) { return this.rpc.call<void>("setFolderPinned", path, on); }
+  pictures(folder: Path, deep: boolean) { return this.rpc.call<Picture[]>("pictures", folder, deep); }
   versions(path: Path) { return this.rpc.call<Version[]>("versions", path); }
   version(path: Path, id: string) { return this.rpc.call<Opened>("version", path, id); }
   restoreVersion(path: Path, id: string) { return this.rpc.call<Opened>("restoreVersion", path, id); }

@@ -6,7 +6,8 @@ export type Look = "light" | "dark" | "system";
 /** 文档主题 (themes.rs BUNDLED): the four the desktop ships, by its ids. */
 export type DocLook = "craft" | "feishu" | "notion" | "obsidian";
 /** 显示 › 视图 (folder_header.rs `view_menu`): 宫格 ("card"), 列表, 表格. */
-export type FolderView = "card" | "list" | "table";
+import type { MasonryLook } from "./masonry-layout";
+export type FolderView = "card" | "list" | "table" | "masonry";
 /** 排序 (folder_page.rs `SORTS`, in its order). */
 export type SortKey = "manual" | "title" | "created" | "modified" | "visited" | "kind";
 export const SORT_KEYS: SortKey[] = ["manual", "title", "created", "modified", "visited", "kind"];
@@ -16,7 +17,8 @@ export type ListCol = "modified" | "created" | "visited";
 /** The 排序 every folder follows (Settings' page_sort, page_sort_dir, folders_first), the sidebar's tree too. */
 export interface PageSort { sort: SortKey; desc: boolean; foldersFirst: boolean; hiddenCols: ListCol[] }
 /** A folder's own: its view, and 仅此文件夹's sort (folder_page.rs `FolderSorts`), which what is under it follows. */
-export interface FolderPrefs { view?: FolderView; own?: { sort: Exclude<SortKey, "manual">; desc: boolean } }
+/** `masonry`: its 瀑布流's 大小 and 间距 (0–1) and 显示子文件夹里的图片 (masonry/mod.rs Look). */
+export interface FolderPrefs { view?: FolderView; own?: { sort: Exclude<SortKey, "manual">; desc: boolean }; masonry?: MasonryLook }
 
 export interface Prefs {
   look: Look;

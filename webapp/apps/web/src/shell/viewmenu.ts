@@ -1,6 +1,8 @@
 // 显示's menu and the 排序 rows (folder_header.rs `view_menu`, `sort_rows`; folder_page.rs
 // `folder_sort_sub`): 视图 (宫格, 列表, 表格), 列 under 列表, then 排序 — the global orders, 升序 / 降序,
 // 文件夹优先 — and 仅此文件夹, the open folder's own sort, which the sidebar's folder rows offer as 排序.
+import { createElement } from "react";
+import { MasonryOptions } from "./masonry";
 import { t } from "@quiet/ui/i18n";
 import type { Path } from "@quiet/backend";
 import type { ShellCtx } from "./ctx";
@@ -84,10 +86,11 @@ export function ownSortRow(c: ShellCtx, folder: Path, label: string): MenuRow {
   return { label, icon: "sort-down", disabled: c.store.prefs.pageSort.sort === "manual", sub: ownSortRows(c, folder), testid: "own-sort" };
 }
 
-/** 显示: 视图, 列 (列表's), 排序, 仅此文件夹. A phone shows 宫格 and 列表 alone. */
-export function viewRows(c: ShellCtx, folder: Path): MenuRow[] {
+/** 显示: 视图, 列 (列表's), 瀑布流's 大小 and 间距, 排序, 仅此文件夹. A phone shows 宫格 and 列表 alone.
+ *  `shown`: the view the page shows (a folder never set may open as 瀑布流, masonry/mod.rs AUTO). */
+export function viewRows(c: ShellCtx, folder: Path, shown?: FolderView): MenuRow[] {
   const s = c.store, phone = c.ui.narrow;
-  const view = s.folderPrefs(folder).view ?? "card";
+  const view = shown ?? s.folderPrefs(folder).view ?? "card";
   const setView = (v: FolderView) => s.setPrefs((x) => { x.folders[folder] = { ...x.folders[folder], view: v }; });
   const hidden = s.prefs.pageSort.hiddenCols;
   return [
@@ -95,6 +98,9 @@ export function viewRows(c: ShellCtx, folder: Path): MenuRow[] {
     { label: t("宫格", "Grid"), icon: "view-grid", checked: view === "card", run: () => setView("card"), testid: "view-card" },
     { label: t("列表", "List"), icon: "view-list", checked: view === "list", run: () => setView("list"), testid: "view-list" },
     ...(!phone ? [{ label: t("表格", "Table"), icon: "table", checked: view === "table", run: () => setView("table"), testid: "view-table" }] : []),
+    // the least used, last; picked, the menu stays and turns to its options (folder_header.rs view_menu)
+    ...(!phone && c.backend.pictures ? [{ label: t("图片瀑布流", "Masonry"), icon: "view-masonry", checked: view === "masonry", keep: true, run: () => setView("masonry"), testid: "view-masonry" }] : []),
+    ...(!phone && view === "masonry" ? ["sep" as const, { node: createElement(MasonryOptions, { folder }) }] : []),
     ...(!phone && view === "list" ? ["sep" as const, { heading: t("列", "Columns") }, ...COLS.map((k) => ({
       label: colLabel(k), checked: !hidden.includes(k), keep: true, testid: `col-${k}`,
       run: () => s.setPrefs((x) => { const h = x.pageSort.hiddenCols; x.pageSort.hiddenCols = h.includes(k) ? h.filter((y) => y !== k) : [...h, k]; }) }))] : []),
