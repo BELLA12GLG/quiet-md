@@ -1024,7 +1024,7 @@ impl Workspace {
         }
         let on_icon = std::mem::take(&mut self.folder_drag.icon_press) && self.folder_drag.has_children(id);
         let all = std::mem::take(&mut self.folder_drag.icon_alt);
-        if std::mem::take(&mut self.folder_drag.tab_press) && !on_icon { self.open_in(id, crate::tabs::OpenIn::Behind, window, cx); return }
+        if std::mem::take(&mut self.folder_drag.tab_press) && !on_icon { self.open_in(id, crate::shell::OpenIn::Behind, window, cx); return }
         // A document with children opens; its chevron folds it.
         if let Some(note) = self.entries.iter().find(|e| e.id == id).and_then(|e| e.note.clone()) {
             if on_icon {
@@ -1036,7 +1036,7 @@ impl Workspace {
         if self.entries.iter().any(|e| e.id == id && e.meta.folder.is_some()) {
             let shown = self.view == crate::shell::View::Folder && self.folder_current.as_deref() == Some(id);
             let (open_page, fold) = folder_click(on_icon, shown, self.expanded.contains(id), crate::prefs::prefs().folder_name_unfolds);
-            if open_page && !self.open_in(id, crate::tabs::OpenIn::Here, window, cx) { return; }
+            if open_page && !self.open_in(id, crate::shell::OpenIn::Here, window, cx) { return; }
             let Some(opening) = fold else { cx.notify(); return };
             let folders: Vec<String> = if on_icon && all {
                 crate::tree::Tree::new(&self.entries).subtree(id).into_iter()

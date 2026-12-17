@@ -95,7 +95,7 @@ impl R<'_> {
                         MouseButton::Left,
                         cx.listener({ let doc = doc.clone(); move |_, ev: &MouseDownEvent, _, cx| {
                             cx.stop_propagation();
-                            cx.emit(EditorEvent::OpenDoc(doc.clone(), crate::tabs::OpenIn::click(&ev.modifiers)));
+                            cx.emit(EditorEvent::OpenDoc(doc.clone(), crate::shell::OpenIn::click(&ev.modifiers, cx)));
                         } }),
                     )
                     .map(|d| super::link::page_link(d, super::link::LinkTo::Doc(doc.clone()), cx)),

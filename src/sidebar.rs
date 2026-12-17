@@ -660,7 +660,7 @@ impl Workspace {
                 }),
             )
             // a middle click: in a tab of its own, behind (tabs.rs)
-            .on_mouse_up(MouseButton::Middle, cx.listener({ let id = id2.clone(); move |w, _, window, cx| { let to = w.note_or(&id); w.open_in(&to, crate::tabs::OpenIn::Behind, window, cx); } }))
+            .on_mouse_up(MouseButton::Middle, cx.listener({ let id = id2.clone(); move |w, _, window, cx| { let to = w.note_or(&id); w.open_in(&to, crate::shell::OpenIn::Behind, window, cx); } }))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |w, ev: &MouseDownEvent, window, cx| {
@@ -1047,14 +1047,14 @@ impl Workspace {
             ))
             // in this window: a tab of its own, or a pane to the right (tabs.rs)
             .child(item("rm-tab", "plus", crate::l10n::tr("在新标签页中打开", "Open in New Tab")).on_hover(set_sub(false))
-                .on_click(cx.listener({ let id = new_window.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_in(&id, crate::tabs::OpenIn::Tab, window, cx); } })))
+                .on_click(cx.listener({ let id = new_window.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_in(&id, crate::shell::OpenIn::Tab, window, cx); } })))
             .child(item("rm-side", "page-width", crate::l10n::tr("在右侧打开", "Open to the Side")).on_hover(set_sub(false))
-                .on_click(cx.listener({ let id = new_window.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_in(&id, crate::tabs::OpenIn::Side, window, cx); } })))
+                .on_click(cx.listener({ let id = new_window.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_in(&id, crate::shell::OpenIn::Side, window, cx); } })))
             // the web and a phone have one window and no file manager: neither of these
             .when(!cfg!(any(target_family = "wasm", mobile)), |d| d.child(
                 item("rm-window", "copy", crate::l10n::text("在新窗口中打开"))
                     .on_hover(set_sub(false))
-                    .on_click(cx.listener(move |w, _, window, cx| { w.open_in(&new_window, crate::tabs::OpenIn::Window, window, cx); })),
+                    .on_click(cx.listener(move |w, _, window, cx| { w.open_in(&new_window, crate::shell::OpenIn::Window, window, cx); })),
             ))
             .child(
                 item("rm-copy", "copy", crate::l10n::text("创建副本"))

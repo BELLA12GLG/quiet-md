@@ -185,7 +185,7 @@ impl Editor {
     /// A right click on a link to a page, at `pos` (page coordinates): where to open it, as the
     /// sidebar's row menu words and orders it (Obsidian's link menu).
     pub(super) fn open_link_menu(&self, pos: Point<Pixels>, to: super::link::LinkTo, cx: &mut Context<Self>) -> Option<AnyElement> {
-        use crate::tabs::OpenIn;
+        use crate::shell::OpenIn;
         let go = |id: &'static str, icon_name: &'static str, label: &'static str, how: OpenIn| {
             let to = to.clone();
             item(id, icon_name, label).on_mouse_down(MouseButton::Left, act(cx, move |_, _, cx| cx.emit(to.event(how))))

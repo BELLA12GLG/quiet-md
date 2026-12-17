@@ -51,6 +51,17 @@ tabbar ^*Alpha
 clicktext bravo link
 wait 700
 tabbar ^Alpha *Bravo
+# a pinned tab keeps its title and width; its pin, where the close button was, unpins it
+click 509 24
+wait 300
+tabbar Alpha *Bravo
+key cmd-1
+wait 300
+pin
+wait 300
+key cmd-2
+wait 300
+tabbar ^Alpha *Bravo
 key cmd-1
 wait 400
 # an @文档

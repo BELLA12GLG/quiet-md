@@ -116,7 +116,7 @@ impl Editor {
                     if !e.table_file && e.core.set_table_ref(id, new) { e.changed_preserving_viewport(window, cx); }
                 }
                 // 笔记 cells: the workspace opens, lists and keeps the notes
-                TableEvent::OpenNote(doc) => cx.emit(EditorEvent::OpenDoc(doc.clone(), crate::tabs::OpenIn::Here)),
+                TableEvent::OpenNote(doc) => cx.emit(EditorEvent::OpenDoc(doc.clone(), crate::shell::OpenIn::Here)),
                 // a block shows a file's table, never a folder's
                 TableEvent::OpenPage(_) => {}
                 TableEvent::LibraryChanged => cx.emit(EditorEvent::LibraryChanged),
@@ -166,7 +166,7 @@ impl Editor {
             TableEvent::Close => e.close_table(window, cx),
             TableEvent::Expand => e.open_table(id, window, cx),
             TableEvent::OpenPage(p) => cx.emit(EditorEvent::OpenPath(p.clone())),
-            TableEvent::OpenNote(doc) => cx.emit(EditorEvent::OpenDoc(doc.clone(), crate::tabs::OpenIn::Here)),
+            TableEvent::OpenNote(doc) => cx.emit(EditorEvent::OpenDoc(doc.clone(), crate::shell::OpenIn::Here)),
             TableEvent::LibraryChanged => cx.emit(EditorEvent::LibraryChanged),
             TableEvent::NoteSaved(n) => cx.emit(EditorEvent::NoteSaved(n.clone())),
             TableEvent::Toast(msg) => e.toast_kind(crate::ui::ToastKind::Info, msg, cx),

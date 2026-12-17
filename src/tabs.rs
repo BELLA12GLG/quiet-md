@@ -23,7 +23,7 @@ const CLOSED_MAX: usize = 20;
 /// The strip's height, its tabs' widths and the narrowest a pane gets.
 pub const STRIP_H: f32 = crate::design::HEADER_H;
 /// Chrome's geometry (chrome/browser/ui/tabs/tab_style.cc, layout_constants.cc, 2026-12): a tab 256
-/// wide with its feet (`kTabWidth` 232 + 2 × 12), pinned 64, the face rounded 10 at the top
+/// wide with its feet (`kTabWidth` 232 + 2 × 12), the face rounded 10 at the top
 /// (`GetTopCornerRadius`) and flaring 12 at the foot (`GetBottomCornerRadius`), neighbours overlapping
 /// by 18 so 6 is left between two faces for the divider (2 × 16 there, a hairline × 16 here).
 const TAB_MAX_W: f32 = 256.;
@@ -31,7 +31,6 @@ const TAB_MAX_W: f32 = 256.;
 /// `TITLE_W`); past that the strip scrolls.
 const TAB_MIN_W: f32 = 80.;
 const TITLE_W: f32 = 112.;
-const PINNED_W: f32 = 56.;
 /// The tab in front: its face is inset `FLARE` from either side of its slot, rounded `TOP_R` at the
 /// top, and flares out at the foot into the page by an inward arc of radius `FLARE` that reaches the
 /// slot's edge, so the face and the page below are one surface.
@@ -389,28 +388,7 @@ impl Glyph {
     }
 }
 
-/// Where a page asked for goes (`Workspace::open_in`): a plain click's, a held key's, a menu item's.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum OpenIn {
-    /// The tab in front; a pinned one keeps its page, and this one opens in a new tab beside it
-    /// (Obsidian's way).
-    #[default]
-    Here,
-    /// 在新标签页中打开: a new tab, brought forward.
-    Tab,
-    /// ⌘-click (Ctrl-click on Windows and Linux) or a middle click: a new tab left behind, as a
-    /// browser does.
-    Behind,
-    /// 在右侧打开: a new pane to the right.
-    Side,
-    /// 在新窗口中打开.
-    Window,
-}
-
-impl OpenIn {
-    /// A click with these keys held: ⌘ (Ctrl), a tab behind.
-    pub fn click(m: &Modifiers) -> Self { if crate::shortcuts::secondary(m) { OpenIn::Behind } else { OpenIn::Here } }
-}
+pub use crate::shell::OpenIn;
 
 /// What `open_in` does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -947,11 +925,12 @@ impl Workspace {
         let hovered = self.tabs.hovered;
         // how wide the unpinned tabs come out in last frame's strip (less "+" and the insets): narrow
         // ones show their icon and close button only
-        let pinned_n = p.pinned();
-        let loose = p.tabs.len() - pinned_n;
-        let titled = loose == 0 || sc.width.get() == 0. || {
-            let room = sc.width.get() - left - right - 34. - pinned_n as f32 * PINNED_W + OVERLAP * p.tabs.len().saturating_sub(1) as f32;
-            room / loose as f32 >= TITLE_W
+        // (a pinned tab is as wide as the rest and keeps its title, Obsidian's and VS Code's way: the
+        // user, 2026-12-18, over Chrome's icon alone, which left two pinned pages looking the same)
+        let n = p.tabs.len().max(1);
+        let titled = sc.width.get() == 0. || {
+            let room = sc.width.get() - left - right - 34. + OVERLAP * p.tabs.len().saturating_sub(1) as f32;
+            room / n as f32 >= TITLE_W
         };
         let tabs = p.tabs.iter().enumerate().map(|(i, t)| {
             let (title, glyph) = self.face_of(t);
@@ -977,25 +956,31 @@ impl Workspace {
                 .relative()
                 .h_full()
                 .flex_none()
-                .when(pinned, |d| d.w(px(PINNED_W)))
-                .when(!pinned, |d| d.flex_1().min_w(px(TAB_MIN_W)).max_w(px(TAB_MAX_W)))
+                .flex_1().min_w(px(TAB_MIN_W)).max_w(px(TAB_MAX_W))
                 .when(i > 0, |d| d.ml(px(-OVERLAP)))
                 .no_drag()
-                .tip_label_when(pinned, title.to_string())
                 .children(face)
                 .children(lit)
                 .when(divider, |d| d.child(div().absolute().left(px(OVERLAP / 2. - 1.)).top(px((STRIP_H - STRIP_TOP - FOOT - 16.) / 2.)).h(px(16.)).w(px(1.)).bg(Theme::line_sheet())))
                 .child(div().relative().size_full().flex().items_center().gap(px(6.)).pb(px(FOOT))
-                    .when(pinned, |d| d.justify_center())
                     // Chrome's contents inset (20 from the slot); the close button clear of the next tab's overlap
-                    .when(!pinned, |d| d.pl(px(FLARE + 8.)).pr(px(FLARE + 6.)))
+                    .pl(px(FLARE + 8.)).pr(px(FLARE + 6.))
                     .text_size(px(13.))
                     .text_color(if active { Theme::text() } else { Theme::text_caption() })
                     .when(active && !focused, |d| d.opacity(0.85))
                     .child(glyph.el())
-                    .when(!pinned && titled, |d| d
+                    .when(titled, |d| d
                         .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(ui_text(title.clone()))))
-                    .when(!pinned && !titled, |d| d.justify_between())
+                    .when(!titled, |d| d.justify_between())
+                    // a pinned tab's close button is a pin, always shown, that unpins it
+                    .when(pinned, |d| d
+                        .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().rounded(px(4.))
+                            .id(("tab-pin", id))
+                            .hover(|s| s.bg(Theme::fill_hover_strong()))
+                            .child(icon("pin", 12., Theme::icon()))
+                            .tip_label(crate::l10n::tr("取消固定", "Unpin").to_string(), crate::ui::TipSide::Below)
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(move |w, _, _, cx| { cx.stop_propagation(); w.toggle_tab_pin(id, cx) }))))
                     .when(!pinned, |d| d
                         .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().rounded(px(4.))
                             .id(("tab-x", id))
@@ -1019,7 +1004,7 @@ impl Workspace {
         let handle = sc.handle.clone();
         // as wide as the tabs at their widest (overlapping), so "+" follows the last tab; narrower when
         // the strip has less room, the tabs giving way together and then scrolling
-        let want = p.tabs.iter().map(|t| if t.pinned { PINNED_W } else { TAB_MAX_W }).sum::<f32>() - OVERLAP * p.tabs.len().saturating_sub(1) as f32;
+        let want = TAB_MAX_W * p.tabs.len() as f32 - OVERLAP * p.tabs.len().saturating_sub(1) as f32;
         let row = div()
             .id(("strip-tabs", pane))
             .size_full()
@@ -1582,11 +1567,6 @@ fn drop_shade(d: Div, c: Corners<Pixels>) -> Div {
 /// The bar where a dragged page or tab joins a strip, in the sidebar's grey.
 fn drop_bar() -> Hsla { crate::design::color::muted_foreground() }
 
-/// `tip_label` only when `on`.
-trait TipWhen: Sized { fn tip_label_when(self, on: bool, label: String) -> Self; }
-impl<T: crate::ui::TipExt> TipWhen for T {
-    fn tip_label_when(self, on: bool, label: String) -> Self { if on { self.tip_label(label, crate::ui::TipSide::Below) } else { self } }
-}
 
 #[cfg(test)]
 mod tests {
@@ -1622,9 +1602,8 @@ mod tests {
             assert_eq!(landing(how, false, true, Some("a"), None, "b"), Landing::Front, "{how:?} without tabs");
         }
         assert_eq!(landing(OpenIn::Window, false, false, None, None, "b"), Landing::Window);
-        let cmd = gpui::Modifiers { platform: cfg!(target_os = "macos"), control: !cfg!(target_os = "macos"), ..Default::default() };
-        assert_eq!(OpenIn::click(&cmd), OpenIn::Behind);
-        assert_eq!(OpenIn::click(&gpui::Modifiers::default()), OpenIn::Here);
+        assert_eq!(OpenIn::held(true), OpenIn::Behind);
+        assert_eq!(OpenIn::held(false), OpenIn::Here);
     }
 
     /// Every way a page opens (a link, a 双链, an @ 提及, a result, a 反向引用, a 子文档, a card, a row,
