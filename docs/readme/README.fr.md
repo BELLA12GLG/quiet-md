@@ -1,8 +1,8 @@
 <h1 align="center">Quiet</h1>
 
 <p align="center">
-  <b>Des notes rapides et discrètes, qui vivent sur votre ordinateur.</b><br>
-  Une app de notes native écrite en Rust + GPUI : de vrais dossiers, du Markdown qui se met en forme tout seul et un tableau blanc dans vos notes. Gratuite et open source.
+  <b>Quiet — une app de notes rapide, belle et locale, pensée pour l’ère de l’IA.</b><br>
+  Vos notes sont de simples fichiers sur votre ordinateur. Native, écrite en Rust + GPUI ; synchronisez via Quiet ou votre propre serveur, et les agents IA lisent et écrivent vos notes avec la commande <code>quiet</code>. Gratuite et open source.
 </p>
 
 <p align="center">
@@ -47,7 +47,7 @@
 
 ## Pourquoi Quiet
 
-**📁 Vos notes sont de simples fichiers.** Pas de compte, pas de cloud, et rien ne part sur le réseau par défaut (hors vérification facultative des mises à jour, comptes d'utilisation anonymes envoyés une fois par jour par l'app et l'outil en ligne de commande `quiet` — seulement des comptes, comme le nombre d'ouvertures de l'app, envoyés avec la version, le système d'exploitation, l'architecture du processeur et un identifiant aléatoire ; tant que vous n'y touchez pas, ils sont activés ou non comme Rechercher les mises à jour automatiquement ; à désactiver dans Réglages › Réseau et confidentialité › Statistiques d'utilisation anonymes —, rapport de plantage à l'ouverture suivante quand Quiet s'est fermé sur une erreur — seulement l'endroit de l'erreur, la version et le système, jamais vos documents ; à désactiver dans Réglages › Réseau et confidentialité › Envoyer les rapports de plantage — et polices que vous déclenchez : la police manuscrite pour le chinois, le japonais et le coréen la première fois qu'un tableau blanc en a besoin, et une police de document téléchargeable quand vous la choisissez). Chaque dossier de la barre latérale est un vrai dossier sur votre disque, et chaque note est un fichier nommé d'après son titre : `.md` pour le Markdown, `.xml` pour les documents enrichis. Synchronisez-les avec iCloud, Git ou l'outil de votre choix. Si vous arrêtez un jour d'utiliser Quiet, vos fichiers restent exactement où ils sont.
+**📁 Vos notes sont de simples fichiers.** Aucun compte requis : tant que vous n’activez pas la synchronisation, rien ne part sur le réseau par défaut (hors vérification facultative des mises à jour, comptes d'utilisation anonymes envoyés une fois par jour par l'app et l'outil en ligne de commande `quiet` — seulement des comptes, comme le nombre d'ouvertures de l'app, envoyés avec la version, le système d'exploitation, l'architecture du processeur et un identifiant aléatoire ; à désactiver dans Réglages › Réseau et confidentialité › Statistiques d'utilisation anonymes —, rapport de plantage à l'ouverture suivante quand Quiet s'est fermé sur une erreur — seulement l'endroit de l'erreur, la version et le système, jamais vos documents ; à désactiver dans Réglages › Réseau et confidentialité › Envoyer les rapports de plantage — et polices que vous déclenchez : la police manuscrite pour le chinois, le japonais et le coréen la première fois qu'un tableau blanc en a besoin, et une police de document téléchargeable quand vous la choisissez). Chaque dossier de la barre latérale est un vrai dossier sur votre disque, et chaque note est un fichier nommé d'après son titre : `.md` pour le Markdown, `.xml` pour les documents enrichis. Synchronisez-les avec iCloud, Git ou l'outil de votre choix. Si vous arrêtez un jour d'utiliser Quiet, vos fichiers restent exactement où ils sont.
 
 **⚡ Native, et rapide.** Toute l'interface est dessinée sur le GPU par Rust et [GPUI](https://www.gpui.rs/). Ni Electron, ni WebView. Dans une note d'un million de caractères, la frappe prend environ 5 ms par image, quand un écran à 120 Hz en accorde 8,3.
 

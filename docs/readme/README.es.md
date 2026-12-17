@@ -1,8 +1,8 @@
 <h1 align="center">Quiet</h1>
 
 <p align="center">
-  <b>Notas rápidas y tranquilas que viven en tu ordenador.</b><br>
-  Una app de notas nativa hecha con Rust + GPUI: carpetas de verdad, Markdown que se formatea solo y una pizarra dentro de tus notas. Gratis y de código abierto.
+  <b>Quiet: una app de notas rápida, bonita y local, hecha para la era de la IA.</b><br>
+  Tus notas son archivos normales en tu propio ordenador. Nativa, hecha con Rust + GPUI; sincroniza con Quiet o con un servidor propio, y los agentes de IA leen y escriben tus notas con el comando <code>quiet</code>. Gratis y de código abierto.
 </p>
 
 <p align="center">
@@ -47,7 +47,7 @@
 
 ## Por qué Quiet
 
-**📁 Tus notas son archivos, sin más.** Sin cuenta, sin nube y, por defecto, nada sale a la red (salvo la comprobación opcional de actualizaciones, los recuentos de uso anónimos que la app y la herramienta de línea de comandos `quiet` envían una vez al día —solo recuentos, como cuántas veces se abrió la app, enviados con la versión, el sistema operativo, la arquitectura de CPU y un id aleatorio; mientras no lo cambies, están activados o no según Buscar actualizaciones automáticamente; se desactivan en Ajustes › Red y privacidad › Estadísticas de uso anónimas—, un informe de fallo la próxima vez que Quiet se abre tras cerrarse por un error —solo dónde falló, la versión y el sistema, nunca tus documentos; se desactiva en Ajustes › Red y privacidad › Enviar informes de fallos— y las fuentes que tú provocas: la manuscrita para chino, japonés y coreano la primera vez que una pizarra la necesita, y una fuente de documento descargable cuando la eliges). Cada carpeta de la barra lateral es una carpeta real de tu disco, y cada nota es un archivo con el nombre de su título: `.md` para Markdown y `.xml` para documentos enriquecidos. Sincronízalas con iCloud, Git o lo que prefieras. Si algún día dejas Quiet, tus archivos siguen exactamente donde estaban.
+**📁 Tus notas son archivos, sin más.** No necesitas cuenta: si no activas la sincronización, por defecto nada sale a la red (salvo la comprobación opcional de actualizaciones, los recuentos de uso anónimos que la app y la herramienta de línea de comandos `quiet` envían una vez al día —solo recuentos, como cuántas veces se abrió la app, enviados con la versión, el sistema operativo, la arquitectura de CPU y un id aleatorio; se desactivan en Ajustes › Red y privacidad › Estadísticas de uso anónimas—, un informe de fallo la próxima vez que Quiet se abre tras cerrarse por un error —solo dónde falló, la versión y el sistema, nunca tus documentos; se desactiva en Ajustes › Red y privacidad › Enviar informes de fallos— y las fuentes que tú provocas: la manuscrita para chino, japonés y coreano la primera vez que una pizarra la necesita, y una fuente de documento descargable cuando la eliges). Cada carpeta de la barra lateral es una carpeta real de tu disco, y cada nota es un archivo con el nombre de su título: `.md` para Markdown y `.xml` para documentos enriquecidos. Sincronízalas con iCloud, Git o lo que prefieras. Si algún día dejas Quiet, tus archivos siguen exactamente donde estaban.
 
 **⚡ Nativa, y rápida.** Toda la interfaz la dibujan en la GPU Rust y [GPUI](https://www.gpui.rs/). Sin Electron, sin WebView. En una nota de un millón de caracteres, escribir cuesta unos 5 ms por fotograma, y una pantalla de 120 Hz da 8,3.
 
