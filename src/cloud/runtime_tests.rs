@@ -301,3 +301,11 @@ fn the_account_is_looked_at_once_at_a_time_offline() {
     // The look marked the network down for the whole process; the tests after this one find it up.
     net_ok();
 }
+
+/// No test reaches the system keychain or this computer's cloud sign-in (`TEST_CLOUD_HOME` in main.rs).
+#[test]
+fn tests_keep_off_the_keychain() {
+    let home = Home::new();
+    assert!(!home.keychain(), "a test's cloud home keeps its token in a file");
+    assert_ne!(home.data, fdl_core::store::local_data_dir(), "nor is it this computer's");
+}
