@@ -132,6 +132,7 @@
 - **Windows 포터블**: ZIP을 풀면 설치 없이 바로 씁니다. 설정, 로그, 캐시, 클라우드 동기화 로그인은 프로그램 옆 `data` 폴더에 저장되므로 폴더째 USB 드라이브나 다른 컴퓨터로 옮겨 쓸 수 있습니다(로그인 정보도 들어 있으니 남에게 주기 전에 로그아웃하세요). 라이브러리는 고른 폴더 그대로입니다. 자동으로 업데이트되지 않으니 새 ZIP을 덮어서 풀어 주세요.
 - **Linux**(실험적): `chmod +x quiet-md-*.AppImage` 후 실행합니다. FUSE가 없으면 `--appimage-extract-and-run`을 붙이세요. AppImage 0.1.10부터는 앱 안에서 업데이트할 수 있고, 그 이전 Linux 버전은 한 번 직접 설치해야 합니다. 직접 써 보는 테스트는 지금까지 Wayland의 Omarchy에서만 했습니다. 자세한 내용은 [Linux 안내](../../CONTRIBUTING.md#linux-experimental)를 참고하세요.
 - **Linux .deb**(Debian, Ubuntu): `sudo apt install ./quiet-md_*_amd64.deb`로 설치하며 `quiet` 명령줄 도구도 들어 있습니다. 앱 안에서 업데이트되지 않으니 새 .deb를 덮어서 설치하세요. 앱 안 업데이트가 필요하면 AppImage를 쓰세요.
+- **Arch Linux**: [최신 릴리스](https://github.com/s1dashu/quiet-md/releases/latest)에서 `quiet-md-bin-*-x86_64.pkg.tar.zst`를 내려받아 `sudo pacman -U ./quiet-md-bin-*-x86_64.pkg.tar.zst`로 설치하며 `quiet` 명령줄 도구도 들어 있습니다. 앱 안에서 업데이트되지 않으니 새 릴리스의 패키지를 같은 방법으로 설치하세요. AUR의 `quiet-md-bin`은 아직 예전 버전입니다(AUR 가입이 멈춰 있어, 다시 열리면 저희가 넘겨받습니다).
 
 [quiet.md](https://quiet.md/?lang=en)에서도 내려받을 수 있습니다. 모든 릴리스와 SHA-256 체크섬은 [GitHub Releases](https://github.com/s1dashu/quiet-md/releases)에 있습니다.
 

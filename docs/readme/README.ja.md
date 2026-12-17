@@ -132,6 +132,7 @@
 - **Windows ポータブル版**: ZIP を展開すれば、インストールせずに使えます。設定、ログ、キャッシュ、クラウド同期のサインインはプログラムの隣の `data` フォルダーに保存されるので、フォルダーごと USB ドライブや別のパソコンに持ち運べます（サインインも入っているので、人に渡す前にサインアウトしてください）。ライブラリは選んだフォルダーのままです。自動では更新されないので、新しい ZIP を上書きで展開してください。
 - **Linux**（試験的）: `chmod +x quiet-md-*.AppImage` を実行してから起動します。FUSE がない場合は `--appimage-extract-and-run` を付けてください。AppImage 0.1.10 以降はアプリ内更新に対応します。以前の Linux 版からは一度手動でインストールしてください。現在の対話的なテストは Wayland 上の Omarchy のみです。詳しくは [Linux の説明](../../CONTRIBUTING.md#linux-experimental)を参照してください。
 - **Linux .deb**（Debian、Ubuntu）: `sudo apt install ./quiet-md_*_amd64.deb` でインストールします。`quiet` コマンドラインツールも入っています。アプリ内では更新されないので、新しい .deb を上書きでインストールしてください。アプリ内更新を使うなら AppImage を選んでください。
+- **Arch Linux**: [最新リリース](https://github.com/s1dashu/quiet-md/releases/latest)から `quiet-md-bin-*-x86_64.pkg.tar.zst` をダウンロードし、`sudo pacman -U ./quiet-md-bin-*-x86_64.pkg.tar.zst` でインストールします。`quiet` コマンドラインツールも入っています。アプリ内では更新されないので、新しいリリースのパッケージを同じ方法でインストールしてください。AUR の `quiet-md-bin` は古いままです（AUR の新規登録が停止中のため、再開後に引き継ぎます）。
 
 [quiet.md](https://quiet.md/?lang=en) からもダウンロードできます。すべてのリリースとその SHA-256 チェックサムは [GitHub Releases](https://github.com/s1dashu/quiet-md/releases) にあります。
 

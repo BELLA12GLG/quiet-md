@@ -132,6 +132,7 @@
 - **Windows 便携版**：解压 ZIP 就能用，不用安装。设置、日志、缓存和云同步登录都存在程序旁边的 `data` 文件夹里，整个文件夹可以拷到 U 盘或别的电脑接着用（登录信息也在里面，给别人之前先退出登录）；文档库仍是你选的文件夹。便携版不会自动更新，有新版时下载新的 ZIP 覆盖解压。
 - **Linux**（实验性）：`chmod +x quiet-md-*.AppImage` 后直接运行；没有 FUSE 时加 `--appimage-extract-and-run`。AppImage 从 0.1.10 起支持应用内更新；更早的 Linux 版本需先手动安装本版。目前只在 Omarchy（Wayland）上做过交互测试，详见 [Linux 说明](CONTRIBUTING.md#linux-experimental)。
 - **Linux .deb**（Debian、Ubuntu）：`sudo apt install ./quiet-md_*_amd64.deb`，自带 `quiet` 命令行工具。.deb 版不会在应用内自动更新，装新版 .deb 覆盖即可；想要应用内更新请用 AppImage。
+- **Arch Linux**：从[最新 Release](https://github.com/s1dashu/quiet-md/releases/latest) 下载 `quiet-md-bin-*-x86_64.pkg.tar.zst`，运行 `sudo pacman -U ./quiet-md-bin-*-x86_64.pkg.tar.zst`，自带 `quiet` 命令行工具。它不会在应用内自动更新，新版发布后用同样的方法装新包即可。AUR 上的 `quiet-md-bin` 暂时过期，等 AUR 恢复注册、我们接手后再更新。
 
 也可以在官网 [quiet.md](https://quiet.md) 下载。所有版本和 SHA-256 校验值见 [GitHub Releases](https://github.com/s1dashu/quiet-md/releases)。
 

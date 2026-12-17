@@ -132,6 +132,7 @@
 - **Windows 免安裝版**：解壓縮 ZIP 就能使用，不必安裝。設定、記錄檔、快取和雲端同步登入都存在程式旁邊的 `data` 資料夾裡，整個資料夾可以帶到隨身碟或別台電腦繼續用（登入資訊也在裡面，交給別人前請先登出）；文件庫仍是你選的資料夾。免安裝版不會自動更新，有新版時下載新的 ZIP 覆蓋解壓縮。
 - **Linux**（實驗性）：執行 `chmod +x quiet-md-*.AppImage` 後即可啟動，若系統未安裝 FUSE 則加上 `--appimage-extract-and-run` 參數。AppImage 0.1.10 以上版本支援應用程式內更新，較舊的 Linux 版本需手動重新安裝一次，目前已在 Wayland 環境下的 Omarchy 完成互動實測，詳情請參閱 [Linux 說明](../../CONTRIBUTING.md#linux-experimental)。
 - **Linux .deb**（Debian、Ubuntu）：`sudo apt install ./quiet-md_*_amd64.deb`，內附 `quiet` 命令列工具。.deb 版不會在應用程式內自動更新，安裝新版 .deb 覆蓋即可；想要應用程式內更新請用 AppImage。
+- **Arch Linux**：從[最新 Release](https://github.com/s1dashu/quiet-md/releases/latest) 下載 `quiet-md-bin-*-x86_64.pkg.tar.zst`，執行 `sudo pacman -U ./quiet-md-bin-*-x86_64.pkg.tar.zst`，內附 `quiet` 命令列工具。它不會在應用程式內自動更新，新版發布後用同樣的方法安裝新套件即可。AUR 上的 `quiet-md-bin` 暫時過期，等 AUR 恢復註冊、我們接手後再更新。
 
 你也可以前往 [quiet.md](https://quiet.md/?lang=zh-Hant) 官方網站下載，所有發行版本與對應的 SHA-256 雜湊值皆公布於 [GitHub Releases](https://github.com/s1dashu/quiet-md/releases)。
 
