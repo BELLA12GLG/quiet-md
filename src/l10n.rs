@@ -96,43 +96,27 @@ macro_rules! localized_count {
     };
 }
 use std::collections::HashMap;
-#[cfg(not(target_family = "wasm"))]
-use std::sync::LazyLock;
 
 #[cfg(not(target_family = "wasm"))]
-mod fr;
+mod strings;
+
+/// `lang`'s column in `strings::Row` (none for Chinese and English, which are written in the source).
 #[cfg(not(target_family = "wasm"))]
-mod ar;
-#[cfg(not(target_family = "wasm"))]
-mod es;
-#[cfg(not(target_family = "wasm"))]
-mod ja;
-#[cfg(not(target_family = "wasm"))]
-mod ko;
-#[cfg(not(target_family = "wasm"))]
-mod tr;
-#[cfg(not(target_family = "wasm"))]
-mod zh_tw;
-#[cfg(not(target_family = "wasm"))]
-mod vi;
+fn column(lang: Lang) -> Option<usize> {
+    match lang { Lang::ZhTw => Some(0), Lang::Ja => Some(1), Lang::Ko => Some(2), Lang::Fr => Some(3), Lang::Es => Some(4), Lang::Ar => Some(5), Lang::Tr => Some(6), Lang::Vi => Some(7), Lang::Zh | Lang::En => None }
+}
 
 #[cfg(not(target_family = "wasm"))]
 fn strings(lang: Lang) -> &'static [(&'static str, &'static str)] {
-    match lang { Lang::ZhTw => zh_tw::STRINGS, Lang::Ja => ja::STRINGS, Lang::Ko => ko::STRINGS, Lang::Fr => fr::STRINGS, Lang::Es => es::STRINGS, Lang::Ar => ar::STRINGS, Lang::Tr => tr::STRINGS, Lang::Vi => vi::STRINGS, Lang::Zh | Lang::En => &[] }
+    static LISTS: [std::sync::OnceLock<Vec<(&str, &str)>>; 8] = [const { std::sync::OnceLock::new() }; 8];
+    column(lang).map_or(&[], |i| LISTS[i].get_or_init(|| strings::of(i).collect()).as_slice())
 }
 
 #[cfg(not(target_family = "wasm"))]
 pub fn get(lang: Lang, zh: &str) -> Option<&'static str> {
-    type Table = LazyLock<HashMap<&'static str, &'static str>>;
-    static ZH_TW: Table = LazyLock::new(|| zh_tw::STRINGS.iter().copied().collect());
-    static JA: Table = LazyLock::new(|| ja::STRINGS.iter().copied().collect());
-    static KO: Table = LazyLock::new(|| ko::STRINGS.iter().copied().collect());
-    static ES: Table = LazyLock::new(|| es::STRINGS.iter().copied().collect());
-    static AR: Table = LazyLock::new(|| ar::STRINGS.iter().copied().collect());
-    static FR: Table = LazyLock::new(|| fr::STRINGS.iter().copied().collect());
-    static TR: Table = LazyLock::new(|| tr::STRINGS.iter().copied().collect());
-    static VI: Table = LazyLock::new(|| vi::STRINGS.iter().copied().collect());
-    match lang { Lang::ZhTw => &ZH_TW, Lang::Ja => &JA, Lang::Ko => &KO, Lang::Fr => &FR, Lang::Es => &ES, Lang::Ar => &AR, Lang::Tr => &TR, Lang::Vi => &VI, Lang::Zh | Lang::En => return None }.get(zh).copied()
+    static MAPS: [std::sync::OnceLock<HashMap<&str, &str>>; 8] = [const { std::sync::OnceLock::new() }; 8];
+    let i = column(lang)?;
+    MAPS[i].get_or_init(|| strings::of(i).collect()).get(zh).copied()
 }
 
 /// Whether `lang`'s strings are here: always, but on the web, once its file came (`load`).
