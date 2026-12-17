@@ -59,7 +59,7 @@ impl Workspace {
         let menu_h = 2. * crate::design::menu::PAD + ACCOUNT_LABEL_H + 3. * ROW_ITEM + 2. * ROW_DIVIDER;
         let (pos, corner) = crate::design::hang(b, crate::design::Align::Start, Some(menu_h));
         let menu = Popover::new("account-menu").menu().w(px(f32::from(b.size.width).max(224.)))
-            .modal(crate::docmenu::on_ws(cx, |w, cx| { w.account_menu = None; cx.notify(); }))
+            .modal(crate::app::docmenu::on_ws(cx, |w, cx| { w.account_menu = None; cx.notify(); }))
             .on_mouse_down_out(cx.listener(|w, _, _, cx| { w.account_menu = None; cx.notify(); }))
             .child(div().h(px(ACCOUNT_LABEL_H)).px(px(4.)).flex().items_center().child(account_who(&name, &email, picture, 32., 8.)))
             .child(MenuSeparator::new())
@@ -872,7 +872,7 @@ impl Workspace {
                     w.row_menu = None;
                     cx.notify();
                 }))
-                .keyboard(crate::docmenu::on_ws(cx, |w, cx| { w.row_menu = None; cx.notify(); }))
+                .keyboard(crate::app::docmenu::on_ws(cx, |w, cx| { w.row_menu = None; cx.notify(); }))
                 .child(MenuLabel::new(crate::localized_format!("已选 {n} 项", "Selected: {n}")))
                 .child(item("bm-copy", "copy", crate::l10n::text("创建副本")).on_click(cx.listener(|w, _, window, cx| w.batch_copy(window, cx))))
                 .child(item("bm-move", "folder-input", crate::l10n::text("移动到")).on_click(cx.listener(|w, _, window, cx| w.batch_move(window, cx))))
@@ -912,7 +912,7 @@ impl Workspace {
                     cx.notify();
                 }
             }))
-            .keyboard(crate::docmenu::on_ws(cx, |w, cx| { w.row_menu = None; cx.notify(); }))
+            .keyboard(crate::app::docmenu::on_ws(cx, |w, cx| { w.row_menu = None; cx.notify(); }))
             .when(child, |d| d.child(
                 item("rm-child", "plus", crate::l10n::tr("新建子文档", "New child page"))
                     .on_hover(set_sub(false))
@@ -976,7 +976,7 @@ impl Workspace {
                     .submenu(true)
                     .open(m.sub)
                     .on_hover(set_sub(true))
-                    .opens(crate::docmenu::on_ws(cx, |w, cx| { if let Some(m) = w.row_menu.as_mut() { m.sub = true; } cx.notify(); })),
+                    .opens(crate::app::docmenu::on_ws(cx, |w, cx| { if let Some(m) = w.row_menu.as_mut() { m.sub = true; } cx.notify(); })),
             )
             .when(convertible, |d| d.child(
                 item("rm-convert", if markdown { "doc" } else { "doc-md" }, if markdown { crate::l10n::tr("转换为 Quiet 文档", "Convert to Quiet Document") } else { crate::l10n::tr("转换为 Markdown", "Convert to Markdown") })
@@ -1017,7 +1017,7 @@ impl Workspace {
                         Popover::new("rm-download-menu")
                             .menu()
                             .submenu()
-                            .keyboard(crate::docmenu::on_ws(cx, |w, cx| { if let Some(m) = w.row_menu.as_mut() { m.sub = false; } cx.notify(); }))
+                            .keyboard(crate::app::docmenu::on_ws(cx, |w, cx| { if let Some(m) = w.row_menu.as_mut() { m.sub = false; } cx.notify(); }))
                             .w(px(crate::design::menu_w::SM))
                             .child(canvas(move |b, _, _| record.set(Some(b)), |_, _, _, _| {}).absolute().inset_0())
                             .when(crate::printing::SUPPORTED, |d| d.child(crate::docmenu::sub_item("rm-pdf", "PDF").on_click(cx.listener(move |w, _, window, cx| w.export_pdf(&pdf, window, cx)))))

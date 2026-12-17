@@ -1060,7 +1060,7 @@ impl Workspace {
         let close = |w: &mut Workspace| w.tabs.menu = None;
         let menu = Popover::new("tab-menu").menu().w(px(220.))
             .on_mouse_down_out(cx.listener(move |w, _, _, cx| { close(w); cx.notify(); }))
-            .keyboard(crate::docmenu::on_ws(cx, move |w, cx| { close(w); cx.notify(); }))
+            .keyboard(crate::app::docmenu::on_ws(cx, move |w, cx| { close(w); cx.notify(); }))
             .child(MenuItem::new("tab-close").label(tr("关闭", "Close")).shortcut(crate::shortcuts::hint("tabs::CloseTab", "⌘ + W"))
                 .on_click(cx.listener(move |w, _, window, cx| w.close_tab(tab, window, cx))))
             .child(MenuItem::new("tab-close-others").label(tr("关闭其他标签页", "Close Other Tabs")).disabled(!others)
