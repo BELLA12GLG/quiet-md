@@ -10,20 +10,21 @@
 import * as React from "react";
 import type { DocSession, Engine } from "@quiet/core";
 import { Notes, type NotesBackend } from "./notes";
-import type { slots as Slots } from "@quiet/editor";
-import { DataTableBlock, callOf, useTableFile } from "./block";
+import { DataTableBlock, callOf, useTableFile, type TableSlotProps } from "./block";
 import { TableView } from "./view";
 
 export { loadTables, tableMeta, TableSession, formatDate } from "./engine";
 export { TableFile, flushAll, filesChanged } from "./store";
 export { TableView, type TableViewProps } from "./view";
 export { Grid } from "./grid";
-export { DataTableBlock, callOf, useTableFile } from "./block";
+export { DataTableBlock, callOf, useTableFile, type TableHost, type TableSlotProps } from "./block";
 export * from "./types";
 
 /** Register the "dataTable" block with the editor (L2's slots). */
-export function install(slots: Pick<typeof Slots, "registerBlock">) {
-  slots.registerBlock("dataTable", DataTableBlock);
+/** `slots`: the editor's register functions (@quiet/editor `slots`), taken structurally. */
+// (`any`: the editor passes its own wider props, of which TableSlotProps is the part used, as @quiet/board does)
+export function install(slots: { registerBlock(t: string, c: React.ComponentType<any>): void }) {
+  slots.registerBlock("dataTable", DataTableBlock as React.ComponentType<TableSlotProps>);
   if (typeof window !== "undefined") window.addEventListener("pagehide", () => { void import("./store").then(s => s.flushAll()) });
 }
 
