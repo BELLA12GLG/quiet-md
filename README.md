@@ -2,6 +2,7 @@
 
 <p align="center">
   <b>Quiet — a fast, beautiful, local-first notes app, made for the AI era.</b><br>
+  <b>The best space for people and agents to work together.</b><br>
   Your notes are plain files on your own computer. Built natively with Rust + GPUI, sync through Quiet or a server of your own, and AI agents read and write your notes with the <code>quiet</code> command. Free and open source.
 </p>
 

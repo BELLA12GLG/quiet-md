@@ -1,7 +1,8 @@
 <h1 align="center">Quiet</h1>
 
 <p align="center">
-  <b>Quiet，安静、好看、很快的本地笔记。</b><br>
+  <b>Quiet，安静、美丽、极速的本地笔记。</b><br>
+  <b>最佳的人与 Agent 协作空间。</b><br>
   笔记是你自己电脑上的普通文件。用 Rust + GPUI 原生绘制，可以用 Quiet 的云同步，也可以部署到自己的服务器，AI Agent 用 <code>quiet</code> 命令就能读写你的笔记。免费开源。
 </p>
 
