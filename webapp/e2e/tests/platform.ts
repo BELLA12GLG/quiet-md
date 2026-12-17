@@ -99,6 +99,8 @@ export async function afterSignOut(page: Page) {
 
 /** The sidebar's tree again: out of 设置's list (返回), the drawer open on a phone. */
 export async function showTree(page: Page) {
+  // a phone's 设置 page (同步, 通用…) has 返回 where the sidebar's button was: back to 设置's list first
+  if (isPhone(page)) for (let i = 0; i < 2 && await page.getByTestId('settings-back').isVisible().catch(() => false); i++) { await page.getByTestId('settings-back').click(); await page.waitForTimeout(300); }
   if (isPhone(page) && (await page.getByTestId('drawer').getAttribute('aria-hidden').catch(() => 'true')) === 'true') {
     await page.getByTestId('open-sidebar').click();
     await page.waitForTimeout(300);

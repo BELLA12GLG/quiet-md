@@ -9,7 +9,8 @@
     "gallery:build": "vite build --config gallery/vite.config.ts",
     "test": "node --experimental-strip-types test/highlight.test.ts",
     "shots": "node gallery/shots.mjs",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "build:parts": "scripts/build-parts.sh"
   },
   "peerDependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" },
   "dependencies": { "@quiet/core": "*", "@quiet/backend": "*", "@quiet/ui": "*", "katex": "^0.16.22" },
