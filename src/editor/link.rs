@@ -138,7 +138,7 @@ impl LinkTo {
         (relative || path || crate::local_files::is_link(url)).then(|| LinkTo::Url(url.to_string()))
     }
 
-    pub fn event(&self, how: crate::tabs::OpenIn) -> super::view::EditorEvent {
+    pub fn event(&self, how: crate::shell::OpenIn) -> super::view::EditorEvent {
         use super::view::EditorEvent as E;
         match self {
             LinkTo::Doc(id) => E::OpenDoc(id.clone(), how),
@@ -154,7 +154,7 @@ impl LinkTo {
 pub(super) fn page_link(d: Stateful<Div>, to: LinkTo, cx: &mut Context<Editor>) -> Stateful<Div> {
     if cfg!(mobile) { return d }
     let middle = to.clone();
-    d.on_mouse_up(MouseButton::Middle, cx.listener(move |_, _, _, cx| { cx.stop_propagation(); cx.emit(middle.event(crate::tabs::OpenIn::Behind)); }))
+    d.on_mouse_up(MouseButton::Middle, cx.listener(move |_, _, _, cx| { cx.stop_propagation(); cx.emit(middle.event(crate::shell::OpenIn::Behind)); }))
         .on_mouse_down(MouseButton::Right, cx.listener(move |e, ev: &MouseDownEvent, _, cx| {
             cx.stop_propagation();
             e.hide_link_card(cx);
@@ -248,7 +248,7 @@ pub struct LinkUi {
     /// A plain press on a link: opened on release unless it became a drag.
     pub(super) click: Option<String>,
     /// Where a link or an @文档 pressed opens: ⌘ (Ctrl) held, a tab behind.
-    pub(super) click_in: crate::tabs::OpenIn,
+    pub(super) click_in: crate::shell::OpenIn,
     /// Parts of the open toolbar dropdown under the pointer: 0 its button,
     /// 1 the dropdown itself.
     tb_over: Vec<usize>,
@@ -798,7 +798,7 @@ impl Editor {
 
     /// A middle click: a link to a page opens in a tab behind (a browser's way).
     pub(super) fn middle_click(&mut self, p: Point<Pixels>, cx: &mut Context<Self>) {
-        if let Some(to) = self.link_to_at(p) { cx.emit(to.event(crate::tabs::OpenIn::Behind)); }
+        if let Some(to) = self.link_to_at(p) { cx.emit(to.event(crate::shell::OpenIn::Behind)); }
     }
 
     /// Window rects of the link under the pointer (pointer cursor).

@@ -793,13 +793,13 @@ impl Workspace {
                     TextFieldEvent::Down => this.move_search_sel(1, cx),
                     TextFieldEvent::Submit => {
                         if let Some(ix) = this.search_sel {
-                            this.pick_search(ix, crate::tabs::OpenIn::Here, window, cx)
+                            this.pick_search(ix, crate::shell::OpenIn::Here, window, cx)
                         }
                     }
                     // ⌘Enter (Ctrl+Enter): in a new tab (Obsidian's 快速切换)
                     TextFieldEvent::SecondarySubmit => {
                         if let Some(ix) = this.search_sel {
-                            this.pick_search(ix, crate::tabs::OpenIn::Tab, window, cx)
+                            this.pick_search(ix, crate::shell::OpenIn::Tab, window, cx)
                         }
                     }
                     TextFieldEvent::Cancel => this.close_search(window, cx),
@@ -1170,7 +1170,7 @@ impl Workspace {
 
     /// A page asked for, in the tab in front (a pinned one keeps its page: `open_in`).
     pub fn open(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_in(id, crate::tabs::OpenIn::Here, window, cx);
+        self.open_in(id, crate::shell::OpenIn::Here, window, cx);
     }
 
     /// `open` after an operation on the sidebar or a folder's page (创建副本, 删除): with the keys there
@@ -1392,7 +1392,7 @@ impl Workspace {
             EditorEvent::OpenRelative(url, how) => this.open_relative(url, *how, window, cx),
             EditorEvent::FollowLink(url, how) => this.follow_link(url, *how, window, cx),
             EditorEvent::OpenFile(path) => this.open_attachment(path, window, cx),
-            EditorEvent::OpenPath(path) => this.open_local_path(path, "", crate::tabs::OpenIn::Here, window, cx),
+            EditorEvent::OpenPath(path) => this.open_local_path(path, "", crate::shell::OpenIn::Here, window, cx),
             EditorEvent::FolderOps(dir, state, ops) => this.base_table_ops(dir, state, ops.clone(), window, cx),
             EditorEvent::OpenDoc(id, how) => { this.open_in(id, *how, window, cx); }
             EditorEvent::OpenDocAt(id, ordinal, how) => this.open_at(id, *ordinal, *how, window, cx),
@@ -2296,7 +2296,7 @@ impl Workspace {
     }
 
     /// A 反向引用 line: open that document at its `ordinal`th block.
-    fn open_at(&mut self, id: &str, ordinal: usize, how: crate::tabs::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_at(&mut self, id: &str, ordinal: usize, how: crate::shell::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
         if !self.open_in(id, how, window, cx) {
             return;
         }

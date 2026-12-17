@@ -910,7 +910,7 @@ impl Editor {
         if t.moved { return }
         // a click, not a drag: nothing selected; on a link, it opens
         self.cm.text_sel = None;
-        if let Some((_, d)) = links.iter().find(|(r, _)| r.contains(&ix)) { cx.emit(super::view::EditorEvent::OpenDoc(d.clone(), crate::tabs::OpenIn::Here)) }
+        if let Some((_, d)) = links.iter().find(|(r, _)| r.contains(&ix)) { cx.emit(super::view::EditorEvent::OpenDoc(d.clone(), crate::shell::OpenIn::Here)) }
         cx.notify();
     }
 

@@ -132,7 +132,7 @@ pub(crate) fn follow(cx: &mut App, url: &str) -> bool {
             let Some(h) = front(cx) else { return false };
             let url = url.to_string();
             // The caller may be updating that window (a click in it): after it is done.
-            cx.defer(move |cx| { let _ = h.update(cx, |w, window, cx| w.follow_link(&url, crate::tabs::OpenIn::Here, window, cx)); });
+            cx.defer(move |cx| { let _ = h.update(cx, |w, window, cx| w.follow_link(&url, crate::shell::OpenIn::Here, window, cx)); });
             true
         }
     }
@@ -149,7 +149,7 @@ fn launch(url: &str) -> bool {
 
 impl Workspace {
     /// A path or another app's link (`follow`): what it names opens, or the ask comes up.
-    pub(crate) fn follow_link(&mut self, url: &str, how: crate::tabs::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn follow_link(&mut self, url: &str, how: crate::shell::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
         // a page's own link (复制链接), straight to it: where `how` says, not through the system
         if crate::local_files::is_link(url) { return self.open_link_in(url, how, window, cx) }
         match kind(url) {
@@ -166,7 +166,7 @@ impl Workspace {
     /// A file or folder a link names, by its full path (a relative link's, resolved, too): a page
     /// of the library opens as that page, a Markdown file here, a folder in the system's file
     /// manager, a file that would run a program asks first, any other file in its app.
-    pub(crate) fn open_local_path(&mut self, path: &Path, anchor: &str, how: crate::tabs::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_local_path(&mut self, path: &Path, anchor: &str, how: crate::shell::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = path.fs_canonicalize().ok().filter(|p| p.fs_exists()) else {
             return self.show_toast_kind(ToastKind::Error, tr("文件已移走或删除", "The file was moved or deleted"), cx);
         };

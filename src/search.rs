@@ -786,15 +786,15 @@ impl Workspace {
     /// A result row's clicks: plain or ⌘ (`OpenIn::click`), the middle button for a tab behind, a
     /// right click for its menu.
     fn result_clicks(&self, d: Stateful<Div>, row: usize, cx: &mut Context<Self>) -> Stateful<Div> {
-        d.on_click(cx.listener(move |w, ev: &ClickEvent, window, cx| w.pick_search(row, crate::tabs::OpenIn::click(&ev.modifiers()), window, cx)))
-            .on_mouse_up(MouseButton::Middle, cx.listener(move |w, _, window, cx| w.pick_search(row, crate::tabs::OpenIn::Behind, window, cx)))
+        d.on_click(cx.listener(move |w, ev: &ClickEvent, window, cx| w.pick_search(row, crate::shell::OpenIn::click(&ev.modifiers(), cx), window, cx)))
+            .on_mouse_up(MouseButton::Middle, cx.listener(move |w, _, window, cx| w.pick_search(row, crate::shell::OpenIn::Behind, window, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(move |w, ev: &MouseDownEvent, _, cx| { cx.stop_propagation(); w.search_sel = Some(row); w.search_menu = Some((row, ev.position)); cx.notify(); }))
     }
 
     /// A result's right-click menu: where to open it, as a sidebar row's menu words and orders it.
     fn search_result_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         use crate::design::{MenuItem, Popover};
-        use crate::tabs::OpenIn;
+        use crate::shell::OpenIn;
         let (row, pos) = self.search_menu?;
         let go = |id: &'static str, icon: &'static str, label: &'static str, how: OpenIn| MenuItem::new(id).icon(icon).label(label)
             .on_click(cx.listener(move |w, _, window, cx| w.pick_search(row, how, window, cx)));
@@ -816,7 +816,7 @@ impl Workspace {
     /// Result `row` picked, opened where `how` says: Enter or a click here (a pinned tab keeps its
     /// page), ⌘Enter in a new tab; a ⌘ or middle click in a tab behind, the search left open for
     /// the next (a browser's way).
-    pub(crate) fn pick_search(&mut self, row: usize, how: crate::tabs::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn pick_search(&mut self, row: usize, how: crate::shell::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
         self.search_menu = None;
         let (q, o) = (self.search_query(cx), self.search_options());
         let Some(&(i, at)) = self.search_items(&q).get(row) else { return };
@@ -827,7 +827,7 @@ impl Workspace {
         // left, as before.
         let at = at.or_else(|| body_hit(e, &q, o).then_some(0));
         let anchor = at.and_then(|at| hit_anchor(&e.body, at, &q, o));
-        if how == crate::tabs::OpenIn::Behind {
+        if how == crate::shell::OpenIn::Behind {
             self.open_in(&id, how, window, cx);
             window.focus(&self.search.focus_handle(cx), cx);
             return cx.notify();
@@ -1375,7 +1375,7 @@ impl Workspace {
                 // As `extra_line`: the folders it is in (a top-level folder: nothing).
                 .unwrap_or_else(|| crate::entries::path_line(&self.entries.folder_path(&e.id)));
             list = list.child(div().id(("search-hit", ix)).flex_none().h(px(PHONE_ROW_H)).pl(px(16.)).flex().items_center().gap(px(12.)).cursor_pointer()
-                .on_click(cx.listener(move |w, _, window, cx| w.pick_search(ix, crate::tabs::OpenIn::Here, window, cx)))
+                .on_click(cx.listener(move |w, _, window, cx| w.pick_search(ix, crate::shell::OpenIn::Here, window, cx)))
                 .child(entry_icon(e))
                 .child(div().flex_1().min_w_0().h_full().pr(px(16.)).flex().flex_col().justify_center().border_b_1().border_color(Theme::line_divider())
                     .child(div().text_size(px(16.)).line_height(px(22.)).text_color(Theme::text()).overflow_hidden().whitespace_nowrap().text_ellipsis()

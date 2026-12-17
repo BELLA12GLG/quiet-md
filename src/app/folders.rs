@@ -157,7 +157,7 @@ impl Workspace {
                 if let Some(p) = parent { self.expanded.insert(p); }
                 // Select and open the new folder (like 新建文档), then focus its name
                 // field. open_folder focuses the pane, so start_rename must follow it.
-                if self.open_in(&id, crate::tabs::OpenIn::Here, window, cx) {
+                if self.open_in(&id, crate::shell::OpenIn::Here, window, cx) {
                     self.start_rename(&id, window, cx);
                 }
             }
@@ -461,9 +461,9 @@ impl Workspace {
                 .child(row("fr-new-doc", "doc", tr("新建文档", "New document")).on_click(cx.listener(move |w, _, window, cx| { w.row_menu = None; w.new_child(&doc, window, cx); })))
                 .child(row("fr-new-folder", "folder", tr("新建文件夹", "New folder")).on_click(cx.listener(move |w, _, window, cx| { w.row_menu = None; w.new_folder(Some(folder.clone()), window, cx); }))))
             // as a page's row menu has it (after 新建, before the rest): its page in a window of its own
-            .child(row("fr-tab", "plus", tr("在新标签页中打开", "Open in New Tab")).on_click(cx.listener({ let id = win.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_in(&id, crate::tabs::OpenIn::Tab, window, cx); } })))
-            .child(row("fr-side", "page-width", tr("在右侧打开", "Open to the Side")).on_click(cx.listener({ let id = win.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_in(&id, crate::tabs::OpenIn::Side, window, cx); } })))
-            .when(!cfg!(any(target_family = "wasm", mobile)), |d| d.child(row("fr-window", "copy", crate::l10n::text("在新窗口中打开")).on_click(cx.listener(move |w, _, window, cx| { w.open_in(&win, crate::tabs::OpenIn::Window, window, cx); }))))
+            .child(row("fr-tab", "plus", tr("在新标签页中打开", "Open in New Tab")).on_click(cx.listener({ let id = win.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_in(&id, crate::shell::OpenIn::Tab, window, cx); } })))
+            .child(row("fr-side", "page-width", tr("在右侧打开", "Open to the Side")).on_click(cx.listener({ let id = win.clone(); move |w, _, window, cx| { w.row_menu = None; w.open_in(&id, crate::shell::OpenIn::Side, window, cx); } })))
+            .when(!cfg!(any(target_family = "wasm", mobile)), |d| d.child(row("fr-window", "copy", crate::l10n::text("在新窗口中打开")).on_click(cx.listener(move |w, _, window, cx| { w.open_in(&win, crate::shell::OpenIn::Window, window, cx); }))))
             // 所有评论 under it (comments.md 6)
             .child(row("fr-comments", "comment", tr("查看评论", "Comments")).on_click(cx.listener(move |w, _, window, cx| w.open_comments_page(Some(cm.clone()), window, cx))))
             .child(row("fr-rename", "pen-line", tr("重命名", "Rename")).on_click(cx.listener(move |w, _, window, cx| w.start_rename(&rename, window, cx))))

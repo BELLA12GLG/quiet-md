@@ -36,15 +36,15 @@ pub enum EditorEvent {
     /// 展开目录 / 收起目录, remembered per document.
     Catalogue(bool),
     /// A 子页面列表 item or an @文档 link was clicked, where the click asks (`OpenIn`).
-    OpenDoc(String, crate::tabs::OpenIn),
+    OpenDoc(String, crate::shell::OpenIn),
     /// A relative link or a `[[wiki link]]`, from this page's file.
-    OpenRelative(String, crate::tabs::OpenIn),
+    OpenRelative(String, crate::shell::OpenIn),
     /// A page's own link (复制链接) or a path, ⌘-clicked or from the link's menu.
-    FollowLink(String, crate::tabs::OpenIn),
+    FollowLink(String, crate::shell::OpenIn),
     /// An attachment Quiet edits itself (`local_files::opens_here`): in a window of its own.
     OpenFile(std::path::PathBuf),
     /// A 反向引用 line: that document, scrolled to its nth block.
-    OpenDocAt(String, usize, crate::tabs::OpenIn),
+    OpenDocAt(String, usize, crate::shell::OpenIn),
     /// The reference list's close button.
     HideRefs,
     /// Switch to 阅读模式 (true) / 编辑模式 (false), e.g. "E" while reading.
@@ -3237,7 +3237,7 @@ impl Editor {
         self.hide_link_card(cx);
         self.link_ui.target = None;
         self.link_ui.click = None;
-        self.link_ui.click_in = crate::tabs::OpenIn::click(&ev.modifiers);
+        self.link_ui.click_in = crate::shell::OpenIn::click(&ev.modifiers, cx);
         self.btn_press_reset();
         self.gap_press = None;
         self.marquee = None;

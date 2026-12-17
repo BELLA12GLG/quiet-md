@@ -96,10 +96,10 @@ impl Workspace {
 
     /// A `quietmd://` link another program handed over (`quiet open`): what it names is
     /// shown here, or a toast says why not. Links only navigate (`fdl_core::app_url`).
-    pub(crate) fn open_link(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) { self.open_link_in(url, crate::tabs::OpenIn::Here, window, cx) }
+    pub(crate) fn open_link(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) { self.open_link_in(url, crate::shell::OpenIn::Here, window, cx) }
 
     /// `open_link`, the page it names where `how` says (a link in a note ⌘-clicked: a tab behind).
-    pub(crate) fn open_link_in(&mut self, url: &str, how: crate::tabs::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_link_in(&mut self, url: &str, how: crate::shell::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
         use fdl_core::app_url::Target;
         crate::logging::write(&format!("link {url}"));
         // The Home Screen's long-press menu (`home_shortcuts`), which no link can name.
@@ -177,7 +177,7 @@ impl Workspace {
     /// `[[page]]`): a document of the library, or a Markdown file, opens
     /// here; any other file opens in its app, a folder in the system's file
     /// manager, and a file that would run a program asks first (`external_link`).
-    pub(crate) fn open_relative(&mut self, url: &str, how: crate::tabs::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_relative(&mut self, url: &str, how: crate::shell::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
         let Some(source) = self.current.as_deref().and_then(|id| self.store.file_path(id)) else { return };
         // A move may have just rewritten the link on disk.
         let url = &self.follow_moved_links(cx).and_then(|m| m.get(url).cloned()).unwrap_or_else(|| url.to_string());
@@ -409,8 +409,8 @@ fn show_opened(id: String, here: AnyWindowHandle, to: Landing, cx: &mut App) {
     }
     let Some(h) = here.downcast::<Workspace>() else { return };
     let _ = h.update(cx, |w, window, cx| match to {
-        Landing::Tab => { w.open_in(&id, crate::tabs::OpenIn::Tab, window, cx); bring_forward(window, cx); }
-        Landing::Here => { if w.open_in(&id, crate::tabs::OpenIn::Here, window, cx) { w.focus_page(window, cx); } bring_forward(window, cx); }
+        Landing::Tab => { w.open_in(&id, crate::shell::OpenIn::Tab, window, cx); bring_forward(window, cx); }
+        Landing::Here => { if w.open_in(&id, crate::shell::OpenIn::Here, window, cx) { w.focus_page(window, cx); } bring_forward(window, cx); }
         Landing::Window => cx.defer(move |cx| { let opener = main_opener(here, cx); crate::quick_note::open_document(Some(id), opener, cx) }),
     });
 }

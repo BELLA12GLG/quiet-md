@@ -47,3 +47,27 @@ pub enum View {
 /// What a sidebar drop would import: files and folders from the Finder.
 #[derive(Clone, Debug)]
 pub enum DropImport { Files(Vec<std::path::PathBuf>) }
+
+/// Where a page asked for goes (`Workspace::open_in`): a plain click's, a held key's, a menu item's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum OpenIn {
+    /// The tab in front; a pinned one keeps its page, and this one opens in a new tab beside it
+    /// (Obsidian's way).
+    #[default]
+    Here,
+    /// 在新标签页中打开: a new tab, brought forward.
+    Tab,
+    /// ⌘-click (Ctrl-click on Windows and Linux) or a middle click: a new tab left behind, as a
+    /// browser does.
+    Behind,
+    /// 在右侧打开: a new pane to the right.
+    Side,
+    /// 在新窗口中打开.
+    Window,
+}
+
+impl OpenIn {
+    /// A click with these keys held: ⌘ (Ctrl on Windows and Linux), a tab behind.
+    pub fn click(m: &gpui::Modifiers, cx: &gpui::App) -> Self { Self::held(m.secondary(cx)) }
+    pub fn held(secondary: bool) -> Self { if secondary { OpenIn::Behind } else { OpenIn::Here } }
+}
