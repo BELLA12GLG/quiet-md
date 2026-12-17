@@ -197,7 +197,7 @@ pub fn error_text(e: &fdl_core::remote::Error) -> String {
         E::Quota(_) => tr("云端空间不够了。", "Your cloud storage is full."),
         E::Upgrade => tr("请更新 Quiet 后继续同步。", "Update Quiet to keep syncing."),
         E::Local(_) => tr("这台设备上的文件读写失败。", "Files on this device couldn’t be read or written."),
-        E::Locked(_) => tr("这个文件夹是旧版本端到端加密的，输入恢复码后继续同步。", "This folder was end-to-end encrypted by an older version. Enter the recovery code to keep syncing."),
+        E::Locked(_) => tr("这个文件夹是旧版本加密的。把其他设备上的 Quiet 更新到最新版，或输入恢复码，就能继续同步。", "This folder was encrypted by an older version. Update Quiet on your other devices, or enter the recovery code, to keep syncing."),
         E::Rejected | E::Other(_) => tr("云端出了点问题，稍后再试。", "Something went wrong in the cloud. Try again later."),
     }.to_string()
 }
@@ -297,7 +297,7 @@ pub fn reason(f: &FolderSync, r: &Reason, quota: Option<u64>) -> (String, Vec<Fi
             vec![again(), fix(tr("复制同步日志", "Copy Sync Log"), Act::CopyLog(key.clone()), false)],
         ),
         Reason::Locked => (
-            tr("本机文件都完好。这个文件夹是旧版本端到端加密的，这台设备打不开；输入当时导出的恢复码，或在加密时用过的设备上打开一次 Quiet，它就会转成普通的云端文件夹，继续同步。", "Your local files are safe. This folder was end-to-end encrypted by an older version and this device can’t open it. Enter the recovery code you exported then, or open Quiet once on a device you used then, and it becomes an ordinary cloud folder and keeps syncing.").to_string(),
+            tr("本机文件都完好。这个文件夹是旧版本加密的，这台设备打不开。把其他设备上的 Quiet 更新到最新版并打开一次，它就会转成普通的云端文件夹，这里也能同步；也可以输入当时导出的恢复码。", "Your local files are safe. This folder was encrypted by an older version and this device can’t open it. Update Quiet on your other devices and open it once, and it becomes an ordinary cloud folder that syncs here too; or enter the recovery code you exported then.").to_string(),
             vec![fix(tr("输入恢复码…", "Enter Recovery Code…"), Act::RecoverWords, true), again()],
         ),
         Reason::SignIn => (

@@ -675,7 +675,7 @@ quiet sync connect LINK | connect ADDR KEY | connect - | recover ADDR [--wrangle
 quiet sync space [LIBRARY [--history | --duplicates] [--type T] [--sort S] [--limit N] [--offset N]] [--json]
 quiet sync space clear LIBRARY [--older-than 30d | --deleted | --internal | --path P…] | remove LIBRARY | purge LIBRARY
 quiet sync mirror [URL --in FOLDER [--branch B] [--token -] | --in FOLDER [--repo OWNER/NAME | --create NAME] [--branch B]] [--now] [--off] [--force]
-quiet sync e2ee [status] | recover [--code CODE]
+quiet sync enter-code [--code CODE]
 
 Quiet's cloud sync. This computer's CLI and app are one device: one sign-in
 (kept in the system keychain), one set of synced folders. `login` opens the
@@ -724,11 +724,11 @@ the URL and the token: gh's own sign-in is used, so nothing is copied. Without
 URL it lists the mirrors; --now pushes them now; --off stops (the repository
 stays); --force overwrites a branch something else pushed to, or starts over
 when the folder's history changed (a folder synced with another library).
-`e2ee`: end-to-end encryption was removed in 0.2.14; folders an older version
-encrypted are made plaintext as they sync. `status` says which folders here are
-still encrypted; `recover` opens one this device can't with the recovery code
-(any case, dashes and spaces as you like; an older code's 24 words work too),
-then syncs those folders now. Nothing of the keys is kept.
+`enter-code` opens a folder an older Quiet encrypted that this device can't,
+with the recovery code exported then (any case, dashes and spaces as you like;
+an older code's 24 words work too), and syncs it now as an ordinary folder.
+Nothing of the code is kept; devices still on an older version update to sync
+it again. Updating Quiet on the other devices does the same without a code.
 `check` says which proxy sync goes through and whether the server this
 computer syncs with (Quiet's, or your own) and Google's sign-in can be
 reached, with a hint when the server can't be. The proxy is HTTPS_PROXY or ALL_PROXY when

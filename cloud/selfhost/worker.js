@@ -36,6 +36,7 @@ var protocol_default = {
     not_found: 404,
     head_moved: 409,
     missing_objects: 409,
+    old_apps: 409,
     gone: 410,
     too_large: 413,
     quota_exceeded: 413,
@@ -53,6 +54,7 @@ var EMAIL_CODE_WRONG = "that code isn't right";
 var EMAIL_CODE_EXPIRED = "that code has expired or was used; ask for a new one";
 var LINK_IN_USE = "it signs in to another Quiet account that has folders";
 var LINK_HAS_ONE = "this account already signs in with another account of that kind";
+var OLD_APPS = "an older Quiet that encrypts still syncs this account";
 var CAPS_CHANGES = "changes";
 var CAPS_PEERS = "peers";
 function encodeFramed(head, objects) {
@@ -2756,17 +2758,18 @@ function webDevice(req) {
 }
 __name(webDevice, "webDevice");
 var SEEN_EVERY = 6e4;
-async function authenticate(env, req, ctx) {
+async function authenticate(env, req, ctx, protocol = 0) {
   const bearer = req.headers.get("Authorization")?.match(/^Bearer (qs_[a-z2-7]+)$/)?.[1] ?? (env.MODE === "selfhost" ? socketBearer(req) : void 0);
   const web = bearer ? null : webToken(env, req);
   const token = bearer ?? web;
   if (!token) return fail("unauthorized", "sign in");
   const hash = await sha256hex(token);
-  const s = await env.DB.prepare("SELECT s.user_id, s.kind, s.device_id, s.device_name, s.last_seen, s.expires_at, s.revoked_at, u.deleted_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?").bind(hash).first();
+  const s = await env.DB.prepare("SELECT s.user_id, s.kind, s.device_id, s.device_name, s.last_seen, s.expires_at, s.revoked_at, s.protocol, u.deleted_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?").bind(hash).first();
   const t = now();
   if (!s || s.revoked_at || s.deleted_at || s.expires_at < t || web && s.kind !== "web") return fail("unauthorized", "the sign-in ran out; sign in again");
-  if (t - s.last_seen > SEEN_EVERY) {
-    ctx.waitUntil(env.DB.prepare("UPDATE sessions SET last_seen = ?, expires_at = ? WHERE token_hash = ?").bind(t, t + LIFETIME[s.kind], hash).run());
+  const proto = protocol || s.protocol || 0;
+  if (t - s.last_seen > SEEN_EVERY || proto !== (s.protocol ?? 0)) {
+    ctx.waitUntil(env.DB.prepare("UPDATE sessions SET last_seen = ?, expires_at = ?, protocol = ? WHERE token_hash = ?").bind(t, t + LIFETIME[s.kind], proto, hash).run());
   }
   const device = web ? webDevice(req) : s.device_id;
   if (web && !s.device_id && device !== "web") ctx.waitUntil(env.DB.prepare("UPDATE sessions SET device_id = ? WHERE token_hash = ? AND device_id = ''").bind(device, hash).run());
@@ -3213,6 +3216,10 @@ CREATE TABLE allowlist (
   {
     "name": "0008_decrypted.sql",
     "sql": "-- End-to-end encryption removed (docs/design/cloud-e2ee-removal.md): when an encrypted library was made\n-- plaintext. Such a library is only for apps that know (protocol 4), and is never encrypted again.\nALTER TABLE libraries ADD COLUMN decrypted_at INTEGER;\n"
+  },
+  {
+    "name": "0009_session_protocol.sql",
+    "sql": "-- End-to-end encryption removed (docs/design/cloud-e2ee-removal.md): the protocol each session last spoke,\n-- so a library is made plaintext only once no app that encrypts (0.2.7\u20130.2.13, protocol 3 here) still syncs\n-- the account. 0: not seen since this column came; its app_version says.\nALTER TABLE sessions ADD COLUMN protocol INTEGER NOT NULL DEFAULT 0;\n"
   }
 ];
 
@@ -4930,6 +4937,21 @@ async function deleteAccount(env, user, confirm) {
   await account(env, user).startPurge(user);
 }
 __name(deleteAccount, "deleteAccount");
+var OLD_APPS_FOR = 30 * 24 * 36e5;
+async function oldApps(env, user) {
+  const t = now();
+  const rows = await env.DB.prepare("SELECT device_name, platform, app_version, last_seen, protocol FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? AND kind != 'web' AND last_seen > ? AND protocol IN (0, 3) ORDER BY last_seen DESC LIMIT 50").bind(user, t, t - OLD_APPS_FOR).all();
+  const encrypts = /* @__PURE__ */ __name((v) => {
+    const n = (v ?? "").split(/[.+-]/).slice(0, 3).map(Number);
+    return n.length === 3 && n.every(Number.isInteger) && n[0] === 0 && n[1] === 2 && n[2] >= 7 && n[2] <= 13;
+  }, "encrypts");
+  return rows.results.filter((r) => r.protocol === 3 || encrypts(r.app_version)).map((r) => ({ device_name: r.device_name, platform: r.platform, app_version: r.app_version, last_seen: r.last_seen }));
+}
+__name(oldApps, "oldApps");
+async function retired(env, user) {
+  return !!await env.DB.prepare("SELECT 1 FROM libraries WHERE user_id = ? AND decrypted_at IS NOT NULL LIMIT 1").bind(user).first();
+}
+__name(retired, "retired");
 var sessionId = /* @__PURE__ */ __name((hash) => hash.slice(0, 16), "sessionId");
 async function sessionsOf(env, user, current) {
   const rows = await env.DB.prepare("SELECT token_hash, kind, device_name, platform, app_version, created_at, last_seen FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY last_seen DESC LIMIT 200").bind(user, now()).all();
@@ -5823,7 +5845,7 @@ async function route(req, env, ctx) {
   if (is("POST", "v1", "auth", "apple")) return json(await signInApple(env, req));
   if (is("POST", "v1", "auth", "email", "start")) return json(await emailStart(env, req));
   if (is("POST", "v1", "auth", "email", "verify")) return json(await signInEmail(env, req));
-  const who = await authenticate(env, req, ctx);
+  const who = await authenticate(env, req, ctx, protocol >= 4 ? protocol : seals ? 3 : protocol);
   const account2 = env.ACCOUNT.get(env.ACCOUNT.idFromName(who.user));
   if (!await account2.take("requests", 1, P.requests_per_minute, 6e4)) fail("rate_limited", "too many requests", { retry_after: 10 });
   if (is("POST", "v1", "auth", "logout")) {
@@ -5835,6 +5857,7 @@ async function route(req, env, ctx) {
   if (is("DELETE", "v1", "sessions")) return json(await revokeSessions(env, who.user, null, who.session));
   if (is("DELETE", "v1", "sessions", "*")) return json(await revokeSessions(env, who.user, parts[2], who.session));
   if (is("GET", "v1", "me")) return json(await me(env, who.user));
+  if (is("GET", "v1", "me", "old-apps")) return json({ old: await oldApps(env, who.user) });
   if (is("POST", "v1", "me", "sign-ins")) return json({ sign_ins: await link(env, who.user, await body(req)) });
   if (is("DELETE", "v1", "me", "sign-ins", "*")) return json({ sign_ins: await unlink(env, who.user, parts[3]) });
   if (is("DELETE", "v1", "me") && who.web) fail("forbidden", "delete the account on the account page");
@@ -5857,6 +5880,7 @@ async function route(req, env, ctx) {
     const sealed = b.enc === "x1";
     if (b.enc !== void 0 && b.enc !== "none" && !sealed) fail("bad_request", "enc");
     if (sealed && (!e2ee(env) || !seals)) fail("upgrade_required", "end-to-end encryption isn't available here");
+    if (sealed && await retired(env, who.user)) fail("upgrade_required", "update Quiet to keep syncing");
     const name = sealed ? "" : typeof b.name === "string" ? b.name.trim().slice(0, 255) : "";
     if (!name && !sealed || !Number.isSafeInteger(b.format)) fail("bad_request", "name and format");
     if (sealed && b.meta !== void 0 && !(typeof b.meta === "string" && b.meta.length > 0 && b.meta.length <= 8192)) fail("bad_request", "meta");
@@ -5932,6 +5956,7 @@ async function inLibrary(req, env, ctx, who, id, rest, url, protocol, seals) {
     return json(library({ ...row, meta: b.meta }));
   }
   if (m === "GET" && r === "keys") return json(await libraryKeys(env, id));
+  if (m === "PUT" && r === "keys" && !sealed && await retired(env, who.user)) fail("upgrade_required", "update Quiet to keep syncing this folder");
   if (m === "PUT" && r === "keys") return json(await putLibraryKeys(env, id, checkLibraryKeys((await body(req))?.keys)));
   if (m === "POST" && r === "decrypt") {
     if (!sealed) {
@@ -5945,6 +5970,7 @@ async function inLibrary(req, env, ctx, who, id, rest, url, protocol, seals) {
     const times = Array.isArray(b.times) && b.times.length === commits.length && b.times.every((x) => Number.isSafeInteger(x)) ? b.times : [];
     const name = typeof b.name === "string" ? b.name.trim().slice(0, 255) : "";
     if (!name) fail("bad_request", "name");
+    if (b.force !== true && (await oldApps(env, who.user)).length) fail("old_apps", OLD_APPS);
     const res = await lib.decrypt(id, who.user, b.expect, commits, who.device, times);
     if (!res.ok) fail(res.code, res.message, { ...res.missing ? { missing: res.missing } : {}, ...res.code === "head_moved" && res.head ? { head: res.head } : {} });
     const ok = res;
@@ -5957,6 +5983,7 @@ async function inLibrary(req, env, ctx, who, id, rest, url, protocol, seals) {
     if (row.decrypted_at) fail("bad_request", "this folder isn't end-to-end encrypted any more");
     if (!e2ee(env) || !seals) fail("upgrade_required", "end-to-end encryption isn't available here");
     if (sealed) fail("bad_request", "this library is encrypted already");
+    if (await retired(env, who.user)) fail("upgrade_required", "update Quiet to keep syncing this folder");
     const b = await body(req);
     const commits = Array.isArray(b.commits) ? b.commits : b.commit ? [b.commit] : [];
     if (!(b.expect === null || isSha(b.expect)) || !commits.length && b.expect !== null || commits.length > 5e3 || !commits.every(isSha)) fail("bad_request", "expect and commits");

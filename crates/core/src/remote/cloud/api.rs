@@ -49,6 +49,7 @@ pub const ERRORS: &[(&str, u16)] = &[
     ("not_found", 404),
     ("head_moved", 409),
     ("missing_objects", 409),
+    ("old_apps", 409),
     ("gone", 410),
     ("too_large", 413),
     ("quota_exceeded", 413),
@@ -344,7 +345,27 @@ pub struct DecryptLibrary {
     pub times: Vec<u64>,
     /// The library's name, in the clear from now on.
     pub name: String,
+    /// Even while an app that encrypts still syncs the account (`old_apps`): the recovery code typed on a
+    /// device with no keys of its own, the person's choice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub force: bool,
 }
+
+/// `GET /v1/me/old-apps`: the account's apps that encrypt (0.2.7–0.2.13) seen in the last 30 days. While
+/// there is one, no library is made plaintext (it would encrypt it again, or stop syncing it).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldApp {
+    pub device_name: String,
+    #[serde(default)]
+    pub platform: String,
+    #[serde(default)]
+    pub app_version: String,
+    pub last_seen: u64,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldApps { pub old: Vec<OldApp> }
+/// `old_apps`' message (cloud/shared/api.ts): the refusal is known by it.
+pub const OLD_APPS: &str = "an older Quiet that encrypts still syncs this account";
 
 /// `PATCH /v1/libraries/:id`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

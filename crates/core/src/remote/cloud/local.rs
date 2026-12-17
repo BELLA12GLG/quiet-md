@@ -32,7 +32,7 @@ pub const BATCH_BYTES: u64 = 200 * 1024 * 1024;
 #[cfg(not(target_family = "wasm"))]
 const KEYCHAIN_SERVICE: &str = "md.quiet.cloud";
 /// A folder still end-to-end encrypted, on a device without the account's keys: the recovery code opens it, and it is made plaintext.
-pub const LOCKED: &str = "this folder is end-to-end encrypted from before: enter the recovery code to keep syncing it";
+pub const LOCKED: &str = "this folder was encrypted by an older Quiet: update Quiet on the other devices, or enter the recovery code, to keep syncing it";
 /// How long this device keeps the account's old keys once none of its folders is encrypted (the user, 2026-12-18): 35 days.
 pub const KEYS_KEPT_FOR: u64 = 35 * 24 * 3600 * 1000;
 /// Writes a secret file only this user can read, from the start (not chmod after the rename).
@@ -339,9 +339,10 @@ pub struct Home {
     keys: KeyCache,
 }
 
-/// [`Home::unlocked`]'s keys, kept between syncs.
+/// [`Home::unlocked`]'s keys, kept between syncs; whether they came from the recovery code typed in this run;
+/// what the service said of apps that encrypt, and when ([`Home::may_convert`]).
 #[derive(Clone, Default)]
-pub struct KeyCache(Arc<std::sync::Mutex<Option<Arc<std::sync::Mutex<Unlocked>>>>>);
+pub struct KeyCache(Arc<std::sync::Mutex<Option<Arc<std::sync::Mutex<Unlocked>>>>>, Arc<std::sync::atomic::AtomicBool>, Arc<std::sync::Mutex<Option<(u64, Vec<api::OldApp>)>>>);
 impl std::fmt::Debug for KeyCache { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("KeyCache") } }
 
 use super::e2ee::account::{DeviceKeys, Unlocked};
@@ -613,8 +614,29 @@ impl Home {
         let rk = RecoveryKey::parse(code).map_err(|e| Error::Locked(e.0))?;
         let u = super::e2ee::account::open_held(api, &rk).map_err(|e| Error::Locked(e.0))?;
         *self.keys.0.lock().unwrap() = Some(Arc::new(std::sync::Mutex::new(u)));
+        self.keys.1.store(true, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
+
+    /// Whether the keys here came from the recovery code typed in this run.
+    pub fn typed_code(&self) -> bool { self.keys.1.load(std::sync::atomic::Ordering::Relaxed) }
+
+    /// The account's apps that encrypt (0.2.7–0.2.13) that keep its libraries encrypted for now (cloud-e2ee-removal.md
+    /// §2), asked at most every ten minutes; a service from before this says none could be made plaintext (one old app
+    /// standing in). Empty: they may be.
+    pub fn old_apps(&self, api: &Api) -> Result<Vec<api::OldApp>> {
+        const EVERY: u64 = 10 * 60 * 1000;
+        if let Some((at, o)) = self.keys.2.lock().unwrap().clone() && now().saturating_sub(at) < EVERY { return Ok(o) }
+        let o = api.old_apps()?.unwrap_or_else(|| vec![api::OldApp { device_name: String::new(), platform: String::new(), app_version: String::new(), last_seen: 0 }]);
+        *self.keys.2.lock().unwrap() = Some((now(), o.clone()));
+        Ok(o)
+    }
+    /// Forgets what the service said of apps that encrypt (its refusal said otherwise).
+    fn old_apps_changed(&self) { *self.keys.2.lock().unwrap() = None }
+
+    /// Whether this device makes an encrypted library plaintext now: no app that encrypts syncs the account, or
+    /// the person typed the recovery code here (their choice; an older device then asks to be updated).
+    pub fn may_convert(&self, api: &Api) -> Result<bool> { Ok(self.typed_code() || self.old_apps(api)?.is_empty()) }
 
     /// The account's keys, open, kept for as long as the app runs (`None`: this device has none yet).
     /// This device's own, else the escrow key's from the system's sync (a new iPhone on the same Apple ID),
@@ -861,6 +883,10 @@ impl Api {
     /// Takes a way to sign in away (`google`, `apple`); never the last one.
     pub fn unlink(&self, provider: &str) -> Result<Vec<api::SignInMethod>> { self.call::<api::SignIns>("DELETE", &format!("/v1/me/sign-ins/{provider}"), None).map(|s| s.sign_ins) }
     /// Where the account is signed in, most recently used first.
+    /// The account's apps that encrypt seen lately ([`api::OldApps`]); a service from before has none to say.
+    pub fn old_apps(&self) -> Result<Option<Vec<api::OldApp>>> {
+        match self.call::<api::OldApps>("GET", "/v1/me/old-apps", None) { Ok(o) => Ok(Some(o.old)), Err(Error::NotFound(_)) => Ok(None), Err(e) => Err(e) }
+    }
     pub fn sessions(&self) -> Result<Vec<api::Session>> { self.call::<api::Sessions>("GET", "/v1/sessions", None).map(|s| s.sessions) }
     /// Signs one device out (`id` from [`Self::sessions`]), or every one, this one too (None).
     pub fn revoke(&self, id: Option<&str>) -> Result<api::Revoked> {
@@ -1111,13 +1137,19 @@ pub fn sync_in(run: &Run, link: &Link, folder: &dyn Folder, assume: bool, paused
         progress(p, done, total, bytes)
     };
     // End-to-end encryption is gone (cloud-e2ee-removal.md): an encrypted library is made plaintext before
-    // anything of this folder goes up, by this device if it has the keys; one without them syncs it
-    // once another has (until then 需要处理, the recovery code the only way in here).
+    // anything of this folder goes up, by this device if it has the keys, once no app that encrypts (0.2.7–0.2.13)
+    // syncs the account; until then it syncs encrypted as before, nothing said. One without the keys syncs it
+    // once another has made it plaintext (until then 需要处理, with the recovery code).
     let listed = || run.api().libraries().ok().and_then(|ls| ls.into_iter().find(|l| l.id == link.library));
-    let decrypt = || match decrypt_folder(run, link, &|d, t| progress(Phase::Converting, d, t, None)) {
-        // No keys here: synced encrypted if it can be, else 需要处理.
-        Ok(()) | Err(Error::Locked(_)) => Ok(()),
-        Err(e) => Err(e),
+    let decrypt = || {
+        if !run.home.may_convert(&run.api())? { return Ok(()) }
+        match decrypt_folder(run, link, &|d, t| progress(Phase::Converting, d, t, None)) {
+            // No keys here: synced encrypted if it can be, else 需要处理.
+            Ok(()) | Err(Error::Locked(_)) => Ok(()),
+            // An app that encrypts came back meanwhile: encrypted for now.
+            Err(Error::Other(m)) if m == api::OLD_APPS => { run.home.old_apps_changed(); Ok(()) }
+            Err(e) => Err(e),
+        }
     };
     if run.home.is_encrypted(&link.library) { decrypt()? }
     let mut r = sync_inner(run, link, folder, assume, paused, &told);
@@ -1290,8 +1322,7 @@ pub fn encrypt_folder(run: &Run, link: &Link, name: &str, progress: &dyn Fn(u64,
 /// commits too, and the swap tried again. Needs the keys here (`Error::Locked` without).
 /// `progress(done, total)` by commits.
 ///
-/// Goes, with the rest of what opens encrypted libraries, once no folder is left encrypted and fewer
-/// than 5% of the devices syncing run 0.2.13 or older (cloud-e2ee-removal.md, 下线条件).
+/// Part of the E2EE compatibility layer, cleared with it in a version the user picks (cloud-e2ee-removal.md §4).
 pub fn decrypt_folder(run: &Run, link: &Link, progress: &dyn Fn(u64, u64)) -> Result<()> {
     let api = run.api();
     let lib = &link.library;
@@ -1380,7 +1411,7 @@ pub fn decrypt_folder(run: &Run, link: &Link, progress: &dyn Fn(u64, u64)) -> Re
         let by: std::collections::HashMap<&str, &str> = copied.iter().map(|(e, p)| (e.as_str(), p.as_str())).collect();
         let commits: Vec<String> = log.iter().filter_map(|e| by.get(e.commit.as_str()).map(|s| s.to_string())).collect();
         let times: Vec<u64> = log.iter().map(|e| e.time).collect();
-        let body = api::DecryptLibrary { expect, commits, times, name: name.clone() };
+        let body = api::DecryptLibrary { expect, commits, times, name: name.clone(), force: run.home.typed_code() };
         let mut r = api.decrypt(lib, &body);
         for wait in [2, 10, 30] {
             if !matches!(r, Err(Error::Offline(_))) { break }

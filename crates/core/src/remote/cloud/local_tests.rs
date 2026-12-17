@@ -1577,6 +1577,40 @@ fn an_encrypted_folder_becomes_plaintext_and_the_other_computer_goes_on() {
     let _ = again;
 }
 
+/// Old users don't break (the user, 2026-12-18): while an app that encrypts (0.2.7–0.2.13) still syncs the
+/// account, a new one syncs the folder encrypted as before, both ways, nothing said; once that app is updated,
+/// the next sync makes it plaintext.
+#[test]
+fn an_encrypted_folder_stays_encrypted_while_an_older_app_syncs_it() {
+    let cloud = Arc::new(FakeCloud::new());
+    cloud.set_old_app(true);
+    let (a, b, lib) = encrypted_pair(&cloud);
+    let encrypted = || a.api().libraries().unwrap().into_iter().any(|l| l.id == lib && l.encrypted());
+    // The PC plays 0.2.13 (what decrypts left out), the Mac this version.
+    let old = |pc: &Pc| sync_inner(&pc.run(), &pc.link(), &Dir(pc.link().path.clone()), false, &|| false, &|_, _, _, _| {});
+    let r = a.sync();
+    assert!(r.is_ok(), "{r:?}");
+    assert!(a.home.is_encrypted(&lib) && encrypted(), "encrypted for now");
+    a.write("a.md", "four");
+    assert!(a.sync().is_ok());
+    let r = old(&b);
+    assert!(r.is_ok(), "the older app reads what this one wrote: {r:?}");
+    assert!(a.sync().is_ok());
+    assert_eq!(a.files(), b.files());
+    assert_eq!((a.files()["a.md"].as_str(), a.files()["计划/b.md"].as_str()), ("four", "from PC"));
+    assert!(encrypted());
+    // Updated: the next sync makes it plaintext, the other finds out.
+    cloud.set_old_app(false);
+    a.home.old_apps_changed();
+    assert!(a.sync().is_ok());
+    assert!(!a.home.is_encrypted(&lib) && !encrypted());
+    b.home.old_apps_changed();
+    let r = b.sync();
+    assert!(r.is_ok(), "{r:?}");
+    assert!(!b.home.is_encrypted(&lib));
+    assert_eq!(a.files(), b.files());
+}
+
 /// Cut short (the connection lost halfway): the next sync goes on where it was and finishes.
 #[test]
 fn making_a_folder_plaintext_goes_on_after_a_cut() {
@@ -1644,7 +1678,8 @@ fn a_folder_no_device_holds_keys_for_opens_with_the_recovery_code() {
     let (u, rk) = setup(&a.api(), DeviceKeys::generate(&a.id), "Mac").unwrap();
     a.home.keep_unlocked(u);
     encrypt_folder(&a.run(), &a.link(), "Notes", &|_, _| {}).unwrap();
-    // The Mac is gone (its keys with it): the PC joins and has none.
+    // The Mac is gone (its keys with it), though the service still counts it an app that encrypts: the PC joins and has none.
+    cloud.set_old_app(true);
     b.write(".quiet/format.json", "{}");
     b.on(Some(&format!("+{lib}")));
     assert!(b.home.is_encrypted(&lib));
@@ -1652,6 +1687,7 @@ fn a_folder_no_device_holds_keys_for_opens_with_the_recovery_code() {
     let log = crate::remote::cloud::e2ee::account::KeyService::key_log(&b.api(), 0).unwrap();
     assert!(b.home.unlock_with_code(&b.api(), "0000-0000-0000-0000-0000-0000-0000").is_err());
     b.home.unlock_with_code(&b.api(), &rk.code().unwrap().to_lowercase()).unwrap();
+    // Typed here: made plaintext even so (the person's choice; that older app would be asked to update).
     let r = b.sync();
     assert!(r.is_ok(), "{r:?}");
     assert!(!b.home.is_encrypted(&lib) && b.home.device_keys().is_none(), "plaintext, and no keys kept here");

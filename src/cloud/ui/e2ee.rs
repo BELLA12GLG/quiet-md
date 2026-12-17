@@ -70,7 +70,7 @@ impl Workspace {
     pub(crate) fn render_e2ee_recover(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let f = self.e2ee_recover.as_ref()?;
         let vw = f32::from(window.viewport_size().width);
-        let lede = tr("这个文件夹是旧版本端到端加密的，这台设备打不开。输入当时导出的恢复码，它就会转成普通的云端文件夹，继续同步。", "This folder was end-to-end encrypted by an older version, and this device can’t open it. Enter the recovery code you exported then, and it becomes an ordinary cloud folder and keeps syncing.");
+        let lede = tr("这个文件夹是旧版本加密的，这台设备打不开。输入当时导出的恢复码，它就会转成普通的云端文件夹，继续同步；还在用旧版本的设备，要更新后才能接着同步它。", "This folder was encrypted by an older version, and this device can’t open it. Enter the recovery code you exported then, and it becomes an ordinary cloud folder and keeps syncing; devices still on an older version need updating to sync it again.");
         let input = div().w_full().relative().child(crate::design::Field::new("e2ee-form-a").focused(f.a.read(cx).is_focused(window)).invalid(f.error.is_some()).child(div().flex_1().min_w_0().child(f.a.clone()))).children(crate::devtools::anchor_probe("e2ee-form-a"));
         let body = div().w_full().flex().flex_col().gap(px(8.)).child(input)
             .children(f.busy.then(|| div().flex().items_center().gap(px(8.)).text_size(px(13.)).line_height(px(18.)).text_color(color::muted_foreground())

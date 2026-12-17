@@ -34,6 +34,8 @@ pub struct FakeCloud {
 struct Inner {
     /// What `/v1/status` says of end-to-end encryption (None: an older service, says nothing).
     e2ee: Option<String>,
+    /// What `/v1/me/old-apps` says: apps that encrypt syncing every account (the tests set it).
+    old_apps: Vec<api::OldApp>,
     /// Session token → user id.
     sessions: HashMap<String, String>,
     users: BTreeMap<String, User>,
@@ -89,6 +91,8 @@ impl FakeCloud {
     pub fn self_hosted(key: &str) -> Self { let f = FakeCloud::new(); f.inner.lock().unwrap().key = Some(key.into()); f }
     /// The service's end-to-end encryption mode (`opt-in`, `default`).
     pub fn set_e2ee(&self, mode: &str) { self.inner.lock().unwrap().e2ee = Some(mode.into()) }
+    /// An app that encrypts (0.2.7–0.2.13) syncs the accounts lately (`true`), or none does.
+    pub fn set_old_app(&self, on: bool) { self.inner.lock().unwrap().old_apps = if on { vec![api::OldApp { device_name: "MacBook".into(), platform: "macos".into(), app_version: "0.2.13".into(), last_seen: 1 }] } else { vec![] } }
 
     /// Every request fails as offline until set back.
     pub fn set_offline(&self, offline: bool) { self.inner.lock().unwrap().offline = offline }
@@ -326,6 +330,7 @@ impl Inner {
                 self.key = Some(key.clone());
                 ok(&api::NewKey { link: format!("https://fake.test/pair#{key}"), key })
             }
+            ("GET", ["v1", "me", "old-apps"]) => ok(&api::OldApps { old: self.old_apps.clone() }),
             ("GET", ["v1", "me"]) => {
                 let used = self.used(&user);
                 ok(&Me {
@@ -622,6 +627,7 @@ impl Inner {
                 let b: api::DecryptLibrary = body(req)?;
                 let l = &self.libraries[id];
                 if l.enc.is_none() { return ok(&head(l)) }   // plaintext already: the same answer
+                if !b.force && !self.old_apps.is_empty() { return Err((409, "old_apps", api::OLD_APPS.into())) }
                 if l.head != b.expect { return Err((409, "head_moved", serde_json::to_string(&head(l)).unwrap())) }
                 let mut log = vec![];
                 for (i, c) in b.commits.iter().enumerate() {

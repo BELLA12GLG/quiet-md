@@ -3,7 +3,7 @@
 // user id of its own cookie session. Every query is scoped by that user id.
 
 import { revoke } from "./apple";
-import { P, type AppleSignIn, type DeletedLibrary, type LibrarySpace, type Space, type SpaceFiles, type ClearHistory, type Export, type LinkSignIn, type Library as LibraryBody, type Me, type Revoked, type Session, type EmailSent, type SignInMethod, type SignedIn, type Status } from "../../shared/api";
+import { P, type AppleSignIn, type DeletedLibrary, type LibrarySpace, type Space, type SpaceFiles, type ClearHistory, type Export, type LinkSignIn, type Library as LibraryBody, type Me, type OldApp, type Revoked, type Session, type EmailSent, type SignInMethod, type SignedIn, type Status } from "../../shared/api";
 import { link, signInAppleWith, signInEmailWith, signInWith, signInsOf, unlink } from "./auth";
 import * as email from "./email";
 import type { Env } from "./env";
@@ -162,6 +162,29 @@ export async function deleteAccount(env: Env, user: string, confirm: unknown) {
   // Sign in with Apple's authorizations revoked at Apple (App Store Review 5.1.1(v)); never holds up the deletion.
   await revoke(env, user);
   await account(env, user).startPurge(user);
+}
+
+/** How long an app that encrypts, not seen since, still keeps the account's libraries encrypted (cloud-e2ee-removal.md §2). */
+export const OLD_APPS_FOR = 30 * 24 * 3600_000;
+
+/**
+ * The account's apps that encrypt (0.2.7–0.2.13) seen in the last `OLD_APPS_FOR`: protocol 3 on their session, or,
+ * for one not seen since the column came (protocol 0), its app_version. While there is one, no library is made
+ * plaintext (it would encrypt it again, or stop syncing it); the web client is ours, always the latest.
+ */
+export async function oldApps(env: Env, user: string): Promise<OldApp[]> {
+  const t = now();
+  const rows = await env.DB.prepare("SELECT device_name, platform, app_version, last_seen, protocol FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? AND kind != 'web' AND last_seen > ? AND protocol IN (0, 3) ORDER BY last_seen DESC LIMIT 50").bind(user, t, t - OLD_APPS_FOR).all<any>();
+  const encrypts = (v: string) => {
+    const n = (v ?? "").split(/[.+-]/).slice(0, 3).map(Number);
+    return n.length === 3 && n.every(Number.isInteger) && n[0] === 0 && n[1] === 2 && n[2] >= 7 && n[2] <= 13;
+  };
+  return rows.results.filter((r) => r.protocol === 3 || encrypts(r.app_version)).map((r) => ({ device_name: r.device_name, platform: r.platform, app_version: r.app_version, last_seen: r.last_seen }));
+}
+
+/** Whether the account has a library made plaintext: an app that encrypts may not encrypt anything of it again. */
+export async function retired(env: Env, user: string): Promise<boolean> {
+  return !!(await env.DB.prepare("SELECT 1 FROM libraries WHERE user_id = ? AND decrypted_at IS NOT NULL LIMIT 1").bind(user).first());
 }
 
 /** A session's id outside the service: the start of its token's hash, enough to tell a person's sessions apart. */

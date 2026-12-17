@@ -147,7 +147,7 @@ fn reason(r: &Reason) -> String {
         Reason::Missing { files } => format!("{} file(s) couldn't be downloaded (retried later): {}", files.len(), files.iter().map(|(p, w)| format!("{p} ({w:?})")).collect::<Vec<_>>().join(", ")),
         Reason::BadNames { files } => format!("{} file(s) with names this system can't use not downloaded: {}", files.len(), files.join(", ")),
         Reason::SignIn => "sign in again (`quiet sync login`)".into(),
-        Reason::Locked => "it is still end-to-end encrypted and this device can't open it: `quiet sync e2ee recover` with the recovery code".into(),
+        Reason::Locked => "an older Quiet encrypted it and this device can't open it: update Quiet on the other devices, or `quiet sync enter-code`".into(),
         Reason::Upgrade => "update Quiet".into(),
         Reason::FirstChoice => "both this folder and the cloud have files: `quiet sync now FOLDER --merge` puts them together, or `quiet sync clone` downloads into a new folder".into(),
         Reason::LibraryGone => "its cloud copy was removed (restorable for 30 days at app.quiet.md/account)".into(),
@@ -230,35 +230,20 @@ fn code_err(e: Error) -> Fail {
     }
 }
 
-/// `quiet sync e2ee …`: what is left of end-to-end encryption (cloud-e2ee-removal.md): which folders are
-/// still encrypted in the cloud, and `recover` for one no device here can open (the recovery code opens the
-/// keys for this run, nothing kept; the folders still encrypted are synced, and so made plaintext, now).
-fn e2ee(home: &Home, a: &Args, out: &mut String) -> R<()> {
+/// `quiet sync enter-code [--code CODE]`: a folder an older Quiet encrypted that no device here can open
+/// (cloud-e2ee-removal.md): the recovery code opens the keys for this run, nothing kept, and those folders are
+/// synced now, so made plaintext (devices still on an older version update to sync them again).
+fn enter_code(home: &Home, a: &Args, out: &mut String) -> R<()> {
     let json_out = a.has("json");
     let run = run(home)?;
-    let api = api(home);
-    match a.pos.get(1).map(String::as_str).unwrap_or("status") {
-        "status" => {
-            let c = home.load();
-            let folders: Vec<Value> = c.folders.iter().map(|l| json!({ "folder": name_of(&l.path), "encrypted": c.encrypted.contains(&l.library) })).collect();
-            if json_out { *out += &format!("{}\n", json!({ "folders": folders })); return Ok(()) }
-            if !folders.iter().any(|f| f["encrypted"] == true) { *out += "no folder here is end-to-end encrypted (it was removed in 0.2.14: folders are made plaintext as they sync)\n"; return Ok(()) }
-            for f in &folders { *out += &format!("{}\t{}\n", f["folder"].as_str().unwrap_or(""), if f["encrypted"] == true { "still end-to-end encrypted: made plaintext at its next sync (`quiet sync e2ee recover` if this device can't open it)" } else { "plaintext" }); }
-            Ok(())
-        }
-        "recover" => {
-            // --words: the flag before codes, for a script still passing an old code's 24 words.
-            let text = match a.get("code").or(a.get("words")) { Some(w) => w.to_string(), None => ask("Recovery code: ").unwrap_or_default() };
-            home.unlock_with_code(&api, &text).map_err(err)?;
-            let mut text = String::new();
-            let mut done = vec![];
-            for l in home.load().folders.into_iter().filter(|l| home.is_encrypted(&l.library)) { sync_one(&run, &l, &mut text)?; done.push(name_of(&l.path)); }
-            *out += &if json_out { format!("{}\n", json!({ "plaintext": done })) } else if done.is_empty() { "the keys open; no folder here was still encrypted\n".into() } else { format!("{text}made plaintext: {}\n", done.join(", ")) };
-            Ok(())
-        }
-        s @ ("setup" | "recovery-code" | "pair" | "join" | "allow" | "request" | "remove" | "encrypt") => Err(fail("removed", format!("`quiet sync e2ee {s}` is gone: end-to-end encryption was removed in 0.2.14")).hint("folders still encrypted are made plaintext as they sync; `quiet sync e2ee recover` opens one this device can't")),
-        s => Err(fail("usage", format!("no `quiet sync e2ee {s}`")).hint("status or recover")),
-    }
+    // --words: for a script still passing an old code's 24 words.
+    let text = match a.get("code").or(a.get("words")) { Some(w) => w.to_string(), None => ask("Recovery code: ").unwrap_or_default() };
+    home.unlock_with_code(&api(home), &text).map_err(err)?;
+    let mut text = String::new();
+    let mut done = vec![];
+    for l in home.load().folders.into_iter().filter(|l| home.is_encrypted(&l.library)) { sync_one(&run, &l, &mut text)?; done.push(name_of(&l.path)); }
+    *out += &if json_out { format!("{}\n", json!({ "opened": done })) } else if done.is_empty() { "the code is right; no folder here needed it\n".into() } else { format!("{text}opened and syncing: {}\n", done.join(", ")) };
+    Ok(())
 }
 
 /// `quiet sync SUBCOMMAND …`.
@@ -539,7 +524,7 @@ pub fn sync(a: &Args, out: &mut String) -> R<()> {
             Ok(())
         }
         "mirror" => crate::history::mirror(&home, a, out),
-        "e2ee" => e2ee(&home, a, out),
+        "enter-code" => enter_code(&home, a, out),
         "list-remote" | "ls" => {
             run(&home)?;
             let mut libs = api(&home).libraries().map_err(|e| noting(&home, e))?;

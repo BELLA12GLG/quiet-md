@@ -270,6 +270,18 @@ describe("encrypted libraries", () => {
     const body = { expect: c2.commit, commits: [p1, p2], times: [1764000000000, 1764000060000], name: "笔记" };
     // An app before 0.2.14 (protocol 3) can't.
     expect((await call(t, "POST", `/v1/libraries/${lib}/decrypt`, body, { [P.headers.protocol]: "3" })).status).toBe(426);
+    // Not while an app that encrypts (0.2.7–0.2.13) still syncs the account: it would encrypt it again, or stop.
+    const old = await signIn("decrypt@example.com");
+    expect((await call(old, "GET", "/v1/libraries", undefined, { [P.headers.protocol]: "3" })).status).toBe(200);
+    expect(((await (await call2(t, "GET", "/v1/me/old-apps")).json()) as any).old).toMatchObject([{ device_name: "Mac", platform: "macos" }]);
+    const refused = await call2(t, "POST", `/v1/libraries/${lib}/decrypt`, body);
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as any).error.code).toBe("old_apps");
+    // The recovery code typed on a device with none of its own forces it (here the stale head stops it next).
+    expect(((await (await call2(t, "POST", `/v1/libraries/${lib}/decrypt`, { ...body, expect: c1.commit, force: true })).json()) as any).error.code).toBe("head_moved");
+    // That app updated in place (its session speaks 4 now): on.
+    expect((await call(old, "GET", "/v1/libraries", undefined, V2)).status).toBe(200);
+    expect(((await (await call2(t, "GET", "/v1/me/old-apps")).json()) as any).old).toEqual([]);
     // From a stale head: refused, nothing changed.
     expect((await call2(t, "POST", `/v1/libraries/${lib}/decrypt`, { ...body, expect: c1.commit })).status).toBe(409);
     // A chain that doesn't hang together: refused.
@@ -292,6 +304,11 @@ describe("encrypted libraries", () => {
     expect((await call(t, "POST", `/v1/libraries/${lib}/changes`, { from: null }, { [P.headers.protocol]: "3", [P.headers.app]: "0.2.13/macos" })).status).toBe(426);
     expect((await call(t, "GET", `/v1/libraries/${lib}`, undefined, { [P.headers.protocol]: "3" })).status).toBe(200);
     expect((await call2(t, "POST", `/v1/libraries/${lib}/encrypt`, { expect: p2, commits: [c1.commit], meta: "bQ==", keys: [{ epoch: 1, box: "Kw==" }] })).status).toBe(400);
+    // An app that encrypts, back after the account was made plaintext, encrypts nothing of it again: asked to update.
+    const O = { [P.headers.protocol]: "3", [P.headers.app]: "0.2.13/macos" };
+    expect((await call(old, "POST", "/v1/libraries", { enc: "x1", format: P.format, keys: [{ epoch: 1, box: "Kw==" }] }, O)).status).toBe(426);
+    const fresh = await newLibrary(t, "新的");
+    expect((await call(old, "PUT", `/v1/libraries/${fresh}/keys`, { keys: [{ epoch: 1, box: "Kw==" }] }, O)).status).toBe(426);
     // Syncs on in the clear; its keys are let go of, its sealed objects collected.
     const p3 = await commit(t, { "a.md": "three", "b.md": "b" }, p2);
     expect((await call2(t, "POST", `/v1/libraries/${lib}/head`, { expect: p2, commit: p3 })).status).toBe(200);

@@ -31,5 +31,9 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
   {
     "name": "0008_decrypted.sql",
     "sql": "-- End-to-end encryption removed (docs/design/cloud-e2ee-removal.md): when an encrypted library was made\n-- plaintext. Such a library is only for apps that know (protocol 4), and is never encrypted again.\nALTER TABLE libraries ADD COLUMN decrypted_at INTEGER;\n"
+  },
+  {
+    "name": "0009_session_protocol.sql",
+    "sql": "-- End-to-end encryption removed (docs/design/cloud-e2ee-removal.md): the protocol each session last spoke,\n-- so a library is made plaintext only once no app that encrypts (0.2.7–0.2.13, protocol 3 here) still syncs\n-- the account. 0: not seen since this column came; its app_version says.\nALTER TABLE sessions ADD COLUMN protocol INTEGER NOT NULL DEFAULT 0;\n"
   }
 ];
