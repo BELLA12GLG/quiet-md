@@ -250,8 +250,11 @@ impl Incoming {
 
     fn push_args(&self, args: Vec<String>) {
         let (links, paths): (Vec<String>, Vec<String>) = args.into_iter().partition(|a| is_link(a) || a.starts_with("file://"));
+        let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).filter(|p| (is_markdown_path(p) && p.fs_is_file()) || p.fs_is_dir()).collect();
+        let any = !paths.is_empty();
         self.push_urls(links);
-        self.0.borrow_mut().0.extend(paths.into_iter().map(PathBuf::from).filter(|p| (is_markdown_path(p) && p.fs_is_file()) || p.fs_is_dir()));
+        self.0.borrow_mut().0.extend(paths);
+        if any { BEHIND.set(false) }
     }
 
     /// What a copy running opens instead (`single_instance`): the files, by full paths (its
@@ -268,11 +271,16 @@ impl Incoming {
         let (links, files): (Vec<String>, Vec<String>) = urls.into_iter().partition(|u| is_link(u) || crate::home_shortcuts::is_shortcut(u));
         let paths = files.iter().filter_map(|u| u.strip_prefix("file://")).map(|p| PathBuf::from(crate::markdown::percent_decode(p.trim_end_matches('/'))));
         let mut q = self.0.borrow_mut();
-        q.0.extend(paths.filter(|p| is_markdown_path(p) || p.fs_is_dir()));
+        let paths: Vec<PathBuf> = paths.filter(|p| is_markdown_path(p) || p.fs_is_dir()).collect();
+        if !paths.is_empty() || !links.is_empty() { BEHIND.set(paths.is_empty() && links.iter().all(|l| fdl_core::app_url::background(l))); }
+        q.0.extend(paths);
         q.1.extend(links);
         drop(q);
         arrived();
     }
+
+    /// Everything waiting is a link that asks to stay behind (`fdl_core::app_url::background`).
+    fn behind(&self) -> bool { let q = self.0.borrow(); q.0.is_empty() && !q.1.is_empty() && q.1.iter().all(|l| fdl_core::app_url::background(l)) }
 
     /// Hand waiting files and links to the window in front (a main or a document window, not a
     /// quick note's), now and whenever more arrive, once it has listed its folders.
@@ -294,14 +302,17 @@ impl Incoming {
             if waiting {
                 cx.update(|cx| {
                     let target = front_window(cx);
+                    let behind = self.behind();
                     // No window at all (each closed, the app still running): the main window, which
-                    // takes them once it has listed its folders.
-                    let Some(target) = target else { cold.set(true); crate::open_main_window(crate::devtools::scripted(), None, cx); return };
+                    // takes them once it has listed its folders; behind the user's, for a link that asks so.
+                    let Some(target) = target else { cold.set(true); if behind { open_behind() } crate::open_main_window(crate::devtools::scripted(), None, cx); return };
                     let _ = target.update(cx, |w, window, cx| {
                         // Files and links wait for the folders to be listed: what they name may be in one,
                         // and the tabs the window had come back first (`open_start`), the files' beside them.
                         if w.starting() { cold.set(true); return }
-                        bring_forward(window, cx);
+                        // `quiet open` without --focus: shown where the window is, the keyboard left
+                        // where it is (the user may be typing in another app); the Dock or taskbar says so.
+                        if behind { nudge(window) } else { bring_forward(window, cx) }
                         let paths = std::mem::take(&mut self.0.borrow_mut().0);
                         // Quiet already running: each file a window of its own (browser-like, the user's
                         // call, 2026-12-15); the window just started for them (the app launched, or its
@@ -340,6 +351,46 @@ fn bring_forward(window: &mut Window, cx: &mut App) {
     if crate::devtools::scripted() { return }
     cx.activate(true);
     window.activate_window();
+}
+
+thread_local! {
+    /// The latest files and links that came were only links asking to stay behind.
+    static BEHIND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The next main window opens without the keyboard (`open_behind`).
+    static OPEN_BEHIND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether what the system handed over last asked to stay behind: a launch for it does not
+/// activate the app (`main`), as macOS's `open -g` does not.
+pub(crate) fn came_behind() -> bool { BEHIND.get() }
+
+/// The next main window opens without taking the keyboard (a launch, or a window reopened, for a
+/// link that asks to stay behind).
+pub(crate) fn open_behind() { OPEN_BEHIND.set(true) }
+
+/// Whether the main window being opened is to stay behind; asked once per window.
+pub(crate) fn opening_behind() -> bool { OPEN_BEHIND.replace(false) }
+
+/// Something was shown in `window` without bringing it forward: the Dock icon bounces once
+/// (macOS, only while Quiet is not the app in front), the taskbar button flashes until the window
+/// is looked at (Windows). Linux: nothing, rather than ask for the keyboard.
+#[allow(unused_variables)]
+fn nudge(window: &Window) {
+    #[cfg(target_os = "macos")]
+    if !crate::devtools::scripted() { unsafe {
+        use objc::{class, msg_send, sel, sel_impl, runtime::Object};
+        let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+        let _: isize = msg_send![app, requestUserAttention: 10isize]; // NSInformationalRequest
+    } }
+    #[cfg(windows)]
+    if !crate::devtools::scripted() {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::{FlashWindowEx, FLASHWINFO, FLASHW_TIMERNOFG, FLASHW_TRAY}};
+        let Ok(h) = HasWindowHandle::window_handle(window) else { return };
+        let RawWindowHandle::Win32(h) = h.as_raw() else { return };
+        let info = FLASHWINFO { cbSize: std::mem::size_of::<FLASHWINFO>() as u32, hwnd: HWND(h.hwnd.get() as _), dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG, uCount: 0, dwTimeout: 0 };
+        unsafe { let _ = FlashWindowEx(&info); }
+    }
 }
 
 /// Where a file opened goes when no tab shows it yet.
@@ -411,6 +462,25 @@ fn next_arrival() -> impl std::future::Future<Output = ()> {
 
 #[cfg(test)]
 mod tests {
+    /// `quiet open` without --focus: links asking to stay behind are told apart, so neither a launch
+    /// for them nor their delivery activates the app (`came_behind`, `Incoming::behind`).
+    #[test]
+    fn links_asking_to_stay_behind_do_not_activate() {
+        let url = fdl_core::app_url::in_background("quietmd://open?doc=d");
+        let q = super::Incoming::default();
+        q.push_urls(vec![url.clone()]);
+        assert!(q.behind() && super::came_behind());
+        q.push_urls(vec!["quietmd://open?doc=e".into()]);
+        assert!(!q.behind() && !super::came_behind(), "a link without bg=1 comes forward");
+        let q = super::Incoming::default();
+        q.push_urls(vec![url]);
+        assert!(q.behind());
+        q.push_args(vec![std::env::temp_dir().to_string_lossy().into_owned()]);
+        assert!(!q.behind() && !super::came_behind(), "a folder opened from outside comes forward");
+        super::open_behind();
+        assert!(super::opening_behind() && !super::opening_behind(), "once per window");
+    }
+
     #[test]
     fn programs_only_show() {
         for p in ["a/报告.pdf", "幻灯片.PPTX", "页.html", "表.xlsx"] { assert!(!super::runs_program(std::path::Path::new(p)), "{p}"); }

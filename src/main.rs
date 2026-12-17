@@ -267,7 +267,10 @@ pub(crate) fn main_window_options(scripted: bool, at: Option<Bounds<Pixels>>, cx
 
 /// The main window, at `at` or else the remembered spot.
 pub(crate) fn open_main_window(scripted: bool, at: Option<Bounds<Pixels>>, cx: &mut App) {
-    let options = devtools::parked(main_window_options(scripted, at, cx), cx);
+    let mut options = main_window_options(scripted, at, cx);
+    // Opened for a link that asks to stay behind (`quiet open`): no keyboard, not in front on Windows.
+    if local_files::opening_behind() { options.focus = false }
+    let options = devtools::parked(options, cx);
     let open = cx.open_window(options, |window, cx| {
         devtools::start(window, cx);
         selftest::start(window, cx);
@@ -466,6 +469,9 @@ fn main() {
         let quick_enabled = !scripted;
         // macOS says so in the launch event, read now while the app finishes launching.
         let background = !scripted && autostart::at_login();
+        // Started for `quiet open` without --focus (links asking to stay behind, on the command line on
+        // Windows and Linux): the window opens without the keyboard and the app is not activated.
+        if local_files::came_behind() { local_files::open_behind() }
         // Before `start`: whether there is a tray decides whether a login start opens a window.
         tray::init(cx);
         start(existed, scripted, background, move || opening.join().unwrap_or_else(|e| std::panic::resume_unwind(e)), incoming, cx);
@@ -475,8 +481,12 @@ fn main() {
             if quick_enabled && tray::keeps_running() { tray::left_running(cx) } else { cx.quit() }
         })
         .detach();
+        // macOS hands a link over as the run loop starts, maybe after this: look once it has.
         if !scripted && !background {
-            cx.activate(true);
+            cx.spawn(async |cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
+                cx.update(|cx| if !local_files::came_behind() { cx.activate(true) });
+            }).detach();
         }
     };
     // Android's Activity owns the run loop: the app is kept and entered on each frame (src/android.rs).
