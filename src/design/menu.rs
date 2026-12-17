@@ -830,8 +830,9 @@ impl RenderOnce for MenuItem {
                 .when_some(checked, |d, on| d.child(div().flex_none().w(px(16.)).flex().justify_center().when(on, |d| d.child(icon("check", 16., fg)))))
                 .when(submenu, |d| d.child(icon("chevron-right", 16., fg)))
                 .when_some(switch, |d, on| d.child(super::Switch::new(key.unwrap_or_else(|| "menu-switch".into()), on)))
-                // `data-disabled:pointer-events-none`: a sheet over it takes the pointer, so its click never fires
-                .when(off, |d| d.child(div().absolute().inset_0().occlude()))
+                // `data-disabled:pointer-events-none`: a sheet over it takes the pointer, so its click never fires;
+                // the wheel goes through to the menu, which scrolls under it as under any row (#803)
+                .when(off, |d| d.child(div().absolute().inset_0().block_mouse_except_scroll()))
         })
     }
 }
