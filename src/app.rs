@@ -17,6 +17,26 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 use web_time::Instant;
+// The window's sides of the features (their `impl Workspace`), one file each beside the feature's own.
+pub(crate) mod copy_path;
+pub(crate) mod entries;
+pub(crate) mod folders;
+pub(crate) mod nav_history;
+pub(crate) mod page_keys;
+pub(crate) mod pin_drag;
+pub(crate) mod tree_writes;
+pub(crate) mod tree_keys;
+pub(crate) mod tree;
+pub(crate) mod sidebar_slide;
+pub(crate) mod sidebar_drop;
+pub(crate) mod sidebar_drag;
+pub(crate) mod sidebar;
+pub(crate) mod modes;
+pub(crate) mod focus;
+pub(crate) mod regions;
+pub(crate) mod typewriter;
+pub(crate) mod on_top;
+pub(crate) mod zoom;
 // The window's shared words and sizes, at the bottom for the features that use them (`shell`,
 // `design`); here too for branches in flight.
 #[allow(unused_imports)]
@@ -292,7 +312,7 @@ pub fn bind_keys(cx: &mut App) {
     crate::editor::vim::bind_keys(cx);
     crate::zoom::bind_keys(cx);
     crate::focus::bind_keys(cx);
-    crate::nav_history::bind_keys(cx);
+    crate::app::nav_history::bind_keys(cx);
     crate::tabs::bind_keys(cx);
 }
 
@@ -488,7 +508,7 @@ pub struct Workspace {
     pub crumb_menu: Option<(Vec<crate::folders::Crumb>, Point<Pixels>, Anchor)>,
     pub folder_drag: crate::sidebar_drag::SidebarDrag,
     /// Moves and renames shown before they are on disk (`tree_writes.rs`).
-    pub(crate) tree_writes: crate::tree_writes::TreeWrites,
+    pub(crate) tree_writes: crate::app::tree_writes::TreeWrites,
     /// This window, for what comes back from the background and needs it.
     pub(crate) window: AnyWindowHandle,
     /// The search dialog (command-center style) is open.
@@ -1055,7 +1075,7 @@ impl Workspace {
         }
         // back: listed as a folder just opened is (here when quick, else in the background)
         for k in back {
-            if let Some(entries) = crate::loading::begin_added(&mut self.store, k, cx) { self.entries.set(entries); self.sort(); crate::entries::share_with_all(cx, self.entries.shared()); }
+            if let Some(entries) = crate::loading::begin_added(&mut self.store, k, cx) { self.entries.set(entries); self.sort(); crate::app::entries::share_with_all(cx, self.entries.shared()); }
         }
         if !back.is_empty() { cx.defer(crate::settings::top_switched); }
         cx.notify();
@@ -1080,7 +1100,7 @@ impl Workspace {
                 w.entries.set(entries);
                 w.sort();
                 // one listing for every window (`disk_poll`)
-                crate::entries::share_with_all(cx, w.entries.shared());
+                crate::app::entries::share_with_all(cx, w.entries.shared());
                 cx.notify();
             });
         }).detach();
@@ -2602,7 +2622,7 @@ impl Workspace {
                 .h_full()
                 .flex()
                 .flex_col()
-                .child(if self.focus_mode.on() { self.focus_bar(cx) } else { crate::regions::part(div().flex_none(), &self.parts.header, &self.focus).child(self.top_bar(self.pane_w(window), cx)).into_any_element() })
+                .child(if self.focus_mode.on() { self.focus_bar(cx) } else { crate::app::regions::part(div().flex_none(), &self.parts.header, &self.focus).child(self.top_bar(self.pane_w(window), cx)).into_any_element() })
                 .children(self.render_history_banner(cx))
                 .child(
                     div()
@@ -2859,7 +2879,7 @@ impl Workspace {
             crate::loading::note_layer(load, cover, crate::loading::t(cx), counts, line)
                 .on_drop(cx.listener(|w, paths: &ExternalPaths, window, cx| w.file_drop_paths(paths.paths().to_vec(), window, cx)))
         });
-        let note = crate::regions::part(div().id("note"), &self.parts.page, &self.focus).relative().flex_1().min_w_0().h_full().pt(px(inset_top)).flex().bg(page).shadow(crate::design::shadow::plane()).child(main)
+        let note = crate::app::regions::part(div().id("note"), &self.parts.page, &self.focus).relative().flex_1().min_w_0().h_full().pt(px(inset_top)).flex().bg(page).shadow(crate::design::shadow::plane()).child(main)
             .when_some(swipe, |d, p| d.left(px(p * vw_now)))
             .when_some(slide, |d, x| d.left(px(x)))
             // A click on the page, the keys on the sidebar and nothing in the page taking them itself (its
@@ -3073,7 +3093,7 @@ impl Workspace {
             .when(can_swipe, |d| d.on_back_gesture(cx.listener(|w, ev: &BackGestureEvent, window, cx| w.back_gesture(ev, window, cx))))
             .children(under_keyboard)
             .children(swipe_down)
-            .children(sidebar.map(|s| crate::regions::part(div().flex_none().h_full(), &self.parts.sidebar, &self.focus)
+            .children(sidebar.map(|s| crate::app::regions::part(div().flex_none().h_full(), &self.parts.sidebar, &self.focus)
                 // closing, it is out of the row already and goes with the page's edge
                 .when_some(slide, |d, x| if self.sidebar_open { d.relative().left(px(x)) } else { d.absolute().top_0().left(px(x - self.sidebar_w(window))) })
                 .child(s)))

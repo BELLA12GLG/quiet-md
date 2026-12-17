@@ -33,7 +33,7 @@ LAYERS = [
     ('核心·文档库存储', r'core/(vfs|objects|meta|store|folders|top_folders|migrate|shown|pins|lock|workspace|home|file_history|mirror|asset_users)$'),
     ('核心·同步与历史', r'core/(merge|merge_file|sync_base|diff|file_diff|changes|versions|history_ops|across|provenance|git_export|git_push|remote|control|drop_later)$'),
     ('核心·其他', r'core/'),
-    ('桌面·底层：语言、偏好、窗口词汇', r'app/(l10n|prefs|shell)$'),
+    ('桌面·底层', r'app/(l10n|prefs|shell)$'),
     ('桌面·设计系统', r'app/(design|ui|theme|themes|input|fonts|font_\w+|emoji_style|toast|reduce_motion|editor_theme|feishu_theme|thumb_style|regions|focus|highlight)$'),
     ('桌面·编辑器视图', r'app/(editor|editor_ui|render|clipboard|mermaid|spelling|typewriter|search|comments_page)$'),
     ('桌面·数据库视图', r'app/(table|folder_table)$'),
@@ -141,7 +141,7 @@ RATCHET = ('violations', 'largest_cycle_app', 'largest_cycle_core', 'shell_used_
 
 def svg(pairs, numbers, path):
     names = [n for n in ORDER if any(n in k for k in pairs)]
-    i, cell, left, top = {n: k for k, n in enumerate(names)}, 34, 150, 150
+    i, cell, left, top = {n: k for k, n in enumerate(names)}, 34, 150, 170
     w = left + cell * len(names) + 20
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{w + 30}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" font-size="11">',
            f'<rect width="100%" height="100%" fill="#fff"/><text x="10" y="20" font-size="13">依赖结构矩阵：行依赖列，蓝＝向下（合规），红＝向上（违规）。违规 {numbers["violations"]}/{numbers["layer_edges"]}，最大环 桌面 {numbers["largest_cycle_app"]}、核心 {numbers["largest_cycle_core"]}，传播代价 {numbers["propagation_cost"]}%</text>']
