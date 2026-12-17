@@ -242,15 +242,22 @@ fn looks_taken_on_their_own_dont_pile_up_offline() {
     assert_eq!([1, 2, 3, 6, 7, 30].map(|n| net_backoff(n).as_secs()), [5, 10, 20, 160, 300, 300]);
 }
 
-/// The service, every request waiting `ms` and then not getting through (a network that's down, a
-/// proxy that answers nothing); how many are under way at most.
-struct Down { ms: u64, now: std::sync::atomic::AtomicU32, most: std::sync::atomic::AtomicU32 }
+/// The service, every request waiting until the test lets it go and then not getting through (a
+/// network that's down, a proxy that answers nothing); how many are under way at most. Held by the
+/// test rather than for a time, so a slow machine can't finish a look before the next is asked for.
+#[derive(Default)]
+struct Down { now: std::sync::atomic::AtomicU32, most: std::sync::atomic::AtomicU32, open: Mutex<bool>, opened: std::sync::Condvar }
+
+impl Down {
+    fn open(&self) { *self.open.lock().unwrap() = true; self.opened.notify_all() }
+}
 
 impl Http for Down {
     fn send(&self, _: fdl_core::remote::Request) -> fdl_core::remote::Result<fdl_core::remote::Response> {
         let n = self.now.fetch_add(1, Ordering::SeqCst) + 1;
         self.most.fetch_max(n, Ordering::SeqCst);
-        std::thread::sleep(Duration::from_millis(self.ms));
+        let open = self.open.lock().unwrap();
+        drop(self.opened.wait_timeout_while(open, Duration::from_secs(30), |open| !*open).unwrap());
         self.now.fetch_sub(1, Ordering::SeqCst);
         Err(Error::Offline("down".into()))
     }
@@ -264,10 +271,15 @@ fn the_account_is_looked_at_once_at_a_time_offline() {
     let home_dir = temp("down");
     let home = Home::at(&home_dir, "https://api.fake.test");
     local::sign_in(&home, cloud.clone(), "fake:a@example.com", "macos").unwrap();
-    let down = Arc::new(Down { ms: 300, now: Default::default(), most: Default::default() });
+    let down = Arc::new(Down::default());
     let (mut rt, rx) = Runtime::with(home.clone(), down.clone());
     rt.token = home.token();
-    for _ in 0..20 { rt.refresh_account(true); std::thread::sleep(Duration::from_millis(5)) }
+    rt.refresh_account(true);
+    // The first look's request is under way (and stays so until let go): every later ask finds it.
+    let end = Instant::now() + Duration::from_secs(10);
+    while down.now.load(Ordering::SeqCst) == 0 { assert!(Instant::now() < end, "the look started"); std::thread::sleep(Duration::from_millis(5)) }
+    for _ in 0..20 { rt.refresh_account(true) }
+    down.open();
     let mut answers = 0;
     while let Ok(e) = rx.recv_timeout(Duration::from_secs(2)) {
         if let Event::Account { token, usage, sign_ins, libraries, sessions, deleted, export } = e {
@@ -286,4 +298,6 @@ fn the_account_is_looked_at_once_at_a_time_offline() {
         waits.push(at.saturating_duration_since(Instant::now()).as_secs_f32().round() as u64);
     }
     assert_eq!(waits, [10, 20, 40, 80, 160, 300, 300, 300]);
+    // The look marked the network down for the whole process; the tests after this one find it up.
+    net_ok();
 }
