@@ -179,7 +179,7 @@ pub(super) fn scan_observing(root: &Path, ours: &mut dyn FnMut(&str, &Path, DocK
                 continue;
             }
             if name.starts_with('.') { continue; }
-            // Symbolic links are not followed: a link to a parent would never end.
+            // Links to folders are not followed: a link to a parent would never end.
             let child = join_rel(rel, &name);
             if kind.fs_is_dir() {
                 if crate::shown::skips_dir(&name, base_name(rel), &names) || crate::shown::ignored(rules, &child, true) { out.skipped.push(child); continue; }
@@ -189,6 +189,11 @@ pub(super) fn scan_observing(root: &Path, ours: &mut dyn FnMut(&str, &Path, DocK
                 }
             } else if kind.fs_is_file() && let Some((k, md)) = crate::store::DocKind::of_name(&name) && !stem_of(&name).is_empty() {
                 if crate::shown::ignored(rules, &child, false) || !ours(&child, &dir.join(&name), k, md) { out.left.push(child); }
+                else { out.docs.push(child); shows = true; }
+            } else if kind.is_symlink() && let Some((k, md)) = crate::store::DocKind::of_name(&name) && !stem_of(&name).is_empty() && !dir.join(&name).fs_is_dir() {
+                // A link to a file (`links`): listed as that file, and still when the file is gone.
+                let path = dir.join(&name);
+                if crate::shown::ignored(rules, &child, false) || path.fs_exists() && !ours(&child, &path, k, md) { out.left.push(child); }
                 else { out.docs.push(child); shows = true; }
             } else if kind.fs_is_file() && crate::shown::is_picture(&name) && !crate::shown::ignored(rules, &child, false) { pics.push(child); }
         }

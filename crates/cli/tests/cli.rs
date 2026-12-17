@@ -1243,3 +1243,26 @@ fn locked_items_refuse_writes_until_unlocked() {
     ok(&lib, &["mv", "Notes", "Archive"]);
     assert_ne!(entry(&lib, "Plan")["locked"], true);
 }
+
+/// 文件的软链接: `ls` lists them, `read` reads the file they point to, an edit writes into that
+/// file and leaves the link a link (outside the library, under a folder named with 「›」).
+#[cfg(unix)]
+#[test]
+fn file_links_list_read_and_edit_through() {
+    let lib = library(&[]);
+    let out = TestDir::new("quiet-cli-links-out");
+    std::fs::create_dir_all(out.join("项目 › 子")).unwrap();
+    std::fs::write(out.join("项目 › 子/CLAUDE.md"), "# 项目说明\n\n先跑测试。\n").unwrap();
+    std::fs::create_dir_all(lib.join("Claude 指示")).unwrap();
+    let link = lib.join("Claude 指示/项目 › CLAUDE.md");
+    std::os::unix::fs::symlink(out.join("项目 › 子/CLAUDE.md"), &link).unwrap();
+    let ls = ok(&lib, &["ls", "Claude 指示"]);
+    assert!(ls.contains("项目 › CLAUDE"), "{ls}");
+    let doc = "Claude 指示/项目 › CLAUDE";
+    assert!(ok(&lib, &["read", doc]).contains("先跑测试"));
+    ok(&lib, &["insert", doc, "--end", "--md", "- 推之前跑 check.sh"]);
+    ok(&lib, &["replace-text", doc, "先跑测试", "先跑全部测试"]);
+    let text = std::fs::read_to_string(out.join("项目 › 子/CLAUDE.md")).unwrap();
+    assert!(text.contains("先跑全部测试") && text.contains("推之前跑 check.sh"), "{text}");
+    assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+}

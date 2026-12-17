@@ -1168,7 +1168,7 @@ pub(super) fn trashed_of(v: &Value) -> Option<Trashed> {
     derive_tree(&mut one);
     let mut meta = one.remove("").unwrap_or_default();
     meta.parent = v.get("parent").and_then(Value::as_str).map(str::to_string);
-    Some(Trashed { meta, deleted: v.get("at")?.as_u64()?, root: v.get("root").and_then(Value::as_str).map(str::to_string) })
+    Some(Trashed { meta, deleted: v.get("at")?.as_u64()?, root: v.get("root").and_then(Value::as_str).map(str::to_string), link: None })
 }
 
 /// FORMAT 5 → 6 (sync.md 3.3): the 回收站's `trash/index.json` becomes this

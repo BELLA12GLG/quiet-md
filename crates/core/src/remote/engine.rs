@@ -282,7 +282,17 @@ impl Folder for Dir {
                 let Some(name) = e.file_name().to_str().map(str::to_string) else { continue };
                 let path = if rel.is_empty() { name } else { format!("{rel}/{name}") };
                 let kind = e.file_type().map_err(|e| local(&dir, e))?;
-                if kind.is_symlink() { continue }
+                // A link the user made to a document's file (`store::links`) goes as that file; one
+                // to a folder, to nothing or to a file the library doesn't list is left.
+                if kind.is_symlink() {
+                    // Not in `.quiet`, `.assets` and the like: a link there is not one the user made.
+                    let user = !path.split('/').any(|p| p.starts_with('.'));
+                    if user && crate::store::DocKind::of_name(&path).is_some() && let Ok(m) = vfs::metadata(e.path()) && m.is_file() {
+                        let modified = m.modified().ok().and_then(|t| t.duration_since(web_time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+                        out.push(Local { path, size: m.len(), modified });
+                    }
+                    continue
+                }
                 if kind.fs_is_dir() {
                     if !skipped_dir(&path) { walk(root, &path, out)? }
                 } else if let Ok(m) = e.metadata() {
@@ -310,6 +320,8 @@ impl Folder for Dir {
         let p = self.0.join(path);
         if let Some(dir) = p.parent() { vfs::create_dir_all(dir).map_err(|e| local(dir, e))? }
         self.unstub(path);
+        // A link here: its file takes the contents, and the link stays (`store::links`).
+        let p = crate::store::links::contents(&p).map_err(|e| Error::Local(format!("{}: {e}", p.display())))?;
         crate::store::write_atomic(&p, bytes).map_err(|e| Error::Local(format!("{}: {e}", p.display())))
     }
 
@@ -320,6 +332,7 @@ impl Folder for Dir {
         let p = self.0.join(path);
         if let Some(dir) = p.parent() { vfs::create_dir_all(dir).map_err(|e| local(dir, e))? }
         self.unstub(path);
+        let p = crate::store::links::contents(&p).map_err(|e| Error::Local(format!("{}: {e}", p.display())))?;
         crate::store::write_atomic_with(&p, bytes, false, crate::store::Flush::Ordered).map_err(|e| Error::Local(format!("{}: {e}", p.display())))
     }
 
@@ -345,6 +358,7 @@ impl Folder for Dir {
         let p = self.0.join(path);
         if let Some(dir) = p.parent() { vfs::create_dir_all(dir).map_err(|e| local(dir, e))? }
         self.unstub(path);
+        let p = crate::store::links::contents(&p).map_err(|e| Error::Local(format!("{}: {e}", p.display())))?;
         // The remote's error (a piece that didn't come) stops the write and is the one returned.
         let mut failed = None;
         let r = crate::store::write_atomic_stream(&p, &mut |w| {
