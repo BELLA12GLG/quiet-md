@@ -468,7 +468,7 @@ struct Parsed { title: String, icon: Option<String>, body: std::sync::Arc<str>, 
 /// outlives updates: a new version reading every document again made its first
 /// launch after 重启以更新 the slow one (2 s for 15,000 notes on a Mac, far longer on
 /// Windows).
-const PARSED_CACHE: u32 = 13;
+const PARSED_CACHE: u32 = 14;
 
 #[derive(Serialize, Deserialize)]
 struct ParsedCache { version: String, docs: HashMap<PathBuf, CachedDoc> }
@@ -480,7 +480,7 @@ struct CachedDoc {
     title: String,
     icon: Option<String>,
     body: String,
-    reminders: Vec<(i64, i64, bool, bool)>,
+    reminders: Vec<(i64, i64, bool, bool, bool)>,
     links: Vec<(String, usize, Vec<(String, Option<String>)>)>,
     #[serde(default)]
     files: Vec<String>,
@@ -3367,7 +3367,7 @@ impl Store {
         let ids: Vec<String> = self.index.iter().filter(|(_, m)| m.folder.is_none()).map(|(k, _)| k.clone()).collect();
         for id in ids {
             let Some(d) = docs.remove(&self.path(&id)) else { continue };
-            let reminders = d.reminders.into_iter().map(|(expire, notify, should_notify, whole_day)| crate::model::InlineReminder { expire, notify, should_notify, whole_day }).collect();
+            let reminders = d.reminders.into_iter().map(|(expire, notify, should_notify, whole_day, countdown)| crate::model::InlineReminder { expire, notify, should_notify, whole_day, countdown }).collect();
             let links = d.links.into_iter().map(|(target, block, line)| crate::model::DocLink { target, block, line }).collect();
             self.parsed.insert(id, (d.modified, d.len, Parsed { title: d.title, icon: d.icon, body: d.body.into(), props: d.props.map(Into::into), reminders, links, files: d.files, comments: d.comments, tags: d.tags, aliases: d.aliases }));
         }
@@ -3376,7 +3376,7 @@ impl Store {
     fn save_parsed(&self) -> Result<()> {
         let docs = self.parsed.iter().map(|(id, (modified, len, p))| (self.path(id), CachedDoc {
             modified: *modified, len: *len, title: p.title.clone(), icon: p.icon.clone(), body: p.body.to_string(),
-            reminders: p.reminders.iter().map(|r| (r.expire, r.notify, r.should_notify, r.whole_day)).collect(),
+            reminders: p.reminders.iter().map(|r| (r.expire, r.notify, r.should_notify, r.whole_day, r.countdown)).collect(),
             links: p.links.iter().map(|l| (l.target.clone(), l.block, l.line.clone())).collect(),
             files: p.files.clone(),
             comments: p.comments,
@@ -6991,7 +6991,7 @@ mod tests {
     /// `PARSED_CACHE`, then set `DIGEST` to what this test prints.
     #[test]
     fn parsed_cache_digest_follows_parsed_cache() {
-        const DIGEST: (u32, &str) = (13, "e5e0b2e12c04b44f492b1c84");
+        const DIGEST: (u32, &str) = (14, "e5e0b2e12c04b44f492b1c84");
         let lib = Lib::new("listcache-digest");
         let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
         crate::vfs::create_dir_all(lib.0.join("vault/Folder")).unwrap();
@@ -7006,7 +7006,7 @@ mod tests {
         assert!(s.list().len() >= 11);
         let mut rows: Vec<(String, String)> = s.parsed.iter().map(|(id, (_, _, p))| {
             let path = s.path(id).strip_prefix(&lib.0).unwrap().to_string_lossy().replace('\\', "/");
-            let reminders: Vec<_> = p.reminders.iter().map(|r| (r.expire, r.notify, r.should_notify, r.whole_day)).collect();
+            let reminders: Vec<_> = p.reminders.iter().map(|r| (r.expire, r.notify, r.should_notify, r.whole_day, r.countdown)).collect();
             let links: Vec<_> = p.links.iter().map(|l| (l.target.clone(), l.block, l.line.clone())).collect();
             (path, serde_json::json!([p.title, p.icon, p.body.to_string(), p.props.as_deref(), reminders, links, p.files, p.comments, p.tags, p.aliases]).to_string())
         }).collect();

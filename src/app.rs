@@ -1916,7 +1916,8 @@ impl Workspace {
                 _ => &e.reminders,
             };
             for r in rs.iter().filter(|r| r.should_notify && from < r.notify && r.notify <= to) {
-                due.push((e.id.clone(), display_title(&e.title).to_string(), r.notify, crate::editor::reminder::notification(r)));
+                let text = if r.countdown { crate::l10n::text("倒计时已结束").to_string() } else { crate::editor::reminder::notification(r) };
+                due.push((e.id.clone(), display_title(&e.title).to_string(), r.notify, text));
             }
         }
         due
