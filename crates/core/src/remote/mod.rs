@@ -71,7 +71,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
             Error::Offline(m) => write!(f, "offline: {m}"),
-            Error::Locked(m) => write!(f, "end-to-end encrypted, locked here: {m}"),
+            Error::Locked(m) => write!(f, "encrypted, locked here: {m}"),
             Error::Auth(m) => write!(f, "not signed in or not allowed: {m}"),
             Error::NotFound(m) => write!(f, "not found: {m}"),
             Error::Rejected => write!(f, "the branch moved: pull first"),

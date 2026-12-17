@@ -47,7 +47,7 @@ pub fn mark(f: &FolderSync, open: impl Fn(Point<Pixels>, &mut Window, &mut App) 
             let at = std::rc::Rc::new(std::cell::Cell::new(Bounds::default()));
             let set = at.clone();
             let dot_tip: String = match r {
-                Reason::Locked => tr("本机文件完好，只是这台设备还不能同步这个加密文件夹", "Local files are safe; this device can’t sync this encrypted folder yet").into(),
+                Reason::Locked => tr("本机文件完好，输入恢复码后继续同步", "Local files are safe; enter the recovery code to keep syncing").into(),
                 // a file or a few left out: the folder syncs, orange
                 Reason::Missing { files } => super::missing_line(files.len()),
                 _ => tr("需要处理", "Needs attention").into(),
@@ -65,15 +65,13 @@ pub fn mark(f: &FolderSync, open: impl Fn(Point<Pixels>, &mut Window, &mut App) 
 }
 
 /// What the hover cloud's tooltip says.
-pub fn cloud_tip(encrypted: bool) -> &'static str {
-    if encrypted { tr("已同步到云端 · 端到端加密", "Synced to the cloud · End-to-end encrypted") } else { tr("已同步到云端", "Synced to the cloud") }
-}
+pub fn cloud_tip() -> &'static str { tr("已同步到云端", "Synced to the cloud") }
 
 /// A synced folder that is up to date, its row hovered: a small cloud beside the "…", as wide as
 /// the row's buttons, at `alpha` (the row's reveal).
-pub fn cloud(f: &FolderSync, encrypted: bool, alpha: f32) -> Stateful<Div> {
+pub fn cloud(f: &FolderSync, alpha: f32) -> Stateful<Div> {
     div().id(SharedString::from(format!("sync-cloud-{}", f.key))).size(px(CLOUD_W)).flex_none().flex().items_center().justify_center()
-        .opacity(alpha).child(icon("cloud", 14., color::muted_foreground())).tip(cloud_tip(encrypted), None)
+        .opacity(alpha).child(icon("cloud", 14., color::muted_foreground())).tip(cloud_tip(), None)
 }
 
 /// The hover cloud's width: the row's Xs buttons'.
@@ -123,7 +121,7 @@ impl Workspace {
     pub(crate) fn cloud_hover(&self, key: &str, alpha: f32, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let s = Cloud::status(cx);
         let f = s.folders.iter().find(|f| f.key == key && f.library.is_some() && matches!(f.state, SyncState::Synced { .. }))?;
-        Some(cloud(f, f.library.as_ref().is_some_and(|l| s.e2ee.encrypted.contains(l)), alpha))
+        Some(cloud(f, alpha))
     }
 }
 

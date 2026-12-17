@@ -1,6 +1,6 @@
 {
- "violations": 176,
- "largest_cycle_app": 91,
+ "violations": 175,
+ "largest_cycle_app": 90,
  "largest_cycle_core": 34,
  "shell_used_by": 82,
  "uses_up": [
@@ -23,7 +23,6 @@
   "app/cloud → app/guides",
   "app/cloud → app/ios_apple",
   "app/cloud → app/ios_auth",
-  "app/cloud → app/ios_scan",
   "app/cloud → app/loading",
   "app/cloud → app/local_folders",
   "app/cloud → app/logging",

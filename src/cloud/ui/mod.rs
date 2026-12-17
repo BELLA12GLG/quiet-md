@@ -72,16 +72,8 @@ pub enum Act {
     /// A synced folder's ⋯ › 镜像到 Git 仓库… (desktop): its form under the row.
     #[cfg_attr(any(target_family = "wasm", target_os = "ios", target_os = "android"), allow(dead_code))]
     Mirror(String),
-    /// End-to-end encryption: 允许, the digits, a QR code, the reminder (设置 › 同步 › 端到端加密).
-    E2ee(super::E2eeAct),
-    /// 导出恢复码: the recovery code in a dialog, to copy.
-    Recovery,
-    /// 扫码加入 (phones): the camera, then the code joins (`crate::cloud::scan_pair`).
-    ScanPair,
-    /// 用恢复码找回…: its dialog, the code to type.
+    /// 输入恢复码…: its dialog, the code to type (a folder still end-to-end encrypted, cloud-e2ee-removal.md).
     RecoverWords,
-    /// 恢复密码: its dialog, to turn it on or change it.
-    SetPassword,
     /// Bring back a folder removed from the cloud (library id).
     Restore(String),
     /// Pack every folder in the cloud into a zip (true: with version history).
@@ -205,7 +197,7 @@ pub fn error_text(e: &fdl_core::remote::Error) -> String {
         E::Quota(_) => tr("云端空间不够了。", "Your cloud storage is full."),
         E::Upgrade => tr("请更新 Quiet 后继续同步。", "Update Quiet to keep syncing."),
         E::Local(_) => tr("这台设备上的文件读写失败。", "Files on this device couldn’t be read or written."),
-        E::Locked(_) => tr("这个文件夹已端到端加密，先在这台设备上解锁。", "This folder is end-to-end encrypted. Unlock it on this device first."),
+        E::Locked(_) => tr("这个文件夹是旧版本加密的。把其他设备上的 Quiet 更新到最新版，或输入恢复码，就能继续同步。", "This folder was encrypted by an older version. Update Quiet on your other devices, or enter the recovery code, to keep syncing."),
         E::Rejected | E::Other(_) => tr("云端出了点问题，稍后再试。", "Something went wrong in the cloud. Try again later."),
     }.to_string()
 }
@@ -216,7 +208,7 @@ pub fn state_line(f: &FolderSync) -> String {
         SyncState::Off => tr("只在这台电脑上", "Only on this computer").to_string(),
         SyncState::Synced { at } => crate::localized_format!("已同步 · {}", "Synced · {}", ago(*at)),
         SyncState::Syncing { phase: Phase::Checking, .. } => tr("正在检查…", "Checking…").to_string(),
-        SyncState::Syncing { phase: Phase::Encrypting, done, total, .. } => crate::localized_format!("正在加密… {}%", "Encrypting… {}%", (*done * 100 / (*total).max(1)).min(99)),
+        SyncState::Syncing { phase: Phase::Converting, done, total, .. } => crate::localized_format!("正在整理云端文件夹… {}%", "Updating the cloud folder… {}%", (*done * 100 / (*total).max(1)).min(99)),
         // Changes seen, how many not yet counted: no "0 of 0".
         SyncState::Syncing { phase: Phase::Uploading | Phase::FirstUpload, total: 0, bytes: None, .. } => tr("正在上传…", "Uploading…").to_string(),
         SyncState::Syncing { phase, done, total, bytes } => {
@@ -242,7 +234,7 @@ pub fn state_line(f: &FolderSync) -> String {
 /// The share of a first upload or download done, while one runs (None otherwise).
 pub fn progress(state: &SyncState) -> Option<f32> {
     match state {
-        SyncState::Syncing { phase: Phase::Encrypting, done, total, .. } => Some(*done as f32 / (*total).max(1) as f32),
+        SyncState::Syncing { phase: Phase::Converting, done, total, .. } => Some(*done as f32 / (*total).max(1) as f32),
         SyncState::Syncing { phase: Phase::FirstUpload | Phase::FirstDownload, done, total, bytes } => Some(match bytes { Some((a, b)) => *a as f32 / (*b).max(1) as f32, None => *done as f32 / (*total).max(1) as f32 }),
         SyncState::Paused { done, total } => Some(*done as f32 / (*total).max(1) as f32),
         _ => None,
@@ -305,7 +297,7 @@ pub fn reason(f: &FolderSync, r: &Reason, quota: Option<u64>) -> (String, Vec<Fi
             vec![again(), fix(tr("复制同步日志", "Copy Sync Log"), Act::CopyLog(key.clone()), false)],
         ),
         Reason::Locked => (
-            tr("本机文件都完好，只是这台设备还不能同步这个加密文件夹。在另一台已登录的设备上允许，或输入恢复码，就能恢复同步。", "Your local files are safe; this device just can’t sync this encrypted folder yet. Allow this device on another signed-in device, or enter your recovery code, to start syncing.").to_string(),
+            tr("本机文件都完好。这个文件夹是旧版本加密的，这台设备打不开。把其他设备上的 Quiet 更新到最新版并打开一次，它就会转成普通的云端文件夹，这里也能同步；也可以输入当时导出的恢复码。", "Your local files are safe. This folder was encrypted by an older version and this device can’t open it. Update Quiet on your other devices and open it once, and it becomes an ordinary cloud folder that syncs here too; or enter the recovery code you exported then.").to_string(),
             vec![fix(tr("输入恢复码…", "Enter Recovery Code…"), Act::RecoverWords, true), again()],
         ),
         Reason::SignIn => (
@@ -410,11 +402,7 @@ impl Workspace {
                 self.find_unused_for_space(cx)
             }
             Act::Ask(a) => self.confirm = Some(crate::app::Confirm::Space(a)),
-            Act::E2ee(a) => Cloud::e2ee(a, cx),
-            Act::ScanPair => crate::cloud::scan_pair(cx),
-            Act::RecoverWords => self.open_e2ee_form(e2ee::FormKind::Words, window, cx),
-            Act::SetPassword => self.open_e2ee_form(e2ee::FormKind::SetPassword, window, cx),
-            Act::Recovery => self.confirm = Some(crate::app::Confirm::Space(space::Ask::NewRecovery)),
+            Act::RecoverWords => self.open_e2ee_form(window, cx),
             Act::Menu { id, at, items, danger } => {
                 if self.pref_menu.as_ref().is_some_and(|m| m.id() == &id) { self.pref_menu = None } else {
                     self.pref_anchors.borrow_mut().insert(id.clone(), at);
