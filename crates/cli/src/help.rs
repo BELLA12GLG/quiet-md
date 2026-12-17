@@ -110,12 +110,16 @@ each one's name as other commands take it (no extension, no date), one a line;
 
   quiet ls 工作 -r --kind doc
   quiet ls 工作 --kind doc --paths | while read -r d; do quiet outline \"$d\"; done"),
-    (&["find", "search"], "quiet find WORDS… [--in FOLDER] [--limit N]
+    (&["find", "search"], "quiet find WORDS… [--in FOLDER] [--limit N] [--images]
 
 Documents holding every word (any case) in their title or text, best first,
 each with up to 5 matching blocks and their refs. Default limit 20.
+--images: pictures instead, by what they show and the text in them, with the
+app's picture search (Settings › General › Picture search, on this computer):
+each picture's path, score and whether its text matched. Default limit 20.
 
-  quiet find 季度 预算 --in 工作"),
+  quiet find 季度 预算 --in 工作
+  quiet find --images 海边的日落"),
     (&["outline"], "quiet outline DOC
 
 The document's rev, size and headings, each with its ref, level, seq_auto

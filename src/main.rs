@@ -82,6 +82,7 @@ mod editor;
 mod emoji_style;
 mod highlight;
 mod history;
+mod image_search;
 #[cfg(not(target_family = "wasm"))]
 mod history_folder;
 #[cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))]

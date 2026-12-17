@@ -65,6 +65,8 @@ pub mod template;
 pub mod time;
 pub mod versions;
 pub mod vfs;
+#[cfg(not(target_family = "wasm"))]
+pub mod vision;
 pub mod writers;
 pub mod whiteboard;
 pub mod top_folders;

@@ -39,6 +39,14 @@ pub fn text(op: &str, v: &Value) -> String {
                 o += &format!("{}/  ({state})  {}\n", s(e, "path"), s(e, "dir"));
             } else if s(e, "kind") == "folder" { o += &format!("{}/{mark}\n", s(e, "path")); } else { o += &format!("{}  [{}] {}{mark}\n", s(e, "path"), s(e, "kind"), s(e, "modified")); }
         },
+        "find" if v.get("images").is_some() => {
+            let res: Vec<&Value> = list(v, "images").collect();
+            o += &format!("{} pictures{}\n", res.len(), if v["model"].as_bool() == Some(false) { " (by the text in them only: the model isn't downloaded)" } else { "" });
+            for r in res {
+                let places = r["places"].as_u64().unwrap_or(1);
+                o += &format!("{}  {}{}{}\n", s(r, "path"), s(r, "score"), if r["text_match"].as_bool() == Some(true) { "  text" } else { "" }, if places > 1 { format!("  ({places} places)") } else { String::new() });
+            }
+        }
         "find" => {
             let res: Vec<&Value> = list(v, "results").collect();
             let total = v["total"].as_u64().unwrap_or(0) as usize;

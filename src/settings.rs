@@ -1342,6 +1342,7 @@ impl Workspace {
         if old.usage_stats() && !p.usage_stats() { crate::usage::forget(); }
         if p.appearance != old.appearance { apply_appearance(&p.appearance); }
         if p.close_to_tray != old.close_to_tray { crate::tray::sync(); }
+        if p.image_search != old.image_search { self.sync_image_search(cx); }
         if p.doc_family != old.doc_family { crate::fonts::probe(&p.doc_family, cx); }
         if p.ui_family != old.ui_family { crate::fonts::probe(&p.ui_family, cx); }
         if p.code_family != old.code_family { crate::fonts::probe(&p.code_family, cx); }
@@ -1639,7 +1640,37 @@ impl Workspace {
                         |w, i, cx| w.set_pref(|p| p.search_engine = ["", "baidu", "bing", "duckduckgo"][i].into(), cx), cx)
                 }).into_any_element(),
             ]).collect()))
+            .when(crate::image_search::SUPPORTED, |d| d.child(self.image_search_group(cx)))
             .into_any_element()
+    }
+
+    /// 图片搜索（本机 AI） (src/image_search.rs): the switch, then what it is doing and 删除模型和索引.
+    fn image_search_group(&self, cx: &mut Context<Self>) -> Div {
+        use crate::image_search::{Phase, phase};
+        let on = prefs().image_search;
+        let mb = |b: u64| format!("{:.0} MB", b as f64 / 1e6);
+        let about = tr("在这台电脑上识别图片的内容和图里的文字，在搜索和「图片与附件」里用一句话找图。图片和识别结果都不会离开这台电脑。",
+            "Recognises what pictures show and the text in them on this computer, so Search and Pictures & files find them from a description. Nothing leaves this computer.");
+        let size = if on || crate::image_search::downloaded() { String::new() }
+            else { crate::localized_format!("打开后下载约 {} 的模型。", " Turning it on downloads a model of about {}.", mb(crate::image_search::download_size())) };
+        let mut rows = vec![row(tr("图片搜索（本机 AI）", "Picture search (on-device AI)"), Some(format!("{about}{size}").into()),
+            switch("pref-image-search", on).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.image_search = !p.image_search, cx)))).into_any_element()];
+        if on {
+            let (title, line): (&str, String) = match phase() {
+                Phase::Off => (tr("正在准备", "Getting ready"), String::new()),
+                Phase::Fetching { got, total } => (tr("正在下载模型", "Downloading the model"), format!("{} / {}", mb(got), mb(total))),
+                Phase::Failed(e) => (tr("出错了", "Something went wrong"), crate::localized_format!("{}。关掉再打开可以重试。", "{}. Turn it off and on again to retry.", e)),
+                Phase::Indexing { done, all } => (tr("正在识别图片", "Recognising pictures"), crate::localized_format!("{} / {} 张，在后台进行，不影响使用。", "{} of {}, in the background.", done, all)),
+                Phase::Ready { pictures } => (tr("已就绪", "Ready"), crate::localized_format!("已识别 {} 张图片。", "{} pictures recognised.", pictures)),
+            };
+            rows.push(row(title, Some(line.into()), button("image-search-delete", tr("删除模型和索引", "Delete model and index"))
+                .on_click(cx.listener(|w, _, _, cx| {
+                    w.set_pref(|p| p.image_search = false, cx);
+                    if let Err(e) = crate::image_search::delete_all() { w.show_toast_kind(ui::ToastKind::Error, &e.to_string(), cx); }
+                    cx.notify();
+                }))).into_any_element());
+        }
+        group("group-image-search", Some(tr("图片搜索", "Picture search")), rows)
     }
 
     /// 网络与隐私: everything that may go over the network on its own (split off 通用, 2026-12-04).

@@ -1,0 +1,58 @@
+{
+ "id": "siglip2-base-patch16-256",
+ "license": "Apache-2.0",
+ "source": "https://huggingface.co/google/siglip2-base-patch16-256",
+ "files": [
+  {
+   "name": "config.json",
+   "size": 276,
+   "sha256": "7b5aedcb8893e31376e129c1ffd7a5392f1a806dbc793ce53eda220c2ec59edf",
+   "parts": [
+    {
+     "name": "7b5aedcb8893e313-config.json.0",
+     "size": 276,
+     "sha256": "7b5aedcb8893e31376e129c1ffd7a5392f1a806dbc793ce53eda220c2ec59edf"
+    }
+   ]
+  },
+  {
+   "name": "tokenizer.json",
+   "size": 34363039,
+   "sha256": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322",
+   "parts": [
+    {
+     "name": "cb9140fae3ac5122-tokenizer.json.0",
+     "size": 34363039,
+     "sha256": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322"
+    }
+   ]
+  },
+  {
+   "name": "model.safetensors",
+   "size": 750516556,
+   "sha256": "9b98d70456b2b3f6b5be19f9847277c9d9bca4a65fade6601487cac14c9a9b4c",
+   "parts": [
+    {
+     "name": "2ae8cb0e2145fa0e-model.safetensors.0",
+     "size": 200000000,
+     "sha256": "2ae8cb0e2145fa0ea7f4beed4369cfc98c13b0ffd78f03dccd48421e8a3e08f0"
+    },
+    {
+     "name": "9bf2c0fcdf3ad998-model.safetensors.1",
+     "size": 200000000,
+     "sha256": "9bf2c0fcdf3ad99895cc80027aa3e75fa3cf2f647a2bf02c14612217f726f425"
+    },
+    {
+     "name": "73544b57ce732b45-model.safetensors.2",
+     "size": 200000000,
+     "sha256": "73544b57ce732b4546be73454188770193d107b0e700ee20130973641f6e857c"
+    },
+    {
+     "name": "a45523c0cf41a60a-model.safetensors.3",
+     "size": 150516556,
+     "sha256": "a45523c0cf41a60adc1aef9c7e3070c4a0524bd5184c822cd100bd3d0e0d4ae0"
+    }
+   ]
+  }
+ ]
+}

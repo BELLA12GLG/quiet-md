@@ -26,7 +26,7 @@ hotpatch = ["dep:subsecond", "dep:dioxus-devtools"]
 
 # `fdl_core` is the GPUI-free document engine; plain `cargo test` covers both.
 [workspace]
-members = ["crates/core", "crates/cli", "crates/cli-shim", "crates/web-sync", "crates/web-parts", "vendor/xim-ctext"]
+members = ["crates/core", "crates/cli", "crates/vision", "crates/cli-shim", "crates/web-sync", "crates/web-parts", "vendor/xim-ctext"]
 # vendor/gpui holds the patched GPUI crates ([patch.crates-io] below), not members.
 # vendor/xim-ctext is a member so its tests run (vendor/xim-ctext/README.md).
 exclude = ["vendor", "tools/vendor-sync"]
@@ -88,6 +88,10 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] 
 
 # Android: GPUI's backend there (vendor/gpui_android, docs/design/android.md); the app is a
 # shared library the Activity loads (packaging/android).
+# 图片搜索（本机 AI） (src/image_search.rs): the model, run on the CPU; desktops only this round.
+[target.'cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))'.dependencies]
+quiet_vision = { path = "crates/vision" }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 libloading = "0.8"
 # The crash report's signal handler (src/crash.rs).

@@ -31,5 +31,9 @@ sha2 = "0.10.9"
 brotli-decompressor = "5"
 notify = { version = "=8.2.1", default-features = false, features = ["macos_fsevent"] }
 
+# `quiet find --images`: the query as the app's picture search sees it (its index, its model).
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+quiet_vision = { path = "../vision" }
+
 [lints]
 workspace = true

@@ -305,6 +305,7 @@ impl Workspace {
         self.left_tops(cx);
         for peer in Self::other_workspaces(cx) { peer.update(cx, |w, cx| w.left_tops(cx)); }
         cx.defer(crate::settings::top_switched);
+        self.sync_image_search(cx);
     }
 
     fn left_tops(&mut self, cx: &mut Context<Self>) {

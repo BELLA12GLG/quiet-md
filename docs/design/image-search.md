@@ -302,3 +302,32 @@ OCR 出来的文字进 FTS5，用 trigram 分词，中文不用另外做分词�
 - 这里的耗时是 PyTorch 的；施工用 candle，施工时在同一台机器上再测一遍，填进 §5。
 
 Gemini 实验还覆盖了文字检索（同义改写、中文查英文文档），本地图片模型不做这件事，不在比较范围内。
+
+## 13. 施工情况（2026-12-18，`exp/image-search` 分支，未合 main）
+
+已做（macOS 上测过）：
+
+- **推理** `crates/vision`（`quiet_vision`）：candle 跑 SigLIP 2 B/16，CPU，Mac 上用 Accelerate。和 PyTorch 逐条比对（`examples/check.rs` 对 `tools/experiments/image-search/reference.py`），图片向量余弦 0.9994–1.0000，文字向量 1.0000。M5 Pro 上每张图约 52 ms（8 张一批），每次查询约 20 ms，加载 0.7 s。权重以 fp16 下载（785 MB），加载时转成 fp32，内存约 1.5 GB，闲置 5 分钟后释放。
+- **OCR**：macOS 用 Vision（`quiet_vision::ocr`），简繁中、英、日、韩；热启动后每张 30–220 ms。Windows/Linux 暂时没有 OCR，只按图片内容搜。
+- **索引** `fdl_core::vision`：每个顶层文件夹一个 SQLite，放在本机数据目录 `vision/<key>-<model>.sqlite`。按内容 SHA-256 去重，同一张图在几处只算一次；按大小和修改时间判断要不要重新算；换模型就清空重建。store.rs 不引用它。
+- **阈值**：余弦 ≥ 0.085 才算命中（§12 的图库实测：正确答案 0.10–0.15，无关的最高 0.082）。图里文字命中的排在最前面；有文字命中时，其他图要 ≥ 0.11 才一起列出。
+- **下载**：`packaging/models.json` 编进程序。文件按 200 MB 切片，每片和整个文件都核对 SHA-256；用 curl 下载，走系统代理。切片由 `tools/vision/stage.py` 生成，片名里带哈希。
+- **后台**：一个线程，系统后台优先级，8 张一批，每 2 分钟重新扫一遍文件夹。
+- **界面**：
+  - 设置 › 通用 ›「图片搜索」一组：开关、进度、「删除模型和索引」。
+  - 搜索框（⌘J）：文档结果上方多一行「图片 · N 张」，默认折叠，点开是一排缩略图（最多 8 张），点缩略图打开用到这张图的文档。
+  - 「图片与附件」里多一个搜索框，按相关度排序。
+- **命令行**：`quiet find --images 词…`（MCP 透传同一个命令）。
+- **测试**：
+  - `fdl_core` 有 `pictures_are_found_by_vector_and_by_text_and_follow_the_folder`；
+  - 截图脚本 `tools/harness/image_search.py`，浅色、深色都截了。
+
+还没做 / 已知问题：
+
+- **模型还没传到 download.quiet.md**：要等用户同意合入。测试时用 `QUIET_MD_MODEL_URL=file://<stage.py 输出>` 或 `QUIET_MD_MODEL_DIR`。
+- **Windows/Linux**：只在本机编过 clippy，没在 sida-windows 上实测；OCR（PP-OCRv5）是下一步。
+- **点开图片**：打开的是用到它的文档，还没有滚动到那个图片块、选中它；也还不支持方向键展开折叠的图片组。
+- **中文长短语偏弱**：比如「红色的花」，玫瑰只排到第 6（分数 0.085），而「a red flower」把玫瑰排在第一（0.126）。§12 的短中文题没有这个问题。改进方向：短语改写、多语查询平均，或换 SigLIP 2 L（§12：中文 10/10，但慢 3 倍）。
+- **内存**：文本塔的词表占了一半内存（256k × 768）。以后可以把词表留在磁盘上按需取，省约 0.8 GB。
+
+说明：前面各节写的「⌘K」就是 Quiet 的搜索框，快捷键实际是 ⌘J。

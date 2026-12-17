@@ -30,6 +30,9 @@ pub struct AssetsPage {
     pub filter: usize,
     pub shown: usize,
     pub scroll: ScrollHandle,
+    /// 搜索图片 (src/image_search.rs), there while 图片搜索 is on: typed, the grid is the pictures
+    /// answering it, the best first.
+    pub find: Option<(Entity<crate::input::TextField>, Subscription)>,
 }
 
 pub struct Item {
@@ -64,7 +67,12 @@ impl Workspace {
         let known: Vec<(String, PathBuf, String)> = self.entries.iter().filter(|e| e.top == key)
             .filter_map(|e| Some((e.id.clone(), self.store.file_path(&e.id)?, crate::l10n::display_title(&e.title)))).collect();
         let (live, outside) = self.sweep_inputs(cx);
-        self.assets_page = Some(AssetsPage { key: key.clone(), root: root.clone(), name, files: vec![], unused: None, filter: 0, shown: PAGE, scroll: ScrollHandle::new() });
+        let find = crate::prefs::prefs().image_search.then(|| {
+            let f = cx.new(|cx| crate::input::TextField::new(tr("用一句话找图，如「海边的日落」", "Describe a picture, as “sunset by the sea”"), cx));
+            let sub = cx.subscribe(&f, |w, _, _: &crate::input::TextFieldEvent, cx| { if let Some(p) = &mut w.assets_page { p.shown = PAGE } cx.notify() });
+            (f, sub)
+        });
+        self.assets_page = Some(AssetsPage { key: key.clone(), root: root.clone(), name, files: vec![], unused: None, filter: 0, shown: PAGE, scroll: ScrollHandle::new(), find });
         window.focus(&self.focus, cx);
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -116,7 +124,9 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn render_assets_page(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_assets_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (key, q) = { let p = self.assets_page.as_ref()?; (p.key.clone(), p.find.as_ref().map(|(f, _)| f.read(cx).query().trim().to_string()).unwrap_or_default()) };
+        let found: Vec<std::path::PathBuf> = self.want_pictures(&q, Some(&key), cx).iter().map(|f| f.path.clone()).collect();
         let p = self.assets_page.as_ref()?;
         let vh = f32::from(window.viewport_size().height);
         let count = |f: usize| p.files.iter().filter(|it| p.keep(it, f)).count();
@@ -133,8 +143,13 @@ impl Workspace {
             .child(div().pr(px(40.)).text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(color::foreground())
                 .overflow_hidden().text_ellipsis().whitespace_nowrap().child(title))
             .child(div().flex().items_center().gap(px(12.)).child(tabs.w(px(380.)))
-                .child(div().flex_1().text_right().text_size(px(12.)).text_color(color::muted_foreground()).child(crate::docinfo::format_size(total))));
-        let items: Vec<&Item> = p.files.iter().filter(|it| p.keep(it, p.filter)).collect();
+                .child(div().flex_1().text_right().text_size(px(12.)).text_color(color::muted_foreground()).child(crate::docinfo::format_size(total))))
+            .children(p.find.as_ref().map(|(f, _)| crate::design::Field::new("ap-find").sized(crate::design::FieldSize::Sm)
+                .child(crate::design::icon("search", 14., color::muted_foreground()))
+                .child(div().flex_1().min_w_0().child(f.clone()))));
+        // searched: the pictures answering, the best first, whatever the tab
+        let items: Vec<&Item> = if q.is_empty() { p.files.iter().filter(|it| p.keep(it, p.filter)).collect() }
+            else { found.iter().filter_map(|f| p.files.iter().find(|it| it.file.path == *f)).collect() };
         let more = items.len().saturating_sub(p.shown);
         let mut grid = div().flex().flex_wrap().gap(px(12.));
         for it in items.iter().take(p.shown) { grid = grid.child(self.asset_card(it, p, cx)); }
@@ -142,6 +157,10 @@ impl Workspace {
         let loading = p.files.is_empty() && p.unused.is_none();
         let empty = match p.filter {
             _ if loading => tr("正在读取…", "Reading…"),
+            _ if !q.is_empty() => match crate::image_search::phase() {
+                crate::image_search::Phase::Indexing { .. } => tr("还在识别这些图片，稍后再搜一次。", "Still recognising the pictures here; search again in a while."),
+                _ => tr("没有找到相关图片", "No matching pictures"),
+            },
             3 if p.unused.is_none() => tr("正在检查哪些文件没有被引用…", "Checking what nothing uses…"),
             3 if matches!(p.unused, Some(Err(_))) => tr("这次没能检查完：文件夹里有读不了的文件（比如还没从 iCloud 下载）。文件都保持原样。", "The check couldn't finish: something in the folder can't be read (not downloaded from iCloud, say). Every file stays as it was."),
             3 => tr("所有文件都在使用中", "Everything here is in use"),

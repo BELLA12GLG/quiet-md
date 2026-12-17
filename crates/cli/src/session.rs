@@ -707,7 +707,36 @@ impl Session {
     /// text, best first: the whole phrase in the title, then every word in
     /// the title, then the phrase in the text, then by how often the words
     /// occur. Each comes with its best-matching blocks.
+    /// `find --images`: the pictures of the top-level folders (or `--in`'s) answering the query, from
+    /// the indexes the app's picture search keeps on this computer (src/image_search.rs).
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    fn find_images(&mut self, a: &Value) -> R<Value> {
+        let q = need(a, "query")?.trim().to_string();
+        let limit = num(a, "limit").unwrap_or(20);
+        let only = self.locate(arg(a, "folder"))?.map(|(k, _)| k);
+        let model = fdl_core::vision::model_ready(quiet_vision::MODEL_ID).and_then(|d| quiet_vision::Model::load(&d).ok());
+        let v = model.as_ref().and_then(|m| m.embed_text(&q).ok());
+        let mut out: Vec<(f32, Value)> = vec![];
+        let mut indexed = false;
+        for r in self.tops.folders.iter().filter(|r| r.store.is_some() && only.as_ref().is_none_or(|k| *k == r.key)) {
+            let at = fdl_core::vision::index_path(&r.key, quiet_vision::MODEL_ID);
+            if !at.is_file() { continue }
+            let Ok(ix) = fdl_core::vision::Index::open(&at, quiet_vision::MODEL_ID, quiet_vision::DIM) else { continue };
+            indexed |= ix.counts().0 > 0;
+            for h in ix.search(v.as_deref(), &q, limit) {
+                let Some(rel) = h.rels.first() else { continue };
+                out.push((h.score, json!({ "path": format!("{}/{rel}", r.name()), "file": r.path.join(rel), "places": h.rels.len(), "score": (h.score as f64 * 1000.).round() / 1000., "text_match": h.by_text })));
+            }
+        }
+        if !indexed { return Err(fail("not_ready", "picture search has no pictures here yet").hint("turn on Settings › General › Picture search in the app; it recognises the pictures in the background")) }
+        out.sort_by(|a, b| b.0.total_cmp(&a.0));
+        out.truncate(limit);
+        Ok(json!({ "query": q, "model": model.is_some(), "images": out.into_iter().map(|(_, v)| v).collect::<Vec<_>>() }))
+    }
+
     fn find(&mut self, a: &Value) -> R<Value> {
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        if a.get("images").is_some_and(|v| v.as_bool() == Some(true)) { return self.find_images(a) }
         let q = need(a, "query")?.trim().to_lowercase();
         let words: Vec<&str> = q.split_whitespace().collect();
         if words.is_empty() { return Err(fail("bad_args", "empty query")); }

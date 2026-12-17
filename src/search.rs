@@ -1115,6 +1115,37 @@ impl Workspace {
         Some(div().flex_none().h(px(36.)).px(px(12.)).flex().items_center().gap(px(10.)).child(path).child(chips))
     }
 
+    /// 图片 (src/image_search.rs): the pictures answering the query, over the list as the tags are.
+    /// Folded to one line until clicked (they would push the documents down), then a row of them.
+    fn search_picture_section(&mut self, q: &str, cx: &mut Context<Self>) -> Option<Div> {
+        let n = self.want_pictures(q, None, cx).len();
+        if n == 0 { return None }
+        let open = self.image_hits.open;
+        let head = div().id("search-pictures").flex_none().h(px(36.)).px(px(12.)).flex().items_center().gap(px(8.)).cursor_pointer()
+            .hover(|d| d.bg(Theme::fill_hover()))
+            .on_mouse_down(MouseButton::Left, cx.listener(|w, _, _, cx| { cx.stop_propagation(); w.image_hits.open = !w.image_hits.open; cx.notify(); }))
+            .child(icon("view-masonry", 14., Theme::icon_muted()))
+            .child(div().text_size(px(12.)).line_height(px(18.)).text_color(crate::design::color::foreground()).child(crate::settings::tr("图片", "Pictures")))
+            .child(div().flex_1().text_size(px(12.)).line_height(px(18.)).text_color(Theme::text_caption())
+                .child(crate::localized_format!("{} 张", "{}", n)))
+            .child(icon(if open { "chevron-down" } else { "chevron-right" }, 12., Theme::text_caption()));
+        let mut d = div().flex_none().flex().flex_col().child(head);
+        if open {
+            let mut row = div().px(px(12.)).pb(px(10.)).flex().gap(px(6.));
+            for (i, f) in self.image_hits.found.iter().take(crate::image_search::IN_SEARCH).enumerate() {
+                let tip = if f.places > 1 { crate::localized_format!("{}（{} 处）", "{} ({} places)", f.rel, f.places) } else { f.rel.clone() };
+                let pick = f.clone();
+                row = row.child(div().id(("search-picture", i)).flex_none().size(px(56.)).rounded(px(crate::design::R - 2.)).overflow_hidden()
+                    .bg(crate::design::color::muted()).cursor_pointer()
+                    .child(img(f.path.clone()).size_full().object_fit(ObjectFit::Cover))
+                    .tip_label(tip, crate::ui::TipSide::Above)
+                    .on_mouse_down(MouseButton::Left, cx.listener(move |w, _, window, cx| { cx.stop_propagation(); w.open_found_picture(pick.clone(), window, cx) })));
+            }
+            d = d.child(row);
+        }
+        Some(d)
+    }
+
     pub(crate) fn render_search(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.search_open {
             return None;
@@ -1126,6 +1157,7 @@ impl Workspace {
         let results = self.search_items(&q);
         // over the list, not scrolling with it (the rows' heights and positions stay the list's own)
         let tags = self.search_tag_section(cx).map(|d| d.border_b_1().border_color(Theme::line_divider()));
+        let pictures = self.search_picture_section(&q, cx).map(|d| d.border_b_1().border_color(Theme::line_divider()));
         let vh = f32::from(window.viewport_size().height);
         let dialog_h = 630f32.min(vh - 120.).max(200.);
         // Room for 搜索范围's track (#744) when there is a choice of folders.
@@ -1196,7 +1228,7 @@ impl Workspace {
                     .child(crate::l10n::tr("最近浏览", "Recently viewed")),
             );
         }
-        if results.is_empty() && !q.is_empty() {
+        if results.is_empty() && !q.is_empty() && self.image_hits.found.is_empty() {
             list = list.child(
                 div()
                     .flex_none()
@@ -1278,6 +1310,7 @@ impl Workspace {
             .child(input)
             .child(Separator::new())
             .children(tags)
+            .children(pictures)
             // The thumb sits in the list's right padding (`make_room`), over no row.
             .child(div().flex_1().min_h_0().relative().flex().flex_col().child(list).child(self.folder_page.search_scrollbar.render(&self.search_scroll)))
             .child(footer);

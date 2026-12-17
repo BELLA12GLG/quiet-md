@@ -562,6 +562,8 @@ pub struct Workspace {
     pub comments_page: Option<crate::comments_page::CommentsPage>,
     /// 图片与附件 of a top-level folder (`assets_page.rs`, #586).
     pub assets_page: Option<crate::assets_page::AssetsPage>,
+    /// ⌘K's and 图片与附件's pictures found for a query (src/image_search.rs).
+    pub image_hits: crate::image_search::Hits,
     /// 用邮箱登录 under way (`cloud::ui::email`).
     pub email_login: Option<crate::cloud::ui::email::EmailLogin>,
     /// 用恢复码找回 or 设置恢复密码, while its dialog is open (`cloud::ui::e2ee`).
@@ -786,7 +788,7 @@ impl Workspace {
                     }
                     // An attachment another program wrote meanwhile: its card says so.
                     if let Some(ed) = this.editor.clone() { ed.update(cx, |e, cx| e.files_changed(cx)); }
-                    crate::update::check_if_stale(cx); crate::usage::opened(); crate::cloud::Cloud::focused(cx); cx.notify();
+                    crate::update::check_if_stale(cx); crate::usage::opened(); crate::cloud::Cloud::focused(cx); this.sync_image_search(cx); cx.notify();
                 }
                 else if !this.store.file_task_busy() { this.cancel_card_drag(cx); this.end_folder_drag(true, cx); this.cancel_shortcut_recording(cx); if !this.tree_writes_pending() {
                     // (a computer's window comes back to the cell being edited, which its blur keeps; a phone's app may not come back)
@@ -933,6 +935,7 @@ impl Workspace {
             doc_info: None,
             comments_page: None,
             assets_page: None,
+            image_hits: Default::default(),
             email_login: None,
             e2ee_recover: None,
             history: None,
@@ -1004,6 +1007,8 @@ impl Workspace {
             None => ws.open_start(window, cx),
         }
         ws.show_warnings(cx);
+        // 图片搜索 picks up where it was (the folders may still be listing: a window coming forward does it again)
+        cx.defer_in(window, |w, _, cx| w.sync_image_search(cx));
         ws
     }
 
