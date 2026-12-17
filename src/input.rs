@@ -838,6 +838,7 @@ impl Render for TextField {
             line_select: false,
             highlight: None,
             found: vec![],
+            kept: vec![],
             spelling: vec![],
             comments: vec![],
             eq_counter: 0,
