@@ -141,6 +141,20 @@ pub fn set_lock_flag(path: &Path, on: bool) -> io::Result<()> {
     }
 }
 
+/// A symbolic link at `link` to `target` (`store::links`: a link in the library, moved). The
+/// web build has none.
+#[cfg(not(target_family = "wasm"))]
+pub fn symlink(target: &Path, link: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link)?;
+    #[cfg(windows)]
+    if metadata(target).is_ok_and(|m| m.is_dir()) { std::os::windows::fs::symlink_dir(target, link)? } else { std::os::windows::fs::symlink_file(target, link)? }
+    crate::writers::saw(crate::writers::Op::Write(link.to_path_buf()));
+    Ok(())
+}
+#[cfg(target_family = "wasm")]
+pub fn symlink(_: &Path, _: &Path) -> io::Result<()> { Err(io::Error::from(io::ErrorKind::Unsupported)) }
+
 #[cfg(target_family = "wasm")]
 pub fn lock_flag_of(_: &Metadata) -> bool { false }
 #[cfg(target_family = "wasm")]
@@ -587,6 +601,8 @@ mod mem {
         })
     }
     pub fn symlink_metadata<P: AsRef<Path>>(p: P) -> io::Result<Metadata> { metadata(p) }
+    /// Memory holds no links.
+    pub fn read_link<P: AsRef<Path>>(p: P) -> io::Result<PathBuf> { metadata(p.as_ref()).and_then(|_| Err(io::Error::from(io::ErrorKind::InvalidInput))) }
     pub fn exists<P: AsRef<Path>>(p: P) -> io::Result<bool> { Ok(metadata(p).is_ok()) }
     pub fn canonicalize<P: AsRef<Path>>(p: P) -> io::Result<PathBuf> {
         let p = norm(p.as_ref());

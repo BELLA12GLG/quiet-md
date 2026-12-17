@@ -68,7 +68,10 @@ fn other_disk(e: &std::io::Error) -> bool {
 
 /// `from` (a file or a folder) copied to `to`, which is not there yet; each file synced.
 fn copy_tree(from: &Path, to: &Path) -> Result<()> {
-    if from.fs_is_dir() {
+    // A link stays a link (`links`), and one to a folder is not gone into.
+    if super::links::is_link(from) {
+        super::links::copy(from, to)?;
+    } else if from.fs_is_dir() {
         crate::vfs::create_dir_all(to)?;
         for e in crate::vfs::read_dir(from)? { let e = e?; copy_tree(&e.path(), &to.join(e.file_name()))?; }
     } else {
@@ -251,6 +254,7 @@ impl Store {
                 _ => true,
             }
         };
+        super::links::pin(&from);
         let stage = |staged: &Path| -> Result<()> { crate::vfs::create_dir_all(staged.parent().unwrap())?; copy_tree(&from, staged) };
         let r = (|| -> Result<()> {
             if let Some(p) = dest.parent() { crate::vfs::create_dir_all(p)?; }
