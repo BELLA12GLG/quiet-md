@@ -1,8 +1,8 @@
 <h1 align="center">Quiet</h1>
 
 <p align="center">
-  <b>Quiet，安靜、美麗、極速的本地筆記。</b><br>
-  <b>最佳的人與 Agent 協作空間。</b><br>
+  <b>Quiet，輕量、美觀、高效能的 Rust 本地筆記。</b><br>
+  <b>為人與 Agent 協作而生。</b><br>
   筆記是你自己電腦上的一般檔案。以 Rust + GPUI 原生繪製，可以用 Quiet 的雲端同步，也可以部署到自己的伺服器，AI Agent 用 <code>quiet</code> 指令就能讀寫你的筆記。免費且開源。
 </p>
 

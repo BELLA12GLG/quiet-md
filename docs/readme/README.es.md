@@ -1,8 +1,8 @@
 <h1 align="center">Quiet</h1>
 
 <p align="center">
-  <b>Quiet: una app de notas rápida, bonita y local, hecha para la era de la IA.</b><br>
-  <b>El mejor espacio para que personas y agentes trabajen juntos.</b><br>
+  <b>Quiet: notas locales bonitas, ligeras y de alto rendimiento, hechas en Rust.</b><br>
+  <b>Hecha para que personas y agentes trabajen juntos.</b><br>
   Tus notas son archivos normales en tu propio ordenador. Nativa, hecha con Rust + GPUI; sincroniza con Quiet o con un servidor propio, y los agentes de IA leen y escriben tus notas con el comando <code>quiet</code>. Gratis y de código abierto.
 </p>
 
