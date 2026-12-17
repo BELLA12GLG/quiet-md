@@ -31,6 +31,27 @@ main.rs — window
 | Rendering | `editor/render.rs`, `editor/text.rs` | Reads blocks and creates GPUI elements. `text.rs` draws rich text. |
 | Application | `app.rs` and other top-level modules | Sidebar, folder pages, search, trash, document tree, import, export and printing. Uses `Store` for disk I/O. |
 
+## Layering
+
+Code is arranged in layers, and a module uses only the layers below it (and its own). `tools/dsm/dsm.py` draws the dependency structure matrix of the top-level modules (`crate::x` and `fdl_core::x`, tests left out), grouped as below and listed from the bottom up:
+
+| Layer | Modules |
+|---|---|
+| Core: foundations | `time`, `lang`, `paths`, `natural`, `emoji`, `layout`, `find`… |
+| Core: the document | `model`, `props`, `comments`, `whiteboard`, `diagram`… |
+| Core: formats | `markdown`, `docxml`, `writers`, `paste`, `zip_export`… |
+| Core: engines, side by side | `editor`, `table`, `board` |
+| Core: the library on disk | `vfs`, `store`, `meta`, `folders`, `objects`… |
+| Core: sync and history | `merge`, `versions`, `remote`, `diff`, `changes`… |
+| App: the bottom | `l10n` (the language and its strings), `prefs` (preferences), `shell` (the window's commands and shared words) |
+| App: the design system | `design`, `ui`, `theme`, `themes`, `input`, `fonts`… |
+| App: features, side by side | the editor view, the data table, the board, the sidebar and folders, sync, files (import, export, printing), phone and web, the agent panel |
+| App: the shell | `app` (`Workspace`), `main`, `settings`, `update`, `tray`… |
+
+A use pointing up a layer (red in the matrix) makes a cycle: change one module and the others in it may need changing too. A feature that needs the window to do something sends it a command (an action in `shell.rs`, or an event the shell subscribes to); it doesn't call `Workspace`. A preference change reaches the window through `prefs::on_apply`, which the shell registers (`settings::install`).
+
+`python3 tools/dsm/dsm.py` prints the numbers (uses up a layer, the largest cycle in the app and in core, the propagation cost: how much of the code a change reaches on average) and the worst pairs; `--module app/x` lists what uses a module and what it uses; `--svg FILE` draws the matrix. `scripts/check.sh` (when Rust or the tool changed) and CI's quick job run `--check`, a ratchet against `tools/dsm/baseline.json`: the counts may only go down, and it names any new use up a layer. After lowering them, write the new baseline with `--update` in the same commit. The patterns that sort modules into layers are at the top of `dsm.py`: a new top-level module goes into one.
+
 ## Editing flow
 
 1. On an edit event the view calls `core.checkpoint(kind)`. This takes an undo snapshot, increments `generation` and sets `dirty`. Consecutive typing in the same block coalesces when keystrokes are less than 700 ms apart.
