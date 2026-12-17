@@ -7,7 +7,7 @@ use super::super::{Error, Sha};
 use serde::{Deserialize, Serialize};
 
 /// `Quiet-Protocol` sent with every request.
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 3;
 /// The folder format a commit may carry (`store::FORMAT`).
 pub const FORMAT: u32 = 6;
 /// The largest request or response body for one object.
@@ -331,19 +331,6 @@ pub struct EncryptLibrary {
     pub times: Vec<u64>,
     pub meta: String,
     pub keys: Vec<LibraryKey>,
-}
-
-/// `POST /v1/libraries/:id/decrypt` (cloud-e2ee-removal.md): the encrypted library swapped for its
-/// plaintext copy, `commits` oldest first, the new head last, the head still `expect`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DecryptLibrary {
-    pub expect: Option<Sha>,
-    pub commits: Vec<Sha>,
-    /// When each original came in (ms), for the copies: thinning treats the history as it did.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub times: Vec<u64>,
-    /// The library's name, in the clear from now on.
-    pub name: String,
 }
 
 /// `PATCH /v1/libraries/:id`.

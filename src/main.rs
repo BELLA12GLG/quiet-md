@@ -166,6 +166,8 @@ mod url_session;
 mod ios_auth;
 #[cfg(target_os = "ios")]
 mod ios_apple;
+#[cfg(target_os = "ios")]
+mod ios_scan;
 #[cfg(target_os = "android")]
 mod android;
 mod gallery;

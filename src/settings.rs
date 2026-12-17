@@ -1399,7 +1399,7 @@ impl Workspace {
         self.settings_page = page;
         self.settings_index = false;
         // 同步 opens on its home, not on the page it was left on
-        if page == Page::Sync { crate::cloud::Cloud::set_view(cx, |v| v.sub = None); }
+        if page == Page::Sync { crate::cloud::Cloud::set_view(cx, |v| v.sub = None); crate::cloud::Cloud::check_joins(cx); }
         if page == Page::Changelog && switching { crate::releases::reset_page(); }
         self.theme_menu = None;
         self.lang_menu = None;

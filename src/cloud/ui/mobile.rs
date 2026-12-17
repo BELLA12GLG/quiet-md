@@ -188,7 +188,7 @@ impl Workspace {
 
         // Coming: the account's folders not here yet (each downloads by itself, `desktop::join_all`), or,
         // before the account's first answer (its folders come with its space), a row of them, not 还没有文件夹.
-        // (an encrypted one this device has no keys for isn't coming: 设置 › 同步 lists it, with 输入恢复码…)
+        // (an encrypted one this device has no keys for isn't coming: it waits, locked, said in the banner above)
         let locked = s.elsewhere.iter().filter(|l| crate::cloud::locked(l)).count();
         let coming = signed_in && (s.elsewhere.len() > locked || s.usage.is_none());
         let grid = coming.then(|| div().pt(px(8.)).px(px(pad)).child(self.skeleton_cards(if phone { 4 } else { n.max(2) }, 0, n, col_w, card_h, gap, window)));
@@ -200,6 +200,7 @@ impl Workspace {
             .child(crate::design::Button::primary("cloud-sign-in-again").label(tr("重新登录", "Sign in again")).on_click(cx.listener(|_, _, _, cx| Cloud::sign_in(cx)))));
 
         // Nothing in the cloud either: make the first folder (it syncs from the start).
+        let banner = self.e2ee_banner(pad, cx);
         let empty = (!coming && locked == 0).then(|| div().mx(px(32.)).pt(px(72.)).flex().flex_col().items_center().gap(px(10.))
             .child(icon("folder", 40., color::muted_foreground()))
             .child(div().text_size(px(text(17.))).font_weight(FontWeight::SEMIBOLD).text_color(color::foreground()).child(tr("还没有文件夹", "No folders yet")))
@@ -211,6 +212,7 @@ impl Workspace {
         let column = div().id("cloud-home-rows").flex_1().min_h_0().overflow_y_scroll().track_scroll(&HOME_SCROLL.with(|s| s.clone()))
             .child(div().w_full().flex().flex_col().when(!phone, |d| d.pt(px(8.)))
                 .children(expired)
+                .children(banner)
                 .children(grid)
                 .children(empty)
                 .child(div().h(px(bottom + 32.))));
@@ -274,3 +276,19 @@ fn own_server(col: f32, cx: &mut Context<Workspace>) -> Div {
     }
 }
 
+/// 扫码 when this device is let into end-to-end encrypted sync (cloud-e2ee.md §6.3): the platform's own
+/// scanner (iOS: `ios_scan`'s camera screen; Android: Google's code scanner, QuietActivity.scanQr). The
+/// other device's `quietmd://pair?…` code comes back as a link does, as when the system camera opens it
+/// (`local_files::open_link`). Err: what to say instead (no camera here, or it isn't allowed).
+#[cfg(mobile)]
+pub fn scan_pair() -> Result<(), &'static str> {
+    #[cfg(target_os = "ios")]
+    return match crate::ios_scan::scan() {
+        crate::ios_scan::Scan::Started => Ok(()),
+        crate::ios_scan::Scan::Denied => Err(tr("Quiet 没有使用相机的权限，可以在系统设置里打开。", "Quiet isn’t allowed to use the camera. You can turn it on in Settings.")),
+        crate::ios_scan::Scan::Unavailable => Err(tr("这台设备上没有可用的相机。", "There’s no camera available on this device.")),
+    };
+    #[cfg(target_os = "android")]
+    return if crate::android::has_play_services() && crate::android::scan_qr() { Ok(()) }
+        else { Err(tr("这台设备不能在 Quiet 里扫码，可以用系统相机扫另一台设备上的二维码。", "This device can’t scan in Quiet. Scan the code on your other device with the system camera instead.")) };
+}

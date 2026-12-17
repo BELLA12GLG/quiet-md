@@ -257,51 +257,6 @@ describe("encrypted libraries", () => {
     for (const s of vectors.secrets) expect(contains(stored, enc.encode(s)), s).toBe(false);
   });
 
-  it("makes an encrypted library plaintext: its history as it was, older apps asked to update, never encrypted again", async () => {
-    const t = await signIn("decrypt@example.com");
-    const user = await userOf(t);
-    const lib = await sealedLibrary(t);
-    const [c1, c2] = vectors.commits;
-    expect((await push(t, lib, null, c1.commit, objs(c1))).status).toBe(200);
-    expect((await push(t, lib, c1.commit, c2.commit, objs(c2))).status).toBe(200);
-    // Its history copied in the clear, as the device that has the keys writes it.
-    const p1 = await commit(t, { "a.md": "one" }, null, 1764000000000);
-    const p2 = await commit(t, { "a.md": "two", "b.md": "b" }, p1, 1764000060000);
-    const body = { expect: c2.commit, commits: [p1, p2], times: [1764000000000, 1764000060000], name: "笔记" };
-    // An app before 0.2.14 (protocol 3) can't.
-    expect((await call(t, "POST", `/v1/libraries/${lib}/decrypt`, body, { [P.headers.protocol]: "3" })).status).toBe(426);
-    // From a stale head: refused, nothing changed.
-    expect((await call2(t, "POST", `/v1/libraries/${lib}/decrypt`, { ...body, expect: c1.commit })).status).toBe(409);
-    // A chain that doesn't hang together: refused.
-    expect((await call2(t, "POST", `/v1/libraries/${lib}/decrypt`, { ...body, commits: [p2] })).status).toBe(400);
-    let r = await call2(t, "POST", `/v1/libraries/${lib}/decrypt`, body);
-    expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ commit: p2, seq: 4 });
-    const l = (await (await call2(t, "GET", `/v1/libraries/${lib}`)).json()) as any;
-    expect(l).toMatchObject({ name: "笔记", head: p2 });
-    expect(l.enc ?? "none").toBe("none");
-    const log = (await (await call2(t, "GET", `/v1/libraries/${lib}/log`)).json()) as any;
-    expect(log.commits.map((c: any) => [c.commit, c.device_name, c.time])).toEqual([[p2, "Mac", 1764000060000], [p1, "Mac", 1764000000000]]);
-    const h = (await (await call2(t, "POST", `/v1/libraries/${lib}/history`, { path: "a.md" })).json()) as any;
-    expect(h.versions.length).toBe(2);
-    // Asked again (the answer lost): the same head.
-    r = await call2(t, "POST", `/v1/libraries/${lib}/decrypt`, body);
-    expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ commit: p2, seq: 4 });
-    // An older app is asked to update, can still see the folder is there; it can't encrypt it again.
-    expect((await call(t, "POST", `/v1/libraries/${lib}/changes`, { from: null }, { [P.headers.protocol]: "3", [P.headers.app]: "0.2.13/macos" })).status).toBe(426);
-    expect((await call(t, "GET", `/v1/libraries/${lib}`, undefined, { [P.headers.protocol]: "3" })).status).toBe(200);
-    expect((await call2(t, "POST", `/v1/libraries/${lib}/encrypt`, { expect: p2, commits: [c1.commit], meta: "bQ==", keys: [{ epoch: 1, box: "Kw==" }] })).status).toBe(400);
-    // Syncs on in the clear; its keys are let go of, its sealed objects collected.
-    const p3 = await commit(t, { "a.md": "three", "b.md": "b" }, p2);
-    expect((await call2(t, "POST", `/v1/libraries/${lib}/head`, { expect: p2, commit: p3 })).status).toBe(200);
-    expect((await E.DB.prepare("SELECT COUNT(*) AS n FROM library_keys WHERE library_id = ?").bind(lib).first<{ n: number }>())!.n).toBe(0);
-    await age(user, 20 * 60_000);
-    await drain(user, gcDone);
-    const missing = ((await (await call2(t, "POST", "/v1/objects/missing", { shas: [c1.commit, c2.commit] })).json()) as any).missing;
-    expect(missing.sort()).toEqual([c1.commit, c2.commit].sort());
-  });
-
   it("lets a folder being encrypted go past the space while both copies are up, and shows the copy apart from history", async () => {
     const t = await signIn("migrate-full@example.com");
     const user = await userOf(t);

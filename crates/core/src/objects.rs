@@ -281,7 +281,7 @@ impl Objects {
     }
 
     fn make(&self, tree: Sha, parent: Option<Sha>, time: u64, message: &str) -> Commit {
-        Commit { v: OBJECT_VERSION, tree, parent, device: self.device.clone(), device_name: self.device_name.clone(), time, message: message.into(), enc: "none".into(), format: crate::store::FORMAT, app: format!("{}/{}", env!("CARGO_PKG_VERSION"), std::env::consts::OS), migrated_from: vec![] }
+        Commit { v: OBJECT_VERSION, tree, parent, device: self.device.clone(), device_name: self.device_name.clone(), time, message: message.into(), enc: "none".into(), format: crate::store::FORMAT, app: format!("{}/{}", env!("CARGO_PKG_VERSION"), std::env::consts::OS) }
     }
 
     /// The newest head of any device (by its commit's time): where this device's first commit starts.
@@ -521,7 +521,7 @@ impl Objects {
                 let mut trees = vec![];
                 let tree = node.write(&mut trees);
                 for (_, b) in &trees { self.put(Kind::Tree, b)?; }
-                let c = Commit { v: OBJECT_VERSION, tree, parent: h.import.clone(), device: "import".into(), device_name: String::new(), time: s.ms, message: format!("{IMPORTED}{}\n", s.key), enc: "none".into(), format: 0, app: String::new(), migrated_from: vec![] };
+                let c = Commit { v: OBJECT_VERSION, tree, parent: h.import.clone(), device: "import".into(), device_name: String::new(), time: s.ms, message: format!("{IMPORTED}{}\n", s.key), enc: "none".into(), format: 0, app: String::new() };
                 let id = self.put(Kind::Commit, &c.encode())?;
                 if let Some(l) = &s.label { h.names.insert(id.clone(), l.clone()); }
                 h.import = Some(id);

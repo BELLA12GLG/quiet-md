@@ -133,11 +133,6 @@ pub struct Commit {
     pub format: u32,
     /// `<version>/<platform>` of the app that made it.
     pub app: String,
-    /// A copy made when an end-to-end encrypted library became plaintext (cloud-e2ee-removal.md): the
-    /// encrypted commit it copies, then what that one was copied from, so a device that last saw
-    /// either takes this as where it was. Empty (and not written) otherwise.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub migrated_from: Vec<Sha>,
 }
 
 impl Commit {

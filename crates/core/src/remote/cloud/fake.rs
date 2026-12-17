@@ -78,8 +78,6 @@ struct Lib {
     deleted: bool,
     enc: Option<String>,
     meta: Option<String>,
-    /// Made plaintext from encrypted (cloud-e2ee-removal.md): never encrypted again.
-    decrypted: bool,
 }
 
 impl FakeCloud {
@@ -241,7 +239,7 @@ impl Inner {
         self.next_id += 1;
         let id = format!("lib{}", self.next_id);
         let t = super::client::now();
-        self.libraries.insert(id.clone(), Lib { user: user.into(), name: name.into(), format, head: None, seq: 0, log: vec![], created: t, updated: t, deleted: false, enc: None, meta: None, decrypted: false });
+        self.libraries.insert(id.clone(), Lib { user: user.into(), name: name.into(), format, head: None, seq: 0, log: vec![], created: t, updated: t, deleted: false, enc: None, meta: None });
         self.library(&id)
     }
 
@@ -599,7 +597,6 @@ impl Inner {
                 let b: api::EncryptLibrary = body(req)?;
                 let l = &self.libraries[id];
                 if l.enc.is_some() { return Err((400, "bad_request", "encrypted already".into())) }
-                if l.decrypted { return Err((400, "bad_request", "this folder isn't end-to-end encrypted any more".into())) }
                 if l.head != b.expect { return Err((409, "head_moved", serde_json::to_string(&head(l)).unwrap())) }
                 for c in &b.commits {
                     if !self.get(user, c, Kind::Commit).is_some_and(|x| x.starts_with(e2ee::keys::MAGIC)) { return Err((400, "bad_object", "not an encrypted commit".into())) }
@@ -616,30 +613,6 @@ impl Inner {
                 l.enc = Some(api::ENC_E2EE.into());
                 l.meta = Some(b.meta);
                 l.name = String::new();
-                ok(&head(l))
-            }
-            ("POST", ["decrypt"]) => {
-                let b: api::DecryptLibrary = body(req)?;
-                let l = &self.libraries[id];
-                if l.enc.is_none() { return ok(&head(l)) }   // plaintext already: the same answer
-                if l.head != b.expect { return Err((409, "head_moved", serde_json::to_string(&head(l)).unwrap())) }
-                let mut log = vec![];
-                for (i, c) in b.commits.iter().enumerate() {
-                    let Some(cb) = self.get(user, c, Kind::Commit).filter(|x| !x.starts_with(e2ee::keys::MAGIC)) else { return Err((400, "bad_object", "not a plaintext commit".into())) };
-                    let cm = super::object::Commit::decode(&cb).map_err(|e| (400, "bad_object", e.to_string()))?;
-                    if cm.parent.as_deref() != if i == 0 { None } else { Some(b.commits[i - 1].as_str()) } { return Err((400, "bad_object", "the copies aren't a chain".into())) }
-                    let (_, missing) = self.closure(user, c);
-                    if !missing.is_empty() { return Err((409, "missing_objects", missing.join(","))) }
-                    log.push((c.clone(), cm));
-                }
-                let l = self.libraries.get_mut(id).unwrap();
-                l.log = log.into_iter().enumerate().map(|(i, (c, cm))| LogEntry { seq: l.seq + 1 + i as u64, commit: c, parent: cm.parent, time: cm.time, device_name: cm.device_name, message: cm.message }).collect();
-                l.seq += b.commits.len() as u64;
-                l.head = b.commits.last().cloned();
-                l.enc = None;
-                l.meta = None;
-                l.name = b.name;
-                l.decrypted = true;
                 ok(&head(l))
             }
             ("GET", ["keys"]) => ok(&self.keys_of(id)),
