@@ -7,7 +7,7 @@ use crate::l10n::tr;
 use crate::ui::ToastKind;
 use gpui::*;
 use std::path::PathBuf;
-use crate::local_files::{Incoming, Landing, arrived, bring_forward, is_link, is_markdown_path, next_arrival, nudge, open_behind, pick};
+use crate::local_files::{Incoming, Landing, arrived, bring_forward, is_link, is_markdown_path, next_arrival, open_behind, pick};
 
 impl Workspace {
     /// 打开文件…: pick Markdown files and open them in place, each in a tab.
@@ -243,9 +243,9 @@ impl Incoming {
                         // Files and links wait for the folders to be listed: what they name may be in one,
                         // and the tabs the window had come back first (`open_start`), the files' beside them.
                         if w.starting() { cold.set(true); return }
-                        // `quiet open` without --focus: shown where the window is, the keyboard left
-                        // where it is (the user may be typing in another app); the Dock or taskbar says so.
-                        if behind { nudge(window) } else { bring_forward(window, cx) }
+                        // `quiet open` without --focus: shown where the user can see it, the keyboard left
+                        // where it is (they may be typing in another app; `show_aside`).
+                        if behind { if !crate::devtools::scripted() { crate::show_aside::present(window, crate::show_aside::On::from_pref(&crate::prefs::prefs().agent_open_on), cx) } } else { bring_forward(window, cx) }
                         let paths = std::mem::take(&mut self.0.borrow_mut().0);
                         // Quiet already running: each file a window of its own (browser-like, the user's
                         // call, 2026-12-15); the window just started for them (the app launched, or its

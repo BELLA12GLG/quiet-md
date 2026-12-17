@@ -41,7 +41,7 @@ LAYERS = [
     ('桌面·画板视图', r'app/board$'),
     ('桌面·侧栏与文件夹', r'app/(sidebar\w*|folders|folder_\w+|tabs|home\w*|tree\w*|trash|gallery|masonry|docmenu|docinfo|nav_history|pin_drag|copy_path|quick_note|modes|assets_page|entries|page_keys|lock_ui|restore|history\w*|file_history|thumb_text|templates)$'),
     ('桌面·同步界面', r'app/(cloud|profile\w*|mirror_settings|feishu)$'),
-    ('桌面·存储接入', r'app/(shared_store|local_\w+|disk_\w+|transfer|import_sources|siyuan|folder_zip|html|printing|loading|guides|onboarding)$'),
+    ('桌面·存储接入', r'app/(shared_store|local_\w+|show_aside|disk_\w+|transfer|import_sources|siyuan|folder_zip|html|printing|loading|guides|onboarding)$'),
     ('桌面·移动与网页', r'app/(phone\w*|ios_\w+|android|url_session|web\w*)$'),
     ('桌面·AI 面板', r'app/(agent_\w+)$'),
     ('桌面·其他', r'app/'),
