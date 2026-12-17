@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "npm run dev -w @quiet/web",
     "build": "npm run build -w @quiet/web",
-    "typecheck": "tsc -b",
+    "typecheck": "node tools/layers.mjs && tsc -b",
+    "layers": "node tools/layers.mjs",
     "test": "npm test --workspaces --if-present"
   },
   "devDependencies": {
