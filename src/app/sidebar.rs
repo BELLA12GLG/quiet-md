@@ -8,7 +8,7 @@ use crate::design::{Button, ButtonSize, MenuItem, MenuLabel, MenuSeparator, Popo
 use crate::design::Pointer;
 use crate::ui::{TipExt, TitleBarExt, icon, ui_text};
 use gpui::{prelude::FluentBuilder, *};
-use crate::sidebar::{ACCOUNT_AVATAR, ACCOUNT_GAP, ACCOUNT_H, ACCOUNT_LABEL_H, ACCOUNT_LEFT, ACCOUNT_SLOT, BATCH_LIMIT, Check, DOC_ROW_H, GROUP_GAP, INDENT, LIBRARY_H, LIST_LIFT, ROW_DIVIDER, ROW_DIVIDERS, ROW_GAP, ROW_ICON, ROW_ITEM, ROW_ITEMS, ROW_MENU_W, ROW_R, SB_X, SECTION_H, SECTION_TOP, TOUCH_BUTTON_X, account_who, checkbox, footer_pad, footer_row, footer_slot, row_menu_height, row_sub_top, toggle_glyph};
+use crate::sidebar::{ACCOUNT_AVATAR, ACCOUNT_GAP, ACCOUNT_H, ACCOUNT_LABEL_H, ACCOUNT_LEFT, ACCOUNT_SLOT, BATCH_LIMIT, Check, DOC_ROW_H, GROUP_GAP, INDENT, LIBRARY_H, LIST_LIFT, ROW_DIVIDER, ROW_DIVIDERS, ROW_GAP, ROW_ICON, ROW_ITEM, ROW_ITEMS, ROW_MENU_W, ROW_R, SB_X, SECTION_H, SECTION_TOP, TOUCH_BUTTON_X, account_who, checkbox, footer_pad, footer_row, footer_slot, row_menu_height, toggle_glyph};
 #[cfg(target_family = "wasm")]
 use crate::sidebar::SNAP_FOOT;
 
@@ -972,6 +972,7 @@ impl Workspace {
             .child(divider())
             .child(
                 item("rm-download", "export", crate::l10n::text("下载"))
+                    .child(crate::design::record_row("rm-download"))
                     .submenu(true)
                     .open(m.sub)
                     .on_hover(set_sub(true))
@@ -993,20 +994,12 @@ impl Workspace {
                     .on_hover(set_sub(false))
                     .on_click(cx.listener(move |w, _, _, cx| w.ask_delete(&del, cx))),
             );
-        // + 锁定 / 解锁, always there
-        let extra = usize::from(child) + usize::from(convertible) + 1;
-        let menu_h = row_menu_height(ROW_ITEMS + extra, ROW_DIVIDERS);
         // From the "…" button: where `design::hang` put it (under the button, or above when there's no
         // room below). From a right-click: at the pointer.
         let (origin, corner) = (m.pos, m.corner);
-        // capped to the room there (`room`), scrolled under the shared scrollbar: the submenu levels
-        // with 下载 where it is now
+        // capped to the room there (`room`), scrolled under the shared scrollbar
         let room = crate::design::room(origin, corner);
         let scrolled = window.use_keyed_state("row-menu-scroll", cx, |_, _| ScrollHandle::new()).read(cx).clone();
-        let menu_top = match corner {
-            Anchor::BottomLeft | Anchor::BottomRight => f32::from(origin.y) - menu_h.min(room),
-            _ => f32::from(origin.y),
-        } + f32::from(scrolled.offset().y);
         let mut out = vec![
             deferred(anchored().anchor(corner).position(origin).snap_to_window_with_margin(crate::design::menu::margin()).child(menu.fit(room).scroll(&scrolled)))
                 .with_priority(2)
@@ -1015,19 +1008,12 @@ impl Workspace {
         if m.sub {
             let record = self.row_sub_bounds.clone();
             record.set(None);
-            // Level the submenu's first item with 下载: only 新建子文档 comes before it
-            // (转换为 Markdown is after it).
-            // 在文件夹内置顶 (#735) comes before it too; `SUB_RISE` above 下载's row (its menu's rows start `PAD` in)
-            let top = row_sub_top(menu_top + (usize::from(child) + usize::from(in_folder)) as f32 * ROW_ITEM) + crate::design::menu::PAD - crate::design::menu::SUB_RISE;
-            let menu_w = ROW_MENU_W;
-            let left = match corner {
-                Anchor::TopRight | Anchor::BottomRight => origin.x - px(menu_w),
-                _ => origin.x,
-            };
-            out.push(
+            // beside 下载 where it was last painted (`design::beside_row`), on its right unless there's no room;
+            // 下载 can't open it before it is painted
+            let row = crate::design::painted_row("rm-download");
+            if let Some(row) = row { out.push(
                 deferred(
-                    // on the right, off 下载's edge (`SUB_GAP`); on its left when the right has no room
-                    crate::design::beside(Bounds::new(point(left, px(top)), size(px(menu_w), px(0.))), crate::design::menu::SUB_GAP, false).child(
+                    crate::design::beside_row(row, false).child(
                         Popover::new("rm-download-menu")
                             .menu()
                             .submenu()
@@ -1040,7 +1026,7 @@ impl Workspace {
                 )
                 .with_priority(2)
                 .into_any_element(),
-            );
+            ); }
         } else {
             self.row_sub_bounds.set(None);
         }

@@ -26,11 +26,6 @@ const MENU_W: f32 = crate::design::menu_w::MD;
 /// The menu's padding (`design::menu`): a submenu's first item sits this far below its top.
 const PAD: f32 = menu::PAD;
 
-thread_local! {
-    /// Where the rows with a submenu were last painted, so the submenu levels with its row wherever
-    /// the row is: no counting rows and dividers above it, and right after the menu scrolls.
-    static ROWS: std::cell::RefCell<std::collections::HashMap<&'static str, Bounds<Pixels>>> = Default::default();
-}
 
 /// What a page's 「…」 holds, by what the page is: each kind its own list, nothing in it that the
 /// page can't do. How the page is seen comes first (页宽, then the 阅读模式, 显示引用列表 and
@@ -88,11 +83,6 @@ fn tidy(list: Vec<Item>) -> Vec<Item> {
     for i in list { if i != Item::Rule || out.last().is_some_and(|l| *l != Item::Rule) { out.push(i) } }
     while out.last() == Some(&Item::Rule) { out.pop(); }
     out
-}
-
-/// Records where the row `key` is painted (a submenu's row).
-fn record_row(key: &'static str) -> impl IntoElement {
-    canvas(move |b, _, _| ROWS.with(|m| { m.borrow_mut().insert(key, b); }), |_, _, _, _| {}).absolute().inset_0()
 }
 
 /// A row; one whose submenu is open stays lit (`open`).
@@ -365,7 +355,7 @@ impl Workspace {
             // a row that opens a submenu: lit while it is open, levelled with by its submenu (`record_row`)
             let opener = |key: &'static str, glyph: &'static str, label: &'static str, s: DocSub| {
                 let open = sub == Some(s);
-                menu_item(key, glyph, label, true, open).child(record_row(key)).opens(open_sub(s)).on_hover(hover_sub(Some(s))).into_any_element()
+                menu_item(key, glyph, label, true, open).child(crate::design::record_row(key)).opens(open_sub(s)).on_hover(hover_sub(Some(s))).into_any_element()
             };
             let k = crate::shortcuts::hint;
             match item {
@@ -541,11 +531,8 @@ impl Workspace {
         let lists = sub_items(page);
         // a submenu beside its row as last painted (shadcn's `DropdownMenuSubContent`): off the row's
         // edge, its top `SUB_RISE` above the row's
-        let beside_row = |key: &'static str, el: AnyElement| ROWS.with(|m| m.borrow().get(key).copied()).map(|row| {
-            use crate::design::menu::{SUB_GAP, SUB_RISE};
-            let span = Bounds::new(point(row.left() - px(PAD), row.top() - px(SUB_RISE)), size(row.size.width + px(2. * PAD), px(0.)));
-            deferred(crate::design::beside(span, SUB_GAP, true).child(el)).with_priority(2).into_any_element()
-        });
+        let beside_row = |key: &'static str, el: AnyElement| crate::design::painted_row(key)
+            .map(|row| deferred(crate::design::beside_row(row, true).child(el)).with_priority(2).into_any_element());
         let view = || sub_menu("dm-view-menu", lists.view.clone(), DocSub::View, None, crate::design::menu_w::LG);
         let subs: Vec<(&'static str, AnyElement)> = match sub {
             Some(DocSub::View) => vec![("dm-view", view())],

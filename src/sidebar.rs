@@ -13,19 +13,12 @@ pub(crate) const ROW_ITEM: f32 = crate::design::menu::ROW_H;
 pub(crate) const ROW_DIVIDER: f32 = crate::design::menu::SEP_H;
 pub(crate) const ROW_ITEMS: usize = 11;
 pub(crate) const ROW_DIVIDERS: usize = 2;
-const DOWNLOAD_INDEX: usize = 7;
-const DIVIDERS_BEFORE_DOWNLOAD: usize = 1;
 
 pub(crate) const fn row_menu_height(items: usize, dividers: usize) -> f32 {
     crate::design::menu::PAD * 2. + items as f32 * ROW_ITEM + dividers as f32 * ROW_DIVIDER
 }
 
-pub(crate) const fn row_sub_top(menu_top: f32) -> f32 {
-    menu_top + DOWNLOAD_INDEX as f32 * ROW_ITEM + DIVIDERS_BEFORE_DOWNLOAD as f32 * ROW_DIVIDER
-}
-
 const _: () = assert!(row_menu_height(ROW_ITEMS, ROW_DIVIDERS) == 377.);
- const _: () = assert!(row_sub_top(0.) == 232.5);
 
 /// Sidebar geometry (measured from the window edge), shared by the
 /// document sidebar and 设置's: selection pills start 14pt in, every row is
