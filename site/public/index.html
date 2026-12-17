@@ -168,6 +168,8 @@
   :lang(zh-Hant) { --font: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Segoe UI", Helvetica, Arial, sans-serif; }
   :lang(ja) { --font: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", "Segoe UI", Helvetica, Arial, sans-serif; }
   :lang(en) h1 { letter-spacing: -.035em; }
+  /* Japanese breaks only at its punctuation in the hero: 「超高 / 速な」 split a word on phones. */
+  :lang(ja) h1, :lang(ja) .tagline { word-break: keep-all; overflow-wrap: anywhere; }
 
   /* White type over the dithered sky. */
   .brand, h1 { color: #fff; }
