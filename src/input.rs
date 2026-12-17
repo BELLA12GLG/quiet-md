@@ -14,7 +14,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 actions!(
     field,
-    [Backspace, DeleteToHome, Delete, Left, Right, SelectLeft, SelectRight, WordLeft, WordRight, SelectWordLeft, SelectWordRight, Home, End, SelectAll, Copy, Cut, Paste, Submit, ShiftSubmit, Cancel, Up, Down, Undo, Redo, Tab, ShiftTab]
+    [Backspace, DeleteToHome, Delete, DeleteWordBack, DeleteWordForward, Left, Right, SelectLeft, SelectRight, WordLeft, WordRight, SelectWordLeft, SelectWordRight, Home, End, SelectAll, Copy, Cut, Paste, Submit, ShiftSubmit, Cancel, Up, Down, Undo, Redo, Tab, ShiftTab]
 );
 
 /// `r` inside `s` on character boundaries: an input method's offsets can be stale (#505), and a
@@ -30,6 +30,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("backspace", Backspace, c),
         KeyBinding::new("cmd-backspace", DeleteToHome, c),
         KeyBinding::new("delete", Delete, c),
+        // ⌥⌫ / ⌥⌦ a word, as any macOS field (#802); Ctrl on Windows and Linux (`shortcuts::pc_binding`)
+        KeyBinding::new("alt-backspace", DeleteWordBack, c),
+        KeyBinding::new("alt-delete", DeleteWordForward, c),
         KeyBinding::new("left", Left, c),
         KeyBinding::new("right", Right, c),
         KeyBinding::new("shift-left", SelectLeft, c),
@@ -410,6 +413,18 @@ impl TextField {
         }
         self.replace(self.sel.clone(), "", cx);
     }
+
+    /// ⌥⌫ / ⌥⌦: the word before or after the caret (a selection, if any); a password field's
+    /// dots are one word, as macOS's secure fields.
+    fn delete_word(&mut self, forward: bool, cx: &mut Context<Self>) {
+        if self.sel.is_empty() {
+            let to = word_end(&self.text, self.cursor(), forward, self.masked);
+            self.select_to(to, cx);
+        }
+        self.replace(self.sel.clone(), "", cx);
+    }
+    fn delete_word_back(&mut self, _: &DeleteWordBack, _: &mut Window, cx: &mut Context<Self>) { self.delete_word(false, cx) }
+    fn delete_word_forward(&mut self, _: &DeleteWordForward, _: &mut Window, cx: &mut Context<Self>) { self.delete_word(true, cx) }
 
     fn line_rtl(&self) -> bool {
         !self.masked && line_rtl_at(&self.text, self.cursor())
@@ -867,6 +882,8 @@ impl Render for TextField {
             .on_action(cx.listener(Self::backspace))
             .on_action(cx.listener(Self::delete_to_home))
             .on_action(cx.listener(Self::delete))
+            .on_action(cx.listener(Self::delete_word_back))
+            .on_action(cx.listener(Self::delete_word_forward))
             .on_action(cx.listener(Self::left))
             .on_action(cx.listener(Self::right))
             .on_action(cx.listener(Self::select_left))
@@ -939,6 +956,12 @@ fn line_rtl_at(text: &str, offset: usize) -> bool {
     crate::editor::bidi::rtl_line(text[start..].split('\n').next().unwrap_or(""))
 }
 
+/// Where ⌥⌫ (back) or ⌥⌦ (forward) from `cursor` deletes to.
+fn word_end(text: &str, cursor: usize, forward: bool, masked: bool) -> usize {
+    if masked { return if forward { text.len() } else { 0 } }
+    move_h_offset(text, &(cursor..cursor), cursor, forward, true, true)
+}
+
 fn move_h_offset(text: &str, sel: &Range<usize>, cursor: usize, forward: bool, word: bool, extend: bool) -> usize {
     if !extend && !sel.is_empty() {
         return if forward { sel.end } else { sel.start };
@@ -955,6 +978,18 @@ fn move_h_offset(text: &str, sel: &Range<usize>, cursor: usize, forward: bool, w
 mod tests {
     // (`test` here is GPUI's, through the glob)
     use super::*;
+
+    /// ⌥⌫ in a rename field takes the word before the caret (#802), ⌥⌦ the one after; a password
+    /// field's dots go whole.
+    #[core::prelude::v1::test]
+    fn option_delete_takes_a_word() {
+        let t = "Weekly notes draft";
+        assert_eq!(&t[word_end(t, t.len(), false, false)..], "draft");
+        assert_eq!(&t[..word_end(t, 0, true, false)], "Weekly");
+        assert_eq!(word_end(t, 12, false, true), 0);
+        assert_eq!(word_end(t, 12, true, true), t.len());
+        assert_eq!(word_end("", 0, false, false), 0);
+    }
 
     fn at(text: &str) -> Snapshot { Snapshot { text: text.into(), sel: text.len()..text.len(), reversed: false } }
 
