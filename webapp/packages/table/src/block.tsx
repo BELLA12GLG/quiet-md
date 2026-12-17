@@ -2,13 +2,14 @@
 // file it names, read through the page's backend (`Backend.table`), drawn inline; 全屏 opens the same
 // file over the page (the desktop's pane), sharing one session so both show every edit.
 import * as React from "react";
-import type { BlockSlotProps } from "@quiet/editor";
 import { Dialog, DialogContent, DialogTitle } from "@quiet/ui";
 import { t } from "@quiet/ui/i18n";
 import { loadTables } from "./engine";
 import { TableFile } from "./store";
 import type { TableCall } from "./types";
 import { TableView } from "./view";
+import type { RenderBlock } from "@quiet/core";
+import type { Backend } from "@quiet/backend";
 
 /** The page's backend as the table's file calls. */
 export function callOf(backend: { table(call: string, args: unknown): Promise<unknown> }): TableCall {
@@ -29,7 +30,12 @@ export function useTableFile(call: TableCall | null, path: string, doc?: string,
   return file;
 }
 
-export function DataTableBlock({ block, editor }: BlockSlotProps) {
+/** What a 数据库 block needs from the editor (L2's EditorApi has both; structural, as @quiet/board's
+ *  BoardHost, so this package sits beside the editor rather than on it). */
+export interface TableHost { readonly backend: Backend | null; readonly docPath: string | null }
+export interface TableSlotProps { block: RenderBlock; editor: TableHost; selected?: boolean }
+
+export function DataTableBlock({ block, editor }: TableSlotProps) {
   const k = block.kind as { t: "dataTable"; src: string; view: string | null; table?: string | null };
   const backend = editor.backend;
   const call = React.useMemo(() => backend ? callOf(backend) : null, [backend]);

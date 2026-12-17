@@ -71,7 +71,7 @@ jobs:
 
       - name: Typecheck
         run: |
-          cd webapp && npx tsc -b
+          cd webapp && npm run typecheck
           for w in @quiet/backend-web @quiet/ui @quiet/panel @quiet/mobile; do npm run typecheck -w $w; done
 
       - name: Package tests

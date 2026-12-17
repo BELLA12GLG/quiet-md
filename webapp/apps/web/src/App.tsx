@@ -4,12 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WebBackend } from "@quiet/backend-web";
 import { toast } from "@quiet/ui";
 import { t } from "@quiet/ui/i18n";
-import { SignIn, SyncSettings, tableNow } from "./shell/lazy";
+import { later, tableNow } from "./shell/lazy";
 import { EditorSlot, FileSlot, Shell } from "./shell";
 import type { ShellStore } from "./shell/store";
 import { EnvBanner, useTestEnvironment } from "./env-banner";
 
 const SIGN_IN = "/sign-in";
+/** The sign-in page and Settings › 同步 (with its QR code), the first time either shows: the browser
+ *  backend's own (a widget beside the shell, which takes 同步 as `syncPanel`; tools/layers.mjs). */
+const SignIn = later(() => import("@quiet/backend-web/ui").then((m) => m.SignIn));
+const SyncSettings = later(() => import("@quiet/backend-web/ui").then((m) => m.SyncSettings));
 /** Opened as `/?signed-out=elsewhere`: the service ended the session (read once, as the page loads). */
 const ELSEWHERE = new URLSearchParams(location.search).get("signed-out") === "elsewhere";
 
