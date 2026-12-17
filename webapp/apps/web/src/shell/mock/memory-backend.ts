@@ -4,7 +4,7 @@
 // kept past a reload. Paths are `<root>#<id>` as the browser backend's (L6) are; what the contract
 // lacks yet (trash, versions restored, the manual order, a folder's 正文) is here as `ShellBackend`'s
 // optional calls (shell/backend.ts).
-import type { Entry, Opened, Path, Root, SearchHit, SearchOptions, SyncState, TagLine, Version } from "@quiet/backend";
+import type { Entry, Opened, Path, Picture, Root, SearchHit, SearchOptions, SyncState, TagLine, Version } from "@quiet/backend";
 import { Library, loadLibrary, type LibEntry } from "@quiet/core/library";
 import type { ShellBackend, ShellEntry, Trashed } from "../backend";
 import { t } from "@quiet/ui/i18n";
@@ -151,6 +151,7 @@ export class MemoryBackend implements ShellBackend {
   }
   async pickTag(raw: string, tag: string) { return Library.pickTag(raw, tag); }
   async setFolderPinned(path: Path, on: boolean) { const { root, id } = split(path); this.lib(root).setFolderPinned(id!, on); this.emit([root]); }
+  async pictures(folder: Path, deep: boolean): Promise<Picture[]> { const { root, id } = split(folder); return this.lib(root).pictures(id ?? null, deep); }
   async versions(path: Path): Promise<Version[]> { const { root, id } = split(path); return this.lib(root).versions(id!).map((v) => ({ id: v.name, at: v.ms, device: v.label ?? "", size: v.size })); }
   async saveVersion(path: Path): Promise<boolean> { const { root, id } = split(path); return this.lib(root).saveVersion(id!); }
   async version(path: Path, name: string): Promise<Opened> { const { root, id } = split(path); return { bytes: new TextEncoder().encode(this.lib(root).version(id!, name)), gen: 0, kind: "xml" }; }
@@ -170,6 +171,13 @@ export class MemoryBackend implements ShellBackend {
   devAccount(account: SyncState["account"]) { this.state = { ...this.state, signedIn: !!account, account }; for (const cb of this.syncs) cb(this.state); }
   /** The dev page and its scripts: a sync state to show (the marks, the hover cloud, 有改动待确认's dots). */
   devSync(part: Partial<SyncState>) { this.state = { ...this.state, ...part }; for (const cb of this.syncs) cb(this.state); }
+  /** Dev: pictures in folder `folder` (a top-level folder or a folder entry), as a sync would bring them, for 瀑布流. */
+  devPictures(folder: Path, files: { name: string; bytes: Uint8Array }[]) {
+    const { root, id } = split(folder);
+    const dir = id ? `${root}/${this.find(root, id).path}` : root;
+    for (const f of files) Library.write(`${dir}/${f.name}`, f.bytes);
+    this.emit([root]);
+  }
   async signOut() { this.devAccount(null); }
   async table(call: string): Promise<unknown> { throw new Error(`数据库 isn't in the mock backend (${call}): line L7`); }
 }

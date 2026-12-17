@@ -48,6 +48,9 @@ export interface Entry {
 }
 
 /** Where a body hit opens (fdl_core `search::hit_anchor`): the editor's `bodyHit(term, line, nth)` finds it. */
+/** A picture of a folder's 瀑布流: its path from the top-level folder, its file name, its size in pixels
+ *  (0 × 0 unread: shown square), times in seconds. */
+export interface Picture { path: string; name: string; w: number; h: number; modified: number; created: number }
 export interface HitAnchor { term: string; line: string; nth: number }
 export interface SearchOptions { case?: boolean; word?: boolean; titleOnly?: boolean }
 /** A 搜索 result. `in`: all its terms in the title, or in the text (opening at `anchor`); `hits`: the
@@ -176,6 +179,9 @@ export interface Backend {
   pickTag?(raw: string, tag: string): Promise<string>;
   /** 在文件夹内置顶 on or off (folder_page.rs: the meta's `folder_pinned`). */
   setFolderPinned?(path: Path, on: boolean): Promise<void>;
+  /** 瀑布流's pictures (masonry/scan.rs): those in `folder` (a top-level folder or a folder entry) and,
+   *  `deep`, under it, less those a page shows; in no order. */
+  pictures?(folder: Path, deep: boolean): Promise<Picture[]>;
   versions(path: Path): Promise<Version[]>;
   version(path: Path, id: string): Promise<Opened>;
 

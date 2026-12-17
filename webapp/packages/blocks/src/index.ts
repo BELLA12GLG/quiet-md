@@ -13,6 +13,8 @@ import * as misc from "./misc/index";
 import { setHighlighter } from "./code/highlight";
 
 export type * from "./host";
+// the picture viewer for any list of pictures (a folder's 瀑布流's, masonry/viewer.rs)
+export { PictureViewer, type ViewerPicture } from "./image/viewer";
 export { CommentsPanel } from "./comments/panel";
 export { CommentsAside } from "./comments/aside";
 export { CommentButton, CommentTool, commentShortcut, isCommentShortcut, commentMarkClass, commentsChanged, setActiveComment } from "./comments/index";

@@ -51,10 +51,15 @@
 /* The viewer: chrome over the dark room is near-black glass with white glyphs in either look
    (image.rs lightbox_el's literal colours: rgba(0x14,0x15,0x17,.6/.78), white at 10% / 16% / 20%). */
 /* full-window, not @quiet/ui's card: the dialog's face, padding, edge and centring undone */
-.qb-viewer { display: block; position: fixed; inset: 0; z-index: 71; max-width: none; width: auto; height: auto; translate: none; transform: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; }
+.qb-viewer { display: block; position: fixed; inset: 0; z-index: 71; max-width: none; max-height: none; width: auto; height: auto; translate: none; transform: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; }
 .qb-viewer-room { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; }
 .qb-viewer-pic { position: absolute; overflow: hidden; background: white; }
 .qb-viewer-pic img { position: absolute; max-width: none; display: block; }
+/* growing out of its card and shrinking back into it (masonry/viewer.rs OPEN, about 0.15 s), the room dimming with it */
+.qb-viewer-pic[data-moving] { transition: left .15s cubic-bezier(.2,.9,.3,1), top .15s cubic-bezier(.2,.9,.3,1), width .15s cubic-bezier(.2,.9,.3,1), height .15s cubic-bezier(.2,.9,.3,1), border-radius .15s, opacity .15s; }
+.qb-viewer-room:not([data-phase="open"]) { transition: background-color .15s; }
+/* a 瀑布流 picture's name, above it (MARGIN_TOP) */
+.qb-viewer-name { position: absolute; top: 22px; left: 80px; right: 80px; text-align: center; font-size: 13px; line-height: 20px; color: rgb(255 255 255 / .82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .2s; }
 .qb-viewer-center { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; color: rgb(255 255 255 / 60%); font-size: 13px; pointer-events: none; }
 .qb-viewer-spin { color: rgb(255 255 255 / 60%); animation-duration: 1.4s; }
 .qb-viewer-close { position: absolute; top: 20px; right: 20px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgb(255 255 255 / 10%); background: rgb(20 21 23 / 60%); color: white; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: opacity .2s; padding: 0; }

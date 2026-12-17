@@ -264,6 +264,90 @@ test("PR-007", "顶层文件夹标题拖动排序（自动排序时弹回并提�
   expect((await heads()).join() === "Work,Quiet Notes", `auto ${await heads()}`);
   expect(await p.getByText("当前按自动顺序排列").count() > 0, "no toast");
 }, { path: "/?tops=2" });
+// 瀑布流 (masonry/mod.rs): pictures put in 文档 as a sync would bring them (MemoryBackend.devPictures)
+async function withPictures(p, n = 8, sub = false) {
+  await rootPage(p);
+  await p.evaluate(async ([n, sub]) => {
+    const be = window.__shell.backend, root = (await be.roots())[0].path;
+    const doc = (await be.list(root)).find((e) => e.title === "文档");
+    const shapes = [[1600, 1000], [900, 1400], [1200, 1200], [2000, 700], [800, 1600], [1500, 1100], [1000, 1300], [1700, 900]];
+    const files = [];
+    for (let i = 0; i < n; i++) {
+      const [w, h] = shapes[i % shapes.length], c = new OffscreenCanvas(w / 4, h / 4), g = c.getContext("2d");
+      g.fillStyle = `hsl(${i * 45} 60% 55%)`; g.fillRect(0, 0, c.width, c.height);
+      files.push({ name: `照片 ${i + 1}.png`, bytes: new Uint8Array(await (await c.convertToBlob()).arrayBuffer()) });
+    }
+    be.devPictures(doc.path, files);
+    if (sub) {
+      const kids = await be.list(doc.path); const f = kids.find((e) => e.kind === "folder");
+      const c = new OffscreenCanvas(100, 100); c.getContext("2d").fillRect(0, 0, 100, 100);
+      if (f) be.devPictures(f.path, [{ name: "子图.png", bytes: new Uint8Array(await (await c.convertToBlob()).arrayBuffer()) }]);
+    }
+  }, [n, sub]);
+  await wait(p, 400);
+  await row(p, "文档").click(); await wait(p, 1200);
+}
+test("PR-042", "图片为主的文件夹默认打开成图片瀑布流：上面一行是页面，下面按列排图片，显示菜单里勾着「图片瀑布流」", async (p) => {
+  await withPictures(p);
+  expect(await p.getByTestId("masonry").count() === 1, "opens as 瀑布流 (AUTO: 8 pictures, 3 pages)");
+  expect(await p.getByTestId("masonry-card").count() === 8, "8 cards");
+  expect(await p.getByTestId("masonry-subs").locator("[data-page-item]").count() === 3, "the pages in the row above");
+  const names = await p.getByTestId("masonry-card").evaluateAll((xs) => xs.map((x) => x.dataset.name));
+  expect(names.join("|") === [...names].sort((a, b) => a.localeCompare(b, "zh", { numeric: true })).join("|"), "by name under 手动排序");
+  await p.getByTestId("folder-view").click(); await wait(p, 300);
+  expect(await p.getByTestId("view-masonry").getAttribute("aria-checked") === "true", "checked in 显示");
+  expect(await p.getByTestId("masonry-options").count() === 1, "its options under it");
+});
+test("PR-042b", "瀑布流的大小、间距滑杆改列宽和间距，恢复默认放回；宫格再切回来保持", async (p) => {
+  await withPictures(p);
+  const cols = async () => Number(await p.getByTestId("masonry").getAttribute("data-cols"));
+  const before = await cols();
+  await p.getByTestId("folder-view").click(); await wait(p, 300);
+  const thumb = p.getByTestId("masonry-size").locator("[data-slot=slider-thumb]");
+  await thumb.focus(); for (let i = 0; i < 40; i++) await p.keyboard.press("ArrowRight"); await wait(p, 300);
+  expect(await cols() < before, `bigger cards, fewer columns (${before} → ${await cols()})`);
+  expect(await p.getByTestId("masonry-size-value").innerText() !== "240", "the size beside it");
+  const gap = p.getByTestId("masonry-gap").locator("[data-slot=slider-thumb]");
+  await gap.focus(); for (let i = 0; i < 70; i++) await p.keyboard.press("ArrowLeft"); await wait(p, 300);
+  expect(await p.getByTestId("masonry-gap-value").innerText() === "0", "no gap at the left end");
+  await p.getByTestId("masonry-reset").click(); await wait(p, 300);
+  expect(await cols() === before && await p.getByTestId("masonry-gap-value").innerText() === "8", "back to the defaults");
+  await p.getByTestId("view-card").click(); await wait(p, 600);
+  expect(await p.getByTestId("masonry").count() === 0 && await p.getByTestId("folder-grid").count() === 1, "宫格 picked stays");
+});
+test("PR-042c", "「显示子文件夹里的图片」把子文件夹里的图片也排进来", async (p) => {
+  await rootPage(p);
+  await p.evaluate(async () => {
+    const be = window.__shell.backend, root = (await be.roots())[0].path;
+    const doc = (await be.list(root)).find((e) => e.title === "文档");
+    await be.create(doc.path, "相册", "folder");
+  });
+  await withPictures(p, 6, true);
+  const n = await p.getByTestId("masonry-card").count();
+  await p.getByTestId("folder-view").click(); await wait(p, 300);
+  await p.getByTestId("masonry-deep").click(); await wait(p, 900);
+  expect(await p.getByTestId("masonry-card").count() === n + 1, `${n} → ${await p.getByTestId("masonry-card").count()}`);
+  expect(await p.getByTestId("masonry-deep").getAttribute("aria-checked") === "true");
+});
+test("PR-042d", "点图片打开查看器：从卡片放大、顶上是文件名、← → 换张、Esc 关", async (p) => {
+  await withPictures(p);
+  await p.getByTestId("masonry-card").nth(2).click(); await wait(p, 700);
+  expect(await p.locator(".qb-viewer-name").innerText() === "照片 3.png", await p.locator(".qb-viewer-name").innerText());
+  expect((await p.locator(".qb-viewer-label").first().innerText()).trim() === "3/8");
+  await p.keyboard.press("ArrowRight"); await wait(p, 500);
+  expect(await p.locator(".qb-viewer-name").innerText() === "照片 4.png", "→ the next");
+  // the room covers the whole window (DialogContent's max height undone)
+  const r = await p.locator(".qb-viewer").boundingBox(); const vh = await p.evaluate(() => innerHeight);
+  expect(Math.round(r.y + r.height) === vh, `${r.y + r.height} / ${vh}`);
+  await p.keyboard.press("Escape"); await wait(p, 500);
+  expect(await p.locator(".qb-viewer").count() === 0, "Esc closes");
+});
+test("PR-042e", "手机上没有图片瀑布流：图片为主的文件夹也显示宫格", async (p) => {
+  await withPictures(p);
+  expect(await p.getByTestId("masonry").count() === 0, "no 瀑布流 on a phone");
+  await p.getByTestId("folder-view").click(); await wait(p, 300);
+  expect(await p.getByTestId("view-masonry").count() === 0, "not in 显示");
+}, { phone: true });
 test("PR-063", "搜索范围：两个顶层文件夹时底栏切「全部文件夹 / 当前文件夹」，只搜当前的", async (p) => {
   // search.rs search_scopes (#744): Quiet Notes (中文指南) in front, Work (the English guides) the other
   await p.getByTestId("root-heading").nth(1).waitFor({ timeout: 30000 }); await wait(p, 600);
