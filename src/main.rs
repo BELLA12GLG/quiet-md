@@ -291,7 +291,7 @@ fn start(existed: bool, scripted: bool, background: bool, opening: impl FnOnce()
     // The top-level folder in front brings its own look (W21).
     settings::top_switched(cx);
     // The web build has no global shortcut to register; a scripted run takes ⌘⇧N but registers none.
-    if !cfg!(target_family = "wasm") { quick_note::install(cx, !scripted); }
+    if !cfg!(target_family = "wasm") { app::quick_note::install(cx, !scripted); }
     app::set_menus(cx);
     update::init(cx);
     cloud::init(cx);
@@ -315,7 +315,7 @@ fn start(existed: bool, scripted: bool, background: bool, opening: impl FnOnce()
         let _ = ws.update(cx, |w, _, cx| { w.confirm = Some(local_folders::library_failed(at, &err)); cx.notify(); });
     }
     incoming.deliver(cx);
-    local_folders::follow_folder_list(cx);
+    app::local_folders::follow_folder_list(cx);
     // In an agent's panel: what the page asks for and what the host is told (agent_panel.rs).
     #[cfg(target_family = "wasm")]
     if agent_panel::embedded() { agent_panel::start(cx); }

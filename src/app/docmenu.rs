@@ -336,7 +336,7 @@ impl Workspace {
                     .on_click(cx.listener(move |w, _, window, cx| {
                         w.close_doc_menu(cx);
                         let (id, opener, main) = (window_id.clone(), w.opener(window), w.frame == crate::quick_note::Frame::Main);
-                        cx.defer(move |cx| if main { crate::quick_note::open_document(Some(id), opener, cx) } else { crate::quick_note::show_document(id, None, cx) });
+                        cx.defer(move |cx| if main { crate::app::quick_note::open_document(Some(id), opener, cx) } else { crate::app::quick_note::show_document(id, None, cx) });
                     })).into_any_element(),
                 Item::Copy => menu_item("dm-copy", "copy", crate::l10n::text("创建副本"), false, false)
                     .on_hover(hover_sub(stay))

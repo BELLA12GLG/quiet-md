@@ -107,7 +107,7 @@ fn openable(url: &str) -> bool {
 /// another app's link (`external_link::follow`, which asks first where it should). False when it
 /// does not open.
 pub(crate) fn follow(cx: &mut App, url: &str) -> bool {
-    if crate::external_link::local_path(url).is_some() || crate::external_link::app_scheme(url).is_some() { crate::external_link::follow(cx, url) }
+    if crate::external_link::local_path(url).is_some() || crate::external_link::app_scheme(url).is_some() { crate::app::external_link::follow(cx, url) }
     else { open(cx, &normalize(url)) }
 }
 

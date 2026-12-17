@@ -18,6 +18,19 @@ use std::rc::Rc;
 use std::time::Duration;
 use web_time::Instant;
 // The window's sides of the features (their `impl Workspace`), one file each beside the feature's own.
+pub(crate) mod spelling;
+pub(crate) mod editor;
+pub(crate) mod profile_ui;
+#[cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))]
+pub(crate) mod mirror_settings;
+pub(crate) mod shortcuts;
+pub(crate) mod releases;
+pub(crate) mod quick_note;
+pub(crate) mod external_link;
+pub(crate) mod local_folders;
+pub(crate) mod local_files;
+pub(crate) mod transfer;
+pub(crate) mod tabs;
 pub(crate) mod templates;
 pub(crate) mod search;
 pub(crate) mod folder_page;

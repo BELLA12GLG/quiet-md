@@ -16,3 +16,6 @@ f02726860142d34dba723f9602dd037db5311c18
 
 # refactor(core): layering, batch 1 — the foundations and the entities stop pointing up
 fb6d1c13bd3c6c4e79b32fcf80c574272d9f25c7
+
+# refactor(app): the window's side of 19 more features moves to src/app/<feature>.rs (batch 3)
+ee63219050f55d3c0a424ceed622afc0fb99aaae
