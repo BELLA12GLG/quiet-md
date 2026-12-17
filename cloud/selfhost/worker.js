@@ -8,7 +8,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 
 // ../shared/protocol.json
 var protocol_default = {
-  protocol: 3,
+  protocol: 4,
   object_version: 1,
   format: 6,
   chunk_threshold: 33554432,
@@ -3209,6 +3209,10 @@ CREATE TABLE allowlist (
   {
     "name": "0007_e2ee.sql",
     "sql": "-- End-to-end encrypted libraries (docs/design/cloud-e2ee.md \xA77). The service keeps these for the\n-- devices and reads none of them: records and boxes are signed or sealed by the devices.\n\n-- The account's device list: signed, hash-chained records (\xA75.3), appended at the end only.\nCREATE TABLE IF NOT EXISTS key_log (\n  user_id TEXT NOT NULL,\n  seq INTEGER NOT NULL,\n  body TEXT NOT NULL,              -- the record as the device wrote it (JSON, base64 inside)\n  created_at INTEGER NOT NULL,\n  PRIMARY KEY (user_id, seq)\n);\n\n-- The account root key, sealed to each recipient (a device, the recovery key, the password) per epoch.\nCREATE TABLE IF NOT EXISTS key_boxes (\n  user_id TEXT NOT NULL,\n  epoch INTEGER NOT NULL,\n  recipient TEXT NOT NULL,         -- the recipient's X-Wing key fingerprint\n  box TEXT NOT NULL,\n  created_at INTEGER NOT NULL,\n  PRIMARY KEY (user_id, epoch, recipient)\n);\n\n-- Each encrypted library's key per epoch, wrapped under the account root key.\nCREATE TABLE IF NOT EXISTS library_keys (\n  library_id TEXT NOT NULL,\n  epoch INTEGER NOT NULL,\n  box TEXT NOT NULL,\n  created_at INTEGER NOT NULL,\n  PRIMARY KEY (library_id, epoch)\n);\n\n-- An encrypted library's name and counts, sealed (its `name` is empty); when its plaintext was let go of.\nALTER TABLE libraries ADD COLUMN meta TEXT;\nALTER TABLE libraries ADD COLUMN plaintext_purged_at INTEGER;\n"
+  },
+  {
+    "name": "0008_decrypted.sql",
+    "sql": "-- End-to-end encryption removed (docs/design/cloud-e2ee-removal.md): when an encrypted library was made\n-- plaintext. Such a library is only for apps that know (protocol 4), and is never encrypted again.\nALTER TABLE libraries ADD COLUMN decrypted_at INTEGER;\n"
   }
 ];
 
@@ -4409,6 +4413,24 @@ var Account = class extends DurableObject3 {
     }
   }
   /**
+   * `verify` of each of `commits` in turn, each the next's parent, the first `expect`, in one call: an
+   * encrypted library's history copied in the clear (cloud-e2ee-removal.md). Each commit's changes,
+   * size and files come back for the log and the index of versions.
+   */
+  async verifyChain(commits, expect, user) {
+    if (user) this.remember(user);
+    const checked = [];
+    let prev = expect;
+    for (const c of commits) {
+      const v = await this.verify(c, prev, user);
+      if (!v.ok) return v;
+      if (v.sealed) return { ok: false, code: "bad_object", message: "a plaintext library's commits are plaintext" };
+      checked.push(v);
+      prev = c;
+    }
+    return { ok: true, checked };
+  }
+  /**
    * `verify` of each of `commits` in turn, each the next's parent, the first's `expect` (an encrypted
    * library's copied history, cloud-e2ee.md §8), in one call: one call a commit took about 90 ms
    * between the two Durable Objects, so a library of 700 commits went past the app's 60 s.
@@ -5428,6 +5450,65 @@ var Library = class extends DurableObject4 {
     }
     return { ok: true, head: moved2, dropped: old.length };
   }
+  /**
+   * An encrypted library swapped for its plaintext copy (cloud-e2ee-removal.md): `commits` (oldest
+   * first, the new head last) each complete over the one before, the head still `expect`. The copies
+   * take the log's place with their times, devices and messages, and the index of versions is made
+   * from them, so the history reads as it did. Plaintext already: the same answer, nothing changed.
+   */
+  async decrypt(lib, user, expect, commits, device, times = []) {
+    if (this.gone) return { ok: false, code: "not_found", message: "no such library" };
+    await this.ready(lib);
+    if (!this.owns(user)) return { ok: false, code: "bad_object", message: "not this account's library" };
+    if (this.get("decrypted") === 1) return { ok: true, head: this.head(), dropped: 0 };
+    const head = this.head();
+    if (head.commit !== expect) return { ok: false, code: "head_moved", message: "another device synced first", head };
+    const account2 = this.env.ACCOUNT.get(this.env.ACCOUNT.idFromName(user));
+    const v = await account2.verifyChain(commits, null, user);
+    if (!v.ok) return { ok: false, code: v.code, message: v.message, missing: v.missing };
+    const now2 = this.head();
+    if (now2.commit !== expect) return { ok: false, code: "head_moved", message: "another device synced first", head: now2 };
+    const old = this.sql.exec("SELECT seq FROM log").toArray().map((r) => r.seq);
+    const t = Date.now();
+    const at = /* @__PURE__ */ __name((i) => {
+      const x = times[i];
+      return Number.isFinite(x) && x > 0 && x <= t ? x : t;
+    }, "at");
+    this.sql.exec("DELETE FROM file_versions");
+    let seq = now2.seq, bytes = 0, files2 = 0;
+    v.checked.forEach((c, i) => {
+      bytes = Math.max(0, bytes + c.bytes);
+      files2 = Math.max(0, files2 + c.files);
+      seq++;
+      this.sql.exec(
+        "INSERT INTO log (seq, commit_sha, parent, time, device_name, message, device, at, bytes, files) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        seq,
+        commits[i],
+        c.parent,
+        c.time,
+        c.device_name,
+        c.message,
+        device,
+        at(i),
+        bytes,
+        files2
+      );
+      record(this.sql, seq, commits[i], c.time, c.device_name, c.changes);
+    });
+    for (let i = 0; i < old.length; i += 90) {
+      const part = old.slice(i, i + 90);
+      this.sql.exec(`DELETE FROM log WHERE seq IN (${part.map(() => "?").join(",")})`, ...part);
+    }
+    this.set("enc", "none");
+    this.set("decrypted", 1);
+    const moved2 = { commit: commits.length ? commits[commits.length - 1] : null, seq };
+    const msg = JSON.stringify({ type: "head", ...moved2 });
+    for (const ws of this.ctx.getWebSockets()) try {
+      ws.send(msg);
+    } catch {
+    }
+    return { ok: true, head: moved2, dropped: old.length };
+  }
   /** Sends `moved` to devices that take it with its changes ([`Fed`]); the plain head when that can't be. */
   async feed(to, account2, user, moved2, from, plain) {
     let out = plain;
@@ -5840,6 +5921,7 @@ async function inLibrary(req, env, ctx, who, id, rest, url, protocol, seals) {
   if (!row) fail("not_found", "no such library");
   const sealed = row.enc === "x1";
   if (sealed && !seals && !(req.method === "GET" && rest.length === 0)) fail("upgrade_required", "update Quiet to keep syncing this folder");
+  if (row.decrypted_at && protocol < 4 && !(req.method === "GET" && rest.length === 0)) fail("upgrade_required", "update Quiet to keep syncing this folder");
   const lib = env.LIBRARY.get(env.LIBRARY.idFromName(id));
   const m = req.method, r = rest.join("/");
   if (m === "GET" && r === "") return json(library(row));
@@ -5851,7 +5933,28 @@ async function inLibrary(req, env, ctx, who, id, rest, url, protocol, seals) {
   }
   if (m === "GET" && r === "keys") return json(await libraryKeys(env, id));
   if (m === "PUT" && r === "keys") return json(await putLibraryKeys(env, id, checkLibraryKeys((await body(req))?.keys)));
+  if (m === "POST" && r === "decrypt") {
+    if (!sealed) {
+      if (row.decrypted_at) return json(await lib.head());
+      fail("bad_request", "this library isn't end-to-end encrypted");
+    }
+    if (protocol < 4) fail("upgrade_required", "update Quiet to keep syncing this folder");
+    const b = await body(req);
+    const commits = Array.isArray(b.commits) ? b.commits : [];
+    if (!(b.expect === null || isSha(b.expect)) || !commits.length && b.expect !== null || commits.length > 5e3 || !commits.every(isSha)) fail("bad_request", "expect and commits");
+    const times = Array.isArray(b.times) && b.times.length === commits.length && b.times.every((x) => Number.isSafeInteger(x)) ? b.times : [];
+    const name = typeof b.name === "string" ? b.name.trim().slice(0, 255) : "";
+    if (!name) fail("bad_request", "name");
+    const res = await lib.decrypt(id, who.user, b.expect, commits, who.device, times);
+    if (!res.ok) fail(res.code, res.message, { ...res.missing ? { missing: res.missing } : {}, ...res.code === "head_moved" && res.head ? { head: res.head } : {} });
+    const ok = res;
+    await env.DB.prepare("UPDATE libraries SET enc = 'none', meta = NULL, name = ?, head = ?, seq = ?, decrypted_at = ?, updated_at = ? WHERE id = ?").bind(name, ok.head.commit, ok.head.seq, now(), now(), id).run();
+    await env.DB.prepare("DELETE FROM library_keys WHERE library_id = ?").bind(id).run();
+    await account2.scheduleGc(who.user, 0, true, true);
+    return json(ok.head);
+  }
   if (m === "POST" && r === "encrypt") {
+    if (row.decrypted_at) fail("bad_request", "this folder isn't end-to-end encrypted any more");
     if (!e2ee(env) || !seals) fail("upgrade_required", "end-to-end encryption isn't available here");
     if (sealed) fail("bad_request", "this library is encrypted already");
     const b = await body(req);
@@ -5949,8 +6052,8 @@ async function index(env, lib, m) {
 __name(index, "index");
 var e2ee = /* @__PURE__ */ __name((env) => e2eeMode(env) !== "off", "e2ee");
 async function migratingRoom(env, user) {
-  const r = await env.DB.prepare(`SELECT COALESCE(SUM(l.bytes), 0) AS bytes, COALESCE(SUM(l.files), 0) AS files FROM libraries l WHERE l.user_id = ? AND l.deleted_at IS NULL AND l.enc = 'none'
-      AND EXISTS (SELECT 1 FROM library_keys k WHERE k.library_id = l.id AND k.created_at > ?)`).bind(user, now() - 7 * DAY_MS).first();
+  const r = await env.DB.prepare(`SELECT COALESCE(SUM(l.bytes), 0) AS bytes, COALESCE(SUM(l.files), 0) AS files FROM libraries l WHERE l.user_id = ? AND l.deleted_at IS NULL AND (l.enc = 'x1' OR (l.enc = 'none'
+      AND EXISTS (SELECT 1 FROM library_keys k WHERE k.library_id = l.id AND k.created_at > ?)))`).bind(user, now() - 7 * DAY_MS).first();
   return r ? Math.ceil(r.bytes * 1.1) + r.files * 32 * 1024 : 0;
 }
 __name(migratingRoom, "migratingRoom");

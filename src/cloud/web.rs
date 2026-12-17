@@ -67,8 +67,6 @@ struct Page {
     loading: bool,
     /// A first download under way (`fetching` seen); `loading`: shown with the layer.
     waiting_fetch: bool,
-    /// This browser and the account's encrypted folders (the worker's `Unlock`; None: not known yet).
-    unlock: Option<Unlock>,
     /// 用恢复码找回 sent to the worker and not answered yet; what the last one said, if it failed.
     recovering: bool,
     recover_error: Option<String>,
@@ -348,7 +346,6 @@ fn handle(msg: &JsValue) {
             if let (Some(id), Some(s)) = (get(msg, "id").as_string(), json::<SyncState>(&get(msg, "state"))) { p.states.insert(id, s); p.status_changed = true; }
         }),
         // Let in to the account's encrypted folders, or waiting for 允许 (off, or not known: None).
-        "e2ee" => PAGE.with(|p| { let mut p = p.borrow_mut(); let u = json::<Unlock>(&get(msg, "unlock")); if p.unlock != u { p.unlock = u; p.status_changed = true; } }),
         "recovered" => PAGE.with(|p| { let mut p = p.borrow_mut(); p.recovering = false; p.recover_error = get(msg, "error").as_string().map(|e| super::ui::e2ee::stopped_text(&e)); p.status_changed = true; }),
         "fetched" => PAGE.with(|p| { let mut p = p.borrow_mut(); if let Some(id) = get(msg, "id").as_string() { p.fetching.remove(&id); } p.status_changed = true; }),
         "res" => {
@@ -658,12 +655,12 @@ fn rebuild(cx: &mut App) {
             let state = if open { p.states.get(key).cloned().unwrap_or(SyncState::Syncing { phase: Phase::Checking, done: 0, total: 0, bytes: None }) } else { SyncState::Off };
             FolderSync { key: key.clone(), name: name.clone(), library: open.then(|| key.clone()), state, conflicts: n }
         }).collect();
-        // An encrypted folder this browser can't open yet has no name to show: the unlock card says why.
-        let elsewhere = p.libraries.iter().filter(|l| !p.opened.iter().any(|o| o.id == l.id) && !(l.encrypted() && l.name.is_empty())).cloned().collect();
+        // An encrypted folder this browser can't open yet has no name to show: its row says so, with 输入恢复码….
+        let elsewhere = p.libraries.iter().filter(|l| !p.opened.iter().any(|o| o.id == l.id)).cloned().collect();
         save_shell(tops.iter().map(|(_, name, _, _)| name.clone()).collect(), user.as_ref());
         let signed_in = p.user.is_some();
         CloudStatus { account, usage: p.usage, folders, elsewhere, devices: if signed_in { p.devices.clone() } else { vec![] }, sign_ins: if signed_in && p.server.is_none() { p.sign_ins.clone() } else { vec![] },
-            deleted: if signed_in { p.deleted.clone() } else { vec![] }, export: if signed_in { p.export.clone() } else { None }, space: if signed_in { p.space.clone() } else { None }, pending: std::mem::take(&mut pending), e2ee: if signed_in { E2ee { recovering: p.recovering, recover_error: p.recover_error.clone(), ..e2ee_status(p.unlock.as_ref(), &p.libraries) } } else { E2ee::default() }, server: p.server.clone(), setup: p.setup.clone(), ..Default::default() }
+            deleted: if signed_in { p.deleted.clone() } else { vec![] }, export: if signed_in { p.export.clone() } else { None }, space: if signed_in { p.space.clone() } else { None }, pending: std::mem::take(&mut pending), e2ee: if signed_in { E2ee { recovering: p.recovering, recover_error: p.recover_error.clone() } } else { E2ee::default() }, server: p.server.clone(), setup: p.setup.clone(), ..Default::default() }
     });
     let files = status.pending.iter().flat_map(|(k, l)| { let root = tops.iter().find(|t| &t.0 == k).map(|t| t.2.clone()); l.iter().filter_map(move |p| root.as_ref().map(|r| r.join(&p.path))) }).collect();
     cx.update_global::<Cloud, _>(|c, _| c.conflicted = files);
@@ -1130,7 +1127,6 @@ fn follow_renames(cx: &mut App) {
 pub fn saved(_: &Path, _: &mut App) {}
 pub fn watched(_: &Path, _: &mut App) -> bool { false }
 pub fn focused(_: &mut App) { post("focus", |_| {}); refresh_account() }
-pub fn check_joins(_: &mut App) {}
 
 pub fn conflicts(key: &str, path: &str) -> Vec<(PathBuf, Conflict)> { conflict::load(&fdl_core::store::local_data_dir(), key, path) }
 
@@ -1286,46 +1282,12 @@ pub fn await_token(_recover: Option<String>, _cx: &mut App) {}
 pub fn recover(_token: Option<&str>, _base: &str, _cx: &mut App) {}
 /// A browser holds one server at a time and nothing of one it left: what's needed to connect to it.
 pub fn reconnect(base: &str, _cx: &mut App) { set_setup(Some(Setup::Address { base: base.to_string(), cloudflare: false })) }
-/// What the worker says of this browser and the account's keys (`quiet_web_sync::core::Unlock`).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
-enum Unlock {
-    Off, NeedsApp, Ready, Asking { pairing: String, digits: Option<String> },
-    /// The request stopped (the other device said no, it ran out, the service didn't answer): said
-    /// at once with 再试一次; the worker asks again by itself a little later.
-    Error { #[serde(default)] message: String },
-}
-
-/// 设置 › 同步's end-to-end encryption, from the worker's word (cloud-e2ee.md §9.3): let in, waiting for
-/// 允许 on a device with the keys (its request, for a phone to scan; the digits once it answered),
-/// or waiting for the account's first device. The browser answers the digits by itself: they're
-/// compared, and 允许 tapped, on the device with the keys.
-fn e2ee_status(u: Option<&Unlock>, libraries: &[Library]) -> E2ee {
-    use fdl_core::remote::cloud::status::Pairing;
-    let encrypted = libraries.iter().filter(|l| l.encrypted()).map(|l| l.id.clone()).collect();
-    match u {
-        None | Some(Unlock::Off) => E2ee::default(),
-        Some(Unlock::Ready) => E2ee { on: true, encrypted, ..Default::default() },
-        Some(Unlock::NeedsApp) => E2ee { on: true, waiting: true, needs_app: true, encrypted, ..Default::default() },
-        Some(Unlock::Asking { pairing, digits }) => E2ee { on: true, waiting: true, encrypted, request: Some(pairing.clone()), pairing: Some(Pairing::Asking { digits: digits.clone() }), ..Default::default() },
-        Some(Unlock::Error { message }) => E2ee { on: true, waiting: true, encrypted, pairing: Some(Pairing::Stopped(super::ui::e2ee::stopped_text(message))), ..Default::default() },
-    }
-}
-
-/// The browser asks by itself, and asks again when a request ends: the page looks again now
-/// (再试一次), or lets it in by the recovery code.
+/// 输入恢复码 (cloud-e2ee-removal.md): the worker answers `recovered`.
 pub fn e2ee(act: super::E2eeAct, _cx: &mut App) {
-    let password = matches!(act, super::E2eeAct::RecoverPassword(_));
     match act {
-        super::E2eeAct::Retry => post("keys", |_| {}),
-        // 用恢复码找回 (the fallback, cloud-e2ee.md §9.3): the worker answers `recovered`.
-        super::E2eeAct::Recover(text) | super::E2eeAct::RecoverPassword(text) => {
+        super::E2eeAct::Recover(text) => {
             PAGE.with(|p| { let mut p = p.borrow_mut(); p.recovering = true; p.recover_error = None; p.status_changed = true; });
-            post("recover", |o| { set(o, "text", &text.as_str().into()); set(o, "password", &password.into()); });
+            post("recover", |o| set(o, "text", &text.as_str().into()));
         }
-        _ => {}
     }
 }
-pub fn new_recovery_code(_cx: &mut App) -> Task<Result<String, String>> { Task::ready(Err(String::new())) }
-pub fn failed(_m: String, _cx: &mut App) {}
-pub fn set_recovery_password(_password: Option<String>, _cx: &mut App) -> Task<Result<(), String>> { Task::ready(Err(String::new())) }

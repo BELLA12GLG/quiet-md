@@ -6,7 +6,7 @@
 // accounts' Durable Objects; the `Internal` entrypoint serves the web Worker.
 
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { P, decodeBatch, decodeFramed, encodeBatch, encodeFramed, type ChangesFrom, type DeleteAccount, type Head, type HistoryOf, type LinkSignIn, type MoveHead, type NewExport, type EncryptLibrary, type NewLibrary, type Push, type RenameLibrary, type Restore, type Shas, type ClearHistory } from "../../shared/api";
+import { P, decodeBatch, decodeFramed, encodeBatch, encodeFramed, type ChangesFrom, type DeleteAccount, type Head, type HistoryOf, type LinkSignIn, type MoveHead, type NewExport, type EncryptLibrary, type DecryptLibrary, type NewLibrary, type Push, type RenameLibrary, type Restore, type Shas, type ClearHistory } from "../../shared/api";
 import { acceptable, isKind, isSha, type Kind } from "../../shared/objects";
 import { authenticate, emailStart, link, signIn, signInApple, signInEmail, unlink, type Who } from "./auth";
 import type { Env } from "./env";
@@ -241,6 +241,9 @@ async function inLibrary(req: Request, env: Env, ctx: ExecutionContext, who: Who
   // An encrypted library is only for apps that encrypt (cloud-e2ee.md §7): an older one is asked to update.
   const sealed = row.enc === "x1";
   if (sealed && !seals && !(req.method === "GET" && rest.length === 0)) fail("upgrade_required", "update Quiet to keep syncing this folder");
+  // Made plaintext from encrypted (cloud-e2ee-removal.md): an app before 0.2.14 would push encrypted commits
+  // over it, or try to read its keys; it is asked to update.
+  if (row.decrypted_at && protocol < 4 && !(req.method === "GET" && rest.length === 0)) fail("upgrade_required", "update Quiet to keep syncing this folder");
   const lib = env.LIBRARY.get(env.LIBRARY.idFromName(id));
   const m = req.method, r = rest.join("/");
   if (m === "GET" && r === "") return json(ops.library(row));
@@ -252,7 +255,27 @@ async function inLibrary(req: Request, env: Env, ctx: ExecutionContext, who: Who
   }
   if (m === "GET" && r === "keys") return json(await keys.libraryKeys(env, id));
   if (m === "PUT" && r === "keys") return json(await keys.putLibraryKeys(env, id, keys.checkLibraryKeys((await body<{ keys: unknown }>(req))?.keys)));
+  if (m === "POST" && r === "decrypt") {
+    // Plaintext already (another device swapped it, or this answer was lost): the head, as a swap would say.
+    if (!sealed) { if (row.decrypted_at) return json(await lib.head()); fail("bad_request", "this library isn't end-to-end encrypted"); }
+    if (protocol < 4) fail("upgrade_required", "update Quiet to keep syncing this folder");
+    const b = await body<DecryptLibrary>(req);
+    const commits = Array.isArray(b.commits) ? b.commits : [];
+    if (!(b.expect === null || isSha(b.expect)) || (!commits.length && b.expect !== null) || commits.length > 5000 || !commits.every(isSha)) fail("bad_request", "expect and commits");
+    const times = Array.isArray(b.times) && b.times.length === commits.length && b.times.every((x) => Number.isSafeInteger(x)) ? b.times : [];
+    const name = typeof b.name === "string" ? b.name.trim().slice(0, 255) : "";
+    if (!name) fail("bad_request", "name");
+    const res = await lib.decrypt(id, who.user, b.expect, commits, who.device, times);
+    if (!res.ok) fail(res.code, res.message, { ...(res.missing ? { missing: res.missing } : {}), ...(res.code === "head_moved" && res.head ? { head: res.head } : {}) });
+    const ok = res as { ok: true; head: Head };
+    await env.DB.prepare("UPDATE libraries SET enc = 'none', meta = NULL, name = ?, head = ?, seq = ?, decrypted_at = ?, updated_at = ? WHERE id = ?").bind(name, ok.head.commit, ok.head.seq, now(), now(), id).run();
+    await env.DB.prepare("DELETE FROM library_keys WHERE library_id = ?").bind(id).run();
+    // The encrypted objects nothing reaches any more go with the next collection, released at once.
+    await account.scheduleGc(who.user, 0, true, true);
+    return json(ok.head);
+  }
   if (m === "POST" && r === "encrypt") {
+    if (row.decrypted_at) fail("bad_request", "this folder isn't end-to-end encrypted any more");
     if (!e2ee(env) || !seals) fail("upgrade_required", "end-to-end encryption isn't available here");
     if (sealed) fail("bad_request", "this library is encrypted already");
     const b = await body<EncryptLibrary>(req);
@@ -361,8 +384,9 @@ const e2ee = (env: Env) => ops.e2eeMode(env) !== "off";
  * and commits), for each library with a key made in the last week and still plaintext. Asked only once the quota says no.
  */
 async function migratingRoom(env: Env, user: string): Promise<number> {
-  const r = await env.DB.prepare(`SELECT COALESCE(SUM(l.bytes), 0) AS bytes, COALESCE(SUM(l.files), 0) AS files FROM libraries l WHERE l.user_id = ? AND l.deleted_at IS NULL AND l.enc = 'none'
-      AND EXISTS (SELECT 1 FROM library_keys k WHERE k.library_id = l.id AND k.created_at > ?)`).bind(user, now() - 7 * DAY_MS).first<{ bytes: number; files: number }>();
+  // An encrypted one too (cloud-e2ee-removal.md): its plaintext copy goes up beside it before the swap.
+  const r = await env.DB.prepare(`SELECT COALESCE(SUM(l.bytes), 0) AS bytes, COALESCE(SUM(l.files), 0) AS files FROM libraries l WHERE l.user_id = ? AND l.deleted_at IS NULL AND (l.enc = 'x1' OR (l.enc = 'none'
+      AND EXISTS (SELECT 1 FROM library_keys k WHERE k.library_id = l.id AND k.created_at > ?)))`).bind(user, now() - 7 * DAY_MS).first<{ bytes: number; files: number }>();
   return r ? Math.ceil(r.bytes * 1.1) + r.files * 32 * 1024 : 0;
 }
 const DAY_MS = 86_400_000;
