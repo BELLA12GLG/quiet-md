@@ -28,6 +28,7 @@ static TEST_CLOUD_HOME: extern "C" fn() = {
 
 mod app;
 mod agent_connect;
+mod agent_context;
 mod agent_panel;
 #[cfg(unix)]
 mod big_alloc;
