@@ -10,6 +10,7 @@ mod text_preview;
 #[path = "folder_header.rs"]
 pub(crate) mod header;
 mod pictures;
+mod masonry_page;
 pub(crate) mod menus;
 pub(crate) mod cards;
 use crate::l10n::display_title;

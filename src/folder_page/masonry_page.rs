@@ -1,6 +1,7 @@
-//! The window's side of `masonry` (its `impl Workspace`): moved here from src/masonry/mod.rs,
-//! which keeps the feature's own types and logic.
-use crate::app::Workspace;
+//! A folder page as a 瀑布流: its pictures laid out in rows, each carried to its place by a
+//! spring, decoded nearest first, leaning in under the pointer; the subfolders in a row above.
+use super::FolderPage;
+use super::cards::CardEnv;
 use crate::design::{color, shadow};
 use crate::l10n::tr;
 use crate::design::motion::Spring;
@@ -11,22 +12,20 @@ use std::rc::Rc;
 use web_time::Instant;
 use crate::masonry::{AHEAD, AHEAD_LEAD, AHEAD_TRAIL, DWELL, FADE, HOVER_IN, HOVER_OUT, HOVER_STILL, HOVER_ZOOM, Kind, Lean, Motion, RADIUS, SIDE, TILE, TILE_ROOM, TILE_SHADOW, TOP, decode_long, is_subfolder, layout, rung};
 
-impl Workspace {
-
+impl FolderPage {
     /// Folder page `folder` as a 瀑布流. `None` while its pictures are first read.
-    pub(crate) fn render_masonry(&self, folder: &str, entries: &Rc<Vec<Entry>>, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let mz = self.folder_page.read(cx).masonry.clone();
+    /// `main_w`: the page's width; `env`: what the cards in the row above know of the window.
+    pub(crate) fn masonry_page(&mut self, folder: &str, entries: &Rc<Vec<Entry>>, main_w: f32, env: &CardEnv, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let mz = self.masonry.clone();
         let look = mz.look(folder);
-        let dir = crate::folder_page::FolderPage::picture_dir(&self.store, folder);
-        let store = &self.store;
-        let pics = match &dir { Some(d) => self.folder_page.update(cx, |p, cx| p.pictures(d, look.deep, store, cx))?, None => Rc::new(vec![]) };
-        let cards = self.folder_page.read(cx).masonry_cards(entries, &pics);
+        let dir = Self::picture_dir(&env.store, folder);
+        let pics = match &dir { Some(d) => self.pictures(d, look.deep, &env.store, cx)?, None => Rc::new(vec![]) };
+        let cards = self.masonry_cards(entries, &pics);
         // the row above the pictures: the subfolders (unless hidden), then the pages
         let subs: Vec<&Entry> = entries.iter().filter(|e| is_subfolder(e)).chain(entries.iter().filter(|e| !is_subfolder(e))).collect();
         if cards.list.is_empty() && subs.is_empty() {
             return Some(crate::trash::empty_state("illus/empty-list.svg", tr("这个文件夹还是空的", "This folder is empty")).into_any_element());
         }
-        let main_w = f32::from(window.viewport_size().width) - if self.sidebar_open { self.sidebar_w(window) } else { 0. };
         let width = (main_w - SIDE * 2.).max(1.);
         let (target, gap) = (look.column(), look.spacing());
         let mut m = mz.motion.borrow_mut();
@@ -164,14 +163,14 @@ impl Workspace {
                             .when(dec_prev != dec, |im| im.with_loading(move || crate::pictures::picture_eager(&path2, decode_long(dec_prev, ratio)).size_full().rounded(px(RADIUS)).object_fit(ObjectFit::Cover).into_any_element())))
                         // under the pointer, it decodes at the viewer's size, so it opens sharp
                         .when(dwelt == Some(pi), |d| d.child(crate::pictures::picture_eager(&pic.path, crate::masonry::viewer::shown_long(pic, vw, vh)).absolute().size_0().opacity(0.)))
-                        .on_hover(cx.listener(move |w, on: &bool, _, cx| {
-                            let h = &w.folder_page.read(cx).masonry.hover;
+                        .on_hover(cx.listener(move |p, on: &bool, _, cx| {
+                            let h = &p.masonry.hover;
                             if *on { h.set(Some((pi, Instant::now()))); cx.notify(); } else if h.get().is_some_and(|(p, _)| p == pi) { h.set(None); cx.notify(); }
                         }))
-                        .on_click(cx.listener(move |w, _, window, cx| {
+                        .on_click(cx.listener(move |p, _, window, cx| {
                             let Some(at) = order.iter().position(|o| *o == pi) else { return };
-                            let from = w.folder_page.read(cx).masonry.motion.borrow().shown.get(&key).copied();
-                            let mz = w.folder_page.read(cx).masonry.clone(); mz.open_picture(all.clone(), order.clone(), at, from, window, cx); cx.notify();
+                            let from = p.masonry.motion.borrow().shown.get(&key).copied();
+                            let mz = p.masonry.clone(); mz.open_picture(all.clone(), order.clone(), at, from, window, cx); cx.notify();
                         }))
                         .into_any_element()
                 }
@@ -186,7 +185,7 @@ impl Workspace {
         let area = div().relative().w(px(lay.width)).h(px(lay.height)).flex_none()
             .child(canvas(move |b, _, _| origin_rec.set(b.origin), |_, _, _, _| {}).absolute().inset_0())
             .children(els);
-        let strip = (!subs.is_empty()).then(|| self.subfolder_strip(&subs, main_w, cx));
+        let strip = (!subs.is_empty()).then(|| self.subfolder_strip(&subs, main_w, env, cx));
         let content = div().id("masonry").size_full().overflow_y_scroll().track_scroll(&mz.scroll)
             .child(div().flex().flex_col().px(px(SIDE)).pt(px(TOP)).pb(px(48.))
                 .children(strip.map(|s| div().flex_none().mt(px(-TILE_ROOM.min(TOP))).pb(px(gap.max(12.) + 4.)).mb(px(6. - TILE_SHADOW)).child(s)))
@@ -203,17 +202,17 @@ impl Workspace {
                     .child(div().text_size(px(12.)).line_height(px(18.)).text_color(color::muted_foreground()).child(tr("图片瀑布流只排列图片", "Masonry shows pictures only"))))));
         let left = mz.left.clone();
         Some(div().relative().flex_1().min_h_0().flex().flex_col().child(canvas(move |b, _, _| left.set(f32::from(b.left())), |_, _, _, _| {}).absolute().inset_0()).child(content).child(mz.bar.render(&mz.scroll))
-            .children(self.folder_page.read(cx).masonry.render_viewer(window)).into_any_element())
+            .children(self.masonry.render_viewer(window)).into_any_element())
     }
 
     /// The subfolders above a 瀑布流, one row however many there are, scrolled sideways: the
     /// 宫格's folder and page cards a size down. Built in a one-row list so the
     /// folder cards get the window and the workspace mutably, as the 宫格's do.
-    fn subfolder_strip(&self, subs: &[&Entry], view_w: f32, cx: &mut Context<Self>) -> AnyElement {
+    fn subfolder_strip(&self, subs: &[&Entry], view_w: f32, env: &CardEnv, cx: &mut Context<Self>) -> AnyElement {
         let subs: Rc<Vec<Entry>> = Rc::new(subs.iter().map(|e| (*e).clone()).collect());
         // tiles: room above the cards for their papers rising on hover, as the 宫格's list keeps
         let h = TILE_ROOM + TILE.1 + TILE_SHADOW;
-        let scroll = self.folder_page.read(cx).masonry.subs_scroll.clone();
+        let (scroll, env) = (self.masonry.subs_scroll.clone(), env.clone());
         // how far it runs past the page, estimated (the row's own measure is a frame late)
         let off = -f32::from(scroll.offset().x);
         let max = (subs.len() as f32 * (TILE.0 + 16.) - 16. + 2. * SIDE - view_w).max(0.);
@@ -223,8 +222,8 @@ impl Workspace {
             div().absolute().top_0().bottom_0().w(px(SIDE + 24.)).when(left, |d| d.left_0()).when(!left, |d| d.right_0())
                 .bg(linear_gradient(if left { 90. } else { 270. }, linear_color_stop(bg, 0.3), linear_color_stop(clear, 1.)))
         };
-        let list = uniform_list("masonry-subs", 1, cx.processor(move |w, _range: std::ops::Range<usize>, window, cx| {
-            vec![w.subfolder_row(&subs, &scroll, window, cx)]
+        let list = uniform_list("masonry-subs", 1, cx.processor(move |p, _range: std::ops::Range<usize>, window, cx| {
+            vec![p.subfolder_row(&subs, &scroll, &env, window, cx)]
         })).h(px(h)).w_full();
         div().relative().mx(px(-SIDE)).h(px(h)).child(list)
             .when(off > 1., |d| d.child(fade(true)))
@@ -232,13 +231,12 @@ impl Workspace {
             .into_any_element()
     }
 
-    fn subfolder_row(&mut self, subs: &[Entry], scroll: &ScrollHandle, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn subfolder_row(&mut self, subs: &[Entry], scroll: &ScrollHandle, env: &CardEnv, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let mut row = div().flex().flex_none().px(px(SIDE)).gap(px(16.)).pt(px(TILE_ROOM)).pb(px(TILE_SHADOW));
         for e in subs {
-            row = row.child(div().flex_none().w(px(TILE.0)).h(px(TILE.1)).child(if is_subfolder(e) { self.render_folder_card_named(e, TILE.0, TILE.1, window, cx) }
-                else { self.render_doc_card_with(e, TILE.1, false, cx) }));
+            row = row.child(div().flex_none().w(px(TILE.0)).h(px(TILE.1)).child(if is_subfolder(e) { self.folder_card(e, TILE.0, TILE.1, false, env, window, cx) }
+                else { self.doc_card(e, TILE.1, false, env, cx) }));
         }
         div().id("masonry-subs-row").w_full().overflow_x_scroll().restrict_scroll_to_axis().track_scroll(scroll).child(row).into_any_element()
     }
-
 }

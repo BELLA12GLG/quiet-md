@@ -54,12 +54,6 @@ impl Workspace {
         self.folder_page.update(cx, |p, cx| p.folder_card(e, w, card_h, true, &env, window, cx))
     }
 
-    /// The card with its name alone, no count under it: the 瀑布流's row of subfolders.
-    pub(crate) fn render_folder_card_named(&mut self, e: &Entry, w: f32, card_h: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let env = self.cards_env(cx);
-        self.folder_page.update(cx, |p, cx| p.folder_card(e, w, card_h, false, &env, window, cx))
-    }
-
     pub(crate) fn render_doc_card(&self, e: &Entry, card_h: f32, cx: &mut Context<Self>) -> AnyElement { self.render_doc_card_with(e, card_h, true, cx) }
 
     /// `drag`: pressed, it starts a drag (not in a 瀑布流, whose order is the sort's).
@@ -80,6 +74,13 @@ impl Workspace {
         let (el, n) = self.folder_page.update(cx, |p, cx| p.page_grid(entries, main_w, &env, cx));
         self.page_nav.cols.set(n);
         el
+    }
+
+    /// Folder page `folder` as a 瀑布流 (`FolderPage::masonry_page`). `None` while its pictures are first read.
+    pub(crate) fn render_masonry(&self, folder: &str, entries: &Rc<Vec<Entry>>, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let env = self.cards_env(cx);
+        let main_w = f32::from(window.viewport_size().width) - if self.sidebar_open { self.sidebar_w(window) } else { 0. };
+        self.folder_page.update(cx, |p, cx| p.masonry_page(folder, entries, main_w, &env, window, cx))
     }
 
     /// No folder open (2.8): nothing to list or sort, a way to open one.
