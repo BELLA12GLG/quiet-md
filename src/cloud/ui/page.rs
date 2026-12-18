@@ -12,7 +12,7 @@ use super::*;
 use crate::design::{Avatar, Button, ButtonSize, Card, Item, Notice, Progress, Separator, Spinner, color, geo, icon};
 use gpui::FontWeight;
 use crate::ui::TipExt as _;
-use crate::settings::group;
+use crate::design::rows::group;
 use fdl_core::remote::cloud::api::{DeletedLibrary, Export, Library, Session};
 use gpui::prelude::FluentBuilder;
 
@@ -128,7 +128,7 @@ pub fn sync_switch(s: &CloudStatus, on: &OnAct) -> Div {
     };
     let signed_in = matches!(s.account, AccountState::SignedIn { .. } | AccountState::Expired { .. });
     let act = if off { Act::SyncSwitch(true) } else if signed_in { Act::Ask(super::space::Ask::SyncOff) } else { Act::SyncSwitch(false) };
-    group("sync-switch", None, vec![crate::settings::row(tr("云同步", "Cloud Sync"), Some(text.into()), crate::settings::switch("sync-switch-on", !off).on_click(send(on, act))).into_any_element()])
+    group("sync-switch", None, vec![crate::design::rows::row(tr("云同步", "Cloud Sync"), Some(text.into()), crate::design::rows::switch("sync-switch-on", !off).on_click(send(on, act))).into_any_element()])
 }
 
 /// On top of the home, only when something needs the person: a folder that stopped (why, and what fixes it),
@@ -208,7 +208,7 @@ fn links_of(s: &CloudStatus, on: &OnAct, own: bool) -> Div {
     let g = geo();
     let n = rows.len();
     group("sync-links", None, rows.into_iter().enumerate().map(|(i, (sub, note, lead))| {
-        crate::settings::card_edges(div(), i == 0, i + 1 == n).id(SharedString::from(format!("sync-go-{sub:?}"))).w_full().px(px(g.item_px)).py(px(g.item_py)).flex().items_center().gap(px(12.)).cursor_pointer()
+        crate::design::rows::card_edges(div(), i == 0, i + 1 == n).id(SharedString::from(format!("sync-go-{sub:?}"))).w_full().px(px(g.item_px)).py(px(g.item_py)).flex().items_center().gap(px(12.)).cursor_pointer()
             .hover(|d| d.bg(color::accent())).active(|d| d.bg(color::accent()))
             .child(div().flex_1().min_w_0().truncate().text_size(px(g.text)).line_height(px(g.text * 1.375)).text_color(color::foreground()).child(sub.title()))
             .children(lead)
@@ -445,7 +445,7 @@ pub fn folders(s: &CloudStatus, view: View, on: &OnAct, local: Option<Local>) ->
     } else { s.folders.iter().map(|f| folder_row(f, signed_in, on, places.remove(&f.key), drives.get(&f.key).map(String::as_str), s.paired.contains_key(&f.key)).children(under.remove(&f.key)).into_any_element()).collect() };
     rows.extend(add);
     // a fold row closed at the end of the card is its last row
-    let fold = |which: Fold, open: bool, label: String, last: bool| crate::settings::card_edges(div(), false, last && !open).id(SharedString::from(format!("sync-fold-{which:?}"))).w_full().px(px(g.item_px)).py(px(g.item_py)).flex().items_center().gap(px(8.)).cursor_pointer()
+    let fold = |which: Fold, open: bool, label: String, last: bool| crate::design::rows::card_edges(div(), false, last && !open).id(SharedString::from(format!("sync-fold-{which:?}"))).w_full().px(px(g.item_px)).py(px(g.item_py)).flex().items_center().gap(px(8.)).cursor_pointer()
         .hover(|d| d.bg(color::accent()))
         .child(icon(if open { "chevron-down" } else { "chevron-right" }, 16., color::muted_foreground()))
         .child(div().flex_1().min_w_0().truncate().text_size(px(g.text)).line_height(px(g.text * 1.5)).text_color(color::muted_foreground()).child(label))

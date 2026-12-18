@@ -43,7 +43,7 @@ pub mod cloud {
     pub mod status { pub use crate::remote::cloud::status::{AccountState, CloudStatus, FolderSync, OwnServer, Phase, Reason, SyncState}; }
 }
 pub mod file_diff { pub use crate::file_diff::{FileDiff, Status}; }
-pub mod merge_file { pub use crate::merge_file::{FileMerge, Kind, merge_file}; }
+pub mod merge_file { pub use crate::merge_file::{FileMerge, Kind, merge_file, parse_doc}; }
 pub mod object_model { pub use crate::object_model::FileVersion; }
 pub mod objects { pub use crate::objects::settle; }
 #[cfg(not(target_family = "wasm"))]

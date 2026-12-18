@@ -309,11 +309,6 @@ fn fetch(m: Manifest, manual: bool, cx: &mut App) {
     }).detach();
 }
 
-/// Quitting to restart into another version: what is left of a sync is not waited for, as the
-/// new version takes it up at once (`cloud::runtime::Runtime::quit`).
-static RESTARTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn restarting() -> bool { RESTARTING.load(std::sync::atomic::Ordering::Relaxed) }
-
 /// Hands the downloaded version to a helper that installs it once this
 /// process has exited, then quits (asking first if a document did not save).
 /// A failure says so in a toast with the way round it: the website.
@@ -323,7 +318,7 @@ pub fn install(cx: &mut App) {
     crate::devtools::mark("helper-started");
     match started {
         // After the click's window update: the quit asks every window to save.
-        Ok(()) => { RESTARTING.store(true, std::sync::atomic::Ordering::Relaxed); set(State::Installing(m), cx); cx.defer(crate::app::quit); }
+        Ok(()) => { crate::platform::RESTARTING.store(true, std::sync::atomic::Ordering::Relaxed); set(State::Installing(m), cx); cx.defer(crate::app::quit); }
         // A required update keeps its package and says why in the banner
         // (the dialog would otherwise come straight back, blocking the notes).
         Err(e) if cx.global::<Updater>().forced.is_some() => {
@@ -414,7 +409,7 @@ pub fn rollback(version: String, cx: &mut App) {
             let was = std::mem::replace(&mut p.auto_update, false);
             if let Err(e) = crate::prefs::save(&p) { cx.set_global(RollbackState { version: None, error: Some(e.to_string()) }); cx.refresh_windows(); return }
             match start_installer(&path) {
-                Ok(()) => { RESTARTING.store(true, std::sync::atomic::Ordering::Relaxed); crate::logging::write(&format!("rolling back to {version}")); cx.defer(crate::app::quit); }
+                Ok(()) => { crate::platform::RESTARTING.store(true, std::sync::atomic::Ordering::Relaxed); crate::logging::write(&format!("rolling back to {version}")); cx.defer(crate::app::quit); }
                 Err(e) => {
                     p.auto_update = was;
                     let _ = crate::prefs::save(&p);

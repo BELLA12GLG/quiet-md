@@ -217,13 +217,13 @@ mod tests {
     /// moves become Ctrl+←/→ there).
     #[test]
     fn pc_back_and_forward_are_alt_arrows() {
-        use crate::nav_history::{GoBack, GoForward};
+        use crate::shell::{GoBack, GoForward};
         let keys = |b: KeyBinding| pc_binding(b).unwrap().keystrokes().iter().map(unparse).collect::<Vec<_>>();
         assert_eq!(keys(KeyBinding::new("cmd-[", GoBack, None)), ["ctrl-["]);
         assert_eq!(keys(KeyBinding::new("cmd-]", GoForward, None)), ["ctrl-]"]);
         assert_eq!(keys(KeyBinding::new("alt-left", GoBack, None)), ["alt-left"]);
         assert_eq!(keys(KeyBinding::new("alt-right", GoForward, None)), ["alt-right"]);
-        assert_eq!(keys(KeyBinding::new("alt-up", crate::nav_history::GoUp, None)), ["alt-up"]);
+        assert_eq!(keys(KeyBinding::new("alt-up", crate::shell::GoUp, None)), ["alt-up"]);
         assert_eq!(keys(KeyBinding::new("cmd-alt-b", crate::shell::ToggleSidebar, None)), ["ctrl-alt-b"]);
         for words in [KeyBinding::new("alt-left", crate::editor::keymap::WordLeft, Some("Editor")), KeyBinding::new("alt-right", crate::input::WordRight, Some("TextField"))] {
             assert_ne!(pc_binding(words).unwrap().keystrokes().iter().map(unparse).collect::<Vec<_>>(), ["alt-left"]);
@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn new_defaults_keep_custom_keys() {
         use super::{Shortcuts, yield_to_custom, default_key};
-        use crate::{shell::{ToggleSidebar, FocusSearch}, nav_history::{GoBack, GoForward}};
+        use crate::shell::{FocusSearch, GoBack, GoForward, ToggleSidebar};
         let base = vec![KeyBinding::new("cmd-alt-b", ToggleSidebar, None), KeyBinding::new("cmd-\\", ToggleSidebar, None), KeyBinding::new("cmd-[", GoBack, None), KeyBinding::new("cmd-]", GoForward, None), KeyBinding::new("cmd-j", FocusSearch, None)];
         let custom = |pairs: &[(&str, &str)]| pairs.iter().map(|(a, k)| (a.to_string(), k.to_string())).collect::<std::collections::BTreeMap<_, _>>();
         // A sidebar key of the user's own, and 搜索文档 unset: both kept.

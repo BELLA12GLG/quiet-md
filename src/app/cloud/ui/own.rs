@@ -8,7 +8,7 @@ use crate::l10n::tr;
 use fdl_core::remote::cloud::status::*;
 use gpui::*;
 use crate::design::{Button, ButtonSize, Card, Notice, Progress, Segment, Segmented, Separator, Spinner, color, geo, icon};
-use crate::settings::group;
+use crate::design::rows::group;
 use crate::cloud::ui::page::phone_like;
 use gpui::prelude::FluentBuilder;
 use crate::cloud::ui::own::{Boxes, Flow, Input, Inputs, address_card, clear, host, known_group, link_row, muted, offer, region_name, step_text, text, text_sm, what_link_is};

@@ -165,7 +165,7 @@ impl Workspace {
             .child(if v.zoom > 1.01 { tool("mv-size", "fit-page", crate::l10n::text("适应页面"), true, |w, window, cx| w.picture_toggle(window, cx)) }
                 else { tool("mv-size", "one-to-one", crate::l10n::text("原始尺寸"), true, |w, window, cx| w.picture_toggle(window, cx)) })
             .child(sep())
-            .child(div().id("mv-reveal").size(px(28.)).mx(px(4.)).rounded(px(ROW_RADIUS)).flex().items_center().justify_center().tip_above(crate::local_folders::show_in_files(), None)
+            .child(div().id("mv-reveal").size(px(28.)).mx(px(4.)).rounded(px(ROW_RADIUS)).flex().items_center().justify_center().tip_above(crate::local_files::show_in_files(), None)
                 .child(icon("folder", 18., white)).cursor_pointer().hover(|s| s.bg(theme::rgbaf(255, 255, 255, 0.16)))
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| { cx.stop_propagation(); cx.reveal_path(&path); }));
         let pill = div().absolute().bottom(px(20.)).left_0().w(px(vw)).flex().justify_center().opacity(chrome).child(pill);

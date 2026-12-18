@@ -983,6 +983,21 @@ fn move_h_offset(text: &str, sel: &Range<usize>, cursor: usize, forward: bool, w
     }
 }
 
+thread_local! {
+    /// The component gallery drawing 浅深对照's second copy (`gallery`): an input draws in one
+    /// place only, so there `text_in` shows its text, drawn as given.
+    pub(crate) static MIRROR: std::cell::Cell<Option<fn(&str) -> Div>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether `e` has the keyboard.
+pub(crate) fn typing(e: &Entity<TextField>, window: &Window, cx: &App) -> bool { MIRROR.with(|m| m.get()).is_none() && e.read(cx).is_focused(window) }
+/// The text input `e` in `base` (a `Field` or `Textarea`): clicking the box types in it.
+pub(crate) fn text_in<B: ParentElement + InteractiveElement + Styled>(e: &Entity<TextField>, base: B, cx: &App) -> B {
+    if let Some(t) = MIRROR.with(|m| m.get()) { return base.child(t(&e.read(cx).text)); }
+    let h = e.read(cx).focus_handle(cx);
+    base.cursor_text().on_mouse_down(MouseButton::Left, move |_, window, cx| window.focus(&h, cx)).child(div().flex_1().min_w_0().overflow_hidden().child(e.clone()))
+}
+
 #[cfg(test)]
 mod tests {
     // (`test` here is GPUI's, through the glob)

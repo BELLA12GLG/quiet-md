@@ -2021,7 +2021,7 @@ impl Editor {
             // (a phone has no path to give: its pictures are the app's own)
             let shows = !crate::design::touch();
             // (upright on a phone the bar has no room for it either)
-            let target = target.filter(|_| crate::local_folders::can_reveal() && !tight);
+            let target = target.filter(|_| crate::local_files::can_reveal() && !tight);
             if shows || target.is_some() {
                 bar = bar.child(sep());
                 widths.push(tw::SEPARATOR);
@@ -2034,7 +2034,7 @@ impl Editor {
             if let Some(target) = target {
                 bar = bar.child(
                     Button::ghost("itb-reveal").sized(ButtonSize::Sm).icon("folder")
-                        .tip_above(crate::local_folders::show_in_files(), None)
+                        .tip_above(crate::local_files::show_in_files(), None)
                         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                             cx.stop_propagation();
                             window.prevent_default();

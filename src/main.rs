@@ -477,7 +477,7 @@ fn main() {
         // The settings may have been read before the system could take the long-press items.
         home_shortcuts::install();
         #[cfg(target_os = "android")]
-        android::install_back();
+        app::android::install_back();
         let quick_enabled = !scripted;
         // macOS says so in the launch event, read now while the app finishes launching.
         let background = !scripted && autostart::at_login();

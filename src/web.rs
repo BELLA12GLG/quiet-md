@@ -86,22 +86,7 @@ fn register_lazy(root: &std::path::Path, base: &str) {
     }));
 }
 
-type Late = futures::future::Shared<futures::future::LocalBoxFuture<'static, Result<(), String>>>;
-thread_local! { static LATE: std::cell::RefCell<Option<Late>> = const { std::cell::RefCell::new(None) }; }
-
-/// `assets-late.bin` (build.rs `LATE`: boards' and math's fonts, cover pictures, the guides' pictures),
-/// fetched once and taken in (`assets::set_late`), after the first frame.
-fn late_assets() -> Late {
-    use futures::FutureExt as _;
-    LATE.with(|l| l.borrow_mut().get_or_insert_with(|| async {
-        let url = asset_url("assets-late.bin");
-        if crate::assets::set_late(fetch(&url).await?) { Ok(()) } else { Err(format!("{url}: malformed")) }
-    }.boxed_local().shared()).clone())
-}
-
-/// Whether `assets-late.bin` came (fetched now if nothing asked for it yet).
-pub(crate) async fn late_ready() -> bool { late_assets().await.is_ok() }
-
+use crate::assets::Late;
 /// `guides.bin` (build.rs `guides_bundle`): the guides' words, all a first visit waits for before it
 /// opens on them; their pictures come in assets-late.bin after the first frame.
 /// Under way from the start: a returning visit has it from the service worker.
@@ -215,6 +200,7 @@ pub fn main() {
 fn cloud_main() {
     // 偏好设置 and the window as this browser last had them, before anything reads them.
     crate::web_state::restore();
+    crate::cloud::web::on_away(crate::web_state::save_now);
     wasm_bindgen_futures::spawn_local(async {
         // A first visit opens on the guides: their words are under way meanwhile.
         let guides = guides();
@@ -404,6 +390,7 @@ fn run(fonts: Vec<Cow<'static, [u8]>>) {
     // pictures from elsewhere (the account's avatar) go through the browser's fetch
     let http = std::sync::Arc::new(platform.fetch_http_client());
     gpui_platform_web::set_file_sink(take_files);
+    crate::platform::set_show_file(show_file);
     gpui_platform_web::set_save_sink(save_to);
     let app = Application::with_platform(std::rc::Rc::new(platform)).with_assets(assets::Assets);
     app.run(move |cx: &mut App| {
@@ -427,7 +414,7 @@ fn run(fonts: Vec<Cow<'static, [u8]>>) {
         // guides' words first (导入最新的开始指南 takes them), already here when a first visit opened on them.
         cx.spawn(async |cx| {
             let _ = guides().await;
-            match late_assets().await {
+            match crate::assets::late_assets().await {
                 Ok(()) => cx.update(|cx| { rich_text::math::load_fonts(cx); board::fonts::load(cx); cx.refresh_windows(); }),
                 Err(e) => log::warn!("{e}"),
             }

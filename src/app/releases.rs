@@ -26,7 +26,7 @@ impl Workspace {
                     Some(why) => why.into(),
                     None => tr("文档、文件夹和设置都会保留。", "Your documents, folders and settings stay.").into(),
                 };
-                crate::settings::row(crate::localized_format!("Quiet {}（{}）", "Quiet {} ({})", r.version, r.date), Some(desc), self.rollback_control(r.version, r.format, library, &busy, cx)).into_any_element()
+                crate::design::rows::row(crate::localized_format!("Quiet {}（{}）", "Quiet {} ({})", r.version, r.date), Some(desc), self.rollback_control(r.version, r.format, library, &busy, cx)).into_any_element()
             }).collect()
         };
         let mut card = Card::new("changelog").w_full().overflow_hidden();
@@ -66,10 +66,10 @@ impl Workspace {
         }
         let g = crate::design::geo();
         div().w_full().flex().flex_col().gap(px(g.section_gap))
-            .when(!back.is_empty(), |d| d.child(crate::settings::group("group-rollback", Some(tr("回到上一版", "Previous version")), back)
+            .when(!back.is_empty(), |d| d.child(crate::design::rows::group("group-rollback", Some(tr("回到上一版", "Previous version")), back)
                 .when_some(busy.error.clone(), |d, e| d.child(div().px(px(4.)).text_size(px(theme::ui_font_small())).text_color(color::destructive()).child(e)))))
             .child(div().w_full().flex().flex_col().gap(px(g.label_gap))
-                .child(crate::settings::caption(tr("所有版本", "All versions")))
+                .child(crate::design::rows::caption(tr("所有版本", "All versions")))
                 .child(card)
                 .when(has_more, |d| d.child(div().w_full().pt(px(4.)).flex().justify_center()
                     .child(Button::outline("changelog-older").sized(ButtonSize::Sm).label(tr("更早的版本", "Older versions"))

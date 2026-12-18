@@ -688,7 +688,7 @@ impl Editor {
         let submenu = more.then(|| {
             let u = url.clone();
             // A file or folder on this computer: where it is, too.
-            let here = crate::external_link::local_path(&url).filter(|_| crate::local_folders::can_reveal() && !cfg!(target_os = "ios"));
+            let here = crate::external_link::local_path(&url).filter(|_| crate::local_files::can_reveal() && !cfg!(target_os = "ios"));
             Popover::new("link-card-more")
                 .menu()
                 .absolute()
@@ -702,7 +702,7 @@ impl Editor {
                     e.link_ui.more = false;
                     e.toast_kind(ToastKind::Success, crate::l10n::text("链接已复制到剪贴板"), cx);
                 })))
-                .when_some(here, |m, p| m.child(menu_item("lc-reveal", "folder", crate::local_folders::show_in_files()).on_click(cx.listener(move |e, _, _, cx| {
+                .when_some(here, |m, p| m.child(menu_item("lc-reveal", "folder", crate::local_files::show_in_files()).on_click(cx.listener(move |e, _, _, cx| {
                     e.link_ui.more = false;
                     if !p.exists() { e.toast_kind(ToastKind::Error, crate::l10n::tr("文件已移走或删除", "The file was moved or deleted"), cx) }
                     else if crate::devtools::scripted() { eprintln!("devtools: reveal {}", p.display()) } else { cx.reveal_path(&p) }

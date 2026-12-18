@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::design::{Button, ButtonSize, Card, Item, Notice, Separator, alpha, color, geo};
-use crate::settings::group;
+use crate::design::rows::group;
 use super::page::phone_like;
 use gpui::prelude::FluentBuilder;
 

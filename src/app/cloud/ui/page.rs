@@ -5,7 +5,7 @@ use crate::app::Workspace;
 use crate::l10n::tr;
 use fdl_core::remote::cloud::status::*;
 use gpui::*;
-use crate::settings::group;
+use crate::design::rows::group;
 use crate::cloud::ui::page::{page, web};
 
 impl Workspace {
@@ -54,6 +54,6 @@ impl Workspace {
         let field = crate::design::Field::new("sync-proxy").sized(crate::design::FieldSize::Sm).invalid(!ok).w(px(200.))
             .child(div().flex_1().min_w_0().child(self.sync_proxy_field.clone()));
         // a field: under the words on a phone, as `settings::row` lays one out
-        group("privacy-proxy", None, vec![crate::settings::row(tr("网络代理", "Proxy"), Some(tr("留空则跟随系统代理。连不上时填代理地址，如 127.0.0.1:7890。", "Empty follows the system proxy. Can’t connect? Enter your proxy’s address, like 127.0.0.1:7890.").into()), field).into_any_element()])
+        group("privacy-proxy", None, vec![crate::design::rows::row(tr("网络代理", "Proxy"), Some(tr("留空则跟随系统代理。连不上时填代理地址，如 127.0.0.1:7890。", "Empty follows the system proxy. Can’t connect? Enter your proxy’s address, like 127.0.0.1:7890.").into()), field).into_any_element()])
     }
 }

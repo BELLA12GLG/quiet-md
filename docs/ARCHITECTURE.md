@@ -38,7 +38,7 @@ Code is arranged in layers, and a module uses only the layers below it (and its 
 | Layer | Modules |
 |---|---|
 | Core: foundations | `time`, `lang`, `paths`, `vfs`, `disk` (atomic writes, files still only in iCloud), `app_dirs` (Quiet's own folders, `local_data_dir`), `device` (this computer), `journal`, `hash`, `order_key`, `file_ids`, `provenance`, `emoji`, `natural`, `highlight` (code blocks' tokens)… |
-| Core: entities | `model` (the document, its 评论 threads too), `doc_kind` (what a file holds, by its name), `table_model` (a 数据表's data), `board_model` (a 画板's), `object_model` (the objects sync and history store), `library_paths` (where things are in a library folder), `comments`, `props`, `block_ref`, `app_url`… |
+| Core: entities | `model` (the document, its 评论 threads too), `doc_kind` (what a file holds, by its name), `feishu_link` (what a folder and its pages keep of their 飞书 connection), `table_model` (a 数据表's data), `board_model` (a 画板's), `object_model` (the objects sync and history store), `library_paths` (where things are in a library folder), `comments`, `props`, `block_ref`, `app_url`… |
 | Core: the board engine | `board` |
 | Core: formats, bytes ⇄ model | `markdown`, `docxml`, `comment_sidecar`, `whiteboard`, `paste`, `diff`, `merge` (three-way merge of documents)… |
 | Core: engines, side by side | `editor` (with `editor::find`), `table` |
@@ -172,7 +172,7 @@ Whiteboard and history modules in core:
 | Lines and text | `linear`, `binding`, `elbow`, `heading`, `arrow_text`, `text`, `text_wrapping`, `text_measure`, `text_edit`, `list_marker` |
 | Undo and actions | `history` (store, delta, history), `actions.rs` and `actions/` (one function per upstream action) |
 | Output | `display` (shared backend display list), `export_svg` |
-| `remote/` | Git sync without git (docs/design/sync.md §2.1): `SyncRemote` and its GitHub REST client (`github.rs`, HTTP through curl in `curl.rs`, tarballs in `tar.rs`), an in-memory `FakeRemote`, and `engine.rs`, one pull → merge → push of a folder; not wired into the app yet |
+| `remote/` | Git sync without git (docs/design/sync.md §2.1): `SyncRemote` and its GitHub REST client (`github.rs`, HTTP through curl in `curl.rs`, tarballs in `tar.rs`), an in-memory `FakeRemote`, and `engine.rs`, one pull → merge → push of a folder; not wired into the app yet `feishu/` syncs a folder two ways with 飞书 / Lark docs and wiki (docs/design/feishu-sync.md), its pages through `feishu/pages.rs` over a `Store`. |
 | `versions.rs` | Directory-indexed document snapshots, throttling, quotas and trash integration |
 | `diff.rs` / `changes.rs` | Dependency-free line LCS and block-level LCS for snapshot highlighting |
 | `provenance.rs` | Who writes: the app, the CLI (and the agent it runs in, from the environment), an MCP client, a script, a sync; an agent's last save of each file, named on the bar when a save in Quiet merges that change |

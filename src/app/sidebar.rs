@@ -944,9 +944,9 @@ impl Workspace {
                     .on_hover(set_sub(false))
                     .on_click(cx.listener(move |w, _, window, cx| w.open_move(vec![mv.clone()], window, cx))),
             )
-            .when(crate::local_folders::can_reveal(), |d| d.child(
+            .when(crate::local_files::can_reveal(), |d| d.child(
                 // the file (or folder) picked out in Finder, as a 本机文件夹's row offers
-                item("rm-reveal", "folder", crate::local_folders::show_in_files())
+                item("rm-reveal", "folder", crate::local_files::show_in_files())
                     .on_hover(set_sub(false))
                     .on_click(cx.listener(move |w, _, _, cx| {
                         w.row_menu = None;

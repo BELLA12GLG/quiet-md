@@ -2,7 +2,7 @@
 //! which keeps the feature's own types and logic.
 use crate::app::Workspace;
 use crate::design::{color, Avatar, Button, ButtonSize, Dialog};
-use crate::settings::row; use crate::l10n::tr;
+use crate::design::rows::row; use crate::l10n::tr;
 use gpui::*;
 use crate::profile_ui::{AvatarCrop, CIRCLE, VIEW, ZOOM_MAX};
 

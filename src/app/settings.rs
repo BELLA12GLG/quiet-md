@@ -1,6 +1,7 @@
 //! The window's side of `settings` (its `impl Workspace`): moved here from src/settings.rs,
 //! which keeps the feature's own types and logic.
-use crate::settings::{DOC_CUSTOM, DOC_SIZE_GEN, GAP_CUSTOM, LINE_CUSTOM, NARROW};
+use crate::settings::{DOC_CUSTOM, DOC_SIZE_GEN, GAP_CUSTOM, LINE_CUSTOM};
+use crate::design::rows::{NARROW};
 use crate::l10n::{Lang, lang, tr, label, diagnostic};
 use crate::prefs::{typewriter, paragraph_focus, browsers, Preferences, load, prefs, save};
 use crate::{app::Workspace, shell::View, theme::{self, Theme}, themes, ui};
@@ -12,7 +13,8 @@ use crate::sidebar as sb;
 use gpui::{prelude::FluentBuilder, *};
 use std::path::PathBuf;
 use crate::prefs::{apply, page_width_of, title_mode_of};
-use crate::settings::{COLUMN_W, Choice, DOWNLOAD, FontMenu, FontTarget, NAV, PAGE_S, PENDING_DOC, Page, REPO, SITE, THEMES_DIR, THEME_CSS, about_icon, apply_appearance, badge, button, check_fonts, desc, folded, font_choices, font_info, font_sample, group, key_family, link_button, open_in_editor, phone, popup_button, pref_title, row, sample_page, sheet_rows, switch, sync_dark};
+use crate::settings::{Choice, DOWNLOAD, FontMenu, FontTarget, NAV, PAGE_S, PENDING_DOC, Page, REPO, SITE, THEMES_DIR, THEME_CSS, about_icon, apply_appearance, badge, button, check_fonts, folded, font_choices, font_info, font_sample, key_family, link_button, open_in_editor, phone, popup_button, pref_title, sample_page, sheet_rows, sync_dark};
+use crate::design::rows::{COLUMN_W, desc, group, row, switch};
 
 /// Another top-level folder came to the front: its own look (theme, document font,
 /// themes folder) takes over in every window. Changing look between top-level folders is

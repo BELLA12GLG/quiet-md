@@ -179,7 +179,7 @@ impl SharedStore {
         };
         rows.sort_by(crate::entries::newest_first);
         // as each window would make them (`Workspace::sync_note_rows`), so none needs a copy of its own
-        for (f, title, icon) in crate::tree::note_faces(&rows) { rows[f].title = title; rows[f].icon = icon; }
+        for (f, title, icon) in crate::entries::note_faces(&rows) { rows[f].title = title; rows[f].icon = icon; }
         let rows = Arc::new(rows);
         self.0.borrow_mut().rows = Some((key, Arc::downgrade(&rows)));
         rows
@@ -731,7 +731,7 @@ impl SharedStore {
     pub fn save_as_template(&mut self, id: &str, folder_name: &str) -> Result<String> { self.on_res(id, |s| s.save_as_template(id, folder_name)) }
     pub fn create_board_in(&mut self, title: &str, board: &crate::whiteboard::Board, parent: Option<&str>) -> Result<String> { self.put(parent, |s, parent| s.create_board_in(title, board, parent)) }
     /// The 数据表 calls: unsupported in the web build unless the agent panel's server reads table files (`table::sqlite::available`).
-    pub fn create_table_in(&mut self, title: &str, base: &crate::table::Base, parent: Option<&str>) -> Result<String> {
+    pub fn create_table_in(&mut self, title: &str, base: &fdl_core::table::Base, parent: Option<&str>) -> Result<String> {
         anyhow::ensure!(fdl_core::table::sqlite::available(), "unsupported");
         self.put(parent, |s, parent| s.create_table_in(title, base, parent))
     }

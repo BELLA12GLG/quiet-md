@@ -26,6 +26,7 @@ pub mod field;
 pub mod focus;
 pub mod menu;
 pub mod motion;
+pub mod rows;
 pub mod scroll;
 pub mod status;
 pub mod toast;
@@ -370,6 +371,8 @@ pub mod menu_w {
 pub mod radius {
     /// Badges and switches (`rounded-4xl` / `rounded-full`).
     pub const PILL: f32 = 999.;
+    /// A sidebar row, and what is dragged as one (a block picked up in a note).
+    pub const ROW: f32 = 9.;
 }
 
 /// Type sizes (Tailwind's text-sm / text-xs).

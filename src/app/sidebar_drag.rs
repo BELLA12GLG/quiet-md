@@ -7,7 +7,8 @@ use gpui::{prelude::FluentBuilder, *};
 use rustc_hash::FxHashMap;
 use std::{collections::HashSet, rc::Rc};
 use web_time::Instant;
-use crate::sidebar_drag::{DWELL, Drag, Drawer, Fade, HOVER_IN, HOVER_OUT, HOVER_SWITCH, Leaving, PITCH, Pill, QUICK, Row, RowCache, RowFx, SHOW, Spring, VANISH, animate_folding, faded, folder_click, group_gaps, row_face, slot_depth, takes_drop, top_slot, vx};
+use crate::sidebar_drag::{DWELL, Drag, Drawer, Leaving, PITCH, Pill, Row, RowCache, RowFx, animate_folding, faded, folder_click, group_gaps, row_face, slot_depth, takes_drop, top_slot, vx};
+use crate::design::motion::{Fade, HOVER_IN, HOVER_OUT, HOVER_SWITCH, QUICK, SHOW, Spring, VANISH};
 
 impl Workspace {
     /// The tree's rows as shown (folded folders' insides left out), each with its depth, for the

@@ -277,7 +277,7 @@ mod shell_thumb {
 pub fn quick_look(p: &Path) {
     // The web build: the browser shows it in a tab of its own (PDFs in its viewer).
     #[cfg(target_family = "wasm")]
-    if !crate::devtools::scripted() { return crate::web::show_file(p, None) }
+    if !crate::devtools::scripted() { return crate::platform::show_file(p, None) }
     if crate::devtools::scripted() || cfg!(target_family = "wasm") {
         eprintln!("quicklook {}", p.display());
         return;
@@ -718,7 +718,7 @@ impl Editor {
         let Some(src) = local_path(f).filter(|p| p.fs_is_file() || fdl_core::vfs::lazy(p)) else { return self.toast(crate::l10n::tr("文件已移走或删除", "The file was moved or deleted"), cx) };
         // The web build: the browser saves it (to its downloads, or where it asks).
         #[cfg(target_family = "wasm")]
-        if !crate::devtools::scripted() { return crate::web::show_file(&src, Some(&f.name)) }
+        if !crate::devtools::scripted() { return crate::platform::show_file(&src, Some(&f.name)) }
         let picked = crate::devtools::take_pick().and_then(|p| p.into_iter().next());
         let dir = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_default();
         let rx = picked.is_none().then(|| cx.prompt_for_new_path(&dir, Some(&f.name)));
