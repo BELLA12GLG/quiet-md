@@ -41,7 +41,7 @@ LAYERS = [
     ('桌面·画板视图', r'app/board$'),
     ('桌面·编辑器视图', r'app/(editor|mermaid|spelling|typewriter|search|comments_page)$'),
     ('桌面·数据库视图', r'app/(table|folder_table)$'),
-    ('桌面·存储接入', r'app/(local_folders|disk_poll|transfer|import_sources|folder_zip|html|loading|onboarding)$'),
+    ('桌面·存储接入', r'app/(local_folders|disk_poll|transfer|export|import_apps|import_sources|folder_zip|html|loading|onboarding)$'),
     ('桌面·侧栏与文件夹', r'app/(sidebar\w*|folders|folder_\w+|tabs|home\w*|tree\w*|trash|masonry|docmenu|docinfo|copy_path|pin_drag|quick_note|modes|assets_page|page_keys|lock_ui|restore|history\w*|file_history|thumb_text|templates)$'),
     ('桌面·同步界面', r'app/(cloud|profile\w*|mirror_settings|feishu)$'),
     ('桌面·移动与网页', r'app/(phone\w*|ios_\w+|web\w*)$'),
@@ -153,7 +153,9 @@ def components(nodes, edges):
 # (app.rs, regions, focus), its tabs and where a page opens (tabs, nav_history, local_files: files and
 # links opened here), its keys (page_keys), its window commands (on_top, zoom, sidebar_slide) and the
 # place it was left in (restore), the open page's mode, lock and meta (page), and what it holds of the library, following the
-# changes features make (session).
+# changes features make and it makes itself (session, and src/app/session/).
+def shell_file(f): return f in SHELL_FILES or f.startswith('src/app/session/')
+
 SHELL_FILES = {f'src/app/{n}.rs' for n in ('tabs', 'regions', 'focus', 'on_top', 'zoom', 'sidebar_slide', 'nav_history', 'page_keys', 'restore', 'local_files', 'page', 'session')} | {'src/app.rs'}
 
 def measure():
@@ -190,7 +192,7 @@ def measure():
         'settings_used_by': into['app/settings'], 'app_used_by': into['app/app'],
         'workspace_outside_shell': len(outside),
         'workspace_impls': sum(blocks.values()), 'workspace_impl_files': sum(1 for v in blocks.values() if v),
-        'workspace_impls_in_features': sum(v for f, v in blocks.items() if f not in SHELL_FILES),
+        'workspace_impls_in_features': sum(v for f, v in blocks.items() if not shell_file(f)),
     }, pairs, up, edges, blocks
 
 RATCHET = ('violations', 'largest_cycle_app', 'largest_cycle_core', 'shell_used_by', 'workspace_outside_shell', 'workspace_impls', 'workspace_impl_files', 'workspace_impls_in_features')
@@ -224,7 +226,7 @@ def main():
         return
     if '--impls' in sys.argv:
         for f, n in sorted(blocks.items()):
-            if n: print(f'{n:3}  {f}' + ('  (the window\'s own)' if f in SHELL_FILES else ''))
+            if n: print(f'{n:3}  {f}' + ('  (the window\'s own)' if shell_file(f) else ''))
         print(f'{numbers["workspace_impls"]} blocks in {numbers["workspace_impl_files"]} files'); return
     print(json.dumps(numbers, ensure_ascii=False))
     ups = sorted(f'{a} → {b}' for a, b in edges - set(EXCEPTIONS) if bad(layer(a), layer(b)))

@@ -230,7 +230,7 @@ impl Workspace {
         if let (Some(which), Some(row)) = (sub, row) {
             let record = nav.sub_bounds.clone();
             let sub_sel = nav.sub_sel;
-            let items = if which == Sub::Template { crate::templates::items(&self.store, &self.entries, parent, self.window, crate::app::hook(cx, |w, _, cx| { (w.row_menu, w.create_menu) = (None, None); cx.notify(); })) } else { self.import_items(parent, cx) };
+            let items = if which == Sub::Template { crate::templates::items(&self.store, &self.entries, parent, self.window, crate::app::hook(cx, |w, _, cx| { (w.row_menu, w.create_menu) = (None, None); cx.notify(); })) } else { let ws = cx.entity().downgrade(); crate::transfer::items(parent, std::rc::Rc::new(move |pick, parent, window, cx| { let _ = ws.update(cx, |w, cx| w.run_import(pick, parent, window, cx)); })) };
             let rows = items.into_iter().enumerate().map(|(i, r)| r.selected(sub_sel == Some(i)));
             let menu = Bounds::new(point(row.left() - px(crate::design::menu::PAD), row.top() - px(crate::design::menu::SUB_RISE)), size(px(menu_w::SM), px(0.)));
             out = out.child(deferred(crate::design::beside(menu, crate::design::menu::SUB_GAP, false).child(

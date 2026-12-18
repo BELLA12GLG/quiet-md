@@ -366,7 +366,7 @@ impl Workspace {
                 }
                 Item::Print => menu_item("dm-print", "printer", crate::l10n::text("打印"), false, false)
                     .on_hover(hover_sub(stay))
-                    .on_click(cx.listener(move |w, _, window, cx| w.print_doc(&print_id, window, cx))).into_any_element(),
+                    .on_click(cx.listener(move |w, _, window, cx| { w.close_menus(); let d = w.page_now(&print_id, cx); crate::export::print(d, window, cx) })).into_any_element(),
                 Item::IndentAll => menu_item("dm-indent-all", "indent-increase", crate::l10n::text("全文首行缩进"), false, false)
                     .on_hover(hover_sub(stay))
                     .on_click(cx.listener(|w, _, window, cx| {
@@ -451,9 +451,9 @@ impl Workspace {
             Some(DocSub::Export) => {
                 let (pdf, md) = (id.clone(), id.clone());
                 let mut m = Popover::new("dm-export-menu").menu().submenu().keyboard(shut_to(None)).w(px(crate::design::menu_w::SM)).child(recorder())
-                    .when(crate::printing::SUPPORTED, |d| d.child(sub_item("dm-pdf", "PDF").on_click(cx.listener(move |w, _, window, cx| w.export_pdf(&pdf, window, cx)))))
+                    .when(crate::printing::SUPPORTED, |d| d.child(sub_item("dm-pdf", "PDF").on_click(cx.listener(move |w, _, window, cx| { w.close_menus(); cx.notify(); let d = w.page_now(&pdf, cx); crate::export::pdf(d, window, cx) }))))
                     // a board file has no Markdown; a board (open or a file) has its picture and its `.excalidraw`
-                    .when(page != Page::BoardFile, |d| d.child(sub_item("dm-md", "Markdown").on_click(cx.listener(move |w, _, _, cx| w.open_export_md(&md, cx)))))
+                    .when(page != Page::BoardFile, |d| d.child(sub_item("dm-md", "Markdown").on_click(cx.listener(move |w, _, window, cx| w.open_export_md(&md, window, cx)))))
                     .when(matches!(page, Page::Board | Page::BoardFile), |d| d
                         .child(sub_item("dm-board-image", "PNG / SVG…").on_click(cx.listener(|w, _, window, cx| w.board_files(false, window, cx))))
                         .child(sub_item("dm-board-scene", "Excalidraw").on_click(cx.listener(|w, _, window, cx| w.board_files(true, window, cx)))));
@@ -535,7 +535,7 @@ impl Workspace {
                 })).into_any_element());
         }
         make.push(row("ds-export-md", "export", crate::l10n::tr("导出 Markdown", "Export Markdown").into(), false)
-            .on_click(cx.listener(move |w, _, _, cx| { w.close_doc_menu(cx); w.open_export_md(&md_id, cx); })).into_any_element());
+            .on_click(cx.listener(move |w, _, window, cx| { w.close_doc_menu(cx); w.open_export_md(&md_id, window, cx); })).into_any_element());
         // Phones and tablets: the document's file to the share sheet (AirDrop, Messages, another app).
         if cfg!(mobile) && let Some(path) = self.store.file_path(id) {
             make.push(row("ds-share", "share", crate::l10n::tr("分享…", "Share…").into(), false)

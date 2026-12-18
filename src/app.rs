@@ -52,7 +52,6 @@ pub(crate) mod update;
 pub(crate) mod quick_note;
 pub(crate) mod local_folders;
 pub(crate) mod local_files;
-pub(crate) mod transfer;
 pub(crate) mod tabs;
 pub(crate) mod search;
 pub(crate) mod folder_page;
@@ -669,9 +668,9 @@ pub struct Workspace {
     pub sidebar_drop: Option<crate::sidebar_drop::SidebarDropAt>,
     pub move_dlg: Option<crate::tree::MoveDialog>,
     /// 导出 Markdown 设置.
-    pub export_md: Option<crate::transfer::ExportMd>,
+    pub export_md: Option<Layer<crate::export::ExportMd>>,
     /// 从其他应用导入… while open.
-    pub import_apps: Option<crate::transfer::ImportApps>,
+    pub import_apps: Option<Layer<crate::import_apps::ImportApps>>,
     /// 编辑 / 阅读 dropdown, and the mode button's last-frame bounds.
     pub mode_menu: bool,
     pub mode_btn_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -2693,9 +2692,14 @@ impl Workspace {
 
     /// `view` drawn over the window in `slot`: each thing it asks ends it, and goes to `ask`.
     fn layer<T: EventEmitter<Ask> + 'static>(&mut self, view: Entity<T>, slot: fn(&mut Self) -> &mut Option<Layer<T>>, window: &mut Window, cx: &mut Context<Self>) -> Layer<T> {
-        let sub = cx.subscribe_in(&view, window, move |w, _, ev: &Ask, window, cx| {
+        self.layer_on(view, slot, Self::ask, window, cx)
+    }
+
+    /// `layer` for a dialog asking in words of its own (`E`), which `on` takes.
+    pub(crate) fn layer_on<T: EventEmitter<E> + 'static, E: 'static>(&mut self, view: Entity<T>, slot: fn(&mut Self) -> &mut Option<Layer<T>>, on: fn(&mut Self, &E, &mut Window, &mut Context<Self>), window: &mut Window, cx: &mut Context<Self>) -> Layer<T> {
+        let sub = cx.subscribe_in(&view, window, move |w, _, ev: &E, window, cx| {
             *slot(w) = None;
-            w.ask(ev, window, cx);
+            on(w, ev, window, cx);
             cx.notify();
         });
         Layer { view, _sub: sub }
@@ -2789,6 +2793,23 @@ impl Workspace {
     }
 
     /// 图片与附件 of top-level folder `key` (its row's ⋯).
+    /// The 「…」 menus closed (a page's, a row's).
+    pub(crate) fn close_menus(&mut self) {
+        self.doc_menu = false;
+        self.doc_sub = None;
+        self.row_menu = None;
+    }
+
+    /// 下载为 → Markdown: the 导出 Markdown 设置 first.
+    pub(crate) fn open_export_md(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_menus();
+        cx.notify();
+        let Some((doc, subs)) = self.page_now(id, cx) else { return };
+        let keys = self.dialog_focus.handle.clone();
+        let view = cx.new(|_| crate::export::ExportMd::new(doc, subs, false, keys));
+        self.export_md = Some(self.layer(view, |w| &mut w.export_md, window, cx));
+    }
+
     pub(crate) fn open_assets_page(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
         self.row_menu = None;
         self.flush(cx);
@@ -3036,8 +3057,8 @@ impl Workspace {
         let main = self.render_main(window, cx);
         let main = self.end_panes(main, behind, window, cx);
         let move_dlg = self.render_move_dialog(cx);
-        let export_md = self.render_export_md(cx);
-        let import_apps = self.render_import_apps(cx);
+        let export_md = self.export_md.as_ref().map(|l| l.view.clone());
+        let import_apps = self.import_apps.as_ref().map(|l| l.view.clone());
         // Only the note stands out: a white plane flush with the window's top,
         // right and bottom edges. The sidebar sits sunken on the window
         // surface beside it; a faint shade along the plane's left edge parts

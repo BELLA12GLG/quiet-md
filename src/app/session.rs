@@ -1,10 +1,19 @@
 //! The window's library session: what it holds of the library (its rows, sorted, the sidebar's
-//! folders open) following the changes features make, through `shell::Ask::WhenSaved`.
+//! folders open) following the changes features make, through `shell::Ask::WhenSaved`, and the
+//! changes it makes itself in the background (`import`: files brought in).
+mod import;
+
 use crate::app::Workspace;
 use crate::shell::{Changed, Then};
 use gpui::*;
 
 impl Workspace {
+    /// Page `id` as it is now (the open one with its edits), with its child pages' titles.
+    pub(crate) fn page_now(&mut self, id: &str, cx: &mut Context<Self>) -> Option<(crate::model::Document, Vec<String>)> {
+        let doc = self.doc_of(id, cx)?;
+        Some((doc, crate::tree::Tree::new(&self.entries).children(Some(id)).iter().map(|e| e.title.clone()).collect()))
+    }
+
     /// `then` once the open page is written (and the library loaded, when `loaded`): now, or when
     /// the write is done.
     pub(crate) fn when_saved(&mut self, loaded: bool, track: &'static str, then: Then, window: &mut Window, cx: &mut Context<Self>) {

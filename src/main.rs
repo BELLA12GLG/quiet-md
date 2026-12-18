@@ -189,6 +189,8 @@ mod editor_theme;
 mod editor_ui;
 mod theme;
 mod transfer;
+mod export;
+mod import_apps;
 mod trash;
 mod tree;
 mod entries;
