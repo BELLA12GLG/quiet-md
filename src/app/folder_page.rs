@@ -500,7 +500,7 @@ impl Workspace {
 
     /// No folder open (2.8): nothing to list or sort, a way to open one.
     pub(crate) fn render_empty(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let header = crate::app::trash::page_header_with(self, div(), 18., cx);
+        let header = crate::app::regions::page_header_with(self, div(), 18., cx);
         div().flex_1().min_w_0().h_full().flex().flex_col().child(header).child(self.empty_main(cx)).into_any_element()
     }
 

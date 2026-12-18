@@ -145,7 +145,7 @@ impl Workspace {
     /// A tab just came forward: what it waits to open, the keys, the top-level folder in front.
     fn came_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.row_menu = None; self.doc_menu = false; self.doc_sub = None; self.mode_menu = false; self.create_menu = None;
-        self.crumb_menu = None; self.doc_info = None; self.trash_menu = None; self.tabs.menu = None;
+        self.crumb_menu = None; self.doc_info = None; self.trash_page.update(cx, |p, _| p.close_menus()); self.tabs.menu = None;
         // a folder page's view and order are the window's preferences, changed meanwhile maybe in another tab
         self.load_page_view();
         // its page went away while it waited behind

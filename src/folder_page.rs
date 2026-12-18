@@ -606,6 +606,10 @@ impl FolderPage {
         self.anchors.borrow().get(key).copied()
     }
 
+    /// Where the buttons recorded here are, for another view that records its own (`tracker`) and
+    /// hangs its menus from them.
+    pub(crate) fn anchors(&self) -> Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>> { self.anchors.clone() }
+
     /// `track` for another view: a page drawn by it records its buttons here.
     pub(crate) fn tracker(&self) -> Rc<dyn Fn(&'static str) -> AnyElement> {
         let rec = self.anchors.clone();

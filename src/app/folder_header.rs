@@ -59,7 +59,7 @@ impl Workspace {
         };
         let right = div().relative().flex_none().flex().items_center().gap(px(crate::design::HEADER_ACTIONS_GAP))
             .child(primary).child(display).child(search).child(more).child(self.folder_page.track("tb-right"));
-        crate::app::trash::page_header_with(self, left, 18., cx).child(div().w(px(16.)).flex_none()).child(right).into_any_element()
+        crate::app::regions::page_header_with(self, left, 18., cx).child(div().w(px(16.)).flex_none()).child(right).into_any_element()
     }
 
     /// 批量管理's row: 全选 and the count where the path was, the actions where the controls were.
@@ -84,7 +84,7 @@ impl Workspace {
             .child(Button::secondary("page-batch-exit").sized(ButtonSize::Sm).no_drag().ml(px(6.)).label(tr("完成", "Done")).relative().child(self.folder_page.track("page-batch-exit"))
                 .tip(crate::l10n::text("退出批量操作"), None)
                 .on_click(cx.listener(|w, _, _, cx| { w.batch = None; w.row_menu = None; cx.notify(); })));
-        crate::app::trash::page_header_with(self, left, 18., cx).child(right).into_any_element()
+        crate::app::regions::page_header_with(self, left, 18., cx).child(right).into_any_element()
     }
 
     /// The sort rows, shared by the sort dropdown and 显示: the orders, then 升序 / 降序 for

@@ -5,6 +5,7 @@
 mod entries;
 mod file_history;
 mod import;
+mod trash;
 mod tree;
 mod tree_writes;
 pub(crate) use entries::share_with_all;

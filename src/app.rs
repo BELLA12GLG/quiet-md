@@ -53,7 +53,7 @@ pub(crate) mod docmenu;
 pub(crate) mod history_folder;
 pub(crate) mod history;
 pub(crate) mod restore;
-pub(crate) mod trash;
+pub(crate) mod confirm;
 pub(crate) mod masonry;
 pub(crate) mod folder_table;
 pub(crate) mod folder_header;
@@ -602,10 +602,8 @@ pub struct Workspace {
     pub folder_page: crate::folder_page::FolderPage,
     /// 回收站 rows, refreshed when the page opens or changes.
     pub trash: Vec<crate::store::TrashEntry>,
-    /// A 回收站 row's menu: the page and where it opens.
-    pub trash_menu: Option<(String, Point<Pixels>, Anchor)>,
-    /// 回收站's 自动删除 dropdown is open.
-    pub trash_days_menu: bool,
+    /// 回收站's page, its menus with it.
+    pub(crate) trash_page: Entity<crate::trash::TrashPage>,
     /// Folded sidebar sections: 置顶, then two unused (我的文档 never folds, #421; 本机文件 is gone).
     pub folded: [bool; 3],
     /// Top-level folder folders folded shut in the sidebar, by key.
@@ -843,6 +841,8 @@ impl Workspace {
         let folder_page = crate::folder_page::FolderPage::default();
         let (settings_view, settings_sub) = Self::settings_view(store.clone(), focus.clone(), folder_page.tracker(), window, cx);
         subs.push(settings_sub);
+        let (trash_page, trash_sub) = Self::trash_page(store.clone(), folder_page.anchors(), window, cx);
+        subs.push(trash_sub);
         let mut ws = Workspace {
             tracking: None,
             quick_note: quick,
@@ -924,8 +924,7 @@ impl Workspace {
             tabs: Default::default(),
             tab_pending: None,
             trash: vec![],
-            trash_menu: None,
-            trash_days_menu: false,
+            trash_page,
             mode_menu: false,
             mode_btn_bounds: Rc::new(Cell::new(None)),
             more_btn_bounds: Rc::new(Cell::new(None)),
@@ -1703,8 +1702,7 @@ impl Workspace {
         }
         self.view = view;
         self.row_menu = None;
-        self.trash_menu = None;
-        self.trash_days_menu = false;
+        self.trash_page.update(cx, |p, _| p.close_menus());
         self.settings.update(cx, |s, cx| s.close_menus(cx));
         cx.notify();
     }
@@ -2945,7 +2943,6 @@ impl Workspace {
         // a dialog holds the keyboard while open (Esc and ↩ go to it, not to the editor behind)
         self.dialog_focus.sync(self.export_md.is_some() || self.doc_info.is_some() || self.import_apps.is_some() || self.comments_page.is_some() || self.assets_page.is_some(), window, cx);
         let confirm = self.render_confirm(window, cx);
-        let trash_menu = self.render_trash_menu(cx);
         let page_menus = self.render_page_menus(window, cx);
         let toast = crate::design::toast::toaster(window, cx);
         let forced_update = crate::app::update::prompt(window, cx);
@@ -3255,7 +3252,6 @@ impl Workspace {
             .children(assets_page)
             .children(email_login)
             .children(e2ee_recover)
-            .children(trash_menu)
             .children(page_menus)
             .children(confirm)
             .children(move_dlg)
