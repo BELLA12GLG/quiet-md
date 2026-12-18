@@ -44,7 +44,7 @@ Code is arranged in layers, and a module uses only the layers below it (and its 
 | Core: engines, side by side | `editor` (with `editor::find`), `table` |
 | Core: the library on disk | `store` (with its parts in `store/`), `objects`, `writers`, `meta`, `pins`, `shown`, `library_files`, `links` (links to files), `merge_file`, `conflict_record`, `zip_export`, `siyuan`, `clip_html`… |
 | Core: sync and history | `remote`, `sync_base`, `history_ops`, `git_export`, `mirror`… |
-| Core: the door | `api`: what the CLI and the web build use, by use case (`api::library`, `doc`, `session`, `table`, `board`, `convert`, `sync`, `render`, `util`). Nothing outside the core reaches past it: `crates/cli/tests/api_only.rs` checks the CLI and `crates/web-sync`. |
+| Core: the door | `api`: what the CLI and the web build use, by use case (`api::library`, `doc`, `session`, `table`, `board`, `convert`, `sync`, `render`, `util`). It names each item it lets through, never a whole module of the core, and nothing outside the core reaches past it: `crates/cli/tests/api_only.rs` checks both, for the CLI and `crates/web-sync`. |
 | App: the bottom | `l10n` (the language and its strings), `prefs` (preferences), `shell` (the window's commands and shared words) |
 | App: the design system | `design`, `ui`, `theme`, `themes`, `input`, `fonts`… |
 | App: features, side by side | the editor view, the data table, the board, the sidebar and folders, sync, files (import, export, printing), phone and web, the agent panel |
