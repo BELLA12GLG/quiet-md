@@ -15,7 +15,7 @@
 #![cfg_attr(not(target_family = "wasm"), allow(dead_code))]
 
 use crate::app::Workspace;
-use crate::editor::core::Core;
+use fdl_core::editor::core::Core;
 use crate::l10n::Lang;
 use gpui::*;
 
@@ -207,7 +207,7 @@ fn context_in(l: Lang, doc: Option<&Doc>) -> Block {
 /// One selection the context carries: its block for the host, a key that tells it from others
 /// (where it is), and, for text, the selection to mark in the page.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Passage { pub key: String, pub block: Block, pub mark: Option<crate::editor::core::Selection> }
+pub struct Passage { pub key: String, pub block: Block, pub mark: Option<fdl_core::editor::core::Selection> }
 
 /// What is attached: the passages kept by ⌘-selecting, in order, then the selection now. A press
 /// starts a gesture (`Gesture`): what is selected after it replaces the selection now (a drag
@@ -285,7 +285,7 @@ pub fn live_on() -> bool { crate::prefs::prefs().live_context }
 
 /// The selections marked in the page of `editor` (`doc`): the passages with a place there but the
 /// selection now (the editor draws that one).
-pub fn marks(doc: &str) -> Vec<crate::editor::core::Selection> {
+pub fn marks(doc: &str) -> Vec<fdl_core::editor::core::Selection> {
     let prefix = format!("t:{doc}:");
     ATTACHED.with(|a| a.borrow().kept.iter().filter(|p| p.key.starts_with(&prefix)).filter_map(|p| p.mark).collect())
 }

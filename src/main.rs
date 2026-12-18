@@ -83,6 +83,7 @@ mod docinfo;
 mod copy_path;
 mod docmenu;
 mod editor;
+mod rich_text;
 mod emoji_style;
 mod highlight;
 mod history;
@@ -335,7 +336,7 @@ pub(crate) fn init_app(cx: &mut App) {
     cx.set_cursor_hide_mode(CursorHideMode::Never);
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     editor::emoji::load_font(cx);
-    editor::math::load_fonts(cx);
+    rich_text::math::load_fonts(cx);
     font_downloads::init(cx);
     board::fonts::load(cx);
     editor::image::init_pictures(cx);

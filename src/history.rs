@@ -7,7 +7,7 @@
 //! mode (`Editor::set_preview`) and `flush` refuses while a preview is up.
 
  
-use crate::editor::core::Core;
+use fdl_core::editor::core::Core;
 use crate::input::TextField;
 use crate::theme::Theme;
 use crate::ui::format_date;

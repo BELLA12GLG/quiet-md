@@ -428,7 +428,7 @@ fn run(fonts: Vec<Cow<'static, [u8]>>) {
         cx.spawn(async |cx| {
             let _ = guides().await;
             match late_assets().await {
-                Ok(()) => cx.update(|cx| { editor::math::load_fonts(cx); board::fonts::load(cx); cx.refresh_windows(); }),
+                Ok(()) => cx.update(|cx| { rich_text::math::load_fonts(cx); board::fonts::load(cx); cx.refresh_windows(); }),
                 Err(e) => log::warn!("{e}"),
             }
         }).detach();

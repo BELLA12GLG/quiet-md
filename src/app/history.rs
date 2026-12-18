@@ -1,7 +1,7 @@
 //! The window's side of `history` (its `impl Workspace`): moved here from src/history.rs,
 //! which keeps the feature's own types and logic.
 use crate::app::Workspace; use crate::design::HEADER_H;
-use crate::editor::core::Core;
+use fdl_core::editor::core::Core;
 use crate::input::{TextField, TextFieldEvent};
 use crate::theme::{self, Theme};
 use crate::ui::format_time;

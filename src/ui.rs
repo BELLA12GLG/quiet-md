@@ -641,7 +641,7 @@ fn truncated(line: &ShapedLine, runs: &[TextRun], suffix: &str, font_size: Pixel
         r.len = suffix.len();
         r.font.family = theme::ui_family().into();
     }
-    if crate::editor::bidi::has_rtl(&text) {
+    if crate::rich_text::bidi::has_rtl(&text) {
         // `x_for_index` runs backwards in RTL lines; binary-search the logical prefix
         // and shape with `suffix` so contextual Arabic forms and visual ellipsis side match.
         let mut best: Option<ShapedLine> = None;
@@ -912,11 +912,22 @@ pub fn squircle_outline(radius: f32, width: f32, color: Hsla) -> impl IntoElemen
 }
 
 
+/// `path` as someone finds it on the phone: 「文件」 › Quiet › … for the app's own storage,
+/// 内部存储 › Documents › Quiet › … for the shared folder; None for a path elsewhere.
+#[cfg(target_os = "android")]
+fn shown(path: &std::path::Path) -> Option<String> {
+    use crate::l10n::tr;
+    let docs = crate::platform::documents()?;
+    let rest = path.strip_prefix(&docs).ok()?;
+    let start = if docs.starts_with("/storage/") || docs.starts_with("/sdcard") { tr("内部存储 › Documents › Quiet", "Internal storage › Documents › Quiet") } else { tr("「文件」› Quiet", "Files › Quiet") };
+    Some(rest.components().fold(start.to_string(), |s, c| format!("{s} › {}", c.as_os_str().to_string_lossy())))
+}
+
 /// A path as people read it: the home folder as "~".
 pub(crate) fn tilde(p: &std::path::Path) -> String {
     // never the app's own /data/user/0/… on Android, which nobody can open: where the Files app shows it
     #[cfg(target_os = "android")]
-    if let Some(s) = crate::android::shown(p) { return s }
+    if let Some(s) = shown(p) { return s }
     match dirs::home_dir().and_then(|h| p.strip_prefix(&h).ok().map(|r| r.to_path_buf())) {
         Some(r) => format!("~/{}", r.display()),
         None => p.display().to_string(),

@@ -94,7 +94,7 @@ fn html_lang(lang: crate::l10n::Lang) -> &'static str {
 }
 
 fn first_line_rtl(text: &str) -> bool {
-    crate::editor::bidi::rtl_line(text.split('\n').next().unwrap_or(""))
+    crate::rich_text::bidi::rtl_line(text.split('\n').next().unwrap_or(""))
 }
 
 fn container_rtl(children: &[Block]) -> bool {
@@ -116,7 +116,7 @@ fn page(doc: &Document, opts: &Options) -> String {
         let _ = write!(out, "<div class=\"icon\">{}</div>", esc(i));
     }
     let _ = write!(out, "<h1 class=\"title\" dir=\"auto\">{}</h1>", esc(&title));
-    let w = Writer { opts, headings: crate::editor::core::heading_orders(&doc.blocks), toc: crate::editor::catalogue::entries(doc) };
+    let w = Writer { opts, headings: fdl_core::editor::core::heading_orders(&doc.blocks), toc: crate::editor::catalogue::entries(doc) };
     w.blocks(&doc.blocks, 0, &mut out);
     out.push_str("</body></html>\n");
     out
@@ -284,7 +284,7 @@ impl Writer<'_> {
             BlockKind::Text => {
                 // A paragraph holding just a display equation.
                 if let Some(src) = lone_equation(&b.text)
-                    && crate::editor::math::is_block(&src)
+                    && crate::rich_text::math::is_block(&src)
                 {
                     let _ = write!(out, "<div class=\"mathb\">{}</div>", math(&src));
                 } else if b.is_toc() && self.toc.len() > 1 {
@@ -306,7 +306,7 @@ impl Writer<'_> {
                     BlockKind::Ordered { .. } => (
                         format!(
                             "<span class=\"mk\">{}</span>",
-                            crate::editor::core::ordered_marker(crate::editor::core::ordered_number(siblings, idx), depth)
+                            fdl_core::editor::core::ordered_marker(fdl_core::editor::core::ordered_number(siblings, idx), depth)
                         ),
                         "",
                     ),
@@ -576,7 +576,7 @@ fn lone_equation(t: &RichText) -> Option<String> {
 }
 
 fn math(src: &str) -> String {
-    crate::editor::math::mathml(src).unwrap_or_else(|| format!("<code>{}</code>", esc(src)))
+    crate::rich_text::math::mathml(src).unwrap_or_else(|| format!("<code>{}</code>", esc(src)))
 }
 
 fn inline(t: &RichText, theme_style: &crate::themes::Style) -> String {

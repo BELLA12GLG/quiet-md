@@ -50,19 +50,7 @@ fn documents(env: &mut JNIEnv, activity: &JObject) {
     let _ = std::fs::create_dir_all(&config);
     let line = format!("XDG_DOCUMENTS_DIR=\"{}\"\n", docs.replace('\\', "\\\\").replace('"', "\\\""));
     if std::fs::read_to_string(config.join("user-dirs.dirs")).ok().as_deref() != Some(&line) { let _ = std::fs::write(config.join("user-dirs.dirs"), line); }
-    *DOCUMENTS.lock().unwrap_or_else(|e| e.into_inner()) = Some(PathBuf::from(docs));
-}
-
-static DOCUMENTS: Mutex<Option<PathBuf>> = Mutex::new(None);
-
-/// `path` as someone finds it on the phone: 「文件」 › Quiet › … for the app's own storage,
-/// 内部存储 › Documents › Quiet › … for the shared folder; None for a path elsewhere.
-pub fn shown(path: &std::path::Path) -> Option<String> {
-    use crate::l10n::tr;
-    let docs = DOCUMENTS.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
-    let rest = path.strip_prefix(&docs).ok()?;
-    let start = if docs.starts_with("/storage/") || docs.starts_with("/sdcard") { tr("内部存储 › Documents › Quiet", "Internal storage › Documents › Quiet") } else { tr("「文件」› Quiet", "Files › Quiet") };
-    Some(rest.components().fold(start.to_string(), |s, c| format!("{s} › {}", c.as_os_str().to_string_lossy())))
+    crate::platform::set_documents(PathBuf::from(docs));
 }
 
 /// `activity.<method>()` (a `java.io.File`) as a path.

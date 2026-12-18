@@ -1889,7 +1889,7 @@ impl Workspace {
 
     /// A note edited in 记录详情: each window showing it as a page takes the edit, as from a
     /// sibling window (`sync_document`), and can save it if the note's panel closes first.
-    pub(crate) fn mirror_note(id: &str, core: &crate::editor::core::Core, cx: &mut App) {
+    pub(crate) fn mirror_note(id: &str, core: &fdl_core::editor::core::Core, cx: &mut App) {
         for h in cx.windows().into_iter().filter_map(|h| h.downcast::<Workspace>()) {
             let parked = h.update(cx, |ws, _, _| { ws.parked_unsaved(id, &[], true); ws.parked_editors(id) }).unwrap_or_default();
             for ed in parked { ed.update(cx, |e, cx| e.receive_document(core, cx)); }
@@ -2070,7 +2070,7 @@ impl Workspace {
     fn adopt_external(&mut self, id: &str, doc: crate::model::Document, cx: &mut Context<Self>) {
         #[cfg(target_family = "wasm")]
         let before = self.editor.as_ref().map(|e| e.read(cx).core.doc.clone());
-        let core = crate::editor::core::Core::new(doc);
+        let core = fdl_core::editor::core::Core::new(doc);
         let install = |w: &mut Self, cx: &mut Context<Self>| {
             if let Some(p) = &mut w.preview { p.core = core.clone(); }
             else if let Some(ed) = &w.editor { ed.update(cx, |e, cx| e.receive_markdown(&core, cx)); }
@@ -2253,7 +2253,7 @@ impl Workspace {
                     if self.store.is_markdown(&id) { self.adopt_external(&id, doc, cx); }
                     else {
                         if let Some(ed) = &self.editor {
-                            ed.update(cx, |e, cx| e.receive_document(&crate::editor::core::Core::new(doc), cx));
+                            ed.update(cx, |e, cx| e.receive_document(&fdl_core::editor::core::Core::new(doc), cx));
                         }
                         self.sync_document(window, cx);
                     }
@@ -3220,7 +3220,7 @@ pub(crate) async fn check_save_safety(phase: &str, cx: &mut AsyncApp) {
                 cx.new(|cx| Workspace::new_document_window(Some(open_id), None, window, cx))
             })).await.unwrap();
             handle.update(cx, |ws, _, cx| {
-                ws.editor.as_ref().unwrap().update(cx, |e, cx| e.receive_document(&crate::editor::core::Core::new(doc(&format!("local-{name}"))), cx));
+                ws.editor.as_ref().unwrap().update(cx, |e, cx| e.receive_document(&fdl_core::editor::core::Core::new(doc(&format!("local-{name}"))), cx));
                 ws.unsaved = true;
             }).unwrap();
             if name != "C" {
@@ -3267,7 +3267,7 @@ fn check_save_safety_after(cx: &mut App) {
         assert!(ws.store.list().iter().any(|e| e.title.starts_with("local-B")));
     }).unwrap();
     windows[0].0.update(cx, |ws, _, cx| {
-        ws.editor.as_ref().unwrap().update(cx, |e, cx| e.receive_document(&crate::editor::core::Core::new(doc("after-reload")), cx));
+        ws.editor.as_ref().unwrap().update(cx, |e, cx| e.receive_document(&fdl_core::editor::core::Core::new(doc("after-reload")), cx));
         ws.unsaved = true;
         assert!(ws.flush(cx));
         assert_eq!(ws.store.load(ws.current.as_ref().unwrap()).unwrap().title.text, "after-reload");

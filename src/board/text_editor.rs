@@ -19,7 +19,7 @@ use super::render::GpuiMeasure;
 use super::text_edit::{EditView, EditorLayout, TextEditSession, caret_index_at, editor_lines, get_max_text_width, indent, outdent};
 use super::types::TextAlign;
 use super::Hooks;
-use crate::editor::text::Breaks;
+use crate::rich_text::text::Breaks;
 use crate::input::{TextField, TextFieldEvent};
 use gpui::*;
 use std::rc::Rc;
