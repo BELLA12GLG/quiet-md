@@ -1585,7 +1585,7 @@ fn input_box(id: &'static str, f: &Entity<TextField>, focused: bool, cx: &App) -
     let b = div().id(id).min_h(px(REPLY_H)).px(px(10.)).py(px(4.)).flex().items_center().rounded(px(crate::design::R - 6.)).bg(color::field()).border_1()
                 // 飞书: typing, the edge takes the emphasis colour; ours is every field's focus ring (design::field)
         .map(|d| if focused { d.border_color(color::ring()).shadow(vec![crate::design::shadow::ring(color::focus_ring(), 3.)]) } else { d.border_color(color::input()) });
-    crate::gallery::text_in(f, b, cx)
+    crate::input::text_in(f, b, cx)
 }
 
 /// 取消 and 发送 (or 确认), at the right under a box.

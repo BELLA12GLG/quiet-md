@@ -165,3 +165,14 @@ static DOCUMENTS: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mute
 pub fn set_documents(docs: std::path::PathBuf) { *DOCUMENTS.lock().unwrap_or_else(|e| e.into_inner()) = Some(docs); }
 #[cfg(target_os = "android")]
 pub fn documents() -> Option<std::path::PathBuf> { DOCUMENTS.lock().unwrap_or_else(|e| e.into_inner()).clone() }
+
+/// The browser: an attachment handed to it to show in a tab of its own or to save. The web
+/// client says how at its start (`web::show_file`: a file not yet here is fetched, the
+/// account's through the sync worker).
+#[cfg(target_family = "wasm")]
+static SHOW_FILE: std::sync::OnceLock<fn(&std::path::Path, Option<&str>)> = std::sync::OnceLock::new();
+#[cfg(target_family = "wasm")]
+pub fn set_show_file(show: fn(&std::path::Path, Option<&str>)) { let _ = SHOW_FILE.set(show); }
+/// `path` shown by the browser, or saved under `save` (its downloads).
+#[cfg(target_family = "wasm")]
+pub fn show_file(path: &std::path::Path, save: Option<&str>) { if let Some(show) = SHOW_FILE.get() { show(path, save) } }

@@ -816,8 +816,8 @@ impl Workspace {
                             cx.notify();
                         })))
                     })
-                    .when_some(match c { Confirm::RunFile(p) if crate::local_folders::can_reveal() => Some(p.clone()), _ => None }, |d, p| {
-                        d.child(Button::outline("confirm-reveal").label(crate::local_folders::show_in_files()).on_click(cx.listener(move |w, _, _, cx| {
+                    .when_some(match c { Confirm::RunFile(p) if crate::local_files::can_reveal() => Some(p.clone()), _ => None }, |d, p| {
+                        d.child(Button::outline("confirm-reveal").label(crate::local_files::show_in_files()).on_click(cx.listener(move |w, _, _, cx| {
                             w.confirm = None;
                             if crate::devtools::scripted() { eprintln!("devtools: reveal {}", p.display()) } else { cx.reveal_path(&p) }
                             cx.notify();

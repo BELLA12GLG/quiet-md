@@ -555,7 +555,7 @@ fn file_row(l: &LibrarySpace, o: &SpaceOpen, it: &SpaceFile, f: Option<&FolderSy
     if let Some(f) = f {
         if matches!(k, Kind::Document | Kind::Markdown | Kind::Board | Kind::Table) && !it.deleted && has { items.push((tr("打开", "Open").into(), Act::OpenFile(f.key.clone(), it.path.clone()))) }
         for u in users.iter().take(3) { items.push((crate::localized_format!("打开《{}》", "Open “{}”", display_name(u)), Act::OpenFile(f.key.clone(), u.clone()))) }
-        if has && local() && !crate::cloud::sync_first() { items.push((crate::local_folders::show_in_files().to_string(), Act::Reveal(f.key.clone(), it.path.clone()))) }
+        if has && local() && !crate::cloud::sync_first() { items.push((crate::local_files::show_in_files().to_string(), Act::Reveal(f.key.clone(), it.path.clone()))) }
         if it.deleted && local() { items.push((tr("恢复到原处", "Restore").into(), Act::RestoreFile(l.id.clone(), it.path.clone()))) }
     }
     let danger = it.history_bytes > 0;

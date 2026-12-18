@@ -404,6 +404,7 @@ fn run(fonts: Vec<Cow<'static, [u8]>>) {
     // pictures from elsewhere (the account's avatar) go through the browser's fetch
     let http = std::sync::Arc::new(platform.fetch_http_client());
     gpui_platform_web::set_file_sink(take_files);
+    crate::platform::set_show_file(show_file);
     gpui_platform_web::set_save_sink(save_to);
     let app = Application::with_platform(std::rc::Rc::new(platform)).with_assets(assets::Assets);
     app.run(move |cx: &mut App| {

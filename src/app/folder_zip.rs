@@ -31,9 +31,9 @@ impl Workspace {
                         if missing > 0 {
                             t = t.description(crate::localized_count!(missing, "{missing} 个图片或附件没有找到", "{missing} picture or attachment wasn't found", "{missing} pictures or attachments weren't found"));
                         }
-                        if crate::local_folders::can_reveal() {
+                        if crate::local_files::can_reveal() {
                             let zip = e.zip.clone();
-                            t = t.action(crate::local_folders::show_in_files(), move |_, cx| cx.reveal_path(&zip));
+                            t = t.action(crate::local_files::show_in_files(), move |_, cx| cx.reveal_path(&zip));
                         }
                         w.show_toast_with(t, cx);
                     }

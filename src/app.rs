@@ -27,6 +27,8 @@ pub(crate) mod devtools {
     pub fn opened(_: &mut gpui::Window, _: &mut gpui::App) {}
     pub fn frame_probe() -> Option<gpui::AnyElement> { None }
 }
+#[cfg(target_os = "android")]
+pub(crate) mod android;
 pub(crate) mod settings;
 pub(crate) mod cloud;
 pub(crate) mod phone_nav;

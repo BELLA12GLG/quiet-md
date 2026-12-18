@@ -475,7 +475,7 @@ impl Workspace {
             // 文件夹级排序: how this folder sorts what is in it; not in its page's "…", where 显示 › 仅此文件夹
             // is the same thing
             .when(!page, |d| d.child(self.folder_sort_row("fr-sort", crate::l10n::text("排序"), m.sub, sub.clone(), cx)))
-            .when_some(self.store.folder_dir(Some(&m.id)).filter(|_| crate::local_folders::can_reveal()), |d, dir| d.child(row("fr-reveal", "folder", crate::local_folders::show_in_files()).on_click(cx.listener(move |w, _, _, cx| { w.row_menu = None; cx.reveal_path(&dir); cx.notify(); }))))
+            .when_some(self.store.folder_dir(Some(&m.id)).filter(|_| crate::local_files::can_reveal()), |d, dir| d.child(row("fr-reveal", "folder", crate::local_files::show_in_files()).on_click(cx.listener(move |w, _, _, cx| { w.row_menu = None; cx.reveal_path(&dir); cx.notify(); }))))
             // the folder as one .zip, its pictures inside wherever the library keeps them (folder_zip)
             .when_some(self.store.folder_dir(Some(&m.id)).filter(|_| crate::folder_zip::offered()), |d, dir| d.child(row("fr-zip", "export", crate::folder_zip::label()).on_click(cx.listener(move |w, _, window, cx| w.export_folder_zip(dir.clone(), window, cx)))))
             .children(crate::app::copy_path::items(&m.id, true, cx))

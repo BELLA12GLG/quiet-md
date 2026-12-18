@@ -8,7 +8,8 @@ use fdl_core::top_folders::{AddError, RenameError};
 use fdl_core::shown::Survey;
 use gpui::{prelude::FluentBuilder, *};
 use std::path::PathBuf;
-use crate::local_folders::{can_reveal, library_failed, pick, show_in_files};
+use crate::local_folders::{library_failed, pick};
+use crate::local_files::{can_reveal, show_in_files};
 
 impl Workspace {
     /// 添加文件夹…: pick folders and add them to the sidebar where they are.

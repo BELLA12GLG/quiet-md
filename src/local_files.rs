@@ -144,6 +144,15 @@ pub(crate) fn next_arrival() -> impl std::future::Future<Output = ()> {
     })
 }
 
+/// Whether this system can show a file where it lives: not the browser (files in memory), not
+/// Android (the app's files are its own; no file manager sees them).
+pub(crate) fn can_reveal() -> bool { !cfg!(any(target_family = "wasm", target_os = "android")) }
+
+/// "在访达中显示", in the system's words.
+pub(crate) fn show_in_files() -> &'static str {
+    if cfg!(target_os = "ios") { tr("在“文件”中打开", "Open in Files") } else if cfg!(target_os = "macos") { tr("在访达中显示", "Show in Finder") } else if cfg!(target_os = "windows") { tr("在文件资源管理器中显示", "Show in File Explorer") } else { tr("在文件管理器中显示", "Show in File Manager") }
+}
+
 #[cfg(test)]
 mod tests {
     /// `quiet open` without --focus: links asking to stay behind are told apart, so neither a launch
