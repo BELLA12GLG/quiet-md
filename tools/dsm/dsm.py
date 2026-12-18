@@ -34,7 +34,7 @@ LAYERS = [
     ('核心·同步与历史', r'core/(sync_base|file_diff|history_ops|provenance_log|git_export|git_push|remote|control|mirror)$'),
     ('核心·接口', r'core/api$'),
     ('核心·其他', r'core/'),
-    ('桌面·底层', r'app/(l10n|prefs|shell)$'),
+    ('桌面·底层', r'app/(l10n|prefs|shell|devtools)$'),
     ('桌面·设计系统', r'app/(design|ui|theme|themes|input|fonts|font_\w+|emoji_style|toast|reduce_motion|editor_theme|feishu_theme|thumb_style|regions|focus|highlight)$'),
     ('桌面·编辑器视图', r'app/(editor|editor_ui|render|clipboard|mermaid|spelling|typewriter|search|comments_page)$'),
     ('桌面·数据库视图', r'app/(table|folder_table)$'),
@@ -45,7 +45,7 @@ LAYERS = [
     ('桌面·移动与网页', r'app/(phone\w*|ios_\w+|android|url_session|web\w*)$'),
     ('桌面·AI 面板', r'app/(agent_\w+)$'),
     ('桌面·其他', r'app/'),
-    ('桌面·外壳', r'app/(app|main|\(root\)|settings|shortcuts|window_control|native_header\w*|tray|on_top|zoom|single_instance|autostart|update|releases|crash|selftest|devtools|logging|big_alloc|hotpatch|changelog|usage|external_link|reminders|assets|profile)$'),
+    ('桌面·外壳', r'app/(app|main|\(root\)|settings|shortcuts|window_control|native_header\w*|tray|on_top|zoom|single_instance|autostart|update|releases|crash|selftest|logging|big_alloc|hotpatch|changelog|usage|external_link|reminders|assets|profile)$'),
 ]
 SHELL = '桌面·外壳'
 # Layers side by side: a use between two of them, either way, is a violation too (engines don't use each other).

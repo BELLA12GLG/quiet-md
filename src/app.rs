@@ -18,6 +18,15 @@ use std::rc::Rc;
 use std::time::Duration;
 use web_time::Instant;
 // The window's sides of the features (their `impl Workspace`), one file each beside the feature's own.
+#[cfg(feature = "devtools")]
+pub(crate) mod devtools;
+/// Release builds drive no scripts (see `crate::devtools`'s stand-in).
+#[cfg(not(feature = "devtools"))]
+pub(crate) mod devtools {
+    pub fn start(_: &mut gpui::Window, _: &mut gpui::App) {}
+    pub fn opened(_: &mut gpui::Window, _: &mut gpui::App) {}
+    pub fn frame_probe() -> Option<gpui::AnyElement> { None }
+}
 pub(crate) mod settings;
 pub(crate) mod cloud;
 pub(crate) mod phone_nav;
@@ -3185,7 +3194,7 @@ impl Workspace {
             .children(crate::agent_panel::attached_bar(window))
             .children(toast)
             .children(crate::ui::resize_edges(window))
-            .children(crate::devtools::frame_probe())
+            .children(crate::app::devtools::frame_probe())
             .into_any_element()
     }
 }
