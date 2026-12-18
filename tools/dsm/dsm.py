@@ -56,7 +56,7 @@ def modules(root, side):
     for dp, _, fs in os.walk(root):
         for f in fs:
             if not f.endswith('.rs'): continue
-            rel = os.path.relpath(os.path.join(dp, f), root)
+            rel = os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/")
             if re.search(r'(^|/)(tests?|\w+_tests)\.rs$', rel) or '/tests/' in rel: continue
             top = rel.split('/')[0].removesuffix('.rs')
             out[f'{side}/{"(root)" if top in ("lib", "main") else top}'].append(os.path.join(dp, f))
