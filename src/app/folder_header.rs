@@ -51,7 +51,7 @@ impl Workspace {
         // its "+", last and in sight: the 新建 menu every "+" opens, its 导入 submenu at its end (`render_create_menu`)
         let primary = {
             let parent = Some(folder.to_string());
-            let open = self.create_menu.as_ref().is_some_and(|m| m.2 == "create-folder");
+            let open = self.create.read(cx).open_from("create-folder");
             icon_btn("folder-new", "plus").relative().has_popup().selected(open).child(self.folder_page.track("create-folder"))
                 .when(!open, |d| d.tip(tr("新建", "New"), Some(crate::shortcuts::hint("workspace::NewDoc", "⌘ + N"))))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

@@ -98,7 +98,7 @@ impl Workspace {
         let mouse = window.mouse_position();
         let away = !self.sidebar_open || f32::from(mouse.x) > w + 16. || mouse.y < px(0.) || mouse.y > size.height;
         let rest = away && matches!(self.view, View::Doc | View::Folder | View::Default) && self.row_menu.is_none() && self.account_menu.is_none()
-            && self.create_menu.is_none() && self.rename.is_none() && self.batch.is_none() && self.folder_drag.active.is_none()
+            && self.create.read(cx).open.is_none() && self.rename.is_none() && self.batch.is_none() && self.folder_drag.active.is_none()
             && self.folder_drag.pins.active.is_none() && !crate::loading::phase(cx).moving();
         crate::web_boot::note_snap(h.finish(), rest, if self.sidebar_open { w } else { 0. }, SNAP_FOOT);
     }
@@ -604,7 +604,7 @@ impl Workspace {
         let slot = format!("add-{key}-{}", e.id);
         let (record, lookup) = (self.more_bounds.clone(), self.more_bounds.clone());
         let anchor = |b: Bounds<Pixels>| crate::design::hang(b, crate::design::Align::Start, None).0;
-        let open = self.create_menu.as_ref().is_some_and(|m| m.2.as_ref() == slot.as_str());
+        let open = self.create.read(cx).open_from(&slot);
         Button::ghost(SharedString::from(format!("add-{key}-{}", e.id)))
             .sized(ButtonSize::Xs)
             .on_wash()
@@ -637,7 +637,7 @@ impl Workspace {
         let heading = key == "doc" && crate::shared_store::top_of_row(&e.id).is_some();
         let lib_batch = self.batch.is_some() && key == "doc";
         let float = key == "doc" && !lib_batch && self.rename.as_ref().is_none_or(|r| r.id != e.id);
-        let menu_open = self.row_menu.as_ref().is_some_and(|m| m.id == e.id && !m.batch && m.from.as_deref().is_some_and(|f| f.starts_with("sidebar:"))) || (folder && self.create_menu.as_ref().is_some_and(|(p, _, _)| p.as_deref() == Some(e.id.as_str())));
+        let menu_open = self.row_menu.as_ref().is_some_and(|m| m.id == e.id && !m.batch && m.from.as_deref().is_some_and(|f| f.starts_with("sidebar:"))) || (folder && self.create.read(cx).open.as_ref().is_some_and(|(p, _, _)| p.as_deref() == Some(e.id.as_str())));
         // Touch: a long press is the row's menu (`phone.rs`), so "…" goes; a folder keeps its "+".
         let touch = crate::design::touch();
         let pulled = if touch && key == "doc" { self.swiped(&e.id, true) } else { 0. };

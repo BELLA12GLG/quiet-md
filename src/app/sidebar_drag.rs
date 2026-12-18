@@ -99,7 +99,7 @@ impl Workspace {
         d.started = true; d.lift.to = 1.;
         self.folder_drag.icon_press = false;
         self.folder_drag.icon_alt = false;
-        self.row_menu = None; self.create_menu = None;
+        self.row_menu = None; self.shut_create_menu(cx);
         window.focus(&self.focus, cx);
     }
 

@@ -3,6 +3,7 @@
 //! changes it makes itself: files brought in (`import`), pages made and moved (`tree`), written in the
 //! background one after another (`tree_writes`), and kept for 撤销 (`file_history`).
 mod entries;
+mod create;
 mod file_history;
 mod folder_tables;
 mod import;

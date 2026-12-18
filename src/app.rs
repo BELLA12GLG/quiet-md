@@ -499,11 +499,8 @@ pub struct Workspace {
     /// the sidebar fits shows it again.
     pub(crate) sidebar_auto_hidden: bool,
     pub folder_current: Option<String>,
-    /// The 新建 menu open: the folder it creates in, where it hangs, and the "+" it hangs from (its
-    /// key), which shows open by that key rather than by matching where it now sits.
-    pub create_menu: Option<(Option<String>, Point<Pixels>, SharedString)>,
-    /// The 新建 menu's keyboard and 导入 submenu.
-    pub create_nav: crate::folders::CreateNav,
+    /// The 新建 menu every "+" opens.
+    pub(crate) create: Entity<crate::folders::CreateMenu>,
     /// The account row's menu (web client, iOS), open: the row's bounds when it was pressed (`hang` places the menu).
     pub account_menu: Option<Bounds<Pixels>>,
     /// A breadcrumb's "…" open: the crumbs it folds, where its menu hangs.
@@ -810,6 +807,8 @@ impl Workspace {
         let (search_dlg, search_sub) = Self::search_dialog(search.clone(), store.clone(), window, cx);
         subs.push(search_sub);
         let (folder_tables, tables_subs) = Self::folder_tables(window, cx);
+        let (create, create_subs) = Self::create_menu(store.clone(), folder_page.anchors(), window, cx);
+        subs.extend(create_subs);
         subs.extend(tables_subs);
         let mut ws = Workspace {
             tracking: None,
@@ -839,8 +838,7 @@ impl Workspace {
             sidebar_auto_hidden: false,
             sidebar_drag: false,
             folder_current: None,
-            create_menu: None,
-            create_nav: Default::default(),
+            create,
             account_menu: None,
             crumb_menu: None,
             folder_drag: Default::default(),
@@ -2497,7 +2495,7 @@ impl Workspace {
                             .on_click(cx.listener(|w, _, window, cx| if let Some(e) = w.editor.clone() { e.update(cx, |e, cx| e.toggle_outline(window, cx)); })),
                     ))
                     // a phone makes documents from its pages' 新建
-                    .when(!compact, |d| { let open = self.create_menu.as_ref().is_some_and(|m| m.2 == "doc-new"); d.child(
+                    .when(!compact, |d| { let open = self.create.read(cx).open_from("doc-new"); d.child(
                         // the 新建 menu a folder's "+" opens (and 新标签页 first), hung from this button's right edge
                         seg("doc-new", "plus").relative().has_popup().selected(open).child(self.folder_page.track("doc-new"))
                             .tip(crate::l10n::tr("新建", "New"), None)
@@ -3013,7 +3011,7 @@ impl Workspace {
         // One tap: what to make (文档, Markdown, 数据表, 画板, 文件夹, then 导入), as a folder's "+" asks on the desktop.
         let fab = crate::phone::new_button(bottom, self.folder_page.track("phone-new").into_any_element(), cx.listener(move |w, ev: &ClickEvent, window, cx| {
             let pos = w.folder_page.anchor("phone-new").map_or(ev.position(), |b| point(b.right(), b.top() - px(8.)));
-            w.set_create_menu(if w.create_menu.is_some() { None } else { Some((parent.clone(), pos, "phone-new".into())) }, window, cx);
+            w.set_create_menu(if w.create.read(cx).open.is_some() { None } else { Some((parent.clone(), pos, "phone-new".into())) }, window, cx);
         }));
         div().relative().flex_1().min_w_0().h_full().flex().flex_col()
             .child(crate::phone::bar(lead, title, shown, trail, vw))
@@ -3227,7 +3225,8 @@ impl Workspace {
         let folder_drag_overlay = self.render_folder_drag_overlay(window, cx);
         let card_drag_overlay = self.render_card_drag_overlay(window, cx);
         let file_drop = self.render_file_drop(window, cx);
-        let create_menu = self.render_create_menu(window, cx);
+        let tabs_on = self.tabs_on();
+        let create_menu = self.create.update(cx, |m, cx| m.render_menu(&self.entries, tabs_on, window, cx));
         let crumb_menu = self.render_crumb_menu(cx);
         let search = self.render_search(cx);
         let doc_menu = self.render_doc_menu(window, cx);
