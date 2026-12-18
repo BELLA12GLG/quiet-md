@@ -128,7 +128,7 @@ impl Workspace {
 
     fn folder_added(&mut self, key: &str, _window: &mut Window, cx: &mut Context<Self>) {
         self.folded_tops.remove(key);
-        if self.store.set_active_top(key) { cx.defer(crate::settings::top_switched); }
+        if self.store.set_active_top(key) { cx.defer(crate::app::settings::top_switched); }
         // Listed off the main thread, as a big library is at launch (`loading`): here at
         // once when quick, else every window takes it in when done (`Workspace::loaded`).
         if let Some(entries) = crate::loading::begin_added(&mut self.store, key, cx) {
@@ -179,7 +179,7 @@ impl Workspace {
             Ok(()) => if !crate::cloud::web_client() && cx.try_global::<crate::cloud::Cloud>().is_some() && crate::cloud::Cloud::folder(key, cx).is_some_and(|f| f.library.is_some()) { crate::cloud::Cloud::set_folder(key, false, cx) },
             Err(e) => self.show_toast_kind(ToastKind::Error, &crate::l10n::diagnostic(&e.to_string()), cx),
         }
-        cx.defer(crate::settings::top_switched);
+        cx.defer(crate::app::settings::top_switched);
         self.entries.set(self.store.list());
         self.trash = self.store.list_trash();
         self.sort();
@@ -209,7 +209,7 @@ impl Workspace {
         if let Some(docs) = dirs::document_dir() && dir.starts_with(&docs) && dir != docs {
             cx.background_spawn(async move { let _ = std::fs::remove_dir_all(&dir); }).detach();
         }
-        cx.defer(crate::settings::top_switched);
+        cx.defer(crate::app::settings::top_switched);
         self.entries.set(self.store.list());
         self.trash = self.store.list_trash();
         self.sort();
@@ -275,7 +275,7 @@ impl Workspace {
     pub(crate) fn tops_changed(&mut self, cx: &mut Context<Self>) {
         self.left_tops(cx);
         for peer in Self::other_workspaces(cx) { peer.update(cx, |w, cx| w.left_tops(cx)); }
-        cx.defer(crate::settings::top_switched);
+        cx.defer(crate::app::settings::top_switched);
     }
 
     fn left_tops(&mut self, cx: &mut Context<Self>) {
@@ -504,7 +504,7 @@ pub(crate) fn follow_folder_list(cx: &mut App) {
                     for h in &windows { let _ = h.update(cx, |w, _, cx| w.folders_relisted(entries.clone(), cx)); }
                 }
             }
-            crate::settings::top_switched(cx);
+            crate::app::settings::top_switched(cx);
         });
     }).detach();
 }

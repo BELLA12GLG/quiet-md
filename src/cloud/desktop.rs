@@ -280,7 +280,7 @@ pub fn rebuild(cx: &mut App) {
     status.sync_off = match status.account {
         AccountState::SignedIn { .. } | AccountState::Expired { .. } => off,
         AccountState::SigningIn => false,
-        AccountState::SignedOut => !rt.wanting && !super::ui::own::choosing(&status) && c.folders.is_empty(),
+        AccountState::SignedOut => !rt.wanting && !crate::app::cloud::ui::own::choosing(&status) && c.folders.is_empty(),
     };
     if cx.global::<Cloud>().status != status { cx.update_global::<Cloud, _>(|c, _| c.status = status); }
     // which cloud folder each folder here is, looked at off the main thread when either side changed
@@ -1232,7 +1232,7 @@ pub fn await_token(recover: Option<String>, cx: &mut App) {
     if finding {
         let url = fdl_core::remote::cloud::deploy::token_page();
         if crate::devtools::scripted() { eprintln!("devtools: open {url}") } else { cx.open_url(&url) }
-        super::ui::own::watch(cx);
+        crate::app::cloud::ui::own::watch(cx);
         return changed(cx);
     }
     runtime::background("cloud-country", move || {

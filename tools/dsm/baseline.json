@@ -1,8 +1,8 @@
 {
- "violations": 129,
- "largest_cycle_app": 89,
+ "violations": 126,
+ "largest_cycle_app": 88,
  "largest_cycle_core": 9,
- "shell_used_by": 61,
+ "shell_used_by": 59,
  "uses_up": [
   "app/agent_connect → app/app",
   "app/agent_panel → app/app",
@@ -26,7 +26,6 @@
   "app/cloud → app/loading",
   "app/cloud → app/local_folders",
   "app/cloud → app/logging",
-  "app/cloud → app/phone",
   "app/cloud → app/profile",
   "app/cloud → app/settings",
   "app/cloud → app/shared_store",
@@ -95,8 +94,6 @@
   "app/mermaid → app/web_parts",
   "app/mirror_settings → app/shared_store",
   "app/modes → app/shortcuts",
-  "app/phone → app/app",
-  "app/phone_nav → app/app",
   "app/prefs → app/board",
   "app/prefs → app/reduce_motion",
   "app/prefs → app/themes",

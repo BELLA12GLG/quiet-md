@@ -18,6 +18,10 @@ use std::rc::Rc;
 use std::time::Duration;
 use web_time::Instant;
 // The window's sides of the features (their `impl Workspace`), one file each beside the feature's own.
+pub(crate) mod settings;
+pub(crate) mod cloud;
+pub(crate) mod phone_nav;
+pub(crate) mod phone;
 pub(crate) mod spelling;
 pub(crate) mod editor;
 pub(crate) mod profile_ui;
@@ -483,7 +487,7 @@ pub struct Workspace {
     pub lang_anchor: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
     /// 通用's other dropdowns (快捷新建, 网页搜索, 打开链接): the open one, and
     /// where each button was drawn last frame.
-    pub pref_menu: Option<crate::settings::PrefMenu>,
+    pub pref_menu: Option<crate::app::settings::PrefMenu>,
     pub pref_anchors: std::rc::Rc<std::cell::RefCell<std::collections::HashMap<SharedString, Bounds<Pixels>>>>,
     /// 外观's font list while open (its search field lives in here), and
     /// where each of its two buttons was drawn last frame.
@@ -788,15 +792,15 @@ impl Workspace {
                 window.focus(if quiet { &this.focus } else { &f }, cx);
             }),
             // The system switched between light and dark (or the app's own look changed).
-            cx.observe_window_appearance(window, |this, _, cx| if crate::settings::sync_dark(cx) { crate::settings::refresh_all(this, cx); }),
+            cx.observe_window_appearance(window, |this, _, cx| if crate::settings::sync_dark(cx) { crate::app::settings::refresh_all(this, cx); }),
             cx.observe_window_activation(window, |this, window, cx| {
                 let _s = crate::devtools::span("activate");
                 if window.is_window_active() {
-                    crate::settings::reread(this, cx);
+                    crate::app::settings::reread(this, cx);
                     if let Some(id) = &this.current { crate::quick_note::used(id, cx); }
                     // Several windows share one top-level folder in front: the one coming forward
                     // puts its own back (its pasted images, its look).
-                    if let Some(id) = this.current.clone().or_else(|| this.folder_current.clone()) && this.store.set_active(&id) { cx.defer(crate::settings::top_switched); }
+                    if let Some(id) = this.current.clone().or_else(|| this.folder_current.clone()) && this.store.set_active(&id) { cx.defer(crate::app::settings::top_switched); }
                     // A write of the tree on its way holds the library's lock, and lists it when it lands.
                     // Listed off the main thread, as the 2 s look lists (`relist`): listing here took 40 ms
                     // in a library of 15,000 notes, the first frames after coming forward dropped.
@@ -865,7 +869,7 @@ impl Workspace {
                 saved
             }).unwrap_or(true)
         });
-        if !quick { crate::settings::watch_themes(cx); }
+        if !quick { crate::app::settings::watch_themes(cx); }
         // iOS: a tap on the status bar takes the page shown back to its top.
         #[cfg(target_os = "ios")]
         {
@@ -1110,13 +1114,13 @@ impl Workspace {
             }
             self.entries.set(self.store.listed_rows());
             self.sort();
-            cx.defer(crate::settings::top_switched);
+            cx.defer(crate::app::settings::top_switched);
         }
         // back: listed as a folder just opened is (here when quick, else in the background)
         for k in back {
             if let Some(entries) = crate::loading::begin_added(&mut self.store, k, cx) { self.entries.set(entries); self.sort(); crate::app::entries::share_with_all(cx, self.entries.shared()); }
         }
-        if !back.is_empty() { cx.defer(crate::settings::top_switched); }
+        if !back.is_empty() { cx.defer(crate::app::settings::top_switched); }
         cx.notify();
     }
 
@@ -1478,7 +1482,7 @@ impl Workspace {
         // if it is outside the top-level folders.
         crate::disk_watch::look_again();
         // Pasted images, 数据库 and 画板 belong to this document's top-level folder, and it has its own look.
-        if self.store.set_active(id) { cx.defer(crate::settings::top_switched); }
+        if self.store.set_active(id) { cx.defer(crate::app::settings::top_switched); }
         // Web images pasted earlier whose download landed after it closed (#220).
         if let Some(e) = self.editor.clone() { e.update(cx, |e, cx| e.adopt_remote(cx)); }
         crate::quick_note::used(id, cx);
@@ -2482,7 +2486,7 @@ impl Workspace {
         // and the title keeps the room. Left: the sidebar's buttons when it is
         // closed; right: the three actions.
         // The sidebar's update button (a downloaded update), by its button while it is hidden.
-        let pill = if !self.tabs.corner.get() { None } else { crate::settings::update_pill(cx) };
+        let pill = if !self.tabs.corner.get() { None } else { crate::app::settings::update_pill(cx) };
         let left = if !self.tabs.corner.get() { 18. } else { theme::traffic_lights_w() + 4. + 28. + 4. + 28. + 25. + if pill.is_some() { HEADER_ACTIONS_GAP + HEADER_ACTIONS_H } else { 0. } };
         let room = pane_w - left - crate::ui::header_right_inset() - 4. * HEADER_ACTIONS_H - 8. - 16.;
         if room < 360. && !crumbs.is_empty() {

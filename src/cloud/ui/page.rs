@@ -79,20 +79,20 @@ pub fn page(s: &CloudStatus, view: View, on: &OnAct, local: Option<Local>, input
     if s.sync_off && !web() { return column }
     // under the switch while on (on the web, always): sync is in beta (the user, 12-14), said quietly
     let column = column.children(view.sub.is_none().then(beta_note));
-    let body = column.when(super::own::shows_chooser(s), |d| d.child(super::own::chooser(s, on)));
+    let body = column.when(crate::app::cloud::ui::own::shows_chooser(s), |d| d.child(crate::app::cloud::ui::own::chooser(s, on)));
     // A server of one's own: being set up, connected, or the connection gone.
-    if super::own::choosing(s) { return body.child(super::own::setup(s, on, inputs)) }
+    if crate::app::cloud::ui::own::choosing(s) { return body.child(crate::app::cloud::ui::own::setup(s, on, inputs)) }
     if let Some(srv) = &s.server {
         return match &s.account {
             // the home as with Quiet's service, the server's card for the account's, no 登录方式
             AccountState::SignedIn { .. } => match view.sub {
-                None => body.children(match &s.setup { Some(Setup::Keep { link, app_link }) => Some(super::own::keep_notice(link, app_link, on)), _ => None }).children(alerts(s, on)).child(super::own::server_card(s, srv, on)).child(folders(s, view, on, local)).child(links_of(s, on, true)).child(super::own::footer(on)),
+                None => body.children(match &s.setup { Some(Setup::Keep { link, app_link }) => Some(super::own::keep_notice(link, app_link, on)), _ => None }).children(alerts(s, on)).child(crate::app::cloud::ui::own::server_card(s, srv, on)).child(folders(s, view, on, local)).child(links_of(s, on, true)).child(super::own::footer(on)),
                 Some(Sub::SignIns | Sub::Devices) => body.child(devices_of(&s.devices, on, true)),
                 Some(Sub::Space) => body.child(storage(s)).children(super::space::space(s.space.as_ref().unwrap_or(&Default::default()), s, on)),
                 Some(Sub::Export) => body.child(data(s.export.as_ref(), on)),
                 Some(Sub::Conflicts) => body.child(conflicts(s, on)),
             },
-            _ => body.child(super::own::disconnected(srv, s, on, inputs)).children(local.map(|l| folders(s, view, on, Some(l)))),
+            _ => body.child(crate::app::cloud::ui::own::disconnected(srv, s, on, inputs)).children(local.map(|l| folders(s, view, on, Some(l)))),
         };
     }
     match &s.account {
@@ -429,7 +429,7 @@ pub fn folder_row(f: &FolderSync, signed_in: bool, on: &OnAct, place: Option<Str
 }
 
 /// The web client (app.quiet.md): the folders are copies kept in this browser, not this computer's.
-fn web() -> bool { crate::cloud::web_client() }
+pub(crate) fn web() -> bool { crate::cloud::web_client() }
 
 /// iOS: the folders are this phone's or tablet's, a 设备 rather than a 电脑.
 pub(crate) fn phone_like() -> bool { crate::cloud::sync_first() }
@@ -561,56 +561,6 @@ fn footer(on: &OnAct) -> Div {
 fn delete_account(on: &OnAct) -> Div {
     group("sync-delete", None, vec![div().w_full().child(Item::new(tr("注销账号", "Delete account").to_string()).description(Some(if web() { tr("删除账号和云端的所有文件夹，无法找回；这个浏览器里的副本也会清除，其他电脑上的文件保留。", "Deletes the account and every folder in the cloud for good, and clears this browser’s copies; the files on your computers stay.") } else if phone_like() { tr("删除账号和云端的所有文件夹，无法找回；这台设备上的文件保留。", "Deletes the account and every folder in the cloud for good; the files on this device stay.") } else { tr("删除账号和云端的所有文件夹，无法找回；这台电脑上的文件保留。", "Deletes the account and every folder in the cloud for good; the files on this computer stay.") }.to_string()))
         .child(Button::destructive("sync-delete-account").sized(ButtonSize::Sm).label(tr("注销账号…", "Delete Account…")).on_click(send(on, Act::DeleteAccount)))).into_any_element()])
-}
-
-impl Workspace {
-    pub(crate) fn sync_page(&self, cx: &mut Context<Self>) -> AnyElement {
-        let on = self.cloud_on(cx);
-        super::space::set_open_menu(self.pref_menu.as_ref().map(|m| m.id().clone()));
-        // Not on iOS either: a phone's folders are the account's, added and removed in the cloud (no path, no 添加…).
-        let local = (!web() && !crate::cloud::sync_first()).then(|| self.local_folders(cx));
-        // A made-up status (`QUIET_CLOUD_FAKE`) lends its states to this computer's folders, in
-        // order, so a harness run shows each one's place and ⋯ too.
-        if cx.global::<Cloud>().fake && let Some(l) = &local {
-            let mut s = Cloud::status(cx).clone();
-            let tops = self.store.top_folders();
-            for (f, t) in s.folders.iter_mut().zip(&tops) { (f.key, f.name) = (t.0.clone(), t.1.clone()); }
-            if l.rows.len() > s.folders.len() { s.folders.extend(tops[s.folders.len()..].iter().map(|t| FolderSync { key: t.0.clone(), name: t.1.clone(), library: None, state: SyncState::Off, conflicts: 0 })); }
-            return page(&s, Cloud::view(cx), &on, local, None).into_any_element();
-        }
-        // Text boxes to connect (and, in the app, deploy) with.
-        let own = Cloud::status(cx);
-        let wants = super::own::choosing(own) || own.server.as_ref().is_some_and(|_| !matches!(own.account, AccountState::SignedIn { .. }));
-        let inputs = wants.then(|| super::own::inputs(cx));
-        page(Cloud::status(cx), Cloud::view(cx), &on, local, inputs).into_any_element()
-    }
-
-    /// 网络代理 typed: kept, and used from the next request on, once empty or an address.
-    pub(crate) fn proxy_typed(&mut self, text: String, cx: &mut Context<Self>) {
-        #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
-        if text.is_empty() || fdl_core::remote::proxy::valid(&text) {
-            fdl_core::remote::proxy::set_override(Some(text.clone()));
-            self.set_pref(|p| p.sync_proxy = text, cx);
-        }
-        #[cfg(any(target_family = "wasm", target_os = "ios"))]
-        let _ = text;
-        cx.notify();
-    }
-
-    /// 设置 › 网络与隐私 › 网络代理: the proxy sync, signing in, update checks, 飞书 and downloads go through; empty follows the system's
-    /// (its PAC script too). Saved as typed once it reads as an address; red until then.
-    pub(crate) fn proxy_group(&self, cx: &mut Context<Self>) -> Div {
-        let f = self.sync_proxy_field.read(cx);
-        let text = f.text.trim().to_string();
-        #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
-        let ok = text.is_empty() || fdl_core::remote::proxy::valid(&text);
-        #[cfg(any(target_family = "wasm", target_os = "ios"))]
-        let ok = { let _ = text; true };
-        let field = crate::design::Field::new("sync-proxy").sized(crate::design::FieldSize::Sm).invalid(!ok).w(px(200.))
-            .child(div().flex_1().min_w_0().child(self.sync_proxy_field.clone()));
-        // a field: under the words on a phone, as `settings::row` lays one out
-        group("privacy-proxy", None, vec![crate::settings::row(tr("网络代理", "Proxy"), Some(tr("留空则跟随系统代理。连不上时填代理地址，如 127.0.0.1:7890。", "Empty follows the system proxy. Can’t connect? Enter your proxy’s address, like 127.0.0.1:7890.").into()), field).into_any_element()])
-    }
 }
 
 /// Settings › Sync offers a synced folder's Git mirror (`mirror_settings`): the desktop only.

@@ -289,7 +289,7 @@ fn start(existed: bool, scripted: bool, background: bool, opening: impl FnOnce()
     cx.global::<shared_store::SharedStore>().each(|s| moved.extend(s.migrated.take()));
     for r in moved { changelog::migrated(&r); }
     // The top-level folder in front brings its own look (W21).
-    settings::top_switched(cx);
+    app::settings::top_switched(cx);
     // The web build has no global shortcut to register; a scripted run takes ⌘⇧N but registers none.
     if !cfg!(target_family = "wasm") { app::quick_note::install(cx, !scripted); }
     app::set_menus(cx);
@@ -348,7 +348,7 @@ pub(crate) fn init_app(cx: &mut App) {
     themes::load(&crate::prefs::prefs().theme_id(), false, || cx.text_system().all_font_names());
     emoji_style::init(cx);
     settings::check_fonts(cx);
-    cx.observe_global::<font_downloads::Changed>(settings::font_changed).detach();
+    cx.observe_global::<font_downloads::Changed>(app::settings::font_changed).detach();
 }
 
 #[cfg(target_family = "wasm")]

@@ -19,3 +19,6 @@ fb6d1c13bd3c6c4e79b32fcf80c574272d9f25c7
 
 # refactor(app): the window's side of 19 more features moves to src/app/<feature>.rs (batch 3)
 ee63219050f55d3c0a424ceed622afc0fb99aaae
+
+# refactor(app): the window's side of 12 more features moves to src/app/<feature>.rs (batch 4)
+bf28dd3e8df36ab209c4f9aa790bbe82aae42fea

@@ -66,7 +66,7 @@ pub enum Keep { Mine, Theirs, Both }
 
 pub struct Cloud {
     status: CloudStatus,
-    fake: bool,
+    pub(crate) fake: bool,
     /// Conflict records per folder, read when a sync settles or a pick is made (reading them each time
     /// would be slow), and the files they are on, for the sidebar's dot.
     #[cfg_attr(target_family = "wasm", allow(dead_code))]

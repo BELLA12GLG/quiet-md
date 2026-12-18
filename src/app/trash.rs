@@ -45,7 +45,7 @@ pub(crate) fn page_header_with(ws: &Workspace, title: impl IntoElement, left: f3
                     .on_click(cx.listener(|w, _, _, cx| w.set_sidebar(true, cx))),
             )
             // the sidebar's update button (a downloaded update), by its button while it is hidden, as on a document's header
-            .children(if ios { None } else { crate::settings::update_pill(cx) }.map(|p| div().ml(px(crate::design::HEADER_ACTIONS_GAP)).flex().child(p)))
+            .children(if ios { None } else { crate::app::settings::update_pill(cx) }.map(|p| div().ml(px(crate::design::HEADER_ACTIONS_GAP)).flex().child(p)))
             .child(div().mx(px(12.)).child(crate::design::Separator::new().vertical().h(px(18.))))
         })
         .child(title)
