@@ -86,28 +86,6 @@ pub(crate) fn open_behind() { OPEN_BEHIND.set(true) }
 /// Whether the main window being opened is to stay behind; asked once per window.
 pub(crate) fn opening_behind() -> bool { OPEN_BEHIND.replace(false) }
 
-/// Something was shown in `window` without bringing it forward: the Dock icon bounces once
-/// (macOS, only while Quiet is not the app in front), the taskbar button flashes until the window
-/// is looked at (Windows). Linux: nothing, rather than ask for the keyboard.
-#[allow(unused_variables)]
-pub(crate) fn nudge(window: &Window) {
-    #[cfg(target_os = "macos")]
-    if !crate::devtools::scripted() { unsafe {
-        use objc::{class, msg_send, sel, sel_impl, runtime::Object};
-        let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
-        let _: isize = msg_send![app, requestUserAttention: 10isize]; // NSInformationalRequest
-    } }
-    #[cfg(windows)]
-    if !crate::devtools::scripted() {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::{FlashWindowEx, FLASHWINFO, FLASHW_TIMERNOFG, FLASHW_TRAY}};
-        let Ok(h) = HasWindowHandle::window_handle(window) else { return };
-        let RawWindowHandle::Win32(h) = h.as_raw() else { return };
-        let info = FLASHWINFO { cbSize: std::mem::size_of::<FLASHWINFO>() as u32, hwnd: HWND(h.hwnd.get() as _), dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG, uCount: 0, dwTimeout: 0 };
-        unsafe { let _ = FlashWindowEx(&info); }
-    }
-}
-
 /// Where a file opened goes when no tab shows it yet.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Landing {

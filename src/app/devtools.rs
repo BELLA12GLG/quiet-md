@@ -212,6 +212,22 @@ pub fn start(window: &mut Window, cx: &mut App) {
                     eprintln!("devtools: url selected {picked:?}");
                     continue
                 }
+                // `aside <quietmd://…>`: a link shown as an agent's `quiet open` shows one (`show_aside`, even
+                // though this is a script; run with FDL_NOPARK); `probe` then reads its state.
+                "aside" => {
+                    let link = rest.trim().to_string();
+                    let _ = handle.update(cx, |root, window, cx| {
+                        if let Ok(ws) = root.downcast::<crate::app::Workspace>() { ws.update(cx, |w, cx| w.open_link(&link, window, cx)) }
+                        crate::show_aside::present(window, crate::show_aside::On::from_pref(&crate::prefs::prefs().agent_open_on), cx);
+                    });
+                    continue
+                }
+                // `probe`: the window's state after `aside` (`show_aside::probe`), as `devtools: probe front=… key=…`.
+                "probe" => {
+                    #[cfg(target_os = "macos")]
+                    { let state = handle.update(cx, |_, window, _| crate::show_aside::probe(window)).unwrap_or_default(); eprintln!("devtools: probe {state}") }
+                    continue
+                }
                 // `openfile <path>`: a file handed over as the Finder's Open With hands one (`on_open_urls`);
                 // a moment later it is open (`Incoming::deliver`).
                 "openfile" => {

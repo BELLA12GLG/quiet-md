@@ -138,6 +138,7 @@ mod selftest {
 mod sidebar;
 mod sidebar_slide;
 mod local_files;
+mod show_aside;
 mod loading;
 mod local_folders;
 mod folder_zip;

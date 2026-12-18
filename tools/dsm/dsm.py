@@ -34,7 +34,7 @@ LAYERS = [
     ('核心·同步与历史', r'core/(sync_base|file_diff|history_ops|provenance_log|git_export|git_push|remote|control|mirror)$'),
     ('核心·接口', r'core/api$'),
     ('核心·其他', r'core/'),
-    ('桌面·底层', r'app/(l10n|prefs|shell|devtools|platform|reduce_motion|assets|curl|url_session|logging|shortcuts|web_parts|crash|external_link|hotpatch|on_top|profile|zoom|copy_path|nav_history|entries|disk_watch|local_files|printing|siyuan|guides|android|ios_auth|ios_apple|agent_context|urls|pictures|clipboard|bidi)$'),
+    ('桌面·底层', r'app/(l10n|prefs|shell|devtools|platform|reduce_motion|assets|curl|url_session|logging|shortcuts|web_parts|crash|external_link|hotpatch|on_top|profile|zoom|copy_path|nav_history|entries|disk_watch|local_files|show_aside|printing|siyuan|guides|android|ios_auth|ios_apple|agent_context|urls|pictures|clipboard|bidi)$'),
     ('桌面·设计系统', r'app/(design|ui|editor_ui|rich_text|theme|themes|input|fonts|font_\w+|emoji_style|toast|editor_theme|feishu_theme|thumb_style|regions|focus|highlight)$'),
     ('桌面·数据', r'app/(shared_store|page_order)$'),
     ('桌面·画板视图', r'app/board$'),
@@ -78,7 +78,7 @@ def modules(root, side):
     for dp, _, fs in os.walk(root):
         for f in fs:
             if not f.endswith('.rs') or os.path.join(dp, f) in tests: continue
-            rel = os.path.relpath(os.path.join(dp, f), root)
+            rel = os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/")
             if re.search(r'(^|/)(tests?|\w+_tests)\.rs$', rel) or '/tests/' in rel: continue
             top = rel.split('/')[0].removesuffix('.rs')
             out[f'{side}/{"(root)" if top in ("lib", "main") else top}'].append(os.path.join(dp, f))
