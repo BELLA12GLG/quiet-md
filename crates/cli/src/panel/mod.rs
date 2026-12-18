@@ -11,8 +11,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use fdl_core::store::Store;
-use fdl_core::top_folders::TopFolders;
+use fdl_core::api::library::store::Store;
+use fdl_core::api::library::top_folders::TopFolders;
 use serde_json::{Value, json};
 
 use crate::{Input, execute};
@@ -57,7 +57,7 @@ pub fn start(args: &[String], library: &[String]) -> std::io::Result<Arc<Panel>>
     };
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let origin = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
-    let mirror = Arc::new(mirror::Mirror::new(&tops, fdl_core::store::local_data_dir(), Store::settings_dir()));
+    let mirror = Arc::new(mirror::Mirror::new(&tops, fdl_core::api::library::store::local_data_dir(), Store::settings_dir()));
     let panel = Arc::new(Panel { origin, token: token(), web, mirror: mirror.clone(), tops, open: Mutex::new(None), library: library.to_vec() });
     let p = panel.clone();
     std::thread::spawn(move || http::serve(listener, p));
@@ -184,7 +184,7 @@ impl Panel {
                 "ui": { "prefersBorder": false, "csp": { "connectDomains": o, "resourceDomains": o } },
                 "openai/ui": { "preferredDisplayMode": "fullscreen", "availableDisplayModes": ["inline", "fullscreen"] } } }], "ttlMs": 0 }));
         }
-        let path = uri.strip_prefix(DOC).map(fdl_core::paths::percent_decode).ok_or_else(|| format!("no resource {uri}"))?;
+        let path = uri.strip_prefix(DOC).map(fdl_core::api::util::paths::percent_decode).ok_or_else(|| format!("no resource {uri}"))?;
         let v = self.quiet(&["read", &path, "--as", "md", "--max-chars", "200000"])?;
         Ok(json!({ "contents": [{ "uri": uri, "mimeType": "text/markdown", "text": v["text"].as_str().unwrap_or("") }] }))
     }

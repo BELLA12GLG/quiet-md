@@ -13,7 +13,7 @@
 //! so it is usually under way, or done, when the panel opens; the panel shows how far it has got (`status`)
 //! and can try again.
 
-use fdl_core::remote::UreqHttp;
+use fdl_core::api::sync::remote::UreqHttp;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::Read;
@@ -29,9 +29,9 @@ const AT_ONCE: usize = 4;
 const KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// The builds that fit this `quiet`: `a<panel API>-f<library format>`.
-pub fn channel() -> String { format!("a{}-f{}", super::API, fdl_core::store::FORMAT) }
+pub fn channel() -> String { format!("a{}-f{}", super::API, fdl_core::api::library::store::FORMAT) }
 
-fn root() -> PathBuf { fdl_core::store::local_data_dir().join("web-panel") }
+fn root() -> PathBuf { fdl_core::api::library::store::local_data_dir().join("web-panel") }
 
 /// A folder holding a web build.
 pub fn whole(dir: &Path) -> bool { dir.join("quiet_md.js").is_file() && dir.join("quiet_md_bg.wasm").is_file() }

@@ -33,7 +33,7 @@ const NOTICE: &str = "quiet counts how often its commands run (which ones and ho
 
 fn file() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("QUIET_TELEMETRY_FILE") { return Some(PathBuf::from(p)); }
-    Some(fdl_core::app_dirs::data_local()?.join("quiet-md").join("cli-usage.json"))
+    Some(fdl_core::api::util::app_dirs::data_local()?.join("quiet-md").join("cli-usage.json"))
 }
 
 fn url() -> String { std::env::var("QUIET_TELEMETRY_URL").unwrap_or_else(|_| URL.to_string()) }
@@ -49,7 +49,7 @@ fn blocked() -> Option<&'static str> {
     // The app's 设置 › 网络与隐私 › 匿名使用统计 off. Its own switch (#771); missing only from a file the
     // app has not opened since, where it is what the app will fix it to: 自动检查更新's value then.
     // 应用级设置 since there are several top-level folders; before, the library's `.quiet/`.
-    let prefs = [fdl_core::store::Store::settings_dir(), fdl_core::store::Store::legacy_dir().join(".quiet")].map(|d| d.join("preferences.json"));
+    let prefs = [fdl_core::api::library::store::Store::settings_dir(), fdl_core::api::library::store::Store::legacy_dir().join(".quiet")].map(|d| d.join("preferences.json"));
     if let Some(p) = prefs.iter().find_map(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
         match p.get("usage_stats").and_then(Value::as_bool) {
             Some(false) => return Some("匿名使用统计 (Anonymous usage statistics) is off in Quiet's settings"),
@@ -68,7 +68,7 @@ fn write(path: &Path, v: &Value) {
     if std::fs::write(&tmp, serde_json::to_vec_pretty(v).unwrap_or_default()).is_ok() { let _ = std::fs::rename(&tmp, path); }
 }
 
-fn now() -> u64 { fdl_core::time::now() }
+fn now() -> u64 { fdl_core::api::util::time::now() }
 
 /// `YYYY-MM-DD` in UTC.
 fn day(secs: u64) -> String {
