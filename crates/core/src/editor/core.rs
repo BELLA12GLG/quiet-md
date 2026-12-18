@@ -391,7 +391,7 @@ fn doc_bytes(doc: &Document) -> usize {
         // A board is shared between snapshots until it changes; counted once
         // per snapshot all the same (a rough budget).
         if let BlockKind::Board(bd) = &b.kind {
-            n += bd.elements.len() * std::mem::size_of::<crate::board::types::Element>();
+            n += bd.elements.len() * std::mem::size_of::<crate::board_model::types::Element>();
         }
     });
     n
@@ -404,8 +404,6 @@ impl Snapshot {
     }
 }
 
-/// The object replacement character standing for an equation.
-pub const EQUATION: &str = "\u{fffc}";
 
 /// A plain paragraph's first-line indent: two full-width spaces kept as body
 /// text, so Markdown, reading mode and export all show the same thing.
@@ -1565,7 +1563,7 @@ impl Core {
     /// changes), as one undo step. False when nothing changed.
     /// `join`: the open board saving as it's edited — every change after
     /// the session's first joins its undo step.
-    pub fn set_board(&mut self, id: BlockId, bd: crate::whiteboard::Board, join: bool) -> bool {
+    pub fn set_board(&mut self, id: BlockId, bd: crate::board_model::Board, join: bool) -> bool {
         if !matches!(self.kind_of(id), Some(BlockKind::Board(b)) if **b != bd) {
             return false;
         }
@@ -1584,7 +1582,7 @@ impl Core {
     }
 
     /// 数据表: which table and view block `id` shows, and its height. False when nothing changed.
-    pub fn set_table_ref(&mut self, id: BlockId, t: crate::table::TableRef) -> bool {
+    pub fn set_table_ref(&mut self, id: BlockId, t: crate::table_model::TableRef) -> bool {
         if !matches!(self.kind_of(id), Some(BlockKind::DataTable(old)) if *old != t) { return false; }
         self.checkpoint(EditKind::Other);
         self.break_coalescing();
@@ -1797,9 +1795,17 @@ impl Core {
         }
         let p = self.sel.head;
         if p.offset > 0 {
+            let start = prev_grapheme(&self.text_of(p.block).unwrap().text, p.offset);
+            // An inline equation right before the caret (#765): the first Backspace selects it so
+            // it isn't wiped out in one keystroke; the second Backspace deletes the selection.
+            if self.equation_source(Pos::new(p.block, start)).is_some() {
+                self.sel = Selection { anchor: p, head: Pos::new(p.block, start) };
+                self.pending_marks = None;
+                self.break_coalescing();
+                return;
+            }
             self.checkpoint(EditKind::Delete);
             let t = self.text_mut(p.block).unwrap();
-            let start = prev_grapheme(&t.text, p.offset);
             t.replace(start..p.offset, &RichText::default());
             self.sel = Selection::caret(Pos::new(p.block, start));
             return;
@@ -6568,6 +6574,35 @@ mod tests {
         assert_eq!(xml(&c), after);
         c.undo();
         assert_eq!(xml(&c), before);
+    }
+
+    #[test]
+    fn backspace_after_inline_equation_selects_before_deleting() {
+        let mut c = doc("<title>T</title><p>a<latex>E=mc^2</latex>b</p>");
+        let b = id(&c, 1);
+        let before = xml(&c);
+        let undo_len = c.undo.len();
+        // Caret right after the equation (`a` + U+FFFC = 1 + 3 = 4).
+        c.sel = Selection::caret(Pos::new(b, 1 + EQUATION.len()));
+        c.backspace();
+        // First Backspace selects the equation without changing the document or pushing an undo step.
+        assert_eq!(xml(&c), before);
+        assert_eq!(c.undo.len(), undo_len);
+        assert_eq!(c.sel, Selection { anchor: Pos::new(b, 1 + EQUATION.len()), head: Pos::new(b, 1) });
+        // Second Backspace deletes the selected equation; one undo brings it back.
+        c.backspace();
+        assert_eq!(xml(&c), "<title>T</title>\n<p>ab</p>\n");
+        assert_eq!(c.sel, Selection::caret(Pos::new(b, 1)));
+        assert!(c.undo());
+        assert_eq!(xml(&c), before);
+        // Other inline objects (e.g. a doc mention) still delete in one Backspace as before.
+        let mut c2 = doc("<title>T</title><p>a</p>");
+        let b2 = id(&c2, 1);
+        c2.sel = Selection::caret(Pos::new(b2, 1));
+        c2.insert_doc_link(&InlineDocLink { id: "d1".into(), title: "Note".into() });
+        assert_eq!(c2.sel.head.offset, 1 + EQUATION.len());
+        c2.backspace();
+        assert_eq!(xml(&c2), "<title>T</title>\n<p>a</p>\n");
     }
 
     #[test]

@@ -213,7 +213,7 @@ impl Library {
                 // the desktop's blank table (table::blank_base): five 「文本 n」 columns, named in the interface's
                 // language, which the title the page gives is in (「未命名数据库」, "Untitled database")
                 let column = if title.is_ascii() { "Text" } else { "文本" };
-                let base = fdl_core::table::model::Base::blank_named(fdl_core::time::now_ms() as i64, title, column);
+                let base = fdl_core::table_model::Base::blank_named(fdl_core::time::now_ms() as i64, title, column);
                 self.store.create_table_in(title, &base, parent).map_err(err)
             }
             _ => self.store.create_from_in(&doc, parent).map_err(err),
@@ -224,10 +224,10 @@ impl Library {
     /// `name`, five `column n` columns) as `<uuid>.sqlite` in this library's assets, the src a 数据表 block
     /// names it by (`paths::portable_in` from the library's top, as the desktop's, `.assets/<uuid>.sqlite`).
     pub fn new_table_asset(&mut self, name: &str, column: &str) -> Result<String, String> {
-        let dir = fdl_core::store::Store::assets_in(self.store.top_dir());
+        let dir = fdl_core::library_paths::assets_in(self.store.top_dir());
         fdl_core::vfs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let path = dir.join(format!("{}.sqlite", uuid::Uuid::new_v4()));
-        let base = fdl_core::table::model::Base::blank_named(fdl_core::time::now_ms() as i64, name, column);
+        let base = fdl_core::table_model::Base::blank_named(fdl_core::time::now_ms() as i64, name, column);
         fdl_core::table::sqlite::create(&path, &base).map_err(err)?;
         fdl_core::paths::portable_in(&path, self.store.top_dir()).ok_or_else(|| "the assets are outside the library".to_string())
     }
@@ -294,7 +294,7 @@ impl Library {
     /// The key that puts a new pin on top of 置顶 (`pins::top_key`, app.rs `toggle_pin`): `keys`, the pins'
     /// `pinOrder` in 置顶's order (nulls too), the first valid one the key goes before.
     pub fn pin_top_key(keys: &[Option<String>]) -> String {
-        use fdl_core::board::fractional_index::{generate_key_between, validate_order_key};
+        use fdl_core::order_key::{generate_key_between, validate_order_key};
         let first = keys.iter().flatten().find(|k| validate_order_key(k).is_ok()).map(String::as_str);
         generate_key_between(None, first).or_else(|_| generate_key_between(None, None)).unwrap_or_else(|_| "a0".into())
     }
@@ -311,7 +311,7 @@ impl Library {
         let top = self.store.top_dir().to_path_buf();
         let len = |p: &std::path::Path| fdl_core::vfs::metadata(p).map(|m| m.len()).unwrap_or(0);
         let size = self.store.file_path(id).map_or(0, |p| len(&p))
-            + doc.asset_sources().iter().filter_map(|s| fdl_core::store::image_path_in(&top, s)).map(|p| len(&p)).sum::<u64>();
+            + doc.asset_sources().iter().filter_map(|s| fdl_core::library_paths::image_path_in(&top, s)).map(|p| len(&p)).sum::<u64>();
         Ok(json!({
             "created": fdl_core::doc_stats::created(meta.created, doc.props.as_deref()) * 1000, "modified": meta.modified * 1000,
             "words": fdl_core::doc_stats::word_count(&text), "chars": fdl_core::doc_stats::char_count(&text), "size": size,

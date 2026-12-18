@@ -104,7 +104,7 @@ pub fn html_to_docxml(html: &str) -> String {
 
 /// 数据表: a new base (`table::wire`, what the panel and the Worker pass), one table of one text column.
 pub fn table_blank(name: &str, column: &str) -> Vec<u8> {
-    let base = fdl_core::table::model::Base::blank_named(fdl_core::time::now_ms() as i64, name, column);
+    let base = fdl_core::table_model::Base::blank_named(fdl_core::time::now_ms() as i64, name, column);
     fdl_core::table::wire::encode(&base, &Default::default())
 }
 

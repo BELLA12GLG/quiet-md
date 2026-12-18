@@ -4,7 +4,7 @@
 //! it). A table whose shape we changed (`dirty.schema`) takes our columns, with their cells in them;
 //! views and the table list are ours when we changed them (`dirty.meta`), else theirs. What is left
 //! to write is what we changed, now over their file: the returned `Dirty`.
-use super::model::*;
+use crate::table_model::*;
 use super::ops::Dirty;
 use std::collections::{HashMap, HashSet};
 

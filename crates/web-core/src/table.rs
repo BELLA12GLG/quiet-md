@@ -4,7 +4,7 @@
 //! the file goes to the library Worker, where SQLite is (`call`, `table::serve`, the panel's protocol).
 //! JSON in and out; ids are numbers (below 2^53, `ID_LIMIT`).
 use fdl_core::table::{self, Dirty, Doc, FieldType, Value as Cell, ViewKind, field, query, wire};
-use fdl_core::table::model::*;
+use fdl_core::table_model::*;
 use serde_json::{Value, json};
 
 fn err(e: impl std::fmt::Display) -> String { e.to_string() }

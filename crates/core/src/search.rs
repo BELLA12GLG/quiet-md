@@ -6,7 +6,7 @@
 //! heights, the summary's two lines) stays with the window.
 
 use crate::editor::core::{Core, TITLE};
-use crate::find::find_in;
+use crate::editor::find::find_in;
 use crate::model::BlockId;
 use crate::store::Entry;
 use std::collections::HashMap;

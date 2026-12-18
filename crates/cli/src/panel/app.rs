@@ -44,7 +44,7 @@ fn tidy(p: &Path) -> PathBuf {
     for c in p.components() { match c { Component::ParentDir => { out.pop(); } Component::CurDir => {} c => out.push(c) } }
     out
 }
-fn decode(s: &str) -> String { fdl_core::markdown::percent_decode(s) }
+fn decode(s: &str) -> String { fdl_core::paths::percent_decode(s) }
 
 impl App {
     pub fn new(tops: Vec<(String, PathBuf)>) -> App { App { tops, libs: Mutex::new(HashMap::new()), seen: Mutex::new(HashMap::new()) } }
@@ -214,7 +214,7 @@ impl App {
                 let limit = a["limit"].as_u64().unwrap_or(50) as usize;
                 let mut out: Vec<(bool, Value)> = vec![];
                 for (key, _) in &self.tops {
-                    let hits = self.with(key, |l| Ok(l.search(q, limit)))?;
+                    let hits = self.with(key, |l| Ok(l.search(q, limit, &a["options"])))?;
                     for h in hits.as_array().into_iter().flatten() { out.push((h["in"] == "title", json!({ "path": format!("/{key}#{}", h["id"].as_str().unwrap_or("")), "title": h["title"], "snippet": h["snippet"] }))); }
                 }
                 out.sort_by_key(|(title, _)| !*title);

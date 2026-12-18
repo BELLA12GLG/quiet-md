@@ -42,8 +42,8 @@ pub(crate) fn on() -> bool {
         if std::env::var_os("FDL_SCRIPT").is_some() || std::env::var_os("QUIET_MD_HOME").is_some() || cfg!(debug_assertions) || cfg!(feature = "devtools") { return false }
         if std::env::current_exe().is_ok_and(|e| e.to_string_lossy().contains("dist-preview")) { return false }
     }
-    let p = crate::settings::prefs();
-    p.usage_stats.unwrap_or(p.auto_update)
+    let p = crate::prefs::prefs();
+    p.usage_stats()
 }
 
 fn read() -> Value {
