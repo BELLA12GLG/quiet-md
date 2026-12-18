@@ -501,8 +501,6 @@ pub struct FolderPage {
     pub(crate) list_hover: Option<SharedString>,
     /// 瀑布流 (`masonry`): its scroll, springs, pictures and viewer.
     pub(crate) masonry: crate::masonry::Masonry,
-    /// 表格 (文件夹表): the tables open, by folder page.
-    pub(crate) tables: crate::folder_table::FolderTables,
 }
 
 pub(crate) struct Level { pub(crate) key: (u64, u64), pub(crate) parent: Option<String>, pub(crate) order: Order, pub(crate) entries: Rc<Vec<Entry>> }
@@ -537,7 +535,6 @@ impl Default for FolderPage {
             level: Default::default(),
             list_hover: None,
             masonry: Default::default(),
-            tables: Default::default(),
         }
     }
 }

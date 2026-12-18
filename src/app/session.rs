@@ -4,6 +4,7 @@
 //! background one after another (`tree_writes`), and kept for 撤销 (`file_history`).
 mod entries;
 mod file_history;
+mod folder_tables;
 mod import;
 mod search;
 mod trash;

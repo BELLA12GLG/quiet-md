@@ -415,7 +415,8 @@ impl Workspace {
         }
         // 表格: the folder's pages as a 数据表, a column per property (`folder_table.rs`)
         if !self.phone(window) && view == Some(crate::masonry::PageView::Table) {
-            let body = self.render_folder_table(&id, window, cx);
+            let (dir, views) = (self.table_dir(&id), self.folder_page.masonry.table_views(&id));
+            let body = self.folder_tables.update(cx, |t, cx| t.body(&id, dir, views, window, cx));
             return div().size_full().flex().flex_col().child(header).child(body).into_any_element();
         }
         // the grid scrolls right up to the header: its 8 above the cards is inside the list (`render_page_grid`),

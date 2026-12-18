@@ -52,7 +52,6 @@ pub(crate) mod history;
 pub(crate) mod restore;
 pub(crate) mod confirm;
 pub(crate) mod masonry;
-pub(crate) mod folder_table;
 pub(crate) mod folder_header;
 pub(crate) mod folders;
 pub(crate) mod nav_history;
@@ -594,6 +593,8 @@ pub struct Workspace {
     pub trash: Vec<crate::store::TrashEntry>,
     /// 回收站's page, its menus with it.
     pub(crate) trash_page: Entity<crate::trash::TrashPage>,
+    /// 表格 (文件夹表): the folder pages' tables open.
+    pub(crate) folder_tables: Entity<crate::folder_table::FolderTables>,
     /// Folded sidebar sections: 置顶, then two unused (我的文档 never folds, #421; 本机文件 is gone).
     pub folded: [bool; 3],
     /// Top-level folder folders folded shut in the sidebar, by key.
@@ -810,6 +811,8 @@ impl Workspace {
         subs.push(trash_sub);
         let (search_dlg, search_sub) = Self::search_dialog(search.clone(), store.clone(), window, cx);
         subs.push(search_sub);
+        let (folder_tables, tables_subs) = Self::folder_tables(window, cx);
+        subs.extend(tables_subs);
         let mut ws = Workspace {
             tracking: None,
             quick_note: quick,
@@ -888,6 +891,7 @@ impl Workspace {
             tab_pending: None,
             trash: vec![],
             trash_page,
+            folder_tables,
             mode_menu: false,
             mode_btn_bounds: Rc::new(Cell::new(None)),
             more_btn_bounds: Rc::new(Cell::new(None)),
