@@ -2780,7 +2780,7 @@ impl Workspace {
         // down), so leaving the document hands it back to the window's keys.
         if self.view != View::Doc && self.editor.as_ref().is_some_and(|e| e.read(cx).focus.is_focused(window)) { window.focus(&self.focus, cx); }
         self.sync_confirm_focus(window, cx);
-        crate::editor::image::frame_drawn(window, cx);
+        crate::pictures::frame_drawn(window, cx);
         // a 数据库 file renamed or moved (the sidebar, 移动到): its view writes where the file now is
         if let (Some(id), Some(ed)) = (&self.current, &self.editor) && ed.read(cx).table_file && let Some(p) = self.store.file_path(id) { ed.update(cx, |e, cx| e.table_file_at(&p, cx)); }
         // Full screen: the sidebar is solid (`Theme::window`) and the native glass stays hidden.

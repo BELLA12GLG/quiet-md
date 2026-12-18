@@ -838,7 +838,7 @@ fn run(cmd: &str, rest: &str, window: &mut Window, cx: &mut App) {
         }
         // Synthesized right-button NSEvents report buttonNumber 0, so GPUI would
         // read them as left clicks; feed the right click to GPUI directly.
-        "forget-uploads" => eprintln!("devtools: forgot {} uploads", crate::editor::image::forget_uploads(window, cx)),
+        "forget-uploads" => eprintln!("devtools: forgot {} uploads", crate::pictures::forget_uploads(window, cx)),
         "mclick" => {
             let n = nums(rest);
             if n.len() >= 2 {

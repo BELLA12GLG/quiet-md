@@ -193,6 +193,8 @@ mod entries;
 mod tree_writes;
 mod ui;
 mod update;
+mod pictures;
+mod urls;
 mod usage;
 #[cfg(target_family = "wasm")]
 mod web;

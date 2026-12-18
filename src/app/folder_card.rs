@@ -144,7 +144,7 @@ impl Workspace {
         let photo = pose.papers.first().zip(photos.first()).map(|(p, path)| {
             // a hairline inside the print's edge, so a white picture still reads as a print
             div().absolute().left(px(p.cx - p.w / 2.)).top(px(p.cy - p.h / 2.)).w(px(p.w)).h(px(p.h)).p(px(4.)).rounded(px(10.)).overflow_hidden()
-                .child(crate::editor::image::picture(path, p.w.max(p.h)).size_full().rounded(px(7.)).object_fit(ObjectFit::Cover))
+                .child(crate::pictures::picture(path, p.w.max(p.h)).size_full().rounded(px(7.)).object_fit(ObjectFit::Cover))
         });
         let title = pose.papers.first().zip(kids.first()).map(|(p, k)| if front_face == Face::Content {
             div().absolute().left(px(p.cx - p.w / 2.)).top(px(p.cy - p.h / 2.)).w(px(p.w)).h(px(p.h)).rounded(px(10.)).overflow_hidden()

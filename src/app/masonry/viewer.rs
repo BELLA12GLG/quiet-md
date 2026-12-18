@@ -2,7 +2,8 @@
 //! which keeps the feature's own types and logic.
 use crate::masonry::{Pic, RADIUS, decode_long};
 use crate::app::Workspace;
-use crate::editor::image::{LbClose, LbFit, LbNext, LbPrev, LbToggle, LbZoomIn, LbZoomOut, picture};
+use crate::editor::image::{LbClose, LbFit, LbNext, LbPrev, LbToggle, LbZoomIn, LbZoomOut};
+use crate::pictures::{picture};
 use crate::theme;
 use crate::ui::{ROW_RADIUS, TipExt, icon};
 use gpui::{prelude::FluentBuilder, *};
@@ -120,7 +121,7 @@ impl Workspace {
         let mut pics = div().absolute().inset_0().opacity(alpha);
         if !v.closing {
             for p in v.near().into_iter().skip(1) {
-                pics = pics.child(crate::editor::image::picture_eager(&p.path, shown_long(p, vw, vh)).absolute().size_0().opacity(0.));
+                pics = pics.child(crate::pictures::picture_eager(&p.path, shown_long(p, vw, vh)).absolute().size_0().opacity(0.));
             }
         }
         let mut cur_r = r;
@@ -173,7 +174,7 @@ impl Workspace {
         let title = div().absolute().top(px(26.)).left(px(80.)).right(px(80.)).flex().justify_center().opacity(chrome)
             .child(div().max_w_full().overflow_hidden().whitespace_nowrap().text_ellipsis().text_size(px(13.)).line_height(px(20.)).text_color(theme::rgbaf(255, 255, 255, 0.85)).child(title));
         // the glass takes the picture's colour, easing over as the pictures turn
-        let goal = crate::editor::image::tiny(&cur.path).map(|(_, c)| glass(c)).or(v.tint).unwrap_or_else(|| glass(hsla(0., 0., 0., 1.)));
+        let goal = crate::pictures::tiny(&cur.path).map(|(_, c)| glass(c)).or(v.tint).unwrap_or_else(|| glass(hsla(0., 0., 0., 1.)));
         let now_tint = match v.tint {
             Some(t) => {
                 let k = 1. - (-dt / 0.09).exp();

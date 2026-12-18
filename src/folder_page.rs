@@ -13,7 +13,7 @@ use crate::l10n::display_title;
 use crate::model::BlockKind;
 use crate::search::doc_icon;
 use crate::store::Entry;
-use crate::editor::image::picture;
+use crate::pictures::picture;
 use crate::theme::Theme;
 use crate::ui::icon;
 use gpui::{prelude::FluentBuilder, *};
@@ -177,7 +177,7 @@ pub(crate) fn thumb_blocks(blocks: &[crate::model::Block], budget: &mut usize, d
                 // The file and missing dimensions found once per cached thumbnail, not each frame:
                 // finding the file asks the disk (`moved_asset`), which a frame must not wait on.
                 let path = fdl_core::library_paths::image_path_in(&card_root(), src);
-                let dimensions = path.as_deref().and_then(crate::editor::image::shown_dims);
+                let dimensions = path.as_deref().and_then(crate::pictures::shown_dims);
                 let (iw, ih) = dimensions.map(|(w, h)| (w.max(1) as f32, h.max(1) as f32)).unwrap_or((690., 460.));
                 let w = width.unwrap_or_else(|| height.map(|h| h * iw / ih).unwrap_or(iw)).max(1.);
                 let h = height.unwrap_or(w * ih / iw).max(1.);

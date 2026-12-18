@@ -18,7 +18,7 @@ fn front(cx: &mut App) -> Option<WindowHandle<Workspace>> {
 /// not a link that opens (the caller says so with `link::not_opened`).
 pub(crate) fn follow(cx: &mut App, url: &str) -> bool {
     match kind(url) {
-        Kind::Web => crate::editor::open_link(cx, url),
+        Kind::Web => crate::urls::open(cx, url),
         Kind::Refused => false,
         Kind::Path(_) if !opens_paths() => false,
         Kind::Path(_) | Kind::App(_) => {
@@ -42,8 +42,8 @@ impl Workspace {
                 if crate::prefs::prefs().link_schemes.contains(&scheme) { self.open_app_link(url, &scheme, cx) }
                 else { self.confirm = Some(Confirm::OpenApp { url: url.to_string(), scheme, always: false }); cx.notify(); }
             }
-            Kind::Web => { crate::editor::open_link(cx, url); }
-            Kind::Refused => self.show_toast_kind(ToastKind::Info, crate::editor::link_not_opened(), cx),
+            Kind::Web => { crate::urls::open(cx, url); }
+            Kind::Refused => self.show_toast_kind(ToastKind::Info, crate::urls::not_opened(), cx),
         }
     }
 

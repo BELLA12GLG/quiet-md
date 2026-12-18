@@ -435,7 +435,7 @@ fn drop_newer(root: &Path, version: &str) {
 fn install_failed(e: &str, cx: &mut App) {
     use crate::l10n::tr;
     let t = crate::design::Toast::new(crate::ui::ToastKind::Error, tr("无法完成更新", "Couldn't finish the update")).description(e.to_string())
-        .action(tr("下载新版本", "Download"), |_, cx| { crate::editor::open_link(cx, WEBSITE); }).close_button();
+        .action(tr("下载新版本", "Download"), |_, cx| { crate::urls::open(cx, WEBSITE); }).close_button();
     let window = cx.active_window().or_else(|| cx.windows().first().copied()).and_then(|w| w.downcast::<crate::app::Workspace>());
     if let Some(w) = window { let _ = w.update(cx, |ws, _, cx| ws.show_toast_with(t, cx)); }
 }

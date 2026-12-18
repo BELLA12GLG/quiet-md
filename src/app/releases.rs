@@ -92,7 +92,7 @@ impl Workspace {
         if !crate::update::can_replace_itself() {
             let url = format!("https://github.com/s1dashu/quiet-md/releases/tag/v{version}");
             return Button::outline(id).sized(ButtonSize::Sm).label(crate::localized_format!("下载上一版（{}）", "Download {}", version))
-                .on_click(move |_, _, cx| { crate::editor::open_link(cx, &url); }).into_any_element();
+                .on_click(move |_, _, cx| { crate::urls::open(cx, &url); }).into_any_element();
         }
         let off = blocked(format, library).is_some() || busy.version.is_some();
         Button::outline(id.clone()).sized(ButtonSize::Sm).label(crate::localized_format!("回到上一版（{}）", "Go back to {}", version)).disabled(off)

@@ -57,7 +57,7 @@ impl Workspace {
         let buttons = match email { Some(e) => e, None => buttons };
         let base = fdl_core::remote::cloud::local::web_base(&fdl_core::remote::cloud::local::api_base());
         let link = |id: &'static str, label: &'static str, url: String, cx: &mut Context<Self>| div().id(id).text_color(color::foreground()).cursor_pointer()
-            .on_click(cx.listener(move |_, _, _, cx| { crate::editor::open_link(cx, &url); })).child(label);
+            .on_click(cx.listener(move |_, _, _, cx| { crate::urls::open(cx, &url); })).child(label);
         page.pt(px(top)).pb(px(bottom.max(16.).max(keyboard) + 8.)).px(px(24.)).flex().flex_col().items_center()
             .child(div().flex_1().min_h(px(24.)))
             .when(!folded, |d| d.child(img(crate::settings::about_icon()).size(px(88.)).flex_none()))
