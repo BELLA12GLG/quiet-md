@@ -16,7 +16,7 @@ use crate::fail::{R, fail};
 use crate::session::{Session, arg};
 use crate::{Args, blocks};
 
-fn canonical(p: &Path) -> PathBuf { fdl_core::api::util::paths::plain(p.canonicalize().unwrap_or_else(|_| p.to_path_buf())) }
+fn canonical(p: &Path) -> PathBuf { fdl_core::api::util::vfs::plain(p.canonicalize().unwrap_or_else(|_| p.to_path_buf())) }
 
 /// The top-level folders as the app keeps them, opened as the CLI opens them (nothing
 /// migrated, a missing folder listed as such); fails for a run with a fixed list.

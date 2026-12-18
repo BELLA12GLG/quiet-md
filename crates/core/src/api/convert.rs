@@ -1,8 +1,14 @@
 //! Converting documents: Markdown in and out, DocxXML (the file format), pasted text and HTML, and
-//! imports from other apps (思源).
+//! imports from other apps (思源), item by item.
 
-pub use crate::{docxml, markdown, paste, siyuan};
-pub use crate::clip_html;
+pub mod docxml { pub use crate::docxml::{parse, raw_summary, serialize, to_inline}; }
+pub mod markdown { pub use crate::markdown::{EXPORT_ASSETS, export, Loss, clipboard, export_to, front_matter, front_matter_times, losses, parse_file, wiki_images}; }
+pub mod paste { pub use crate::paste::{Off, html_to_blocks, markdown_to_blocks, md_inline}; }
+pub mod siyuan {
+    pub use crate::siyuan::{DataTables, Labels, Ref, Report, import, markdown_text, markdown_times, open, recognizes};
+    /// A `.sy.zip` packed (tests make one).
+    pub mod zip { pub use crate::siyuan::zip::pack; }
+}
 
 use crate::model::Document;
 use std::path::{Path, PathBuf};
@@ -24,7 +30,7 @@ pub fn export_markdown(doc: &Document, assets: Option<&str>, library: Option<&st
     let root = PathBuf::from(library.filter(|l| l.starts_with('/')).unwrap_or("/quiet-export"));
     let mut made = Vec::new();
     if assets.is_some() {
-        let xml = docxml::serialize(doc);
+        let xml = crate::docxml::serialize(doc);
         for attr in ["src=\"", "path=\""] {
             for v in xml.split(attr).skip(1).filter_map(|r| r.split('"').next()) {
                 let v = v.replace("&amp;", "&").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&apos;", "'");
@@ -36,19 +42,19 @@ pub fn export_markdown(doc: &Document, assets: Option<&str>, library: Option<&st
             }
         }
     }
-    let out = markdown::export(doc, &markdown::Options { assets, library_dir: Some(&root), ..Default::default() });
+    let out = crate::markdown::export(doc, &crate::markdown::Options { assets, library_dir: Some(&root), ..Default::default() });
     let src = |p: &Path| if library.is_some() { p.to_string_lossy().into_owned() } else { p.strip_prefix(&root).map(|r| r.to_string_lossy().into_owned()).unwrap_or_else(|_| p.to_string_lossy().into_owned()) };
     let files = out.files.iter().map(|(p, rel)| (src(p), rel.clone())).collect();
     for f in made { let _ = vfs::remove_file(f); }
     let mut text = out.text;
-    if let Some(yaml) = doc.props.as_deref().filter(|y| !crate::props::parse(y).is_empty()) { text = format!("{}{text}", markdown::framed_front(yaml, "")); }
+    if let Some(yaml) = doc.props.as_deref().filter(|y| !crate::props::parse(y).is_empty()) { text = format!("{}{text}", crate::markdown::framed_front(yaml, "")); }
     MarkdownExport { text, files, generated: out.generated }
 }
 
 /// A document as an HTML page under its title (导出 › HTML and the clipboard's HTML).
 pub fn to_html(doc: &Document) -> String {
     let title = crate::model::display_title(&doc.title.text);
-    let body = clip_html::blocks_to_html(&doc.blocks, Path::new(""));
+    let body = crate::clip_html::blocks_to_html(&doc.blocks, Path::new(""));
     let title = title.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    clip_html::html_page(&format!("<h1>{title}</h1>{body}"))
+    crate::clip_html::html_page(&format!("<h1>{title}</h1>{body}"))
 }

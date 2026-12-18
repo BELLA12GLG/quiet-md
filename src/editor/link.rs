@@ -793,7 +793,7 @@ impl Editor {
         }
         let at = self.button_under(p)?;
         let l = self.core.doc_link_at(at)?;
-        super::text::DOC_TITLES.with(|t| t.borrow().contains_key(&l.id)).then_some(LinkTo::Doc(l.id))
+        crate::rich_text::text::DOC_TITLES.with(|t| t.borrow().contains_key(&l.id)).then_some(LinkTo::Doc(l.id))
     }
 
     /// A middle click: a link to a page opens in a tab behind (a browser's way).

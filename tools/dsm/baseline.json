@@ -1,7 +1,7 @@
 {
- "violations": 73,
- "largest_cycle_app": 58,
- "largest_cycle_core": 9,
+ "violations": 67,
+ "largest_cycle_app": 41,
+ "largest_cycle_core": 1,
  "shell_used_by": 23,
  "uses_up": [
   "app/agent_connect → app/app",
@@ -10,7 +10,6 @@
   "app/board → app/agent_panel",
   "app/board → app/crash",
   "app/board → app/nav_history",
-  "app/board → app/web_parts",
   "app/board → app/zoom",
   "app/cloud → app/android",
   "app/cloud → app/app",
@@ -44,7 +43,6 @@
   "app/editor → app/sidebar_drag",
   "app/editor → app/table",
   "app/editor → app/web",
-  "app/editor → app/web_parts",
   "app/editor → app/zoom",
   "app/file_history → app/shared_store",
   "app/folder_card → app/local_files",
@@ -54,10 +52,8 @@
   "app/gallery → app/mirror_settings",
   "app/history → app/cloud",
   "app/home_shortcuts → app/android",
-  "app/input → app/editor",
   "app/loading → app/app",
   "app/local_folders → app/app",
-  "app/mermaid → app/web_parts",
   "app/mirror_settings → app/shared_store",
   "app/quick_note → app/app",
   "app/quick_note → app/shared_store",
@@ -73,8 +69,6 @@
   "app/table → app/local_files",
   "app/table → app/shared_store",
   "app/table → app/sidebar_drag",
-  "app/ui → app/android",
-  "app/ui → app/editor",
   "app/web_state → app/app",
   "app/web_state → app/settings"
  ]

@@ -5,7 +5,7 @@
 use super::core::{self, Core, Pos, Selection, TITLE};
 use super::keymap as k;
 use super::menus::{self, SlashKind};
-use super::text::{LayoutCache, hit_test};
+use crate::rich_text::text::{LayoutCache, hit_test};
 use crate::docxml;
 use crate::theme;
 use crate::input::{TextField, TextFieldEvent, clamp_range, from16, live_marked, to16};
@@ -272,7 +272,7 @@ pub struct Editor {
     pub pointer_hidden: bool,
     pub autoscroll: bool,
     /// 平滑光标: the caret on its way (caret_glide.rs).
-    pub(super) caret_glide: super::caret_glide::CaretGlide,
+    pub(super) caret_glide: crate::rich_text::caret_glide::CaretGlide,
     /// 打字机模式's glide toward the middle (丰富 motion): when the last step
     /// ran, where the page stood before it and for how many frames it hasn't
     /// moved (`apply_reveal`).
@@ -1845,7 +1845,7 @@ impl Editor {
         let rtl = self.core.text_of(s.head.block).is_some_and(|t| {
             let o = s.head.offset.min(t.text.len());
             let start = t.text[..o].rfind('\n').map_or(0, |i| i + 1);
-            super::bidi::rtl_line(t.text[start..].split('\n').next().unwrap_or(""))
+            crate::rich_text::bidi::rtl_line(t.text[start..].split('\n').next().unwrap_or(""))
         });
         let right = right != rtl;
         if !extend && !s.is_collapsed() {

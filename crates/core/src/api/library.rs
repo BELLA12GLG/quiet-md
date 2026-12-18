@@ -1,11 +1,19 @@
 //! A library on disk: documents and folders (`store`), top-level folders, pins, what a folder shows,
-//! where pictures and attachments go, history versions, who wrote what, the guides. Beside the modules,
-//! the use cases the web build (and in time the desktop) runs on a `Store`: 搜索, 反向引用, 新建, 瀑布流,
-//! 文档信息, 版本历史, the guides and 思源笔记 imported. Byte offsets and plain Rust types: the callers map them.
+//! where pictures and attachments go, history versions, who wrote what, the guides. Item by item.
 
-pub use crate::store::{DocKind, Entry, InfoRow, Store};
-pub use crate::{doc_stats, guides, library_paths, pins, shown, store, top_folders, versions, writers};
-pub use crate::{order_key, picture, search};
+pub use crate::doc_kind::DocKind;
+pub use crate::store::{Entry, InfoRow, Store};
+
+pub mod doc_stats { pub use crate::doc_stats::{char_count, created, doc_text, word_count}; }
+pub mod guides { pub use crate::guides::{files, folder_name}; }
+pub mod library_paths { pub use crate::library_paths::{ASSETS, FORMAT, INTERNAL, assets_in, file_name_for, flat_at}; }
+pub mod pins { pub use crate::pins::{keys_for, sorted, top_key}; }
+pub mod search { pub use crate::search::{Index, SearchOptions, pick_tag, tag_counts, tag_line, tag_prefix}; }
+pub mod shown { pub use crate::shown::{Survey, skips_dir, survey}; }
+pub mod store { pub use crate::store::{Entry, InfoRow, Locked, PageWidth, Place, Store, TRASH_DAYS, TrashEntry}; }
+pub mod top_folders { pub use crate::top_folders::{AddError, RenameError, TopFolder, TopFolderEntry, TopFolders}; }
+pub mod versions { pub use crate::versions::{Version, clamp_limit}; }
+pub mod writers { pub use crate::writers::parse; }
 
 use crate::search::{Index, SearchOptions};
 use crate::vfs;
@@ -14,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 // ---- 搜索
 
-/// Where the editor finds a body hit (`search::hit_anchor`): the term, the line it is on, which of them.
+/// Where the editor finds a body hit (`crate::search::hit_anchor`): the term, the line it is on, which of them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Anchor { pub term: String, pub line: String, pub nth: usize }
 
@@ -71,7 +79,7 @@ pub fn prop_keys(store: &mut Store, index: &mut Index) -> Vec<String> {
 }
 
 /// Each page's tags (`#读书`, nested `读书/科幻`; a folder's 正文 is its folder's page), for the 标签 line
-/// and `#…` completion over every top-level folder at once (`search::tag_counts`, `search::tag_line`).
+/// and `#…` completion over every top-level folder at once (`crate::search::tag_counts`, `crate::search::tag_line`).
 pub fn page_tags(store: &mut Store) -> Vec<Vec<String>> {
     store.list().into_iter().filter(|e| e.note.is_none() && !e.tags.is_empty()).map(|e| e.tags).collect()
 }
@@ -129,7 +137,7 @@ pub fn create(store: &mut Store, kind: NewKind, title: &str, parent: Option<&str
 /// columns) as `<uuid>.sqlite` in the library's assets; the src a 数据表 block names it by (from the
 /// library's top, as the desktop's: `.assets/<uuid>.sqlite`).
 pub fn new_table_asset(store: &Store, name: &str, column: &str) -> anyhow::Result<String> {
-    let dir = library_paths::assets_in(store.top_dir());
+    let dir = crate::library_paths::assets_in(store.top_dir());
     vfs::create_dir_all(&dir)?;
     let path = dir.join(format!("{}.sqlite", uuid::Uuid::new_v4()));
     crate::table::sqlite::create(&path, &crate::table_model::Base::blank_named(crate::time::now_ms() as i64, name, column))?;
@@ -155,7 +163,7 @@ pub struct Picture { pub path: String, pub name: String, pub w: u32, pub h: u32,
 pub const PICTURES_AT_MOST: usize = 20_000;
 
 /// 瀑布流's pictures: those in folder `folder` (None: the top-level folder) and, `deep` (显示子文件夹里的图片),
-/// in the folders under it a library scan goes into (`shown::skips_dir`, 12 deep, none starting with `.`),
+/// in the folders under it a library scan goes into (`crate::shown::skips_dir`, 12 deep, none starting with `.`),
 /// at most `PICTURES_AT_MOST`; less those a page shows (its own, `Store::pictures_used`). In no order.
 pub fn pictures(store: &mut Store, folder: Option<&str>, deep: bool) -> anyhow::Result<Vec<Picture>> {
     let dir = store.folder_dir(folder).ok_or_else(|| anyhow::anyhow!("not a folder"))?;
@@ -174,15 +182,15 @@ type Size = (u32, u32);
 /// Sizes read before, by file, with the length and time they were read at.
 static SIZES: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (u64, u64, Size)>>> = std::sync::Mutex::new(None);
 
-/// A picture's pixel size from its header (`picture::pixel_size`), more of it read for a JPEG whose frame
+/// A picture's pixel size from its header (`crate::picture::pixel_size`), more of it read for a JPEG whose frame
 /// comes later; (0, 0) when unread. Remembered by its length and time.
 pub fn picture_size(path: &Path, len: u64, modified: u64) -> Size {
     let seen = |s: &mut Option<std::collections::HashMap<PathBuf, (u64, u64, Size)>>| s.get_or_insert_with(Default::default).get(path).filter(|(l, t, _)| (*l, *t) == (len, modified)).map(|e| e.2);
     if let Some(size) = SIZES.lock().ok().and_then(|mut s| seen(&mut s)) { return size }
-    let mut n = picture::HEAD;
+    let mut n = crate::picture::HEAD;
     let size = loop {
         let Ok(head) = vfs::read_head(path, n) else { break (0, 0) };
-        match picture::pixel_size(&head) {
+        match crate::picture::pixel_size(&head) {
             Some(size) => break size,
             None if head.len() == n && head.starts_with(&[0xff, 0xd8]) && n < 16 << 20 => n *= 8,
             None => break (0, 0),
@@ -203,8 +211,8 @@ fn walk_pictures(dir: &Path, deep: bool, depth: usize, out: &mut Vec<(PathBuf, S
         if name.starts_with('.') || out.len() >= PICTURES_AT_MOST { continue }
         let Ok(kind) = e.file_type() else { continue };
         if kind.is_dir() {
-            if deep && depth < 12 && !shown::skips_dir(name, parent, &names) { subdirs.push(e.path()); }
-        } else if shown::is_picture(name) && let Ok(meta) = e.metadata() {
+            if deep && depth < 12 && !crate::shown::skips_dir(name, parent, &names) { subdirs.push(e.path()); }
+        } else if crate::shown::is_picture(name) && let Ok(meta) = e.metadata() {
             let path = e.path();
             let modified = vfs::modified_secs(&meta);
             // made where the system keeps it (none in the browser: its change), never after its change
@@ -221,19 +229,19 @@ fn walk_pictures(dir: &Path, deep: bool, depth: usize, out: &mut Vec<(PathBuf, S
 /// 文档信息 (docinfo.rs `open_doc_info`): times in seconds, 字数 and 字符数, its size in bytes with the
 /// pictures and attachments it shows, its row's settings.
 #[derive(Clone, Debug, PartialEq)]
-pub struct DocInfo { pub created: u64, pub modified: u64, pub words: usize, pub chars: usize, pub size: u64, pub row: InfoRow }
+pub struct DocInfo { pub created: u64, pub modified: u64, pub words: usize, pub chars: usize, pub size: u64, pub row: crate::store::InfoRow }
 
 /// When it was made (its front matter's date first, as the row under the title says it), last changed,
 /// its counts (`doc_stats`, as `quiet info`), its size (`Store::size_of`'s way).
 pub fn doc_info(store: &mut Store, id: &str) -> anyhow::Result<DocInfo> {
     let meta = store.list().into_iter().find(|e| e.id == id).map(|e| e.meta).ok_or_else(|| anyhow::anyhow!("no page {id}"))?;
     let doc = store.load(id)?;
-    let text = doc_stats::doc_text(&doc);
+    let text = crate::doc_stats::doc_text(&doc);
     let top = store.top_dir().to_path_buf();
     let len = |p: &Path| vfs::metadata(p).map(|m| m.len()).unwrap_or(0);
-    let size = store.file_path(id).map_or(0, |p| len(&p)) + doc.asset_sources().iter().filter_map(|s| library_paths::image_path_in(&top, s)).map(|p| len(&p)).sum::<u64>();
-    Ok(DocInfo { created: doc_stats::created(meta.created, doc.props.as_deref()), modified: meta.modified,
-        words: doc_stats::word_count(&text), chars: doc_stats::char_count(&text), size, row: meta.info })
+    let size = store.file_path(id).map_or(0, |p| len(&p)) + doc.asset_sources().iter().filter_map(|s| crate::library_paths::image_path_in(&top, s)).map(|p| len(&p)).sum::<u64>();
+    Ok(DocInfo { created: crate::doc_stats::created(meta.created, doc.props.as_deref()), modified: meta.modified,
+        words: crate::doc_stats::word_count(&text), chars: crate::doc_stats::char_count(&text), size, row: meta.info })
 }
 
 // ---- 版本历史
@@ -258,7 +266,7 @@ pub fn restore_version(store: &mut Store, id: &str, name: &str) -> anyhow::Resul
 /// desktop's 空间回收 does it in the background), the newest kept. The number kept.
 pub fn set_history_limit(store: &mut Store, n: u32) -> anyhow::Result<u32> {
     let mut s = store.settings();
-    let fewer = versions::clamp_limit(n) < s.history_limit();
+    let fewer = crate::versions::clamp_limit(n) < s.history_limit();
     s.set_history_limit(n);
     store.save_settings(&s)?;
     if fewer { store.trim_history()?; }
@@ -282,11 +290,10 @@ pub fn import_guides(store: &mut Store, bundle: &[u8], title: &str) -> anyhow::R
     store.import_guides(&files, title)
 }
 
-/// 导入思源笔记 (the app's `siyuan::import`): the `.sy.zip` export `zip`, named `name`, under `parent`; one
+/// 导入思源笔记 (the app's `crate::siyuan::import`): the `.sy.zip` export `zip`, named `name`, under `parent`; one
 /// notebook a folder, several in one `wrap` folder (思源笔记). The folder to show, and the report.
 pub fn import_siyuan(store: &mut Store, zip: &[u8], name: &str, parent: Option<&str>, labels: &crate::siyuan::Labels, wrap: &str) -> anyhow::Result<(Option<String>, crate::siyuan::Report)> {
-    use crate::siyuan;
-    // the export as a file where `siyuan::open` reads it, gone again after
+    // the export as a file where `crate::siyuan::open` reads it, gone again after
     // (in a browser the in-memory file system, which has no temporary folder)
     #[cfg(target_family = "wasm")]
     let dir = PathBuf::from(format!("/tmp/quiet-siyuan-{}", uuid::Uuid::new_v4()));
@@ -296,14 +303,14 @@ pub fn import_siyuan(store: &mut Store, zip: &[u8], name: &str, parent: Option<&
     let file = dir.join(if name.ends_with(".zip") { name.to_string() } else { format!("{name}.sy.zip") });
     let out = (|| {
         vfs::write(&file, zip)?;
-        let src = siyuan::open(&file)?;
+        let src = crate::siyuan::open(&file)?;
         let wrapped = src.notebooks.len() > 1;
         let parent = if wrapped {
             let id = store.create_folder(wrap, parent)?;
             if parent.is_some() { let _ = store.set_parent(&id, parent); }
             Some(id)
         } else { parent.map(str::to_string) };
-        let r = store.batch(|s| siyuan::import(s, &src, parent.as_deref(), labels, &mut siyuan::DataTables))??;
+        let r = store.batch(|s| crate::siyuan::import(s, &src, parent.as_deref(), labels, &mut crate::siyuan::DataTables))??;
         Ok((if wrapped { parent } else { r.folders.first().cloned() }, r))
     })();
     let _ = vfs::remove_dir_all(&dir);

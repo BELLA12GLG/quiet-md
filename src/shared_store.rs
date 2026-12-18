@@ -142,12 +142,12 @@ impl SharedStore {
         let key_path = self.shown_tops().into_iter().find(|t| t.0 == key)?.2;
         top_hint(&tops, &key_path)
     }
-    /// The newest library layout (`store::FORMAT`) among the top-level folders, as their
+    /// The newest library layout (`library_paths::FORMAT`) among the top-level folders, as their
     /// `.quiet/format.json` say: what an older release would have to read (更新日志's 回滚).
     pub fn library_format(&self) -> u32 {
         let read = |p: &Path| fdl_core::vfs::read(p.join(fdl_core::library_paths::INTERNAL).join("format.json")).ok()
             .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).and_then(|v| v.get("format")?.as_u64()).map(|f| f as u32);
-        self.top_folders().iter().filter_map(|t| read(&t.2)).max().unwrap_or(crate::store::FORMAT)
+        self.top_folders().iter().filter_map(|t| read(&t.2)).max().unwrap_or(fdl_core::library_paths::FORMAT)
     }
     /// Each top-level folder against the disk: one whose folder is gone (no `.quiet/format.json`
     /// any more) closes and leaves the window; one gone before that is back opens again.
@@ -269,7 +269,7 @@ impl SharedStore {
         if a == b { return true }
         let mut sh = self.0.borrow_mut();
         if top_of_row(a).is_some() || top_of_row(b).is_some() || !sh.tops.nests() { return false }
-        let mut at = |id: &str| sh.tops.store_of(id).and_then(|s| s.file_path(id)).map(|p| fdl_core::paths::plain(p.fs_canonicalize().unwrap_or(p)));
+        let mut at = |id: &str| sh.tops.store_of(id).and_then(|s| s.file_path(id)).map(|p| fdl_core::vfs::plain(p.fs_canonicalize().unwrap_or(p)));
         let x = at(a);
         x.is_some() && x == at(b)
     }
@@ -278,12 +278,12 @@ impl SharedStore {
         let mut sh = self.0.borrow_mut();
         if top_of_row(id).is_some() || !sh.tops.nests() { return vec![] }
         let Some(path) = sh.tops.store_of(id).and_then(|s| s.file_path(id)) else { return vec![] };
-        let path = fdl_core::paths::plain(path.fs_canonicalize().unwrap_or(path));
+        let path = fdl_core::vfs::plain(path.fs_canonicalize().unwrap_or(path));
         let mut out = vec![];
         for r in sh.tops.folders.iter() {
             let Some(s) = r.store.as_ref() else { continue };
             // Both as the system names them (`\\?\` left off on Windows, links followed): a path, not text.
-            let top = fdl_core::paths::plain(s.top_dir().fs_canonicalize().unwrap_or_else(|_| s.top_dir().to_path_buf()));
+            let top = fdl_core::vfs::plain(s.top_dir().fs_canonicalize().unwrap_or_else(|_| s.top_dir().to_path_buf()));
             let Ok(rel) = path.strip_prefix(&top) else { continue };
             let rel = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
             out.extend(s.ids_at(&rel).into_iter().filter(|k| k != id));
@@ -709,7 +709,7 @@ impl SharedStore {
         }
     }
     pub fn is_markdown(&self, id: &str) -> bool { self.on(id, |s| s.is_markdown(id)).unwrap_or(false) }
-    pub fn kind(&self, id: &str) -> crate::store::DocKind { self.on(id, |s| s.kind(id)).unwrap_or_default() }
+    pub fn kind(&self, id: &str) -> crate::doc_kind::DocKind { self.on(id, |s| s.kind(id)).unwrap_or_default() }
     pub fn create_markdown(&mut self, doc: &Document, front: &str) -> Result<String> { self.put(None, |s, _| s.create_markdown(doc, front)) }
     pub fn create_markdown_in(&mut self, doc: &Document, front: &str, parent: Option<&str>) -> Result<String> { self.put(parent, |s, parent| s.create_markdown_in(doc, front, parent)) }
     pub fn create_from_in(&mut self, doc: &Document, parent: Option<&str>) -> Result<String> { self.put(parent, |s, parent| s.create_from_in(doc, parent)) }

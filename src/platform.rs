@@ -156,3 +156,12 @@ pub fn handle_of(window: &gpui::Window) -> usize {
         _ => 0,
     }
 }
+
+/// Android: where the top-level folders live (the app's own `Documents`, or the shared one), as
+/// `android` finds it at launch.
+#[cfg(target_os = "android")]
+static DOCUMENTS: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+#[cfg(target_os = "android")]
+pub fn set_documents(docs: std::path::PathBuf) { *DOCUMENTS.lock().unwrap_or_else(|e| e.into_inner()) = Some(docs); }
+#[cfg(target_os = "android")]
+pub fn documents() -> Option<std::path::PathBuf> { DOCUMENTS.lock().unwrap_or_else(|e| e.into_inner()).clone() }

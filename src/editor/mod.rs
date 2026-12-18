@@ -1,10 +1,8 @@
 mod agent_note;
-pub mod bidi;
 mod board;
 mod datatable;
 mod button;
 mod caption;
-pub mod caret_glide;
 pub use caption::code_name;
 pub(crate) mod catalogue;
 mod countdown;
@@ -26,7 +24,6 @@ pub mod keymap;
 mod link;
 pub(crate) use link::{normalize as link_url, not_opened as link_not_opened, open as open_link, follow as follow_link};
 pub mod links;
-pub mod math;
 pub mod menus;
 pub(crate) mod overlays;
 mod numbering;
@@ -41,13 +38,12 @@ pub(crate) use render::equation_numbers;
 #[cfg(test)]
 pub(crate) use render::CODE as CODE_FRAME;
 #[cfg(test)]
-pub(crate) use file::{kind_color as file_kind_color, Kind as FileKind};
+pub(crate) use crate::rich_text::file_kind::{kind_color as file_kind_color, Kind as FileKind};
 mod subpages;
 pub mod vim;
 pub mod table;
 mod table_rows;
 pub use fdl_core::editor::table_ops;
-pub mod text;
 mod toc;
 pub(crate) mod touch;
 pub mod view;

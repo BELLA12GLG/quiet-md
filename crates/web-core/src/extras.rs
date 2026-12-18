@@ -97,7 +97,7 @@ pub fn conflicts_of(key: &str, path: &str) -> Value {
 
 /// A pick on record `record` of the folder at `root` (mine, theirs, both): applied to the file, the record gone.
 pub fn settle(root: &str, record: &str, pick: &str) -> Result<(), String> {
-    use fdl_core::api::sync::remote::cloud::conflict::Pick;
+    use fdl_core::api::sync::cloud::conflict::Pick;
     let pick = match pick { "mine" => Pick::Mine, "theirs" => Pick::Theirs, "both" => Pick::Both, p => return Err(format!("no such pick: {p}")) };
     fdl_core::api::sync::settle(std::path::Path::new(root), std::path::Path::new(record), pick).map_err(|e| e.to_string())
 }

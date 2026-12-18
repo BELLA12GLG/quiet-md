@@ -72,6 +72,10 @@ icu_locale_core = "2.4.0"
 # platform; its frames are shown with GPUI's `Window::paint_pixels`.
 vello_cpu = { version = "=0.3.0", default-features = false, features = ["std", "u8_pipeline", "multithreading"] }
 
+[dev-dependencies]
+# GPUI's headless test window, for the components' behaviour contracts (`design::contract`).
+gpui = { version = "=0.3.0", features = ["test-support"] }
+
 # The web build (wasm32, a live demo for the site) runs single-threaded on stable.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 # Equations (src/editor/math.rs) and Mermaid (src/mermaid.rs, fdl_core::diagram): the web

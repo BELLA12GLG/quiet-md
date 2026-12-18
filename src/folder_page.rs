@@ -255,9 +255,9 @@ pub(crate) fn thumb_block(b: &crate::model::Block, depth: usize, ink: Option<Hsl
 
 /// The text colour of block `b` as the editor gives it (`spec_for`): the body ink, a heading's or a
 /// quote's own colour from the theme, a callout's text colour (`ink`) over them, a done to-do's last.
-fn thumb_spec(b: &crate::model::Block, ink: Option<Hsla>, quote: bool) -> crate::editor::text::TextSpec {
+fn thumb_spec(b: &crate::model::Block, ink: Option<Hsla>, quote: bool) -> crate::rich_text::text::TextSpec {
     use crate::editor_theme::{self as theme, Theme};
-    let mut spec = crate::editor::text::TextSpec::body();
+    let mut spec = crate::rich_text::text::TextSpec::body();
     if let BlockKind::Heading { level, .. } = b.kind && let Some(c) = theme::heading_color(level) { spec.color = c; }
     spec.dim_marks = quote;
     if quote && !crate::prefs::feishu() {
@@ -271,14 +271,14 @@ fn thumb_spec(b: &crate::model::Block, ink: Option<Hsla>, quote: bool) -> crate:
 
 /// A card's text runs, coloured by the editor's own rule (`text::run_colors`): a note reads in the
 /// same colours in its card as open, whatever the theme, light or dark; the card only draws it smaller.
-fn thumb_runs(b: &crate::model::Block, spec: &crate::editor::text::TextSpec) -> Vec<TextRun> {
+fn thumb_runs(b: &crate::model::Block, spec: &crate::rich_text::text::TextSpec) -> Vec<TextRun> {
     use crate::editor_theme as theme;
     let s = bs::scale();
     b.text.runs.iter().map(|r| {
         let mut f = font(if r.marks.code { theme::MONO_FONT } else { theme::ui_family() });
         f.weight = if r.marks.bold { FontWeight::BOLD } else { bs::weight(&b.kind) };
         if r.marks.italic || spec.italic { f.style = FontStyle::Italic; }
-        let (ink, mark) = crate::editor::text::run_colors(spec, &r.marks);
+        let (ink, mark) = crate::rich_text::text::run_colors(spec, &r.marks);
         TextRun { len: r.len, font: f, color: ink,
             background_color: mark.or_else(|| r.marks.code.then(bs::code_surface)),
             underline: (r.marks.underline || r.marks.link.is_some()).then_some(UnderlineStyle { thickness: px(s), color: None, wavy: false }),
@@ -419,7 +419,7 @@ fn thumb_block_in(b: &crate::model::Block, depth: usize, ink: Option<Hsla>, quot
                 1 => div().size(px(5.5 * s)).rounded_full().border(px(s)).border_color(Theme::text_caption()),
                 _ => div().size(px(5. * s)).bg(Theme::text_caption()),
             }).into_any_element()),
-            BlockKind::Ordered { seq } => Some(div().min_w(px(18. * s)).mr(px(6. * s)).flex_none().text_color(Theme::text_caption()).child(crate::editor::core::ordered_marker(seq.unwrap_or(1), list_depth)).into_any_element()),
+            BlockKind::Ordered { seq } => Some(div().min_w(px(18. * s)).mr(px(6. * s)).flex_none().text_color(Theme::text_caption()).child(fdl_core::editor::core::ordered_marker(seq.unwrap_or(1), list_depth)).into_any_element()),
             BlockKind::Todo { done } => Some(div().w(px(24. * s)).h(px(line_height * s)).flex_none().flex().items_center().child(div().size(px(16. * s)).rounded(px(4. * s)).border(px(s)).border_color(if done { Theme::primary_500() } else { Theme::text_disabled() }).bg(if done { Theme::primary_500() } else { Theme::bg_body() }).flex().items_center().justify_center().when(done, |d| d.child(icon("todo-check", 12. * s, gpui::white())))).into_any_element()),
             _ => None,
         };
@@ -752,7 +752,7 @@ pub(crate) fn grid_of(s: &crate::store::Settings) -> bool { !(s.page_list || s.p
 
 /// 按类型: folders, documents, Markdown, 画板, then 数据表. Names order equals kinds.
 fn kind_class(e: &Entry) -> u8 {
-    use crate::store::DocKind;
+    use crate::doc_kind::DocKind;
     match e.meta.kind {
         _ if e.meta.folder.is_some() => 0,
         DocKind::Doc => if e.meta.markdown { 2 } else { 1 },
@@ -935,7 +935,7 @@ mod sort_tests {
 
     #[test]
     fn kinds_group_then_sort_names() {
-        use crate::store::DocKind;
+        use crate::doc_kind::DocKind;
         let mut folder = page("folder", "Same", 0, 0, 1, true);
         let doc = page("doc", "Same", 0, 0, 2, false);
         let mut md = page("md", "Same", 0, 0, 3, false);
@@ -1232,7 +1232,7 @@ mod thumb_color_tests {
                         let block = Block::new(kind.clone(), text.clone());
                         let spec = thumb_spec(&block, None, quote);
                         let card = per_byte(&thumb_runs(&block, &spec));
-                        let page = per_byte(&crate::editor::text::build_runs(&text, &spec, None, None));
+                        let page = per_byte(&crate::rich_text::text::build_runs(&text, &spec, None, None));
                         assert_eq!(card.len(), page.len());
                         for (i, (c, p)) in card.iter().zip(&page).enumerate() {
                             // inline code keeps the card's chip behind it; the editor paints its chip apart
@@ -1247,7 +1247,7 @@ mod thumb_color_tests {
                 assert_eq!(plain.color, crate::editor_theme::Theme::text(), "{id} dark={dark}");
                 for h in HUES {
                     let m = Marks { text_color: Some(ColorName(h.into())), ..Default::default() };
-                    assert_eq!(crate::editor::text::run_colors(&plain, &m).0, crate::editor_theme::text_color(h).unwrap(), "{id} dark={dark} {h}");
+                    assert_eq!(crate::rich_text::text::run_colors(&plain, &m).0, crate::editor_theme::text_color(h).unwrap(), "{id} dark={dark} {h}");
                     if let Some(own) = st.palette("color", h) { assert_eq!(crate::editor_theme::text_color(h), Some(own), "{id} {h}"); }
                 }
             })); }

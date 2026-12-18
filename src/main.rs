@@ -87,6 +87,7 @@ mod docinfo;
 mod copy_path;
 mod docmenu;
 mod editor;
+mod rich_text;
 mod emoji_style;
 mod highlight;
 mod history;
@@ -205,7 +206,7 @@ mod web_state;
 #[cfg(target_family = "wasm")]
 mod web_panel;
 
-use fdl_core::{docxml, lang, markdown, model, palette, paste, store, time, whiteboard};
+use fdl_core::{device, doc_kind, docxml, lang, markdown, model, palette, paste, store, time, whiteboard};
 
 use gpui::*;
 
@@ -339,7 +340,7 @@ pub(crate) fn init_app(cx: &mut App) {
     cx.set_cursor_hide_mode(CursorHideMode::Never);
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     editor::emoji::load_font(cx);
-    editor::math::load_fonts(cx);
+    rich_text::math::load_fonts(cx);
     font_downloads::init(cx);
     board::fonts::load(cx);
     editor::image::init_pictures(cx);
@@ -418,7 +419,7 @@ fn main() {
     store::set_ubiquity_probe(import_sources::ubiquitous);
     // Other devices' conflict notes name this one "iPhone" / "iPad", not "iOS 15df".
     #[cfg(target_os = "ios")]
-    if let Some(m) = ios_auth::device_model() { store::set_device_name(&m) }
+    if let Some(m) = ios_auth::device_model() { device::set_device_name(&m) }
     let root = store::Store::legacy_dir();
     let fixed = std::env::var_os("QUIET_MD_HOME").is_some();
     logging::write(&format!("library {}", root.display()));

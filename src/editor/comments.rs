@@ -16,7 +16,8 @@ use crate::editor_ui::ToastKind;
 use crate::input::{TextField, TextFieldEvent};
 use crate::model::*;
 use crate::l10n::tr;
-use fdl_core::comments::{self, Reply, Span, Thread};
+use fdl_core::model::{Reply, Thread};
+use fdl_core::comments::{self, Span};
 use crate::editor_ui::TipExt;
 use gpui::{prelude::FluentBuilder, *};
 use std::ops::Range;
@@ -222,7 +223,7 @@ impl CommentUi {
 
 /// A document's title now (renamed since it was linked), from the library's list.
 fn doc_title(id: &str) -> Option<String> {
-    super::text::DOC_TITLES.with(|t| t.borrow().get(id).map(|(t, _)| crate::l10n::display_title(t)))
+    crate::rich_text::text::DOC_TITLES.with(|t| t.borrow().get(id).map(|(t, _)| crate::l10n::display_title(t)))
 }
 
 /// When a reply was written, as 搜索's results say it: 刚刚, N 分钟前, 今天 14:05, 12月6日 14:05, 2025年12月6日.

@@ -1341,7 +1341,7 @@ impl Workspace {
         }
         // 版本历史 of a 数据库 (written as it is edited): the file as it is left and as it is
         // opened is kept as a version; a file unchanged since the newest version adds nothing
-        let table = |w: &Self, i: &str| w.entries.iter().any(|e| e.id == i && e.meta.kind == crate::store::DocKind::Table);
+        let table = |w: &Self, i: &str| w.entries.iter().any(|e| e.id == i && e.meta.kind == crate::doc_kind::DocKind::Table);
         if let Some(cur) = self.current.clone() && table(self, &cur) { let _ = self.store.snapshot_table(&cur, true); }
         if table(self, id) { let _ = self.store.snapshot_table(id, true); }
         // Still only in iCloud (#406): reading it downloads it, which can take
@@ -1384,10 +1384,10 @@ impl Workspace {
             e.cat_pinned = pinned;
             e.markdown = meta.as_ref().is_some_and(|m| m.markdown);
             e.core.markdown = e.markdown;
-            e.board_file = meta.as_ref().is_some_and(|m| m.kind == crate::store::DocKind::Board);
+            e.board_file = meta.as_ref().is_some_and(|m| m.kind == crate::doc_kind::DocKind::Board);
             e.doc_id = id.to_string();
             // an Obsidian `.base` is a table of its folder's pages, over the pane as a 数据表 file is
-            e.table_file = meta.as_ref().is_some_and(|m| m.kind == crate::store::DocKind::Table || m.obsidian_base());
+            e.table_file = meta.as_ref().is_some_and(|m| m.kind == crate::doc_kind::DocKind::Table || m.obsidian_base());
             e.html_file = html_path;
             if let Some(m) = &meta {
                 e.created = m.created;
@@ -1889,7 +1889,7 @@ impl Workspace {
 
     /// A note edited in 记录详情: each window showing it as a page takes the edit, as from a
     /// sibling window (`sync_document`), and can save it if the note's panel closes first.
-    pub(crate) fn mirror_note(id: &str, core: &crate::editor::core::Core, cx: &mut App) {
+    pub(crate) fn mirror_note(id: &str, core: &fdl_core::editor::core::Core, cx: &mut App) {
         for h in cx.windows().into_iter().filter_map(|h| h.downcast::<Workspace>()) {
             let parked = h.update(cx, |ws, _, _| { ws.parked_unsaved(id, &[], true); ws.parked_editors(id) }).unwrap_or_default();
             for ed in parked { ed.update(cx, |e, cx| e.receive_document(core, cx)); }
@@ -2031,7 +2031,7 @@ impl Workspace {
         if self.preview.is_some() || self.store.file_task_busy() || self.tree_writes_pending() || matches!(self.confirm, Some(Confirm::SaveFailed)) { return false }
         let Some(id) = self.current.clone() else { return true };
         if !self.unsaved { self.follow_moved_links(cx); }
-        if self.store.kind(&id) == crate::store::DocKind::Table { return true }
+        if self.store.kind(&id) == crate::doc_kind::DocKind::Table { return true }
         if self.unsaved {
             self.flush_in_use(cx);
             return true
@@ -2070,7 +2070,7 @@ impl Workspace {
     fn adopt_external(&mut self, id: &str, doc: crate::model::Document, cx: &mut Context<Self>) {
         #[cfg(target_family = "wasm")]
         let before = self.editor.as_ref().map(|e| e.read(cx).core.doc.clone());
-        let core = crate::editor::core::Core::new(doc);
+        let core = fdl_core::editor::core::Core::new(doc);
         let install = |w: &mut Self, cx: &mut Context<Self>| {
             if let Some(p) = &mut w.preview { p.core = core.clone(); }
             else if let Some(ed) = &w.editor { ed.update(cx, |e, cx| e.receive_markdown(&core, cx)); }
@@ -2182,7 +2182,7 @@ impl Workspace {
                     for e in eds { e.update(cx, |e, cx| e.files_changed(cx)); }
                 }
                 // a renamed 数据库's file moved with its title
-                let moved = (meta.kind == crate::store::DocKind::Table).then(|| self.store.file_path(&id)).flatten();
+                let moved = (meta.kind == crate::doc_kind::DocKind::Table).then(|| self.store.file_path(&id)).flatten();
                 ed.update(cx, |e, cx| {
                     e.modified = meta.modified;
                     if let Some(p) = &moved { e.table_file_at(p, cx); }
@@ -2210,7 +2210,7 @@ impl Workspace {
         if !self.save_before(cx, |w, window, cx| w.migrate_library(window, cx)) { return }
         let root = crate::store::Store::active_dir();
         // Reopened under the same folder key: what this computer keeps about it stays.
-        let key = self.store.with(None, |s| Ok(s.key().to_string())).unwrap_or_else(|_| crate::store::library_key(&root));
+        let key = self.store.with(None, |s| Ok(s.key().to_string())).unwrap_or_else(|_| fdl_core::app_dirs::library_key(&root));
         let moved = crate::store::Store::migrate(&root).and_then(|r| Ok((r, crate::store::Store::open_at_as(root.clone(), &key)?)));
         match moved {
             Err(e) => self.show_toast_with(crate::design::Toast::new(ToastKind::Error, crate::l10n::tr("改为真实文件夹失败", "Moving to real folders failed"))
@@ -2253,7 +2253,7 @@ impl Workspace {
                     if self.store.is_markdown(&id) { self.adopt_external(&id, doc, cx); }
                     else {
                         if let Some(ed) = &self.editor {
-                            ed.update(cx, |e, cx| e.receive_document(&crate::editor::core::Core::new(doc), cx));
+                            ed.update(cx, |e, cx| e.receive_document(&fdl_core::editor::core::Core::new(doc), cx));
                         }
                         self.sync_document(window, cx);
                     }
@@ -2343,7 +2343,7 @@ impl Workspace {
         }
         let Some(ed) = self.editor.clone() else { return };
         // a 数据库's record (its 笔记 cell points here): the table, at that record
-        if self.entries.iter().any(|e| e.id == id && e.meta.kind == crate::store::DocKind::Table) { return ed.update(cx, |e, cx| e.reveal_record(ordinal, window, cx)); }
+        if self.entries.iter().any(|e| e.id == id && e.meta.kind == crate::doc_kind::DocKind::Table) { return ed.update(cx, |e, cx| e.reveal_record(ordinal, window, cx)); }
         ed.update(cx, |e, cx| {
             let mut n = 0;
             let mut target = None;
@@ -3220,7 +3220,7 @@ pub(crate) async fn check_save_safety(phase: &str, cx: &mut AsyncApp) {
                 cx.new(|cx| Workspace::new_document_window(Some(open_id), None, window, cx))
             })).await.unwrap();
             handle.update(cx, |ws, _, cx| {
-                ws.editor.as_ref().unwrap().update(cx, |e, cx| e.receive_document(&crate::editor::core::Core::new(doc(&format!("local-{name}"))), cx));
+                ws.editor.as_ref().unwrap().update(cx, |e, cx| e.receive_document(&fdl_core::editor::core::Core::new(doc(&format!("local-{name}"))), cx));
                 ws.unsaved = true;
             }).unwrap();
             if name != "C" {
@@ -3267,7 +3267,7 @@ fn check_save_safety_after(cx: &mut App) {
         assert!(ws.store.list().iter().any(|e| e.title.starts_with("local-B")));
     }).unwrap();
     windows[0].0.update(cx, |ws, _, cx| {
-        ws.editor.as_ref().unwrap().update(cx, |e, cx| e.receive_document(&crate::editor::core::Core::new(doc("after-reload")), cx));
+        ws.editor.as_ref().unwrap().update(cx, |e, cx| e.receive_document(&fdl_core::editor::core::Core::new(doc("after-reload")), cx));
         ws.unsaved = true;
         assert!(ws.flush(cx));
         assert_eq!(ws.store.load(ws.current.as_ref().unwrap()).unwrap().title.text, "after-reload");

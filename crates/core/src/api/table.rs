@@ -1,8 +1,21 @@
-//! 数据表: the model, its SQLite files, views, queries, formulas, CSV; and an open table as a client
-//! holds it (`TableSession`: the base, what a view lists, the save protocol and its merge), the web
-//! client's, as plain Rust (web-core gives it JSON).
+//! 数据表: the model, its SQLite files, views, queries, formulas, CSV. Item by item.
 
-pub use crate::table::*;
+pub use crate::table::{Base, BaseOp, Cond, DateFmt, DateRef, Field, FieldId, FieldOpts, FieldType, Filter, FilterOp, NumberStyle, RecId, Rollup, SelectOption, SortBy, Stat, Table, TableId, TableRef, Value, View, ViewKind, block_markdown, sqlite_name_ok};
+pub use crate::table::ops::{Dirty, Doc, Op};
+pub use crate::table::{DEFAULT_WIDTH, MIN_WIDTH, OptId, PRIMARY_WIDTH, Record, RowHeight, ViewId};
+
+pub mod csv { pub use crate::table::csv::{export, import, parse, parse_clipboard, to_markdown, write}; }
+pub mod fill { pub use crate::table::fill::Fill; }
+#[cfg(any(not(target_family = "wasm"), feature = "web-sqlite"))]
+pub mod serve { pub use crate::table::serve::call; }
+pub mod field { pub use crate::table::field::{default_opts, display, display_in, format_date, parse, infer_type, iso, now, parse_date, parse_number, split_list, today}; }
+pub mod formula { pub use crate::table::formula::{check, compile, deps, functions}; }
+pub mod ops { pub use crate::table::ops::{Dirty, Doc, Op}; }
+pub mod query { pub use crate::table::query::{Row, ViewResult, ops_for, passes, run, stat, stats_for}; }
+pub mod sample { pub use crate::table::sample::demo; }
+pub mod sqlite { pub use crate::table::sqlite::{all_text, create, is_table_file, load, load_marked, replace_text, rewrite_notes, save, stamp}; }
+pub mod wire { pub use crate::table::wire::{decode, encode}; }
+
 use crate::table::{self as tb, query::{Group, Row as QRow, ViewResult}};
 
 /// What a view lists, kept until the base changes (a scroll asks for its rows' cells again and again).
@@ -28,7 +41,7 @@ impl TableSession {
     /// A base as the file gives it (`table::wire`): what the file still has to be told (rows of a
     /// format 1 file, rows added elsewhere) stays dirty, for the first save.
     pub fn open(wire_bytes: &[u8]) -> anyhow::Result<TableSession> {
-        let (base, dirty) = wire::decode(wire_bytes)?;
+        let (base, dirty) = tb::wire::decode(wire_bytes)?;
         let mut doc = Doc::new(base);
         doc.dirty = dirty;
         let read = Some(doc.base.clone());
@@ -37,7 +50,7 @@ impl TableSession {
 
     /// A new file's base: one table of one text column, named in the interface's language.
     pub fn blank(name: &str, column: &str) -> TableSession {
-        TableSession { doc: Doc::new(Base::blank_named(field::now(), name, column)), shown: None, read: None, sending: None }
+        TableSession { doc: Doc::new(Base::blank_named(tb::field::now(), name, column)), shown: None, read: None, sending: None }
     }
 
     pub fn table(&self, t: TableId) -> anyhow::Result<&Table> { self.doc.base.table(t).ok_or_else(|| anyhow::anyhow!("no table {t}")) }
@@ -48,7 +61,7 @@ impl TableSession {
         let fresh = self.shown.as_ref().is_some_and(|s| s.rev == self.doc.rev && s.table == t && s.view == v);
         if !fresh {
             let tb = self.table(t)?;
-            let result = query::run(&self.doc.base, tb, Self::view_of(tb, v)?);
+            let result = tb::query::run(&self.doc.base, tb, Self::view_of(tb, v)?);
             self.shown = Some(Shown { rev: self.doc.rev, table: t, view: v, result });
         }
         Ok(&self.shown.as_ref().unwrap().result)
@@ -61,14 +74,14 @@ impl TableSession {
         let tb = self.table(t)?;
         let vw = Self::view_of(tb, v)?;
         let base = &self.doc.base;
-        let today = field::today();
+        let today = tb::field::today();
         let place: std::collections::HashMap<usize, usize> = res.records.iter().enumerate().map(|(p, i)| (*i, p + 1)).collect();
         let rows = res.rows.iter().map(|row| match row {
-            QRow::Record(i) => { let r = &tb.records[*i]; ViewRow::Record { id: r.id, n: place.get(i).copied().unwrap_or(0), color: query::row_color(base, tb, r, vw, today) } }
+            QRow::Record(i) => { let r = &tb.records[*i]; ViewRow::Record { id: r.id, n: place.get(i).copied().unwrap_or(0), color: tb::query::row_color(base, tb, r, vw, today) } }
             QRow::Group(g) => ViewRow::Group(g),
         }).collect();
-        let stats = vw.opts.stats.iter().filter_map(|(fid, s)| Some((*fid, query::stat(base, tb, tb.field(*fid)?, &res.records, *s)))).collect();
-        let kanban = (vw.kind == ViewKind::Kanban).then(|| query::kanban(base, tb, vw).into_iter().map(|(o, rs)| (o, rs.iter().map(|i| tb.records[*i].id).collect())).collect());
+        let stats = vw.opts.stats.iter().filter_map(|(fid, s)| Some((*fid, tb::query::stat(base, tb, tb.field(*fid)?, &res.records, *s)))).collect();
+        let kanban = (vw.kind == ViewKind::Kanban).then(|| tb::query::kanban(base, tb, vw).into_iter().map(|(o, rs)| (o, rs.iter().map(|i| tb.records[*i].id).collect())).collect());
         Ok(ViewRows { table: tb.id, view: vw.id, rows, records: res.records.iter().map(|i| tb.records[*i].id).collect(), stats, kanban })
     }
 
@@ -83,8 +96,8 @@ impl TableSession {
                 (tb::Value::Links(l), Some(other)) => Some(l.iter().map(|id| (*id, other.record(*id).map(|x| other.title(x)).unwrap_or_default())).collect()),
                 _ => None,
             };
-            let note = match v { tb::Value::Text(h) if f.ty == FieldType::Note => Some(field::note_title(h).to_string()), _ => None };
-            CellOut { field: f.id, value: v, shown: field::display_in(base, f, v), links, note }
+            let note = match v { tb::Value::Text(h) if f.ty == FieldType::Note => Some(tb::field::note_title(h).to_string()), _ => None };
+            CellOut { field: f.id, value: v, shown: tb::field::display_in(base, f, v), links, note }
         }).collect())).collect())
     }
 
@@ -92,7 +105,7 @@ impl TableSession {
     pub fn formula_check(&self, t: TableId, src: &str) -> Option<(usize, usize, String)> {
         let tb = self.doc.base.table(t)?;
         if src.trim().is_empty() { return Some((0, 0, "请输入公式".into())) }
-        formula::check(src, tb).map(|(s, e, m)| (s, e, m.to_string()))
+        tb::formula::check(src, tb).map(|(s, e, m)| (s, e, m.to_string()))
     }
 
     /// A linked table's records to pick from (关联's picker): id and title, those whose title holds `q`.
@@ -119,7 +132,7 @@ impl TableSession {
         let res = &self.shown.as_ref().unwrap().result;
         let tb = self.table(t)?;
         let fields: Vec<FieldId> = tb.visible_fields(Self::view_of(tb, v)?).iter().map(|f| f.id).collect();
-        Ok(query::find(&self.doc.base, tb, &res.records, &fields, needle).into_iter().map(|(i, f)| (tb.records[i].id, f)).collect())
+        Ok(tb::query::find(&self.doc.base, tb, &res.records, &fields, needle).into_iter().map(|(i, f)| (tb.records[i].id, f)).collect())
     }
 
     /// The view as CSV (导出 / 复制): the visible columns (or `fields`), the rows it lists (or those of
@@ -131,9 +144,9 @@ impl TableSession {
         let mut vw = Self::view_of(tb, v)?.clone();
         if let Some(fs) = fields { vw.opts.hidden = tb.fields.iter().map(|f| f.id).filter(|f| !fs.contains(f)).collect(); }
         let recs: Vec<usize> = match rec_ids { Some(ids) => res.records.iter().copied().filter(|i| ids.contains(&tb.records[*i].id)).collect(), None => res.records.clone() };
-        let mut grid = csv::export(&self.doc.base, tb, &vw, &recs);
+        let mut grid = tb::csv::export(&self.doc.base, tb, &vw, &recs);
         if rec_ids.is_some() && sep == '\t' { grid.remove(0); }
-        Ok(csv::write(&grid, sep))
+        Ok(tb::csv::write(&grid, sep))
     }
 
     // ---- saving: take_save, then saved or (refused) rebase; replace when the file was read again
@@ -142,7 +155,7 @@ impl TableSession {
     /// the next is only what changes after.
     pub fn take_save(&mut self) -> Option<Vec<u8>> {
         if self.doc.dirty.is_clean() { return None }
-        let out = wire::encode(&self.doc.base, &self.doc.dirty);
+        let out = tb::wire::encode(&self.doc.base, &self.doc.dirty);
         self.sending = Some((std::mem::take(&mut self.doc.dirty), self.doc.base.clone()));
         Some(out)
     }
@@ -154,12 +167,12 @@ impl TableSession {
     /// and those made since) go into it cell by cell (`table::merge`), this session shows the result, and
     /// what is left to write is dirty for the next `take_save`. Undo stays.
     pub fn rebase(&mut self, theirs: &[u8]) -> anyhow::Result<()> {
-        let (theirs, _) = wire::decode(theirs)?;
+        let (theirs, _) = tb::wire::decode(theirs)?;
         let mut dirty = self.sending.take().map(|(d, _)| d).unwrap_or_default();
-        merge::union(&mut dirty, std::mem::take(&mut self.doc.dirty));
+        tb::merge::union(&mut dirty, std::mem::take(&mut self.doc.dirty));
         let empty = Base::default();
-        let (mut base, mut left) = merge::three_way(self.read.as_ref().unwrap_or(&empty), &self.doc.base, &theirs, &dirty);
-        calc::recalc(&mut base, &mut left);
+        let (mut base, mut left) = tb::merge::three_way(self.read.as_ref().unwrap_or(&empty), &self.doc.base, &theirs, &dirty);
+        tb::calc::recalc(&mut base, &mut left);
         self.doc.base = base;
         self.doc.dirty = left;
         self.doc.rev += 1;
@@ -169,7 +182,7 @@ impl TableSession {
 
     /// The file was read again (changed elsewhere): its base, nothing to undo into.
     pub fn replace(&mut self, wire_bytes: &[u8]) -> anyhow::Result<()> {
-        let (base, dirty) = wire::decode(wire_bytes)?;
+        let (base, dirty) = tb::wire::decode(wire_bytes)?;
         self.doc.replace(base);
         self.doc.dirty = dirty;
         self.read = Some(self.doc.base.clone());
@@ -185,7 +198,7 @@ impl TableSession {
         let d = &mut self.doc;
         let Some(mut fl) = d.base.table(t).and_then(|x| x.field(f)).cloned() else { anyhow::bail!("no field") };
         let mut idg = d.base.take_ids();
-        let v = field::parse_new(&mut fl, text, &mut idg);
+        let v = tb::field::parse_new(&mut fl, text, &mut idg);
         d.base.ids = idg;
         let grew = d.base.table(t).and_then(|x| x.field(f)).is_some_and(|old| old.opts.options.len() != fl.opts.options.len());
         if grew { let c = d.change_field(t, fl); let s = d.set_cells_joined(t, vec![(r, f, v)]); return Ok(c || s) }
@@ -197,8 +210,8 @@ impl TableSession {
     pub fn add_records(&mut self, t: TableId, at: Option<usize>, n: usize, mut with: Vec<(FieldId, tb::Value)>, view: Option<(ViewId, Option<&str>)>) -> Vec<RecId> {
         let d = &mut self.doc;
         if let Some((v, key)) = view && let Some(tb) = d.base.table(t) && let Some(vw) = tb.view(v) {
-            let g = key.and_then(|k| query::run(&d.base, tb, vw).rows.into_iter().find_map(|r| match r { QRow::Group(g) if g.key == k => Some(g), _ => None }));
-            let mut pre = query::defaults_for(tb, vw, g.as_ref());
+            let g = key.and_then(|k| tb::query::run(&d.base, tb, vw).rows.into_iter().find_map(|r| match r { QRow::Group(g) if g.key == k => Some(g), _ => None }));
+            let mut pre = tb::query::defaults_for(tb, vw, g.as_ref());
             pre.retain(|(f, _)| !with.iter().any(|(w, _)| w == f));
             with.extend(pre);
         }
@@ -207,7 +220,7 @@ impl TableSession {
 
     /// A field of type `ty` (its options `opts`, or the type's defaults) at `at`.
     pub fn add_field(&mut self, t: TableId, at: Option<usize>, name: &str, ty: FieldType, opts: Option<FieldOpts>) -> Option<FieldId> {
-        let mut opts = opts.unwrap_or_else(|| field::default_opts(ty));
+        let mut opts = opts.unwrap_or_else(|| tb::field::default_opts(ty));
         self.fresh_options(&mut opts);
         self.doc.add_field(t, at, name, ty, opts)
     }
@@ -232,7 +245,7 @@ impl TableSession {
     /// CSV text as a new table named `name` (numbered if taken), at the end: whether it was made, its id.
     pub fn import_csv(&mut self, name: &str, text: &str) -> (bool, TableId) {
         let d = &mut self.doc;
-        let mut tb = csv::import(&mut d.base, name, text.trim_start_matches('\u{feff}'));
+        let mut tb = tb::csv::import(&mut d.base, name, text.trim_start_matches('\u{feff}'));
         tb.name = d.base.free_table_name(&tb.name, None);
         let (made, at) = (tb.id, d.base.tables.len());
         (d.run(vec![BaseOp::InsertTable { at, table: Box::new(tb) }]), made)
@@ -242,14 +255,14 @@ impl TableSession {
 /// The records view `view` (its name; none: the first) of table `table` (its name; none: the first) of a
 /// base (`table::wire`) shows, in its order, filtered and sorted: the table's and view's names and the ids.
 pub fn query_file(wire_bytes: &[u8], table: Option<&str>, view: Option<&str>) -> anyhow::Result<(String, String, Vec<RecId>)> {
-    let (base, _) = wire::decode(wire_bytes)?;
+    let (base, _) = tb::wire::decode(wire_bytes)?;
     let t = match table { Some(n) => base.table_named(n), None => base.tables.first() }.ok_or_else(|| anyhow::anyhow!("no such table"))?;
     let v = match view { Some(n) => t.views.iter().find(|v| v.name == n), None => t.views.first() }.ok_or_else(|| anyhow::anyhow!("no such view"))?;
-    let r = query::run(&base, t, v);
+    let r = tb::query::run(&base, t, v);
     Ok((t.name.clone(), v.name.clone(), r.records.iter().map(|&i| t.records[i].id).collect()))
 }
 
 /// A new base (`table::wire`): one table of one text column, named in the interface's language.
 pub fn blank_file(name: &str, column: &str) -> Vec<u8> {
-    wire::encode(&Base::blank_named(crate::time::now_ms() as i64, name, column), &Default::default())
+    tb::wire::encode(&Base::blank_named(crate::time::now_ms() as i64, name, column), &Default::default())
 }

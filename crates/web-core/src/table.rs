@@ -5,8 +5,8 @@
 //! JSON in and out; ids are numbers (below 2^53, `ID_LIMIT`).
 use fdl_core::api::table::{self, FieldType, Value as Cell, ViewKind, field, query};
 #[cfg(test)]
-use fdl_core::api::table::wire;
-use fdl_core::api::doc::table_model::*;
+use fdl_core::api::table::{SortBy, Stat, wire};
+use fdl_core::api::table::{DEFAULT_WIDTH, DateFmt, DateRef, Field, FieldId, FieldOpts, MIN_WIDTH, PRIMARY_WIDTH, RecId, Rollup, RowHeight, Table, TableId, ViewId};
 use serde_json::{Value, json};
 
 fn err(e: impl std::fmt::Display) -> String { e.to_string() }

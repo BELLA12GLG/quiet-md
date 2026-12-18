@@ -1,12 +1,14 @@
 //! Editing a document: `editor::Core` takes every change to its structure (checkpoint, a Core
-//! method, then changed), finding and replacing. `DocSession` is one open page as a view without the
-//! desktop's (the web build's, a phone's) edits it: the desktop's src/editor/view.rs glue around `Core`
-//! (typing, Enter, Tab, paste, turning into, the title, icon, cover and 属性), what each edit changed
-//! for the view (`Change`), the file written back and another version merged in, Vim. Byte offsets
-//! throughout; the caller turns them into its own (UTF-16 for a browser).
+//! method, then changed), finding and replacing.
 
 pub use crate::editor::core::{Core, Pos, Selection};
-pub use crate::editor;
+
+pub mod editor {
+    pub mod core { pub use crate::editor::core::{Core, DropPlace, Pos, Selection, TITLE, word_at}; }
+    pub mod table_ops { pub use crate::editor::table_ops::{CellSel, CellSelKind}; }
+    pub mod vim { pub use crate::editor::vim::{FlashKeyResult, InsertKey, VimKey, VimMode, VimViewCmd}; }
+    pub mod find { pub use crate::editor::find::replace_all; }
+}
 
 use crate::editor::core::{DropPlace, EditKind, TITLE};
 use crate::editor::table_ops::{CellSel, CellSelKind};

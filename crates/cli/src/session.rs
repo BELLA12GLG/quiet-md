@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use fdl_core::api::session::editor::core::{Core, DropPlace};
 use fdl_core::api::doc::model::{Align, Block, BlockId, BlockKind, ColorName, Document, RichText};
-use fdl_core::api::library::store::{DocKind, Entry, Store};
+use fdl_core::api::library::{DocKind, Entry, Store};
 use fdl_core::api::library::top_folders::{TopFolderEntry, TopFolders};
 use serde_json::{Value, json};
 

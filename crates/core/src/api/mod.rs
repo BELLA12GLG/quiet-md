@@ -12,6 +12,10 @@
 //! - [`render`]: what drawing needs from the core: the colour palettes.
 //! - [`util`]: time, names in order, paths, where the app keeps its data, which agent is writing.
 //!
+//! Each group names the items it lets through, in modules of its own named after the core's
+//! (`api::doc::diff::Kind`); none hands on a module of the core whole or with `::*`
+//! (`crates/cli/tests/api_only.rs` checks both that and that nothing outside reaches past the door).
+//!
 //! Storage is the vfs's (`util::vfs`): the web build gives it a backend of its own, the api never
 //! knows which.
 

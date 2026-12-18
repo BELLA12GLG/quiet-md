@@ -1,7 +1,7 @@
 //! The web build `quiet mcp --app` serves (PANEL.md, "The web build"), when neither `--web` nor `QUIET_WEB_DIR`
 //! gives one. It is published apart from the packages (scripts/publish-web-panel.sh), so they don't carry its
 //! ~33 MB: each build under `https://download.quiet.md/web-panel/<build>/`, and per *channel* — the panel API
-//! (`super::API`) and the library format (`store::FORMAT`) it was built for, `a<API>-f<FORMAT>` — a list
+//! (`super::API`) and the library format (`library_paths::FORMAT`) it was built for, `a<API>-f<FORMAT>` — a list
 //! `<channel>.json` naming the newest build that fits, with every file's SHA-256 and size. The list is signed
 //! with the update key (packaging/update-key.pub; trusted comment `quiet-web-panel <channel>`); a file that
 //! doesn't match is not kept. Most files have a brotli copy beside them (`<file>.br`, a third: the wasm
@@ -29,9 +29,9 @@ const AT_ONCE: usize = 4;
 const KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 
 /// The builds that fit this `quiet`: `a<panel API>-f<library format>`.
-pub fn channel() -> String { format!("a{}-f{}", super::API, fdl_core::api::library::store::FORMAT) }
+pub fn channel() -> String { format!("a{}-f{}", super::API, fdl_core::api::library::library_paths::FORMAT) }
 
-fn root() -> PathBuf { fdl_core::api::library::store::local_data_dir().join("web-panel") }
+fn root() -> PathBuf { fdl_core::api::util::app_dirs::local_data_dir().join("web-panel") }
 
 /// The page of a build: everything in one file (webapp/apps/panel).
 pub const PAGE: &str = "panel.html";
