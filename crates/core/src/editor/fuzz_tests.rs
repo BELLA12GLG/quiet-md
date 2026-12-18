@@ -1630,6 +1630,8 @@ fn run(seed: u64, steps: usize) {
     };
     // The documents of the last few steps, by generation: what `text_edits_since` claims is checked against them.
     let mut seen: std::collections::VecDeque<(u64, Document)> = Default::default();
+    let mut slow: Option<crate::editor::core::SlowCopy> = None;
+    use crate::editor::core::Copying;
     for i in 0..steps {
         let (before, generation) = (c.doc.clone(), c.generation);
         log.push(step(&mut c, &mut rng, &mut vim, &mut base));
@@ -1645,7 +1647,23 @@ fn run(seed: u64, steps: usize) {
             if let Some(ids) = c.text_edits_since(*g) && let Err(e) = text_only(old, &c.doc, ids) {
                 fail(&log, &c, format!("text_edits_since({g}) says only {ids:?} changed their text, but {e}"));
             }
+            // The autosave's copy (`Core::copy`), from an earlier one or the undo history, is the document to the byte.
+            if c.copy(&mut Some((*g, old.clone())), false).is_some_and(|copy| copy.make().as_ref() != Some(&c.doc)) {
+                fail(&log, &c, format!("copy from generation {g} is not the document"));
+            }
         }
+        if c.copy(&mut None, true).and_then(|copy| copy.make()).as_ref() != Some(&c.doc) {
+            fail(&log, &c, "copy from the undo history is not the document".into());
+        }
+        // A copy made a block a step while the editing goes on (`copy_some`): once done, the document.
+        slow = match c.copy_some(slow.take().unwrap_or_else(|| c.start_copy()), std::time::Duration::ZERO) {
+            Copying::More(s) => Some(s),
+            Copying::Changed(_) => None,
+            Copying::Done(copy) => {
+                if copy.make().as_ref() != Some(&c.doc) { fail(&log, &c, "a copy made a slice at a time is not the document".into()); }
+                None
+            }
+        };
         if std::env::var("FDL_FUZZ_TRACE").is_ok() {
             eprintln!("step {i}: {}\n  after: sel {:?}\n{}", log[i], c.sel, serialize(&c.doc));
         }

@@ -372,7 +372,47 @@ struct Snapshot {
     sel: Selection,
     /// Rough heap size of `doc`, for the undo budget.
     bytes: usize,
+    /// The `generation` the document was `doc` at, when known: `copy` starts from it.
+    generation: Option<u64>,
 }
+
+/// A step of the history to change in place: no longer the document as it was at its generation.
+fn unshared(s: &mut std::sync::Arc<Snapshot>) -> &mut Snapshot {
+    let s = std::sync::Arc::make_mut(s);
+    s.generation = None;
+    s
+}
+
+/// `Core::copy`: what a copy of the document starts from, and the text typed in since.
+pub struct DocCopy { base: CopyBase, texts: Vec<(Option<Path>, BlockId, RichText)> }
+
+enum CopyBase { Own(Document), Shared(std::sync::Arc<Snapshot>) }
+
+impl DocCopy {
+    /// The document as it was when `Core::copy` was called. None if what it started from is not
+    /// as `copy` found it (never so: then the document is saved from itself).
+    pub fn make(self) -> Option<Document> {
+        let mut doc = match self.base { CopyBase::Own(d) => d, CopyBase::Shared(s) => s.doc.clone() };
+        for (p, id, text) in self.texts {
+            match p {
+                None => doc.title = text,
+                Some(p) => { let b = block_at_mut(&mut doc.blocks, &p).filter(|b| b.id == id)?; b.text = text; }
+            }
+        }
+        Some(doc)
+    }
+}
+
+/// `Core::start_copy`: the document as of `generation`, its top-level blocks copied up to `next`.
+pub struct SlowCopy { generation: u64, next: usize, doc: Document }
+
+impl SlowCopy {
+    /// What was copied so far, to be freed where the caller says.
+    pub fn into_doc(self) -> Document { self.doc }
+}
+
+/// What `Core::copy_some` came to.
+pub enum Copying { Done(DocCopy), More(SlowCopy), Changed(Document) }
 
 /// The undo history keeps at most this many steps …
 const UNDO_STEPS: usize = 500;
@@ -400,7 +440,7 @@ fn doc_bytes(doc: &Document) -> usize {
 impl Snapshot {
     fn new(doc: Document, sel: Selection) -> Self {
         let bytes = doc_bytes(&doc);
-        Snapshot { doc, sel, bytes }
+        Snapshot { doc, sel, bytes, generation: None }
     }
 }
 
@@ -955,7 +995,8 @@ impl Core {
                 && (kind == EditKind::Equation || now.duration_since(t) < Duration::from_millis(700))
         );
         if !coalesce && self.group.0 != Some(true) {
-            self.push_undo(Snapshot::new(self.doc.clone(), self.sel));
+            // (the document as it was before this call's bump)
+            self.push_undo(Snapshot { generation: Some(self.generation - 1), ..Snapshot::new(self.doc.clone(), self.sel) });
         }
         if self.group.0.is_some() { self.group.0 = Some(true); }
         self.last_edit = Some((kind, now, block));
@@ -994,7 +1035,7 @@ impl Core {
         }
         let has = |doc: &Document| { let mut n = false; doc.for_each_block(|b| n |= matches!(&b.kind, BlockKind::Image { src, .. } if src == from)); n };
         for s in self.undo.iter_mut().chain(self.redo.iter_mut()) {
-            if has(&s.doc) { walk(&mut std::sync::Arc::make_mut(s).doc.blocks, from, to); }
+            if has(&s.doc) { walk(&mut unshared(s).doc.blocks, from, to); }
         }
         let hit = walk(&mut self.doc.blocks, from, to);
         if hit { self.generation += 1; }
@@ -1008,7 +1049,7 @@ impl Core {
     pub fn relink_files(&mut self, to: &dyn Fn(&str) -> Option<String>) -> bool {
         let has = |doc: &Document| doc.links().iter().any(|l| to(l).is_some());
         for s in self.undo.iter_mut().chain(self.redo.iter_mut()) {
-            if has(&s.doc) { std::sync::Arc::make_mut(s).doc.map_links(&mut |l| to(l)); }
+            if has(&s.doc) { unshared(s).doc.map_links(&mut |l| to(l)); }
         }
         let hit = self.doc.map_links(&mut |l| to(l));
         if hit { self.generation += 1; }
@@ -1076,7 +1117,7 @@ impl Core {
         };
         rename(&mut self.doc, &mut self.sel);
         for snapshot in self.undo.iter_mut().chain(self.redo.iter_mut()) {
-            let snapshot = std::sync::Arc::make_mut(snapshot);
+            let snapshot = unshared(snapshot);
             rename(&mut snapshot.doc, &mut snapshot.sel);
             snapshot.bytes = doc_bytes(&snapshot.doc);
         }
@@ -1398,6 +1439,59 @@ impl Core {
             Some((from, to, ids)) if *to == self.generation && *from <= since && since < *to => Some(ids),
             _ => None,
         }
+    }
+
+    /// A copy of the document, to be made on another thread (`DocCopy::make`): `own`, a copy of
+    /// it as it was at a generation (an earlier save's), or else the newest step of the undo history
+    /// (shared, made when it was recorded), with the text typed in since (`text_edits_since`). When
+    /// the document changed otherwise since both (a block split, a paste, with no typing since):
+    /// copied here, whole, if `whole`, else None. `own` is taken only when used (a document is
+    /// freed in as long as it took to copy: where, the caller says).
+    pub fn copy(&self, own: &mut Option<(u64, Document)>, whole: bool) -> Option<DocCopy> {
+        if let Some((g, _)) = own && let Some(texts) = self.texts_since(*g) && let Some((_, d)) = own.take() { return Some(DocCopy { base: CopyBase::Own(d), texts }) }
+        if let Some(s) = self.undo.back() && let Some(g) = s.generation && let Some(texts) = self.texts_since(g) {
+            return Some(DocCopy { base: CopyBase::Shared(s.clone()), texts })
+        }
+        whole.then(|| DocCopy { base: CopyBase::Own(self.doc.clone()), texts: vec![] })
+    }
+
+    /// A copy of the document to make a slice at a time (`copy_some`): one of a million characters
+    /// took 30 ms at once on a window's thread.
+    pub fn start_copy(&self) -> SlowCopy {
+        let d = &self.doc;
+        SlowCopy { generation: self.generation, next: 0, doc: Document {
+            title: d.title.clone(), icon: d.icon.clone(), cover: d.cover.clone(), props: d.props.clone(), comments: d.comments.clone(), blocks: Vec::with_capacity(d.blocks.len()),
+        } }
+    }
+
+    /// `c` taken on by top-level blocks for about `budget`, then: more to copy, the copy (with the
+    /// text typed in meanwhile), or the document changed otherwise meanwhile (what was copied, to
+    /// be freed where the caller says).
+    pub fn copy_some(&self, mut c: SlowCopy, budget: std::time::Duration) -> Copying {
+        if self.text_edits_since(c.generation).is_none() || self.doc.blocks.len() < c.next { return Copying::Changed(c.doc) }
+        let start = Instant::now();
+        while let Some(b) = self.doc.blocks.get(c.next) {
+            c.doc.blocks.push(b.clone());
+            c.next += 1;
+            if start.elapsed() >= budget { break }
+        }
+        if c.next < self.doc.blocks.len() { return Copying::More(c) }
+        let mut own = Some((c.generation, c.doc));
+        match self.copy(&mut own, false) {
+            Some(copy) if own.is_none() => Copying::Done(copy),
+            _ => Copying::Changed(own.map(|o| o.1).unwrap_or_default()),
+        }
+    }
+
+    /// The text of each block typed in since generation `since`, where it is: None when the
+    /// document changed otherwise too.
+    fn texts_since(&self, since: u64) -> Option<Vec<(Option<Path>, BlockId, RichText)>> {
+        self.text_edits_since(since)?.iter().map(|&id| {
+            if id == TITLE { return Some((None, id, self.doc.title.clone())) }
+            let p = self.path(id)?;
+            let t = block_at(&self.doc.blocks, &p)?.text.clone();
+            Some((Some(p), id, t))
+        }).collect()
     }
 
     /// Typing changed only the text of `id` since generation `from`: the trail goes on if it
@@ -3176,7 +3270,7 @@ impl Core {
         }).collect();
         mark_comment(&mut self.doc, &id, &anchors);
         for snapshot in self.undo.iter_mut().chain(self.redo.iter_mut()) {
-            mark_comment(&mut std::sync::Arc::make_mut(snapshot).doc, &id, &anchors);
+            mark_comment(&mut unshared(snapshot).doc, &id, &anchors);
         }
         self.doc.comments.push(thread);
         self.comments_changed();
@@ -3254,7 +3348,7 @@ impl Core {
         crate::comments::strip(&mut self.doc, |x| x == id);
         if let Some(m) = &mut self.pending_marks { m.comments.retain(|x| x != id); }
         for snapshot in self.undo.iter_mut().chain(self.redo.iter_mut()) {
-            let snapshot = std::sync::Arc::make_mut(snapshot);
+            let snapshot = unshared(snapshot);
             crate::comments::strip(&mut snapshot.doc, |x| x == id);
         }
         self.comments_changed();
@@ -3282,7 +3376,7 @@ impl Core {
             let same = depth == (self.undo.len(), self.redo.len());
             for (i, snapshot) in self.undo.iter_mut().chain(self.redo.iter_mut()).enumerate() {
                 let a = if same { &history[i] } else { &anchors };
-                mark_comment(&mut std::sync::Arc::make_mut(snapshot).doc, &id, a);
+                mark_comment(&mut unshared(snapshot).doc, &id, a);
             }
             let at = at.min(self.doc.comments.len());
             self.doc.comments.insert(at, thread);
@@ -5415,7 +5509,7 @@ mod tests {
         assert_eq!(c.undo.len(), UNDO_STEPS);
         // Huge steps: memory wins, down to the minimum.
         for _ in 0..UNDO_MIN_STEPS + 5 {
-            c.push_undo(Snapshot { doc: Document::default(), sel: c.sel, bytes: UNDO_BYTES / 4 });
+            c.push_undo(Snapshot { doc: Document::default(), sel: c.sel, bytes: UNDO_BYTES / 4, generation: None });
         }
         assert_eq!(c.undo.len(), UNDO_MIN_STEPS);
         assert!(c.undo());
