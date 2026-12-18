@@ -49,7 +49,7 @@ use std::process::Stdio;
 use std::time::Duration;
 use crate::curl::{CurlProxy, curl_proxy, curl_via};
 // Programs run on the desktop only.
-#[cfg_attr(any(target_os = "ios", target_family = "wasm"), allow(unused_imports))]
+#[cfg_attr(any(target_os = "ios", target_os = "android", target_family = "wasm"), allow(unused_imports))]
 use {crate::platform::command, std::process::Command};
 
 const BASE: &str = "https://download.quiet.md/latest";
