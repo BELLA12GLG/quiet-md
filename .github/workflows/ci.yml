@@ -5,7 +5,8 @@ name: CI
 # run on pull requests, every night and on workflow_dispatch (run it before a release).
 on:
   push:
-    branches: [main]
+    # check/*: a branch pushed there gets the quick job alone, to lint the other systems before it goes to main.
+    branches: [main, 'check/**']
     # Docs-only pushes skip CI. Pull requests run all required check jobs,
     # but skip expensive compilation and packaging if only docs/site files changed.
     paths-ignore:

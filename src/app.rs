@@ -59,10 +59,7 @@ pub(crate) mod templates;
 pub(crate) mod search;
 pub(crate) mod folder_page;
 pub(crate) mod folder_card;
-pub(crate) mod comments_page;
 pub(crate) mod lock_ui;
-pub(crate) mod assets_page;
-pub(crate) mod docinfo;
 pub(crate) mod docmenu;
 pub(crate) mod file_history;
 #[cfg(not(target_family = "wasm"))]
@@ -94,7 +91,7 @@ pub(crate) mod typewriter;
 pub(crate) mod on_top;
 pub(crate) mod zoom;
 // The window's shared words and sizes live at the bottom, in `shell` and `design`.
-use crate::shell::{View, SaveStatus, RowMenu, DropImport, NewDoc, OpenFile, OpenFolder, ImportDoc, ImportFolder, ImportFromApps, ToggleSidebar, RevealInSidebar, FocusSearch, FindInDoc, ReplaceInDoc, OpenSettings, OpenAbout, CheckForUpdates, CloseWindow, Quit, HideApp, HideOthers, ShowAll, Minimize, Zoom, ToggleFullScreen, ToggleDarkMode, ConfirmOk, ConfirmCancel};
+use crate::shell::{Ask, View, SaveStatus, RowMenu, DropImport, NewDoc, OpenFile, OpenFolder, ImportDoc, ImportFolder, ImportFromApps, ToggleSidebar, RevealInSidebar, FocusSearch, FindInDoc, ReplaceInDoc, OpenSettings, OpenAbout, CheckForUpdates, CloseWindow, Quit, HideApp, HideOthers, ShowAll, Minimize, Zoom, ToggleFullScreen, ToggleDarkMode, ConfirmOk, ConfirmCancel};
 use crate::design::{HEADER_H, DOC_MIN_W};
 use crate::design::{HEADER_ACTIONS_H, HEADER_INSET_L, HEADER_ACTIONS_GAP};
 
@@ -469,6 +466,10 @@ pub struct Rename {
     _subs: Vec<Subscription>,
 }
 
+/// A feature's dialog over the window: its entity, which holds its own state, and the window
+/// listening to what it asks (`Workspace::layer`).
+pub struct Layer<T> { pub view: Entity<T>, _sub: Subscription }
+
 pub struct Workspace {
     pub quick_note: bool,
     /// Whose size this window's frame is written down as.
@@ -600,11 +601,11 @@ pub struct Workspace {
     pub focus_mode: crate::focus::Focus,
     /// Last-frame bounds of the open submenu (clicks there keep the menu open).
     pub doc_sub_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
-    pub doc_info: Option<DocInfo>,
+    pub doc_info: Option<Layer<DocInfo>>,
     /// 所有评论 (`comments_page.rs`).
-    pub comments_page: Option<crate::comments_page::CommentsPage>,
+    pub comments_page: Option<Layer<crate::comments_page::CommentsPage>>,
     /// 图片与附件 of a top-level folder (`assets_page.rs`, #586).
-    pub assets_page: Option<crate::assets_page::AssetsPage>,
+    pub assets_page: Option<Layer<crate::assets_page::AssetsPage>>,
     /// 用邮箱登录 under way (`cloud::ui::email`).
     pub email_login: Option<crate::cloud::ui::email::EmailLogin>,
     /// 输入恢复码 for a folder still end-to-end encrypted, while its dialog is open (`cloud::ui::e2ee`).
@@ -2672,6 +2673,118 @@ impl Workspace {
                     }).into_any_element()
             )
     }
+
+    // ------------------------------------------------------------ the features' dialogs
+
+    /// `view` drawn over the window in `slot`: each thing it asks ends it, and goes to `ask`.
+    fn layer<T: EventEmitter<Ask> + 'static>(&mut self, view: Entity<T>, slot: fn(&mut Self) -> &mut Option<Layer<T>>, window: &mut Window, cx: &mut Context<Self>) -> Layer<T> {
+        let sub = cx.subscribe_in(&view, window, move |w, _, ev: &Ask, window, cx| {
+            *slot(w) = None;
+            w.ask(ev, window, cx);
+            cx.notify();
+        });
+        Layer { view, _sub: sub }
+    }
+
+    /// What a feature asks the window (`shell::Ask`).
+    pub(crate) fn ask(&mut self, ask: &Ask, window: &mut Window, cx: &mut Context<Self>) {
+        match ask {
+            Ask::Close => {}
+            Ask::Open(id) => self.open(id, window, cx),
+            Ask::ShowComment { doc, thread } => {
+                self.open(doc, window, cx);
+                if self.current.as_deref() == Some(doc.as_str()) && let Some(ed) = self.editor.clone() {
+                    ed.update(cx, |e, cx| e.show_comment(thread, cx));
+                    let f = ed.read(cx).focus.clone();
+                    window.focus(&f, cx);
+                }
+            }
+            Ask::RemoveUnused(root, files) => self.confirm = Some(Confirm::RemoveUnused(root.clone(), files.clone())),
+        }
+    }
+
+    pub fn open_doc_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.flush(cx);
+        let (Some(id), Some(ed)) = (self.current.clone(), self.editor.clone()) else { return };
+        let Some(meta) = self.entries.iter().find(|e| e.id == id).map(|e| e.meta.clone()) else { return };
+        let doc = &ed.read(cx).core.doc;
+        let text = crate::docinfo::doc_text(doc);
+        let info = DocInfo {
+            // as the row under the title says it (front matter first)
+            created: fdl_core::doc_stats::created(meta.created, doc.props.as_deref()),
+            modified: meta.modified,
+            words: crate::docinfo::word_count(&text),
+            chars: crate::docinfo::char_count(&text),
+            size: self.store.size_of(&id, doc),
+            path: self.store.file_path(&id).or_else(|| self.store.local_path(&id)),
+            local: meta.local(),
+            place: self.entries.iter().find(|e| e.id == id).map(|e| self.folder_name(&e.top)).unwrap_or_default(),
+            keys: self.dialog_focus.handle.clone(),
+        };
+        let view = cx.new(|_| info);
+        self.doc_info = Some(self.layer(view, |w| &mut w.doc_info, window, cx));
+        self.doc_menu = false;
+        self.doc_sub = None;
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// 所有评论 of the folder `scope` (a row id; `None`: everything open).
+    pub(crate) fn open_comments_page(&mut self, scope: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::comments_page::{CommentsPage, DocThreads, rows};
+        self.row_menu = None;
+        self.doc_menu = false;
+        self.flush(cx);
+        let mut ids = vec![];
+        self.store.each(|s| ids.extend(s.commented()));
+        // the open page as it is now, saved or not yet listed
+        let live = self.current.clone().zip(self.editor.as_ref().map(|e| e.read(cx).core.doc.clone()));
+        if let Some((id, d)) = &live && !d.comments.is_empty() { ids.push(id.clone()) }
+        ids.sort();
+        ids.dedup();
+        let name = match &scope {
+            Some(f) => {
+                // a top-level folder's row: what is in it; a folder: what is under it
+                let under: HashSet<String> = match crate::shared_store::top_of_row(f) {
+                    Some(k) => self.entries.iter().filter(|e| e.top == k).map(|e| e.id.clone()).collect(),
+                    None => crate::tree::Tree::new(&self.entries).subtree(f).into_iter().collect(),
+                };
+                ids.retain(|i| under.contains(i));
+                self.entries.iter().find(|e| &e.id == f).map(|e| crate::l10n::display_title(&e.title)).unwrap_or_else(|| self.folder_name(crate::shared_store::top_of_row(f).unwrap_or(f)))
+            }
+            None => String::new(),
+        };
+        let mut docs = vec![];
+        for id in ids {
+            let doc = match &live { Some((l, d)) if *l == id => d.clone(), _ => match self.store.load(&id) { Ok(d) => d, Err(_) => continue } };
+            let threads = rows(&doc);
+            if threads.is_empty() { continue }
+            let title = self.entries.iter().find(|e| e.id == id).map(|e| crate::l10n::display_title(&e.title)).unwrap_or_else(|| crate::l10n::display_title(&doc.title.text));
+            docs.push(DocThreads { id, title, threads });
+        }
+        docs.sort_by(|a, b| b.threads[0].touched.cmp(&a.threads[0].touched));
+        let keys = self.dialog_focus.handle.clone();
+        let view = cx.new(|_| CommentsPage { name, docs, filter: 0, scroll: ScrollHandle::new(), keys });
+        self.comments_page = Some(self.layer(view, |w| &mut w.comments_page, window, cx));
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// 图片与附件 of top-level folder `key` (its row's ⋯).
+    pub(crate) fn open_assets_page(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.row_menu = None;
+        self.flush(cx);
+        let Some(root) = self.store.top_path(&key) else { return };
+        let name = self.folder_name(&key);
+        let known: Vec<(String, std::path::PathBuf, String)> = self.entries.iter().filter(|e| e.top == key)
+            .filter_map(|e| Some((e.id.clone(), self.store.file_path(&e.id)?, crate::l10n::display_title(&e.title)))).collect();
+        let sweep = self.sweep_inputs(cx);
+        let keys = self.dialog_focus.handle.clone();
+        let view = cx.new(|cx| crate::assets_page::AssetsPage::new(root, name, known, sweep, keys, cx));
+        self.assets_page = Some(self.layer(view, |w| &mut w.assets_page, window, cx));
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
 }
 
 /// Whether a window at `at` has `by` more of `screen` to its right (no display known: it is taken to).
@@ -2853,9 +2966,9 @@ impl Workspace {
         let crumb_menu = self.render_crumb_menu(cx);
         let search = self.render_search(window, cx);
         let doc_menu = self.render_doc_menu(window, cx);
-        let doc_info = self.render_doc_info(window, cx);
-        let comments_page = self.render_comments_page(window, cx);
-        let assets_page = self.render_assets_page(window, cx);
+        let doc_info = self.doc_info.as_ref().map(|l| l.view.clone());
+        let comments_page = self.comments_page.as_ref().map(|l| l.view.clone());
+        let assets_page = self.assets_page.as_ref().map(|l| l.view.clone());
         let email_login = self.render_email_login(window, cx);
         let e2ee_recover = self.render_e2ee_recover(window, cx);
         let history = self.render_history(window, cx);

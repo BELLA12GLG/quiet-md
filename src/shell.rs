@@ -48,6 +48,21 @@ pub enum View {
     Settings,
 }
 
+/// What a feature's entity asks the window it is drawn in (`Workspace::ask`): the window's own
+/// vocabulary, so the feature holds its state and never reaches into the window. A dialog over the
+/// window goes with whatever it asks (`Workspace::layer`): `Close` when it asks nothing else.
+#[derive(Clone, Debug)]
+pub enum Ask {
+    /// The layer asking is done: the window lets it go.
+    Close,
+    /// Open this page in the tab in front.
+    Open(String),
+    /// Open this page with this comment thread picked in its column.
+    ShowComment { doc: String, thread: String },
+    /// 移出未被引用的文件 of the folder at this path: its confirm, for these files (name, bytes).
+    RemoveUnused(std::path::PathBuf, Vec<(String, u64)>),
+}
+
 /// What a sidebar drop would import: files and folders from the Finder.
 #[derive(Clone, Debug)]
 pub enum DropImport { Files(Vec<std::path::PathBuf>) }

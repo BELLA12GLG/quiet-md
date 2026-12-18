@@ -64,8 +64,12 @@ impl Dialog {
     /// Holds the keyboard (`DialogFocus`'s handle, key context "Dialog"): the window's keys under it
     /// no longer reach the editor behind; Tab and ⇧Tab stay inside. `escape` cancels, `enter` runs the
     /// default button, unless the keyboard is on a button (that one is clicked).
-    pub fn keys(mut self, focus: &DialogFocus, escape: impl Fn(&mut Window, &mut App) + 'static, enter: Option<impl Fn(&mut Window, &mut App) + 'static>) -> Self {
-        self.base = super::focus::trap(self.base, &focus.handle).key_context("Dialog");
+    pub fn keys(self, focus: &DialogFocus, escape: impl Fn(&mut Window, &mut App) + 'static, enter: Option<impl Fn(&mut Window, &mut App) + 'static>) -> Self {
+        self.keys_on(&focus.handle, escape, enter)
+    }
+    /// `keys` for a dialog drawn by an entity of its own, given the window's `DialogFocus` handle.
+    pub fn keys_on(mut self, focus: &FocusHandle, escape: impl Fn(&mut Window, &mut App) + 'static, enter: Option<impl Fn(&mut Window, &mut App) + 'static>) -> Self {
+        self.base = super::focus::trap(self.base, focus).key_context("Dialog");
         self.escape = Some(Box::new(escape));
         self.enter = enter.map(|f| Box::new(f) as Box<dyn Fn(&mut Window, &mut App)>);
         self
