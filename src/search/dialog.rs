@@ -1,26 +1,77 @@
-//! The window's side of `search` (its `impl Workspace`): moved here from src/search.rs,
-//! which keeps the feature's own types and logic.
-use crate::app::Workspace;
+//! 搜索's dialog (a page over the window on a phone): the field, 最近浏览 or the hits, the 标签
+//! line, the options and 搜索范围. An entity of its own; the window gives it the pages it lists
+//! (`entries`, the unsaved text of open pages in them) and opens what it picks (`SearchAsk`).
+use crate::entries::Entries;
+use crate::input::{TextField, TextFieldEvent};
 use crate::l10n::display_title;
 use crate::store::Entry;
 use crate::design::{Button, ButtonSize, Dialog, Segment, Segmented, Separator, scrim};
 use crate::theme::{self, Theme};
 use crate::ui::{ROW_RADIUS, icon, ui_text};
 use gpui::{prelude::FluentBuilder, *};
-use crate::search::{INFO_W, MORE_H, PHONE_ROWS, PHONE_ROW_H, RECENT, ROW_H, SearchCache, SearchOptions, TAGS_SHOWN, TagChip, body_hit, clean_query, complete_tag, entry_icon, find_all, find_ci, hit_anchor, hit_line, last_tag, min_width, option_toggle, result_info, snippet, snippet_folded, snippet_text, summary_lines, summary_style, swap_last_tag, tag_counts, tag_level, tag_matches, tag_prefix};
+use std::{cell::RefCell, rc::Rc};
+use super::{INFO_W, MORE_H, PHONE_ROWS, PHONE_ROW_H, RECENT, ROW_H, SearchCache, SearchOptions, TAGS_SHOWN, TagChip, body_hit, clean_query, complete_tag, entry_icon, find_all, find_ci, hit_anchor, hit_line, last_tag, min_width, option_toggle, result_info, snippet, snippet_folded, snippet_text, summary_lines, summary_style, swap_last_tag, tag_counts, tag_level, tag_matches, tag_prefix};
 
-impl Workspace {
-    pub(crate) fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.still_loading(cx) { return }
-        self.sync_open_entries(cx);
-        self.search_open = true;
-        self.search_sel = Some(0);
-        self.row_menu = None;
-        self.doc_menu = false;
-        self.doc_sub = None;
-        let search = self.search.clone();
+/// What the dialog asks the window.
+pub(crate) enum SearchAsk {
+    /// Esc, 取消, a click outside.
+    Close,
+    /// Open page `id` where `how` says, at the hit `anchor` (term, line, nth) when there is one;
+    /// `OpenIn::Behind` leaves the dialog open.
+    Open { id: String, how: crate::shell::OpenIn, anchor: Option<(String, String, usize)> },
+}
+
+pub(crate) struct SearchDialog {
+    /// The window's search field.
+    pub(crate) field: Entity<TextField>,
+    /// The pages listed, as the window holds them now.
+    pub(crate) entries: Entries,
+    store: crate::shared_store::SharedStore,
+    pub(crate) sel: Option<usize>,
+    menu: Option<(usize, Point<Pixels>)>,
+    scroll: ScrollHandle,
+    cache: RefCell<SearchCache>,
+    scrollbar: Rc<crate::design::ScrollBar>,
+    _sub: Subscription,
+}
+
+impl EventEmitter<SearchAsk> for SearchDialog {}
+
+impl SearchDialog {
+    pub(crate) fn new(field: Entity<TextField>, store: crate::shared_store::SharedStore, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let sub = cx.subscribe_in(&field, window, |this, _, ev: &TextFieldEvent, window, cx| {
+            match ev {
+                TextFieldEvent::Changed => {
+                    this.sel = this.default_search_sel(cx);
+                    this.scroll.set_offset(point(px(0.), px(0.)));
+                }
+                TextFieldEvent::Tab => this.search_tab(window, cx),
+                TextFieldEvent::Up => this.move_search_sel(-1, cx),
+                TextFieldEvent::Down => this.move_search_sel(1, cx),
+                TextFieldEvent::Submit => {
+                    if let Some(ix) = this.sel {
+                        this.pick_search(ix, crate::shell::OpenIn::Here, window, cx)
+                    }
+                }
+                // ⌘Enter (Ctrl+Enter): in a new tab (Obsidian's 快速切换)
+                TextFieldEvent::SecondarySubmit => {
+                    if let Some(ix) = this.sel {
+                        this.pick_search(ix, crate::shell::OpenIn::Tab, window, cx)
+                    }
+                }
+                TextFieldEvent::Cancel => cx.emit(SearchAsk::Close),
+                _ => {}
+            }
+            cx.notify();
+        });
+        SearchDialog { field, entries: Entries::default(), store, sel: None, menu: None, scroll: ScrollHandle::new(), cache: Default::default(), scrollbar: Default::default(), _sub: sub }
+    }
+
+    /// Opened: an empty field, focused, the first row selected, the list at its top.
+    pub(crate) fn opened(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sel = Some(0);
         let phone = theme::compact(f32::from(window.viewport_size().width));
-        search.update(cx, |s, cx| {
+        self.field.update(cx, |s, cx| {
             // The dialog's query reads at body size, above the 13pt rows.
             s.size = 15.;
             s.line_height = 22.;
@@ -28,40 +79,38 @@ impl Workspace {
             if phone { s.size = 16.; }
             s.set_text("", cx)
         });
-        window.focus(&search.focus_handle(cx), cx);
-        self.search_scroll.set_offset(point(px(0.), px(0.)));
-        cx.notify();
+        window.focus(&self.field.focus_handle(cx), cx);
+        self.scroll.set_offset(point(px(0.), px(0.)));
     }
 
-    pub(crate) fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.search_open {
-            return;
-        }
-        self.search_open = false;
-        self.search_menu = None;
-        if let Some(ed) = &self.editor {
-            { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); }
-        }
-        cx.notify();
+    pub(crate) fn closed(&mut self) { self.menu = None; }
+}
+
+impl Render for SearchDialog {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.render_search(window, cx)
     }
+}
+
+impl SearchDialog {
 
     /// A result row's clicks: plain or ⌘ (`OpenIn::click`), the middle button for a tab behind, a
     /// right click for its menu.
     fn result_clicks(&self, d: Stateful<Div>, row: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         d.on_click(cx.listener(move |w, ev: &ClickEvent, window, cx| w.pick_search(row, crate::shell::OpenIn::click(&ev.modifiers(), cx), window, cx)))
             .on_mouse_up(MouseButton::Middle, cx.listener(move |w, _, window, cx| w.pick_search(row, crate::shell::OpenIn::Behind, window, cx)))
-            .on_mouse_down(MouseButton::Right, cx.listener(move |w, ev: &MouseDownEvent, _, cx| { cx.stop_propagation(); w.search_sel = Some(row); w.search_menu = Some((row, ev.position)); cx.notify(); }))
+            .on_mouse_down(MouseButton::Right, cx.listener(move |w, ev: &MouseDownEvent, _, cx| { cx.stop_propagation(); w.sel = Some(row); w.menu = Some((row, ev.position)); cx.notify(); }))
     }
 
     /// A result's right-click menu: where to open it, as a sidebar row's menu words and orders it.
     fn search_result_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         use crate::design::{MenuItem, Popover};
         use crate::shell::OpenIn;
-        let (row, pos) = self.search_menu?;
+        let (row, pos) = self.menu?;
         let go = |id: &'static str, icon: &'static str, label: &'static str, how: OpenIn| MenuItem::new(id).icon(icon).label(label)
             .on_click(cx.listener(move |w, _, window, cx| w.pick_search(row, how, window, cx)));
         let menu = Popover::new("search-result-menu").menu().w(px(crate::design::menu_w::SM))
-            .on_mouse_down_out(cx.listener(|w, _, _, cx| { w.search_menu = None; cx.notify(); }))
+            .on_mouse_down_out(cx.listener(|w, _, _, cx| { w.menu = None; cx.notify(); }))
             .child(go("sr-tab", "plus", crate::l10n::tr("在新标签页中打开", "Open in New Tab"), OpenIn::Tab))
             .child(go("sr-side", "page-width", crate::l10n::tr("在右侧打开", "Open to the Side"), OpenIn::Side))
             .when(!cfg!(any(target_family = "wasm", mobile)), |m| m.child(go("sr-window", "copy", crate::l10n::text("在新窗口中打开"), OpenIn::Window)));
@@ -78,8 +127,8 @@ impl Workspace {
     /// Result `row` picked, opened where `how` says: Enter or a click here (a pinned tab keeps its
     /// page), ⌘Enter in a new tab; a ⌘ or middle click in a tab behind, the search left open for
     /// the next (a browser's way).
-    pub(crate) fn pick_search(&mut self, row: usize, how: crate::shell::OpenIn, window: &mut Window, cx: &mut Context<Self>) {
-        self.search_menu = None;
+    pub(crate) fn pick_search(&mut self, row: usize, how: crate::shell::OpenIn, _: &mut Window, cx: &mut Context<Self>) {
+        self.menu = None;
         let (q, o) = (self.search_query(cx), self.search_options());
         let Some(&(i, at)) = self.search_items(&q).get(row) else { return };
         let e = &self.entries[i];
@@ -89,32 +138,21 @@ impl Workspace {
         // left, as before.
         let at = at.or_else(|| body_hit(e, &q, o).then_some(0));
         let anchor = at.and_then(|at| hit_anchor(&e.body, at, &q, o));
-        if how == crate::shell::OpenIn::Behind {
-            self.open_in(&id, how, window, cx);
-            window.focus(&self.search.focus_handle(cx), cx);
-            return cx.notify();
-        }
-        self.close_search(window, cx);
-        self.open_in(&id, how, window, cx);
-        if let Some(ed) = &self.editor {
-            if let Some((term, line, nth)) = anchor && self.current.as_deref() == Some(id.as_str()) {
-                ed.update(cx, |e, cx| e.reveal_body_hit(&term, Some((&line, nth)), window, cx));
-            }
-            { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); }
-        }
+        cx.emit(SearchAsk::Open { id, how, anchor });
+        cx.notify();
     }
 
     pub(crate) fn move_search_sel(&mut self, delta: isize, cx: &mut Context<Self>) {
         let n = self.search_items(&self.search_query(cx)).len();
-        if n == 0 { self.search_sel = None; return; }
-        let next = match self.search_sel {
+        if n == 0 { self.sel = None; return; }
+        let next = match self.sel {
             Some(i) => (i as isize + delta).rem_euclid(n as isize) as usize,
             None if delta > 0 => 0,
             None => n - 1,
         };
-        self.search_sel = Some(next);
+        self.sel = Some(next);
         let title = usize::from(self.search_query(cx).is_empty());
-        self.search_scroll.scroll_to_item(next + title);
+        self.scroll.scroll_to_item(next + title);
         cx.notify();
     }
 
@@ -123,49 +161,21 @@ impl Workspace {
         self.search_rows(&self.search_query(cx)).into_iter().map(|i| &self.entries[i]).collect()
     }
 
-    /// Push unsaved edits from open editors into `self.entries` so 搜索 finds
-    /// text typed or pasted before autosave lands (#770).
-    fn sync_open_entries(&mut self, cx: &App) {
-        let mut live = vec![];
-        if self.unsaved && self.preview.is_none()
-            && let (Some(id), Some(ed)) = (&self.current, &self.editor) {
-            live.push((id.clone(), ed.clone()));
-        }
-        for s in self.tabs.panes.iter().flat_map(|p| p.tabs.iter()).filter_map(|t| t.state.as_ref()) {
-            if s.unsaved && s.preview.is_none()
-                && let (Some(id), Some(ed)) = (&s.current, &s.editor) {
-                live.push((id.clone(), ed.clone()));
-            }
-        }
-        for (id, ed) in live {
-            let doc = &ed.read(cx).core.doc;
-            let (title, body, tags, aliases, props) = (doc.title.text.clone(), doc.plain_text(), doc.tags(), doc.aliases(), doc.props.clone());
-            let twins = self.store.twin_ids(&id);
-            for e in self.entries.edit().iter_mut().filter(|e| e.id == id || twins.contains(&e.id)) {
-                e.title = title.clone();
-                e.body = body.clone().into();
-                e.tags = tags.clone();
-                e.aliases = aliases.clone();
-                e.props = props.clone().map(Into::into);
-            }
-        }
-    }
-
     /// The query: trimmed, invisible chars stripped, and lowercased unless 区分大小写.
     fn search_query(&self, cx: &App) -> String {
-        if self.search_cache.borrow().options.case { clean_query(&self.search.read(cx).text, true) } else { self.query(cx) }
+        if self.cache.borrow().options.case { clean_query(&self.field.read(cx).text, true) } else { clean_query(&self.field.read(cx).text, false) }
     }
 
     fn search_options(&self) -> SearchOptions {
-        self.search_cache.borrow().options
+        self.cache.borrow().options
     }
 
     /// Flip one toggle; the list starts over at its first hit.
     fn toggle_search_option(&mut self, flip: fn(&mut SearchOptions), window: &mut Window, cx: &mut Context<Self>) {
-        flip(&mut self.search_cache.borrow_mut().options);
-        self.search_sel = self.default_search_sel(cx);
-        self.search_scroll.set_offset(point(px(0.), px(0.)));
-        window.focus(&self.search.focus_handle(cx), cx);
+        flip(&mut self.cache.borrow_mut().options);
+        self.sel = self.default_search_sel(cx);
+        self.scroll.set_offset(point(px(0.), px(0.)));
+        window.focus(&self.field.focus_handle(cx), cx);
         cx.notify();
     }
 
@@ -200,7 +210,7 @@ impl Workspace {
             recent.truncate(RECENT);
             return recent;
         }
-        self.search_cache.borrow_mut().rows(&self.entries, q, twins).rows.clone()
+        self.cache.borrow_mut().rows(&self.entries, q, twins).rows.clone()
     }
 
     /// What the list shows for `q`, a row per item: each result's entry, and
@@ -208,14 +218,14 @@ impl Workspace {
     fn search_items(&self, q: &str) -> Vec<(usize, Option<usize>)> {
         if q.is_empty() { return self.search_rows(q).into_iter().map(|i| (i, None)).collect() }
         let twins = self.search_mask();
-        self.search_cache.borrow_mut().rows(&self.entries, q, twins).items.clone()
+        self.cache.borrow_mut().rows(&self.entries, q, twins).items.clone()
     }
 
     /// Each hit row's height for `q` (not empty): the summary's line count
     /// decides it, so only rows near the view need building.
     fn search_heights(&self, q: &str, window: &Window) -> Vec<f32> {
         let twins = self.search_mask();
-        let mut cache = self.search_cache.borrow_mut();
+        let mut cache = self.cache.borrow_mut();
         let cache = &mut *cache;
         if let Some((font, h)) = &cache.rows(&self.entries, q, twins).heights && *font == theme::ui_family() {
             return h.clone();
@@ -248,7 +258,7 @@ impl Workspace {
     fn search_row(&self, i: usize, ix: usize, q: &str, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let e = &self.entries[i];
         let o = self.search_options();
-        let summary = match self.search_cache.borrow().docs.get(i) {
+        let summary = match self.cache.borrow().docs.get(i) {
             Some(d) if d.holds(e) && !o.title_only => snippet_folded(&d.body, d.body_l(), q, o),
             _ => snippet(&e.body, q, o),
         };
@@ -265,10 +275,10 @@ impl Workspace {
             .items_center()
             .rounded(px(ROW_RADIUS))
             .cursor_default()
-            .when(self.search_sel == Some(row), |d| d.bg(Theme::fill_hover()))
+            .when(self.sel == Some(row), |d| d.bg(Theme::fill_hover()))
             .on_hover(cx.listener(move |w, hovered: &bool, _, cx| {
-                if *hovered && w.search_sel != Some(row) {
-                    w.search_sel = Some(row);
+                if *hovered && w.sel != Some(row) {
+                    w.sel = Some(row);
                     cx.notify();
                 }
             }))
@@ -292,10 +302,10 @@ impl Workspace {
             .items_center()
             .rounded(px(ROW_RADIUS))
             .cursor_default()
-            .when(self.search_sel == Some(ix), |d| d.bg(Theme::fill_hover()))
+            .when(self.sel == Some(ix), |d| d.bg(Theme::fill_hover()))
             .on_hover(cx.listener(move |w, hovered: &bool, _, cx| {
-                if *hovered && w.search_sel != Some(ix) {
-                    w.search_sel = Some(ix);
+                if *hovered && w.sel != Some(ix) {
+                    w.sel = Some(ix);
                     cx.notify();
                 }
             }))
@@ -318,7 +328,7 @@ impl Workspace {
     /// typed the top level (`读书`, not `读书/科幻`); with the search narrowed to a tag that has
     /// tags nested under it, those; while a `#…` or `tag:…` is typed, those it completes to.
     fn search_tags(&self, cx: &App) -> Option<(Option<String>, Vec<TagChip>)> {
-        let raw = self.search.read(cx).text.clone();
+        let raw = self.field.read(cx).text.clone();
         let twins = self.search_mask();
         let pages = || self.entries.iter().zip(&twins).filter(|(e, t)| !**t && e.note.is_none()).map(|(e, _)| e.tags.as_slice());
         let (under, list): (Option<String>, Vec<TagChip>) = if raw.trim().is_empty() {
@@ -340,38 +350,38 @@ impl Workspace {
     /// A chip of the 标签 line: a tag nested under the one searched for takes its place, any
     /// other is taken as `search_take_tag` takes it.
     fn search_pick_chip(&mut self, t: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let raw = self.search.read(cx).text.clone();
+        let raw = self.field.read(cx).text.clone();
         if last_tag(&raw).is_some() && tag_prefix(&raw).is_none() { self.search_set(&swap_last_tag(&raw, t), window, cx) } else { self.search_take_tag(t, window, cx) }
     }
 
     /// The path over the chips (`标签 › 读书 › 科幻`): a part goes back up to that tag, 标签 to none.
     fn search_tag_up(&mut self, t: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let raw = self.search.read(cx).text.clone();
+        let raw = self.field.read(cx).text.clone();
         self.search_set(&swap_last_tag(&raw, t), window, cx);
     }
 
     fn search_set(&mut self, next: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.search.update(cx, |s, cx| s.set_text(next, cx));
-        window.focus(&self.search.focus_handle(cx), cx);
-        self.search_sel = self.default_search_sel(cx);
-        self.search_scroll.set_offset(point(px(0.), px(0.)));
+        self.field.update(cx, |s, cx| s.set_text(next, cx));
+        window.focus(&self.field.focus_handle(cx), cx);
+        self.sel = self.default_search_sel(cx);
+        self.scroll.set_offset(point(px(0.), px(0.)));
         cx.notify();
     }
 
     /// Take tag `t`: the search becomes for it (the word being typed, or added at the end).
     pub(crate) fn search_take_tag(&mut self, t: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let raw = self.search.read(cx).text.clone();
+        let raw = self.field.read(cx).text.clone();
         let next = if tag_prefix(&raw).is_some() { complete_tag(&raw, t) } else if raw.trim().is_empty() { format!("tag:{t} ") } else { format!("{} tag:{t} ", raw.trim_end()) };
-        self.search.update(cx, |s, cx| s.set_text(&next, cx));
-        window.focus(&self.search.focus_handle(cx), cx);
-        self.search_sel = self.default_search_sel(cx);
-        self.search_scroll.set_offset(point(px(0.), px(0.)));
+        self.field.update(cx, |s, cx| s.set_text(&next, cx));
+        window.focus(&self.field.focus_handle(cx), cx);
+        self.sel = self.default_search_sel(cx);
+        self.scroll.set_offset(point(px(0.), px(0.)));
         cx.notify();
     }
 
     /// Tab in the field: a tag being typed completes to the first it can be.
     pub(crate) fn search_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if tag_prefix(&self.search.read(cx).text).is_none() { return }
+        if tag_prefix(&self.field.read(cx).text).is_none() { return }
         if let Some((_, list)) = self.search_tags(cx) && let Some(c) = list.first() { let t = c.tag.clone(); self.search_take_tag(&t, window, cx) }
     }
 
@@ -412,14 +422,11 @@ impl Workspace {
         Some(div().flex_none().h(px(36.)).px(px(12.)).flex().items_center().gap(px(10.)).child(path).child(chips))
     }
 
-    pub(crate) fn render_search(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.search_open {
-            return None;
-        }
-        if theme::compact(f32::from(window.viewport_size().width)) { return Some(self.render_search_page(window, cx)); }
+    fn render_search(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if theme::compact(f32::from(window.viewport_size().width)) { return self.render_search_page(window, cx); }
         let q = self.search_query(cx);
         let o = self.search_options();
-        let has_text = !self.search.read(cx).text.is_empty();
+        let has_text = !self.field.read(cx).text.is_empty();
         let results = self.search_items(&q);
         // over the list, not scrolling with it (the rows' heights and positions stay the list's own)
         let tags = self.search_tag_section(cx).map(|d| d.border_b_1().border_color(Theme::line_divider()));
@@ -445,14 +452,14 @@ impl Workspace {
                     .mr(px(10.))
                     .child(icon("search", 17.5, Theme::icon_muted()).absolute().top(px(-0.75)).left(px(-0.75))),
             )
-            .child(div().flex_1().min_w_0().pl(px(2.)).flex().child(self.search.clone()))
+            .child(div().flex_1().min_w_0().pl(px(2.)).flex().child(self.field.clone()))
             .when(has_text, |d| {
                 d.child(Button::ghost("search-clear").icon("search-clear").sized(ButtonSize::Xs).ml(px(8.)).on_click(cx.listener(
                     |w, _, window, cx| {
-                        w.search.update(cx, |s, cx| s.set_text("", cx));
-                        window.focus(&w.search.focus_handle(cx), cx);
-                        w.search_sel = Some(0);
-                        w.search_scroll.set_offset(point(px(0.), px(0.)));
+                        w.field.update(cx, |s, cx| s.set_text("", cx));
+                        window.focus(&w.field.focus_handle(cx), cx);
+                        w.sel = Some(0);
+                        w.scroll.set_offset(point(px(0.), px(0.)));
                         cx.notify();
                     },
                 )))
@@ -475,9 +482,9 @@ impl Workspace {
             .flex()
             .flex_col()
             .overflow_y_scroll()
-            .track_scroll(&self.search_scroll);
+            .track_scroll(&self.scroll);
         // the rows keep 6 from the side: while the list scrolls, the scrollbar's lane beside them
-        list = self.folder_page.search_scrollbar.make_room(list, 6.);
+        list = self.scrollbar.make_room(list, 6.);
         if q.is_empty() && !results.is_empty() {
             list = list.child(
                 div()
@@ -516,9 +523,9 @@ impl Workspace {
             // positions stay the same.
             let heights = self.search_heights(&q, window);
             let view = dialog_h - 46. - 1. - footer_h;
-            let top = -f32::from(self.search_scroll.offset().y);
+            let top = -f32::from(self.scroll.offset().y);
             let (mut y, mut sel) = (4., None);
-            if let Some(s) = self.search_sel.filter(|&s| s < heights.len()) {
+            if let Some(s) = self.sel.filter(|&s| s < heights.len()) {
                 let (y0, y1) = (4. + heights[..s].iter().sum::<f32>(), 4. + heights[..=s].iter().sum::<f32>());
                 // Off screen, it is scrolled to the top or bottom edge.
                 if y0 < top || y1 > top + view { sel = Some((y0 - view, y1 + view)) }
@@ -576,25 +583,21 @@ impl Workspace {
             .child(Separator::new())
             .children(tags)
             // The thumb sits in the list's right padding (`make_room`), over no row.
-            .child(div().flex_1().min_h_0().relative().flex().flex_col().child(list).child(self.folder_page.search_scrollbar.render(&self.search_scroll)))
+            .child(div().flex_1().min_h_0().relative().flex().flex_col().child(list).child(self.scrollbar.render(&self.scroll)))
             .child(footer);
 
         let menu = self.search_result_menu(cx);
-        Some(
-            deferred(
-                scrim()
-                    .id("search-mask")
-                    .on_mouse_down(MouseButton::Left, cx.listener(|w, _, window, cx| w.close_search(window, cx)))
-                    .child(modal)
-                    .children(menu),
-            )
-            .with_priority(3)
-            .into_any_element(),
+        deferred(
+            scrim()
+                .id("search-mask")
+                .on_mouse_down(MouseButton::Left, cx.listener(|_, _, _, cx| cx.emit(SearchAsk::Close)))
+                .child(modal)
+                .children(menu),
         )
+        .with_priority(3)
+        .into_any_element()
     }
-}
 
-impl Workspace {
     /// A phone's search (`theme::compact`), as iOS searches: a page over the
     /// whole window, the field at the top with 取消 beside it, and the results
     /// below, each its title and one line (the hit in the text, or when it
@@ -605,24 +608,24 @@ impl Workspace {
         let (vw, vh) = (f32::from(size.width), f32::from(size.height));
         let (top, bottom, keyboard) = (f32::from(insets.safe_area.top), f32::from(insets.safe_area.bottom), f32::from(insets.ime.bottom));
         let (q, o) = (self.search_query(cx), self.search_options());
-        let has_text = !self.search.read(cx).text.is_empty();
+        let has_text = !self.field.read(cx).text.is_empty();
         // Thousands of hits read no better on a phone; the first ones are what is looked at.
         let results: Vec<usize> = self.search_rows(&q).into_iter().take(PHONE_ROWS).collect();
         let field = div()
             .flex_1().min_w_0().h(px(36.)).px(px(10.)).flex().items_center().gap(px(6.))
             .rounded(px(10.)).bg(crate::design::color::muted())
             .child(icon("search", 16., Theme::text_caption()).flex_none())
-            .child(div().flex_1().min_w_0().flex().child(self.search.clone()))
+            .child(div().flex_1().min_w_0().flex().child(self.field.clone()))
             .when(has_text, |d| d.child(Button::ghost("search-clear").icon("search-clear").sized(ButtonSize::Xs).on_click(cx.listener(|w, _, window, cx| {
-                w.search.update(cx, |s, cx| s.set_text("", cx));
-                window.focus(&w.search.focus_handle(cx), cx);
-                w.search_scroll.set_offset(point(px(0.), px(0.)));
+                w.field.update(cx, |s, cx| s.set_text("", cx));
+                window.focus(&w.field.focus_handle(cx), cx);
+                w.scroll.set_offset(point(px(0.), px(0.)));
                 cx.notify();
             }))));
         let cancel = div().id("search-cancel").flex_none().h(px(36.)).pl(px(12.)).flex().items_center().cursor_pointer()
             .text_size(px(16.)).text_color(crate::design::color::foreground()).child(crate::l10n::text("取消"))
-            .on_click(cx.listener(|w, _, window, cx| w.close_search(window, cx)));
-        let mut list = div().id("search-results").flex_1().min_h_0().flex().flex_col().overflow_y_scroll().track_scroll(&self.search_scroll).pb(px(if keyboard > 0. { 8. } else { bottom }));
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(SearchAsk::Close)));
+        let mut list = div().id("search-results").flex_1().min_h_0().flex().flex_col().overflow_y_scroll().track_scroll(&self.scroll).pb(px(if keyboard > 0. { 8. } else { bottom }));
         if q.is_empty() && !results.is_empty() {
             list = list.child(div().flex_none().px(px(16.)).pt(px(12.)).pb(px(4.)).text_size(px(13.)).text_color(Theme::text_caption()).child(crate::l10n::tr("最近浏览", "Recently viewed")));
         }

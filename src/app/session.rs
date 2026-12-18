@@ -5,6 +5,7 @@
 mod entries;
 mod file_history;
 mod import;
+mod search;
 mod trash;
 mod tree;
 mod tree_writes;

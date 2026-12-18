@@ -44,7 +44,6 @@ pub(crate) mod quick_note;
 pub(crate) mod local_folders;
 pub(crate) mod local_files;
 pub(crate) mod tabs;
-pub(crate) mod search;
 pub(crate) mod folder_page;
 pub(crate) mod folder_card;
 pub(crate) mod docmenu;
@@ -482,10 +481,8 @@ pub struct Workspace {
     pub current: Option<String>,
     pub editor: Option<Entity<Editor>>,
     pub search: Entity<TextField>,
-    /// Keyboard highlight inside search results.
-    pub search_sel: Option<usize>,
-    /// A search result's right-click menu: its row and where the pointer was (在新标签页中打开…).
-    pub search_menu: Option<(usize, Point<Pixels>)>,
+    /// 搜索's dialog, its selection, menu and scroll with it.
+    pub(crate) search_dlg: Entity<crate::search::SearchDialog>,
     pub sidebar_open: bool,
     /// The sidebar sliding open or shut (`sidebar_slide`); None at rest.
     pub(crate) slide: Option<crate::sidebar_slide::Slide>,
@@ -570,9 +567,6 @@ pub struct Workspace {
     pub version_rename: Option<crate::history::VersionRename>,
     pub(crate) synced_note_generation: u64,
     pub list_scroll: ScrollHandle,
-    pub search_scroll: ScrollHandle,
-    /// Lowercased titles and bodies and the last query's hits, see [`crate::search::SearchCache`].
-    pub search_cache: std::cell::RefCell<crate::search::SearchCache>,
     /// Last-frame bounds of the row menu's 下载 submenu.
     pub row_sub_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// 批量操作 mode: the checked docs of 我的文档, in check order.
@@ -763,31 +757,6 @@ impl Workspace {
                     if cfg!(any(target_os = "ios", target_os = "android")) { this.flush(cx); } else { this.flush_in_use(cx); }
                 } }
             }),
-            cx.subscribe_in(&search, window, |this, _, ev: &TextFieldEvent, window, cx| {
-                match ev {
-                    TextFieldEvent::Changed => {
-                        this.search_sel = this.default_search_sel(cx);
-                        this.search_scroll.set_offset(point(px(0.), px(0.)));
-                    }
-                    TextFieldEvent::Tab => this.search_tab(window, cx),
-                    TextFieldEvent::Up => this.move_search_sel(-1, cx),
-                    TextFieldEvent::Down => this.move_search_sel(1, cx),
-                    TextFieldEvent::Submit => {
-                        if let Some(ix) = this.search_sel {
-                            this.pick_search(ix, crate::shell::OpenIn::Here, window, cx)
-                        }
-                    }
-                    // ⌘Enter (Ctrl+Enter): in a new tab (Obsidian's 快速切换)
-                    TextFieldEvent::SecondarySubmit => {
-                        if let Some(ix) = this.search_sel {
-                            this.pick_search(ix, crate::shell::OpenIn::Tab, window, cx)
-                        }
-                    }
-                    TextFieldEvent::Cancel => this.close_search(window, cx),
-                    _ => {}
-                }
-                cx.notify();
-            }),
             // Last resort (the system logging out): ⌘Q and the close button
             // go through `save_before` and ask when the save fails.
             cx.on_app_quit(|this, cx| {
@@ -840,6 +809,8 @@ impl Workspace {
         subs.push(settings_sub);
         let (trash_page, trash_sub) = Self::trash_page(store.clone(), folder_page.anchors(), window, cx);
         subs.push(trash_sub);
+        let (search_dlg, search_sub) = Self::search_dialog(search.clone(), store.clone(), window, cx);
+        subs.push(search_sub);
         let mut ws = Workspace {
             tracking: None,
             quick_note: quick,
@@ -855,8 +826,7 @@ impl Workspace {
             current: None,
             editor: None,
             search,
-            search_sel: None,
-            search_menu: None,
+            search_dlg,
             // A phone starts on its page; the sidebar is a drawer it opens.
             sidebar_open: sidebar_open && !theme::compact(f32::from(window.viewport_size().width)),
             slide: None,
@@ -902,8 +872,6 @@ impl Workspace {
             version_rename: None,
             synced_note_generation: 0,
             list_scroll: ScrollHandle::new(),
-            search_scroll: ScrollHandle::new(),
-            search_cache: Default::default(),
             row_sub_bounds: Rc::new(Cell::new(None)),
             batch: None,
             batch_top: None,
@@ -1128,10 +1096,6 @@ impl Workspace {
         }
     }
 
-    pub fn query(&self, cx: &App) -> String {
-        crate::search::clean_query(&self.search.read(cx).text, false)
-    }
-
     /// A page asked for, in the tab in front (a pinned one keeps its page: `open_in`).
     pub fn open(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.open_in(id, crate::shell::OpenIn::Here, window, cx);
@@ -1351,7 +1315,6 @@ impl Workspace {
             EditorEvent::Search(q) => {
                 this.open_search(window, cx);
                 this.search.update(cx, |s, cx| s.set_text(q, cx));
-                this.search_sel = this.default_search_sel(cx);
             }
             EditorEvent::OpenRelative(url, how) => this.open_relative(url, *how, window, cx),
             EditorEvent::FollowLink(url, how) => this.follow_link(url, *how, window, cx),
@@ -2907,7 +2870,7 @@ impl Workspace {
         let file_drop = self.render_file_drop(window, cx);
         let create_menu = self.render_create_menu(window, cx);
         let crumb_menu = self.render_crumb_menu(cx);
-        let search = self.render_search(window, cx);
+        let search = self.render_search(cx);
         let doc_menu = self.render_doc_menu(window, cx);
         let doc_info = self.doc_info.as_ref().map(|l| l.view.clone());
         let comments_page = self.comments_page.as_ref().map(|l| l.view.clone());

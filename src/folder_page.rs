@@ -472,8 +472,6 @@ pub struct FolderPage {
 
     pub(crate) grid_scrollbar: Rc<crate::design::ScrollBar>,
     pub(crate) list_scrollbar: Rc<crate::design::ScrollBar>,
-    /// The 搜索 dialog's results (`search.rs`).
-    pub(crate) search_scrollbar: Rc<crate::design::ScrollBar>,
     pub(crate) sort: PageSort,
     pub(crate) sort_dir: SortDir,
     pub(crate) folders_first: bool,
@@ -523,7 +521,6 @@ impl Default for FolderPage {
             // both run down to the window's bottom corner
             grid_scrollbar: Rc::new(crate::design::ScrollBar::corners(0., crate::design::scroll::WINDOW_R)),
             list_scrollbar: Rc::new(crate::design::ScrollBar::corners(0., crate::design::scroll::WINDOW_R)),
-            search_scrollbar: Default::default(),
             // Manual: the sidebar's order (`Meta::place`), so both lists read the same.
             sort: PageSort::Manual,
             sort_dir: SortDir::Desc,
