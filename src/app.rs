@@ -50,12 +50,10 @@ pub(crate) mod reminders;
 pub(crate) mod tray;
 pub(crate) mod update;
 pub(crate) mod quick_note;
-pub(crate) mod external_link;
 pub(crate) mod local_folders;
 pub(crate) mod local_files;
 pub(crate) mod transfer;
 pub(crate) mod tabs;
-pub(crate) mod templates;
 pub(crate) mod search;
 pub(crate) mod folder_page;
 pub(crate) mod folder_card;
@@ -67,7 +65,6 @@ pub(crate) mod history;
 pub(crate) mod restore;
 pub(crate) mod trash;
 pub(crate) mod masonry;
-pub(crate) mod folder_zip;
 pub(crate) mod folder_table;
 pub(crate) mod folder_header;
 pub(crate) mod entries;
@@ -82,7 +79,8 @@ pub(crate) mod sidebar_slide;
 pub(crate) mod sidebar_drop;
 pub(crate) mod sidebar_drag;
 pub(crate) mod sidebar;
-pub(crate) mod modes;
+pub(crate) mod page;
+pub(crate) mod session;
 pub(crate) mod focus;
 pub(crate) mod regions;
 pub(crate) mod on_top;
@@ -467,7 +465,15 @@ pub struct Rename {
 /// listening to what it asks (`Workspace::layer`).
 pub struct Layer<T> { pub view: Entity<T>, _sub: Subscription }
 
+/// A feature's callback that calls the window back (`f` with it), for a feature drawn by a function.
+pub(crate) fn hook(cx: &Context<Workspace>, f: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static) -> Rc<dyn Fn(&mut Window, &mut App)> {
+    let ws = cx.entity().downgrade();
+    Rc::new(move |window, cx| { let _ = ws.update(cx, |w, cx| f(w, window, cx)); })
+}
+
 pub struct Workspace {
+    /// The files a feature's change writes, while `Ask::WhenSaved` runs it (`session`).
+    pub(crate) tracking: Option<(crate::store::FileChanges, &'static str)>,
     pub quick_note: bool,
     /// Whose size this window's frame is written down as.
     pub frame: crate::quick_note::Frame,
@@ -905,6 +911,7 @@ impl Workspace {
         let (sidebar_open, sidebar_width) = if quick { crate::quick_note::new_window_sidebar(opener, settings.sidebar_width.unwrap_or(theme::SIDEBAR_WIDTH)) } else { (!crate::prefs::prefs().sidebar_closed, settings.sidebar_width.unwrap_or(theme::SIDEBAR_WIDTH)) };
         let history_limit = store.history_limit();
         let mut ws = Workspace {
+            tracking: None,
             quick_note: quick,
             frame,
             quick_made: None,
@@ -2709,40 +2716,10 @@ impl Workspace {
             }
             Ask::RemoveUnused(root, files) => self.confirm = Some(Confirm::RemoveUnused(root.clone(), files.clone())),
             Ask::SetLocked { id, on } => self.set_locked(id, *on, window, cx),
+            Ask::WhenSaved { loaded, track, then } => self.when_saved(*loaded, track, then.clone(), window, cx),
         }
     }
 
-    /// The open page is locked, itself or by a folder it is in.
-    pub(crate) fn current_locked(&self) -> bool { self.current.as_deref().is_some_and(|id| self.store.lock_of(id).is_some()) }
-
-    /// 锁定 / 解锁 `id`. The open page's edits are written first: what is locked is what is on disk.
-    pub(crate) fn set_locked(&mut self, id: &str, on: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.row_menu = None;
-        self.doc_menu = false;
-        self.doc_sub = None;
-        self.phone.drop_held();
-        let later = id.to_string();
-        if on && self.current.is_some() && !self.save_before(cx, move |w, window, cx| w.set_locked(&later, on, window, cx)) { return }
-        match self.store.set_locked(id, on) {
-            Ok(()) => {
-                if let Some(e) = self.entries.edit().iter_mut().find(|e| e.id == id) { e.meta.locked = on; }
-                self.follow_lock(cx);
-                crate::platform::haptic(crate::platform::Haptic::Selection);
-                self.show_toast(if on { crate::l10n::tr("已锁定", "Locked") } else { crate::l10n::tr("已解锁", "Unlocked") }, cx);
-            }
-            Err(e) => self.show_toast_kind(ToastKind::Error, &crate::lock_ui::message(&e).unwrap_or_else(|| crate::l10n::diagnostic(&e.to_string())), cx),
-        }
-        let _ = window;
-        cx.notify();
-    }
-
-    /// The open page as its lock says: read-only while locked (its board in view mode, its table
-    /// taking no edits), as its mode says once unlocked.
-    pub(crate) fn follow_lock(&mut self, cx: &mut Context<Self>) {
-        let locked = self.current_locked();
-        let reading = self.current.as_deref().and_then(|id| self.entries.iter().find(|e| e.id == id)).is_some_and(|e| e.meta.reading || e.meta.html());
-        if let Some(ed) = &self.editor && ed.read(cx).locked != locked { ed.update(cx, |e, cx| e.set_locked(locked, reading, cx)); }
-    }
 
     pub fn open_doc_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.flush(cx);
@@ -2868,7 +2845,7 @@ impl Workspace {
                                 .children(self.editor.clone())
                                 .children(self.editor.is_none().then(|| self.opening_placeholder(cx)).flatten()),
                         )
-                        .children(self.render_shortcuts(cx)),
+                        .children(self.shortcuts.then(|| { let close = hook(cx, |w, _, cx| { w.shortcuts = false; cx.notify(); }); crate::modes::shortcuts_drawer(move |window, cx| close(window, cx), cx) })),
                 )
                 .into_any_element(),
             View::Default if crate::cloud::sync_first() => self.render_cloud_home(window, cx),
@@ -3046,7 +3023,11 @@ impl Workspace {
         let font_menu = self.render_font_menu(window, cx);
         let toast = crate::design::toast::toaster(window, cx);
         let forced_update = crate::app::update::prompt(window, cx);
-        let mode_menu = self.render_mode_menu(cx);
+        let mode_menu = (self.mode_menu && self.current.is_some()).then(|| {
+            let ws = cx.entity().downgrade();
+            crate::modes::mode_menu(self.mode_btn_bounds.clone(), self.reading(), Rc::new(move |r, window, cx| { let _ = ws.update(cx, |w, cx| w.set_mode(r, window, cx)); }),
+                hook(cx, |w, _, cx| { w.mode_menu = false; cx.notify(); }))
+        }).flatten();
         let tab_menu = self.render_tab_menu(cx);
         let divider_drag = self.render_divider_overlay(cx);
         // the tabs and panes (tabs.rs): the panes behind are drawn first, with their own pages

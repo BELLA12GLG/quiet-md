@@ -386,7 +386,7 @@ impl Workspace {
                 .when(!page, |d| d.child(self.folder_sort_row("rr-sort", crate::l10n::text("排序"), m.sub && !missing, sub.clone(), cx)))
                 .when(can_reveal(), |m| m.child(row("rr-reveal", "folder", show_in_files()).on_click(cx.listener(move |w, _, _, cx| { w.row_menu = None; cx.reveal_path(&path); cx.notify(); }))))
                 // the folder as one .zip, its pictures inside wherever the library keeps them (folder_zip)
-                .when(crate::folder_zip::offered(), |m| m.child(row("rr-zip", "export", crate::folder_zip::label()).on_click(cx.listener(move |w, _, window, cx| w.export_folder_zip(zip_dir.clone(), window, cx)))))
+                .when(crate::folder_zip::offered(), |m| m.child(row("rr-zip", "export", crate::folder_zip::label()).on_click(cx.listener(move |w, _, window, cx| { w.row_menu = None; cx.notify(); crate::folder_zip::export(&w.store, zip_dir.clone(), window, cx) }))))
                 // the top-level folder itself: no path from it to copy
                 .children(crate::copy_path::items(&m.id, false, self.closes_row_menu(cx)))
                 // 锁定 / 解锁 the whole top-level folder (lock_ui.rs)

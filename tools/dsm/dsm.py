@@ -149,6 +149,13 @@ def components(nodes, edges):
             elif w in on: low[v] = min(low[v], index[w])
     return out
 
+# The window's own files, where `impl Workspace` belongs: putting the window together and drawing it
+# (app.rs, regions, focus), its tabs and where a page opens (tabs, nav_history, local_files: files and
+# links opened here), its keys (page_keys), its window commands (on_top, zoom, sidebar_slide) and the
+# place it was left in (restore), the open page's mode, lock and meta (page), and what it holds of the library, following the
+# changes features make (session).
+SHELL_FILES = {f'src/app/{n}.rs' for n in ('tabs', 'regions', 'focus', 'on_top', 'zoom', 'sidebar_slide', 'nav_history', 'page_keys', 'restore', 'local_files', 'page', 'session')} | {'src/app.rs'}
+
 def measure():
     nodes, edges = graph()
     counted = edges - set(EXCEPTIONS)
@@ -171,8 +178,9 @@ def measure():
     outside = sorted(m for m, paths in apps.items() if layer(m) != SHELL and any(ws.search(strip(open(p, errors='ignore').read())) for p in paths))
     # Inside the shell too, `impl Workspace` is for the window itself (putting it together, its layout, routing):
     # a feature holds its own state in an entity of its own and asks the window through events or commands.
-    # The blocks left, counted down to that (docs/ARCHITECTURE.md, Layering).
-    impls = re.compile(r'^\s*impl(?:<[^>]*>)?\s+Workspace\b', re.M)
+    # The blocks left, counted down to that (docs/ARCHITECTURE.md, Layering); those outside the
+    # window's own files (SHELL_FILES) counted down to none.
+    impls = re.compile(r'^\s*impl(?:<[^>]*>)?\s+(?:crate::app::)?Workspace\b', re.M)
     blocks = Counter({os.path.relpath(p, ROOT): len(impls.findall(strip(open(p, errors='ignore').read()))) for ps in apps.values() for p in ps})
     return {
         'modules': len(nodes), 'module_edges': len(edges), 'layer_edges': sum(pairs.values()), 'violations': sum(up.values()),
@@ -182,9 +190,10 @@ def measure():
         'settings_used_by': into['app/settings'], 'app_used_by': into['app/app'],
         'workspace_outside_shell': len(outside),
         'workspace_impls': sum(blocks.values()), 'workspace_impl_files': sum(1 for v in blocks.values() if v),
+        'workspace_impls_in_features': sum(v for f, v in blocks.items() if f not in SHELL_FILES),
     }, pairs, up, edges, blocks
 
-RATCHET = ('violations', 'largest_cycle_app', 'largest_cycle_core', 'shell_used_by', 'workspace_outside_shell', 'workspace_impls', 'workspace_impl_files')
+RATCHET = ('violations', 'largest_cycle_app', 'largest_cycle_core', 'shell_used_by', 'workspace_outside_shell', 'workspace_impls', 'workspace_impl_files', 'workspace_impls_in_features')
 
 def svg(pairs, numbers, path):
     names = [n for n in ORDER if any(n in k for k in pairs)]
@@ -215,7 +224,7 @@ def main():
         return
     if '--impls' in sys.argv:
         for f, n in sorted(blocks.items()):
-            if n: print(f'{n:3}  {f}')
+            if n: print(f'{n:3}  {f}' + ('  (the window\'s own)' if f in SHELL_FILES else ''))
         print(f'{numbers["workspace_impls"]} blocks in {numbers["workspace_impl_files"]} files'); return
     print(json.dumps(numbers, ensure_ascii=False))
     ups = sorted(f'{a} → {b}' for a, b in edges - set(EXCEPTIONS) if bad(layer(a), layer(b)))
@@ -223,14 +232,14 @@ def main():
         open(base_path, 'w').write(json.dumps({**{k: numbers[k] for k in RATCHET}, 'uses_up': ups}, indent=1, ensure_ascii=False) + '\n'); print('baseline written'); return
     if '--check' in sys.argv:
         base = json.load(open(base_path))
-        worse = [f'{k}: {numbers[k]} > {base[k]}' for k in RATCHET if numbers[k] > base[k]]
+        worse = [f'{k}: {numbers[k]} > {base[k]}' for k in RATCHET if numbers[k] > base.get(k, numbers[k])]
         worse += [f'{k}: {numbers[k]} ≥ {v} (the ceiling)' for k, v in CEILINGS.items() if numbers[k] >= v]
         if worse:
             print('dsm: the layering got worse (docs/ARCHITECTURE.md, Layering):\n  ' + '\n  '.join(worse), file=sys.stderr)
             new = [u for u in ups if u not in set(base.get('uses_up', []))]
             if new: print('  new uses pointing up a layer (move the code down, or send a command: shell.rs):\n    ' + '\n    '.join(new), file=sys.stderr)
             sys.exit(1)
-        better = [k for k in RATCHET if numbers[k] < base[k]]
+        better = [k for k in RATCHET if numbers[k] < base.get(k, numbers[k])]
         if better: print(f'dsm: better than the baseline ({", ".join(better)}): lower it with `python3 tools/dsm/dsm.py --update`')
         return
     for (a, b), v in sorted(up.items(), key=lambda kv: -kv[1])[:15]: print(f'  {a} → {b}: {v}')

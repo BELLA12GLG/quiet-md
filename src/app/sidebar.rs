@@ -934,10 +934,10 @@ impl Workspace {
                     .on_hover(set_sub(false))
                     .on_click(cx.listener(move |w, _, window, cx| w.duplicate_doc(&dup, window, cx))),
             )
-            .when(self.can_save_as_template(&tpl), |d| d.child(
+            .when(crate::templates::can_save_as(&self.entries, &tpl), |d| d.child(
                 item("rm-template", "template", crate::l10n::tr("存为模板", "Save as Template"))
                     .on_hover(set_sub(false))
-                    .on_click(cx.listener(move |w, _, _, cx| w.save_as_template(&tpl, cx))),
+                    .on_click(cx.listener(move |w, _, _, cx| { w.close_doc_menu(cx); w.row_menu = None; crate::templates::save_as(&w.store, &tpl, w.window, cx) })),
             ))
             .child(
                 item("rm-move", "folder-input", crate::l10n::text("移动到"))

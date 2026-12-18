@@ -230,7 +230,7 @@ impl Workspace {
         if let (Some(which), Some(row)) = (sub, row) {
             let record = nav.sub_bounds.clone();
             let sub_sel = nav.sub_sel;
-            let items = if which == Sub::Template { self.template_items(parent, cx) } else { self.import_items(parent, cx) };
+            let items = if which == Sub::Template { crate::templates::items(&self.store, &self.entries, parent, self.window, crate::app::hook(cx, |w, _, cx| { (w.row_menu, w.create_menu) = (None, None); cx.notify(); })) } else { self.import_items(parent, cx) };
             let rows = items.into_iter().enumerate().map(|(i, r)| r.selected(sub_sel == Some(i)));
             let menu = Bounds::new(point(row.left() - px(crate::design::menu::PAD), row.top() - px(crate::design::menu::SUB_RISE)), size(px(menu_w::SM), px(0.)));
             out = out.child(deferred(crate::design::beside(menu, crate::design::menu::SUB_GAP, false).child(
@@ -275,7 +275,7 @@ impl Workspace {
         let Some((parent, _, _)) = self.create_menu.clone() else { return false };
         let o = self.create_tab_row() as usize;
         let n = Self::create_list().len() + o;
-        let m = match self.create_nav.sub { Some(Sub::Template) => self.template_count(parent.as_deref()), _ => crate::transfer::import_list().len() };
+        let m = match self.create_nav.sub { Some(Sub::Template) => crate::templates::count(&self.store, &self.entries, parent.as_deref()), _ => crate::transfer::import_list().len() };
         let step = |at: Option<usize>, len: usize| match key {
             "down" => Some(at.map_or(0, |i| (i + 1).min(len - 1))),
             "up" => Some(at.map_or(len - 1, |i| i.saturating_sub(1))),
@@ -292,7 +292,7 @@ impl Workspace {
             "escape" | "tab" => self.create_menu = None,
             "enter" | "space" => match (nav.sub, nav.sub_sel, nav.sel) {
                 (Some(Sub::Import), Some(i), _) => { let pick = crate::transfer::import_list()[i].4; self.run_import(pick, parent, window, cx); }
-                (Some(Sub::Template), Some(i), _) => self.pick_template(i, parent, window, cx),
+                (Some(Sub::Template), Some(i), _) => { (self.row_menu, self.create_menu) = (None, None); crate::templates::pick(i, &self.store, &self.entries, parent, self.window, cx) },
                 (None, _, sel) if opens(sel).is_some() => (nav.sub, nav.sub_sel) = (opens(sel), Some(0)),
                 (None, _, Some(i)) if i < o => { self.create_menu = None; self.new_tab(None, true, window, cx); }
                 (None, _, Some(i)) => { let make = Self::create_list()[i - o].3; self.make(make, parent, window, cx); }
@@ -470,14 +470,14 @@ impl Workspace {
             // the folder with everything in it, in the background, as a document's 创建副本 is
             .child(row("fr-copy", "copy", tr("创建副本", "Duplicate")).on_click(cx.listener(move |w, _, window, cx| w.duplicate_doc(&dup, window, cx))))
             // a folder as a template: a project's pages made at once (从模板新建)
-            .when(self.can_save_as_template(&tpl), |d| d.child(row("fr-template", "template", tr("存为模板", "Save as Template")).on_click(cx.listener(move |w, _, _, cx| w.save_as_template(&tpl, cx)))))
+            .when(crate::templates::can_save_as(&self.entries, &tpl), |d| d.child(row("fr-template", "template", tr("存为模板", "Save as Template")).on_click(cx.listener(move |w, _, _, cx| { w.close_doc_menu(cx); w.row_menu = None; crate::templates::save_as(&w.store, &tpl, w.window, cx) }))))
             .child(row("fr-move", "folder-input", tr("移动到", "Move to")).on_click(cx.listener(move |w, _, window, cx| w.open_move(vec![mv.clone()], window, cx))))
             // 文件夹级排序: how this folder sorts what is in it; not in its page's "…", where 显示 › 仅此文件夹
             // is the same thing
             .when(!page, |d| d.child(self.folder_sort_row("fr-sort", crate::l10n::text("排序"), m.sub, sub.clone(), cx)))
             .when_some(self.store.folder_dir(Some(&m.id)).filter(|_| crate::local_files::can_reveal()), |d, dir| d.child(row("fr-reveal", "folder", crate::local_files::show_in_files()).on_click(cx.listener(move |w, _, _, cx| { w.row_menu = None; cx.reveal_path(&dir); cx.notify(); }))))
             // the folder as one .zip, its pictures inside wherever the library keeps them (folder_zip)
-            .when_some(self.store.folder_dir(Some(&m.id)).filter(|_| crate::folder_zip::offered()), |d, dir| d.child(row("fr-zip", "export", crate::folder_zip::label()).on_click(cx.listener(move |w, _, window, cx| w.export_folder_zip(dir.clone(), window, cx)))))
+            .when_some(self.store.folder_dir(Some(&m.id)).filter(|_| crate::folder_zip::offered()), |d, dir| d.child(row("fr-zip", "export", crate::folder_zip::label()).on_click(cx.listener(move |w, _, window, cx| { w.row_menu = None; cx.notify(); crate::folder_zip::export(&w.store, dir.clone(), window, cx) }))))
             .children(crate::copy_path::items(&m.id, true, self.closes_row_menu(cx)))
             // 置顶 takes a folder as it takes a page: its row there opens the folder's page
             .child(row("fr-pin", if pinned { "pin-off" } else { "pin" }, if pinned { crate::l10n::text("从“置顶”移除") } else { crate::l10n::text("添加到“置顶”") })

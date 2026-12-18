@@ -592,8 +592,8 @@ impl Workspace {
         if !folder {
             rows.push(item("ph-copy", "copy", crate::l10n::text("创建副本")).on_click(done(|w, id, window, cx| w.duplicate_doc(id, window, cx), &doc)).into_any_element());
         }
-        if self.can_save_as_template(&e.id) {
-            rows.push(item("ph-template", "template", crate::l10n::tr("存为模板", "Save as Template")).on_click(done(|w, id, _, cx| w.save_as_template(id, cx), &e.id)).into_any_element());
+        if crate::templates::can_save_as(&self.entries, &e.id) {
+            rows.push(item("ph-template", "template", crate::l10n::tr("存为模板", "Save as Template")).on_click(done(|w, id, _, cx| { w.close_doc_menu(cx); w.row_menu = None; crate::templates::save_as(&w.store, id, w.window, cx) }, &e.id)).into_any_element());
         }
         rows.push(item("ph-move", "folder-input", crate::l10n::text("移动到")).on_click(done(|w, id, window, cx| w.open_move(vec![id.to_string()], window, cx), &e.id)).into_any_element());
         rows.push(item("ph-rename", "pen-line", crate::l10n::text("重命名")).on_click(done(|w, id, window, cx| w.start_rename(id, window, cx), &e.id)).into_any_element());

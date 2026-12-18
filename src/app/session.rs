@@ -1,0 +1,36 @@
+//! The window's library session: what it holds of the library (its rows, sorted, the sidebar's
+//! folders open) following the changes features make, through `shell::Ask::WhenSaved`.
+use crate::app::Workspace;
+use crate::shell::{Changed, Then};
+use gpui::*;
+
+impl Workspace {
+    /// `then` once the open page is written (and the library loaded, when `loaded`): now, or when
+    /// the write is done.
+    pub(crate) fn when_saved(&mut self, loaded: bool, track: &'static str, then: Then, window: &mut Window, cx: &mut Context<Self>) {
+        if loaded && self.still_loading(cx) { return }
+        let later = then.clone();
+        if self.save_before(cx, move |w, window, cx| { w.tracking = Some((w.store.track_file_changes(), track)); let c = (later.0)(window, cx); w.library_changed(&c, window, cx) }) {
+            self.tracking = Some((self.store.track_file_changes(), track));
+            let c = (then.0)(window, cx);
+            self.library_changed(&c, window, cx)
+        }
+    }
+
+    /// A change a feature made: the rows listed again, the page it made shown and opened, the
+    /// library's warnings said, the files kept for 撤销.
+    pub(crate) fn library_changed(&mut self, c: &Changed, window: &mut Window, cx: &mut Context<Self>) {
+        if c.made { self.search_open = false; self.doc_info = None; }
+        if c.list { self.entries.set(self.store.list()); self.sort(); }
+        if let Some(p) = &c.expand { self.expanded.insert(p.clone()); }
+        if let Some(id) = &c.open {
+            self.reveal_in_tree(id);
+            self.open(id, window, cx);
+            let folder = self.entries.iter().any(|e| &e.id == id && e.meta.folder.is_some() && e.note.is_none());
+            if c.made && !folder && let Some(ed) = &self.editor { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); }
+        }
+        for w in self.store.take_warnings() { self.show_toast_kind(crate::ui::ToastKind::Error, &crate::l10n::diagnostic(&w), cx); }
+        if let Some((files, label)) = self.tracking.take() && c.remember { self.remember_files(files, label); }
+        cx.notify();
+    }
+}

@@ -69,7 +69,32 @@ pub enum Ask {
     RemoveUnused(std::path::PathBuf, Vec<(String, u64)>),
     /// 锁定 (`on`) or 解锁 this page or folder row.
     SetLocked { id: String, on: bool },
+    /// Run `then` once the open page's edits are on disk (`Workspace::save_before`), and the
+    /// library has loaded when `loaded` — a change to the library a feature makes, the files it
+    /// writes kept from then on for 撤销 under `track` (`Changed::remember`); what it changed,
+    /// the window then follows.
+    WhenSaved { loaded: bool, track: &'static str, then: Then },
 }
+
+/// A feature's change to the library, for later (`Ask::WhenSaved`): what it changed.
+#[derive(Clone)]
+pub struct Then(pub std::rc::Rc<dyn Fn(&mut gpui::Window, &mut App) -> Changed>);
+impl std::fmt::Debug for Then { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str("Then") } }
+
+/// What a feature changed in the library, for the window to follow (`Ask::WhenSaved`).
+#[derive(Clone, Debug, Default)]
+pub struct Changed {
+    /// The files it wrote since `Ask::WhenSaved` are kept for 撤销.
+    pub remember: bool,
+    /// The library is listed again (its rows changed).
+    pub list: bool,
+    /// A folder to unfold, then a page to show in the sidebar and open.
+    pub expand: Option<String>,
+    pub open: Option<String>,
+    /// `open` was just made: search and 文档信息 close, and a page takes the keyboard.
+    pub made: bool,
+}
+
 
 /// How the window takes an `Ask` sent by `ask`, set once at the start (`app`).
 static ASKER: std::sync::OnceLock<fn(AnyWindowHandle, Ask, &mut App)> = std::sync::OnceLock::new();

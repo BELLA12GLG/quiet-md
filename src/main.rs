@@ -313,7 +313,7 @@ fn start(existed: bool, scripted: bool, background: bool, opening: impl FnOnce()
     cloud::on_ask(app::cloud::answer);
     #[cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))]
     let _ = cloud::SYNCED.set(mirror_settings::synced);
-    external_link::on_follow(app::external_link::follow);
+    external_link::on_follow(app::local_files::follow);
     app::Workspace::host_views();
     cloud::init(cx);
     usage::init(cx);

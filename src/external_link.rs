@@ -119,7 +119,7 @@ pub(crate) fn launch(url: &str) -> bool {
     { let _ = url; false }
 }
 
-/// The window's side of following a file's or another app's link (`app::external_link::follow`,
+/// The window's side of following a file's or another app's link (`app::local_files::follow`,
 /// which asks first where it should), given at the start.
 static FOLLOW: std::sync::OnceLock<fn(&mut gpui::App, &str) -> bool> = std::sync::OnceLock::new();
 pub fn on_follow(follow: fn(&mut gpui::App, &str) -> bool) { let _ = FOLLOW.set(follow); }

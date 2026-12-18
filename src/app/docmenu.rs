@@ -344,7 +344,7 @@ impl Workspace {
                 // 存为模板 (#603): a copy in the top-level folder's templates folder, for 新建 › 从模板新建
                 Item::Template => menu_item("dm-template", "template", crate::l10n::tr("存为模板", "Save as Template"), false, false)
                     .on_hover(hover_sub(stay))
-                    .on_click(cx.listener(move |w, _, _, cx| w.save_as_template(&tpl_id, cx))).into_any_element(),
+                    .on_click(cx.listener(move |w, _, _, cx| { w.close_doc_menu(cx); w.row_menu = None; crate::templates::save_as(&w.store, &tpl_id, w.window, cx) })).into_any_element(),
                 Item::CopyMd => menu_item("dm-copy-md", "doc-md", crate::l10n::text("复制为 Markdown"), false, false)
                     .shortcut(k("editor::CopyMarkdown", "⌘ + ⇧ + C"))
                     .on_hover(hover_sub(stay))
@@ -526,7 +526,7 @@ impl Workspace {
             .on_click(cx.listener(move |w, _, window, cx| w.duplicate_doc(&dup_id, window, cx))).into_any_element());
         let tpl_id = id.to_string();
         make.push(row("ds-template", "template", crate::l10n::tr("存为模板", "Save as Template").into(), false)
-            .on_click(cx.listener(move |w, _, _, cx| w.save_as_template(&tpl_id, cx))).into_any_element());
+            .on_click(cx.listener(move |w, _, _, cx| { w.close_doc_menu(cx); w.row_menu = None; crate::templates::save_as(&w.store, &tpl_id, w.window, cx) })).into_any_element());
         if !board_file {
             make.push(row("ds-copy-md", "doc-md", t("复制为 Markdown").into(), false)
                 .on_click(cx.listener(|w, _, _, cx| {

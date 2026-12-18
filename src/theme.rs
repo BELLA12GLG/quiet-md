@@ -502,7 +502,7 @@ impl Theme {
     pub fn window() -> Hsla {
         // 外观 › 窗口背景: an opaque window keeps a moving desktop from showing
         // through the sidebar (which some people find distracting).
-        if crate::prefs::prefs().opaque_window || fullscreen() { return ca(craft::WINDOW, 1.) }
+        if OPAQUE.load(Ordering::Relaxed) || fullscreen() { return ca(craft::WINDOW, 1.) }
         // Liquid Glass stays bright over a light desktop even in the dark appearance (a washed grey
         // under light text): in the dark the sidebar lays a deep wash over it, so it reads as Finder's
         // and Notes' dark sidebars do and the desktop only colours it; in the light, none.
@@ -576,7 +576,16 @@ impl Theme {
 pub fn ui_font() -> f32 {
     // Touch: the HIG's 17pt body, whatever the desktop size is set to.
     if cfg!(mobile) { return crate::platform::text(17.) }
-    match crate::prefs::prefs().ui_font.as_str() { "small" => 12., "large" => 15., _ => 13. }
+    [13., 12., 15.][UI_FONT.load(Ordering::Relaxed) as usize % 3]
+}
+
+static OPAQUE: AtomicBool = AtomicBool::new(false);
+static UI_FONT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// 外观 › 窗口背景 (`opaque`) and 界面字号 (`ui_font`: "small", "large" or the default), as the
+/// preferences say (`settings::effects`): read on every frame, so kept here.
+pub fn set_window_prefs(opaque: bool, ui_font: &str) {
+    OPAQUE.store(opaque, Ordering::Relaxed);
+    UI_FONT.store(match ui_font { "small" => 1, "large" => 2, _ => 0 }, Ordering::Relaxed);
 }
 
 /// The same scale for secondary rows (descriptions, counts).
