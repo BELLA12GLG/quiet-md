@@ -50,6 +50,7 @@ pub(super) fn step(label: &str, ws: &mut Workspace, cx: &mut Context<Workspace>)
         me.scene.non_deleted_elements().count(), sel.join(" "), pts, me.menu.is_some(), a.current_item_stroke_variability, texts.join(" "), me.hover_cursor, sizes.join(" "),
         me.scene.non_deleted_elements().filter_map(|e| e.text()).map(|t| format!("{:.0}", t.font_size)).collect::<Vec<_>>().join(","), crate::board::links::state(me, cx),
         crate::board::find::state(me, cx), crate::board::chrome::palette::state(me, cx), crate::board::library::state(me, cx));
+    eprintln!("devtools: board-comments {label} {}", crate::board::comments::state(me));
     // the new tools (board-parity P8a)
     let bgs: Vec<String> = me.scene.non_deleted_elements().map(|e| format!("{:?}/{}/{:?}/{}", e.ty(), e.background_color, e.fill_style, e.stroke_color)).collect();
     let dropper = me.eye_dropper.as_ref().map_or("-".into(), |d| format!("{:?}/{}", d.stroke, crate::board::eye_dropper::to_apply(d.shown)));

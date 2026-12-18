@@ -7,7 +7,7 @@ use fdl_core::api::doc::model::Thread;
 use fdl_core::api::doc::comments;
 use fdl_core::api::session::editor::core::{Pos, Selection};
 use fdl_core::api::session::editor::table_ops::{CellSel, CellSelKind};
-use fdl_core::api::doc::model::{Block, Document, RichText};
+use fdl_core::api::doc::model::{Block, BlockKind, Document, RichText};
 use serde_json::{Value, json};
 
 use crate::blocks;
@@ -31,11 +31,12 @@ pub(crate) fn thread_json(doc: &Document, t: &Thread, anchored: &std::collection
     let spans: Vec<comments::Span> = comments::spans(doc).into_iter().filter(|s| s.id == t.id).collect();
     let mut refs: Vec<String> = vec![];
     for s in &spans { if let Some(p) = blocks::pin_of(doc, s.block) && !refs.contains(&p) { refs.push(p) } }
-    let anchor = if t.whole { "page" } else if !anchored.contains(&t.id) { "deleted" } else if spans.iter().all(|s| s.cell.is_some()) { "cell" } else if spans.iter().all(|s| s.range.is_none()) { "block" } else { "text" };
+    let anchor = if t.whole { "page" } else if !anchored.contains(&t.id) { "deleted" } else if spans.iter().all(|s| s.cell.is_some()) { "cell" } else if spans.iter().all(|s| s.element.is_some()) { "element" } else if spans.iter().all(|s| s.range.is_none()) { "block" } else { "text" };
     // each anchor: its block's ref, what it is on, and a cell's row and column (from 1)
     let anchors: Vec<Value> = spans.iter().map(|s| {
-        let mut x = json!({ "ref": blocks::pin_of(doc, s.block), "kind": if s.cell.is_some() { "cell" } else if s.range.is_some() { "text" } else { "block" } });
+        let mut x = json!({ "ref": blocks::pin_of(doc, s.block), "kind": if s.cell.is_some() { "cell" } else if s.element.is_some() { "element" } else if s.range.is_some() { "text" } else { "block" } });
         if let Some((r, c)) = s.cell { x["cell"] = json!([r + 1, c + 1]); }
+        if let Some(e) = &s.element { x["element"] = json!(e); }
         x
     }).collect();
     let mut v = json!({
@@ -129,10 +130,17 @@ impl Session {
         let quote = arg(a, "quote").map(str::to_string);
         let cells = match arg(a, "cells").or_else(|| arg(a, "cell")) { Some(c) => Some(cell_span(c)?), None => None };
         if cells.is_some() && (quote.is_some() || page) { return Err(fail("usage", "--cell is a comment on cells: leave out --quote and --page")); }
-        let id = self.edit(i, |core| {
+        let elements: Vec<String> = arg(a, "element").map(|e| e.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
+        if !elements.is_empty() && (quote.is_some() || page || cells.is_some()) { return Err(fail("usage", "--element is a comment on board elements: leave out --quote, --cell and --page")); }
+        let id = self.edit_comments(i, |core| {
             if page { return Ok(core.add_page_comment(&who, text)) }
             let b = at.unwrap();
             let block = core.block(b).ok_or_else(|| fail("not_found", "no such block"))?.clone();
+            if !elements.is_empty() {
+                let BlockKind::Board(bd) = &block.kind else { return Err(fail("bad_args", format!("--element needs a board; that is a {} block", blocks::kind_name(&block.kind)))) };
+                if let Some(x) = elements.iter().find(|x| !bd.elements.iter().any(|e| e.id == **x)) { return Err(fail("not_found", format!("the board has no element {x}")).hint("`quiet board DOC` lists its elements")); }
+                return core.add_element_comment(b, &elements, &who, text).ok_or_else(|| fail("bad_args", "nothing there to comment on"));
+            }
             if let Some(((r1, c1), (r2, c2))) = cells {
                 let fdl_core::api::doc::model::BlockKind::Table(t) = &block.kind else { return Err(fail("bad_args", format!("--cell needs a table; that is a {} block", blocks::kind_name(&block.kind)))) };
                 let (nr, nc) = (t.rows.len(), t.ncols());
@@ -177,7 +185,7 @@ impl Session {
         let who = author(a);
         let reply = arg(a, "reply").map(str::to_string);
         let text = arg(a, "text").map(|t| blocks::inline_text(t, false));
-        let done = self.edit(i, |core| Ok(match op {
+        let done = self.edit_comments(i, |core| Ok(match op {
             "comment_reply" => { let t = text.clone().filter(|t| !t.is_empty()).ok_or_else(|| fail("bad_args", "a reply needs text"))?; core.reply_comment(&id, &who, t).map(|r| json!(r)) }
             "comment_edit" => {
                 let r = reply.clone().ok_or_else(|| fail("usage", "which reply: --reply ID"))?;

@@ -183,6 +183,8 @@ pub enum BoardAction {
     CopyElementLink,
     /// `actionLinkToElement`: the dialog picking an element to link the selected one to.
     LinkToElement,
+    /// 评论 on the selection (`comments`).
+    Comment,
     // the library (`library`)
     /// `actionAddToLibrary`: the selection becomes a library item.
     AddToLibrary,

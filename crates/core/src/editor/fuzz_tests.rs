@@ -1058,7 +1058,16 @@ fn board_step(c: &mut Core, rng: &mut Rng) -> String {
 /// 评论: start one on the selection or the page, reply, solve or reopen, delete one or a reply.
 fn comment_step(c: &mut Core, rng: &mut Rng) -> String {
     let ids: Vec<String> = c.doc.comments.iter().map(|t| t.id.clone()).collect();
-    match rng.below(11) {
+    match rng.below(12) {
+        // comments-anywhere.md 5: elements of a board
+        11 => {
+            let bs = visible(c, |b| matches!(&b.kind, BlockKind::Board(bd) if !bd.elements.is_empty()));
+            if bs.is_empty() { return "comment board elements: none".into() }
+            let id = *rng.pick(&bs);
+            let Some(BlockKind::Board(bd)) = c.block(id).map(|b| &b.kind) else { unreachable!() };
+            let els: Vec<String> = bd.elements.iter().filter(|_| rng.chance(50)).map(|e| e.id.clone()).collect();
+            format!("comment board {id:?} {els:?} -> {:?}", c.add_element_comment(id, &els, "fuzz", RichText::plain("元素")))
+        }
         // comments-anywhere.md: cells, a stretch of code, a container
         8 => {
             let vis: HashSet<BlockId> = c.block_order(true).into_iter().collect();

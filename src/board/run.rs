@@ -47,6 +47,7 @@ pub fn run(me: &mut BoardView, a: BoardAction, window: &mut Window, cx: &mut Con
         BoardAction::ShowHelp => { me.help = !me.help; cx.notify(); return; }
         BoardAction::Link => { me.finish_pending(window, cx); return super::links::edit(me, window, cx); }
         BoardAction::CopyElementLink => return super::links::copy_element_link(me, cx),
+        BoardAction::Comment => return me.start_comment(window, cx),
         BoardAction::LinkToElement => {
             if !super::links::can_link_to_element(me) { return; }
             me.finish_pending(window, cx);
@@ -151,7 +152,7 @@ pub fn run(me: &mut BoardView, a: BoardAction, window: &mut Window, cx: &mut Con
         BoardAction::Arrowhead(end, h) => action_change_arrowhead(&els, &app, if end == End::Start { StartOrEnd::Start } else { StartOrEnd::End }, h),
         BoardAction::ArrowType(t) => action_change_arrow_type(&els, &app, t),
         BoardAction::ZoomIn | BoardAction::ZoomOut | BoardAction::ResetZoom | BoardAction::ZoomToFit | BoardAction::ZoomToSelection | BoardAction::ZoomToFitSelection | BoardAction::ShowHelp
-            | BoardAction::Link | BoardAction::CopyElementLink | BoardAction::LinkToElement | BoardAction::AddToLibrary | BoardAction::ToggleLibrary
+            | BoardAction::Link | BoardAction::CopyElementLink | BoardAction::Comment | BoardAction::LinkToElement | BoardAction::AddToLibrary | BoardAction::ToggleLibrary
             | BoardAction::ExportImage | BoardAction::SaveToDisk | BoardAction::LoadScene => unreachable!(),
         BoardAction::ToggleGrid => {
             let mut a = app.clone();

@@ -62,6 +62,17 @@ impl Board {
         self.elements.iter().fold(self.elements.len() as u64, |n, e| n.wrapping_mul(31).wrapping_add(e.version as u64 ^ e.version_nonce as u64))
     }
 
+    /// Its elements with 评论 anchored on them (`Element::comment_ids`), and those ids.
+    pub fn commented(&self) -> impl Iterator<Item = (&Element, Vec<String>)> {
+        self.elements.iter().filter(|e| e.custom_data.is_some()).map(|e| (e, e.comment_ids())).filter(|(_, ids)| !ids.is_empty())
+    }
+
+    /// What a comment on element `e` quotes (`Element::comment_label`, with a container's bound text).
+    pub fn comment_label(&self, e: &Element) -> String {
+        let bound = e.bound_elements.iter().flatten().find(|b| b.kind == types::BoundType::Text).and_then(|b| self.elements.iter().find(|x| x.id == b.id));
+        e.comment_label(bound)
+    }
+
     /// What search sees: text elements' original text and frame names.
     pub fn plain_text(&self) -> String {
         let mut out: Vec<&str> = vec![];

@@ -2011,11 +2011,11 @@ impl Store {
     /// not moved to folders yet never grows a visible `history/` folder.
     fn history_base(&self) -> PathBuf { self.top_dir.join(INTERNAL) }
 
-    /// `.quiet/comments/`: Markdown pages' 评论, a folder per device (`comment_sidecar::Sidecar`).
+    /// `.quiet/comments/`: Markdown pages' and 画板 files' 评论, a folder per device (`comment_sidecar::Sidecar`).
     fn comments_base(&self) -> PathBuf { self.top_dir.join(INTERNAL).join(COMMENTS) }
 
     /// 所有评论 (comments.md 6): the documents here with threads, as last listed — DocxXML files
-    /// by what `list` read of them, Markdown pages by their sidecars.
+    /// by what `list` read of them, Markdown pages and 画板 files by their sidecars.
     pub fn commented(&self) -> Vec<String> {
         let mut out: Vec<String> = self.parsed.iter().filter(|(id, p)| p.2.comments > 0 && self.index.contains_key(id.as_str()) && !self.is_markdown(id)).map(|(id, _)| id.clone()).collect();
         if let Ok(devices) = crate::vfs::read_dir(self.comments_base()) {
@@ -2024,7 +2024,7 @@ impl Store {
                 for f in files.flatten() {
                     let name = f.file_name().to_string_lossy().into_owned();
                     let Some(id) = name.strip_suffix(".json") else { continue };
-                    if self.index.get(id).is_some_and(|m| m.markdown && m.folder.is_none()) { out.push(id.to_string()) }
+                    if self.index.get(id).is_some_and(|m| m.markdown && m.folder.is_none()) || self.sidecar_comments(id) { out.push(id.to_string()) }
                 }
             }
         }
@@ -2051,19 +2051,23 @@ impl Store {
         out
     }
 
-    /// A Markdown page's threads from its sidecars, their anchors put back on its words.
+    /// Whose 评论 live in `.quiet/comments` rather than in the file: Markdown pages and 画板 files
+    /// (Excalidraw's JSON has nowhere for the threads; the anchors stay on the elements, customData.quietComments).
+    fn sidecar_comments(&self, id: &str) -> bool { self.is_markdown(id) || self.kind(id) == DocKind::Board }
+
+    /// A Markdown page's or 画板 file's threads from its sidecars; a page's anchors put back on its
+    /// words (a board's are in its file already).
     fn read_comments(&self, id: &str, doc: &mut Document) {
         let files = self.comment_files(id);
         if files.is_empty() { self.comment_seen.borrow_mut().remove(id); return }
         let merged = crate::comment_sidecar::Sidecar::merged(&files.into_iter().map(|f| f.1).collect::<Vec<_>>());
         let (threads, anchors) = merged.threads();
-        crate::comments::strip(doc, |_| true);
-        crate::comments::apply(doc, &anchors);
+        if self.is_markdown(id) { crate::comments::strip(doc, |_| true); crate::comments::apply(doc, &anchors); }
         doc.comments = threads;
         self.comment_seen.borrow_mut().insert(id.to_string(), merged);
     }
 
-    /// This device's sidecar of Markdown page `id` after a save of `doc`;
+    /// This device's sidecar of Markdown page or 画板 file `id` after a save of `doc`;
     /// nothing written when it says what the file already does.
     fn write_comments(&self, id: &str, doc: &Document) -> Result<()> {
         let seen = self.comment_seen.borrow().get(id).cloned().unwrap_or_default();
@@ -2397,7 +2401,7 @@ impl Store {
 
     /// `text` (a file's contents) as a document.
     fn parse_doc(&self, id: &str, text: &str) -> Result<Document> {
-        if self.kind(id) == DocKind::Board { return crate::whiteboard::parse_file(text, &self.markdown_title(id)); }
+        if self.kind(id) == DocKind::Board { let mut doc = crate::whiteboard::parse_file(text, &self.markdown_title(id))?; self.read_comments(id, &mut doc); return Ok(doc); }
         if self.kind(id) == DocKind::Table { return Ok(crate::table::file_doc(&self.markdown_title(id), &self.index[id].rel)); }
         // an Obsidian Base: a table of its folder's pages, as its views say (the editor reads them)
         if self.index.get(id).is_some_and(Meta::obsidian_base) { return Ok(crate::table::file_doc(&self.markdown_title(id), &self.index[id].rel)); }
@@ -3786,7 +3790,7 @@ impl Store {
         // 评论 say what their anchors cover now (`comments::refresh_quotes`).
         let refreshed;
         let doc = if doc.comments.is_empty() { doc } else { let mut d = doc.clone(); crate::comments::refresh_quotes(&mut d); refreshed = d; &refreshed };
-        if self.is_markdown(id) && let Err(e) = self.write_comments(id, doc) { self.warnings.push(format!("保存评论失败：{e}")); }
+        if self.sidecar_comments(id) && let Err(e) = self.write_comments(id, doc) { self.warnings.push(format!("保存评论失败：{e}")); }
         let (xml, copies) = self.serialize_with_copies(id, doc, disk.as_deref());
         if !overwrite && let Some(previous) = self.loaded.borrow().get(id) {
             let disk = disk.as_deref().ok_or_else(|| anyhow::anyhow!("文档文件已不在原处，可能已被移动或删除"))?;

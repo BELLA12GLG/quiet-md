@@ -52,7 +52,9 @@ pub struct LibraryItem {
 
 impl LibraryItem {
     /// A new personal item (`actionAddToLibrary`: `randomId()`, `Date.now()`).
-    pub fn new(elements: Vec<Element>) -> LibraryItem {
+    pub fn new(mut elements: Vec<Element>) -> LibraryItem {
+        // quiet.md: an item in the library carries no comment threads
+        for e in &mut elements { super::duplicate::strip_comments(&mut e.custom_data); }
         LibraryItem { id: random_id(), status: LibraryStatus::Unpublished, elements, created: get_updated_timestamp(), name: None, extra: Map::new() }
     }
 }

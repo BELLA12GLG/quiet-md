@@ -116,6 +116,7 @@ pub(crate) fn render(me: &BoardView, _window: &mut Window, cx: &mut Context<Boar
         v.push(Item::Sep);
         if can_edit_link(&selected) { v.push(row(link_label(get_context_menu_label(&selected)), Some("CtrlOrCmd+K"), BoardAction::Link)); }
         if can_create_link_from_elements(&selected) { v.push(row(tr("复制此对象的链接", "Copy link to object"), None, BoardAction::CopyElementLink)); }
+        if me.can_comment() { v.push(row(tr("评论", "Comment"), None, BoardAction::Comment)); }
         v.extend([Item::Sep, row(tr("创建副本", "Duplicate"), Some("CtrlOrCmd+D"), BoardAction::Duplicate)]);
         if can_toggle_element_lock(elements, a) { v.push(row(if lock { tr("锁定", "Lock") } else { tr("解除锁定", "Unlock") }, Some("CtrlOrCmd+Shift+L"), BoardAction::ToggleLock)); }
         v.extend([Item::Sep, row(tr("删除", "Delete"), Some("Delete"), BoardAction::Delete)]);

@@ -37,12 +37,16 @@ pub fn track_orig_ids(on: bool) { ORIG_IDS.with(|m| *m.borrow_mut() = on.then(Fx
 /// other direction).
 pub fn get_orig_id(id: &str) -> Option<String> { ORIG_IDS.with(|m| m.borrow().as_ref().and_then(|m| m.get(id).cloned())) }
 
+pub use crate::board_model::types::{COMMENTS_KEY, strip_comments};
+
 /// `duplicateElement`: a copy with a new id and timestamps whose groups below
 /// `editing_group_id` are remapped through `group_id_map` (shared by all the
 /// elements duplicated together). `randomize_seed`: a new seed and version.
 pub fn duplicate_element(editing_group_id: Option<&str>, group_id_map: &mut FxHashMap<String, String>, e: &Element, randomize_seed: bool) -> Element {
     let mut copy = e.clone();
     copy.id = random_id();
+    // quiet.md: comments stay on the original (alt-drag moves the original, the duplicate stays)
+    strip_comments(&mut copy.custom_data);
     ORIG_IDS.with(|m| if let Some(m) = m.borrow_mut().as_mut() { m.insert(copy.id.clone(), e.id.clone()); });
     copy.updated = get_updated_timestamp();
     copy.created = Some(copy.updated);

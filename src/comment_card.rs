@@ -83,7 +83,7 @@ impl Render for ThreadCard {
         let focused = self.reply.read(cx).is_focused(window);
         let empty = self.reply.read(cx).text.trim().is_empty();
         let head = div().h(px(24.)).flex().items_center().gap(px(4.))
-            .child(div().flex_1().min_w_0().child(quote_line(&self.quote, true)))
+            .child(div().flex_1().min_w_0().when(!self.quote.is_empty(), |d| d.child(quote_line(&self.quote, true)))) // a record's own thread quotes nothing
             .when(self.hovered || solved, |d| d.child(
                 Button::ghost(SharedString::from(format!("tc-solve-{}", t.id))).sized(ButtonSize::Xs).editor_icon(if solved { "rotate-ccw" } else { "check" })
                     .tip(if solved { tr("重新打开", "Reopen") } else { tr("解决", "Resolve") }, None)

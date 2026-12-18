@@ -64,9 +64,12 @@ pub fn serialize_as_clipboard_json(elements: &[&Element], files: Option<&BTreeMa
         // `getContainingFrame` looks the frame up among the copied elements
         // (pasting drops a frameId whose frame isn't pasted along)
         let outside = e.frame_id.as_deref().is_some_and(|f| map.contains_key(f) && !frames.contains(f));
-        if outside {
+        // quiet.md: comment ids mean nothing outside this board
+        let commented = e.custom_data.as_ref().is_some_and(|c| c.get(super::duplicate::COMMENTS_KEY).is_some());
+        if outside || commented {
             let mut c = (*e).clone();
-            mutate_element(&mut c, |c| c.frame_id = None);
+            super::duplicate::strip_comments(&mut c.custom_data);
+            if outside { mutate_element(&mut c, |c| c.frame_id = None); }
             out.push_str(&element_to_json(&c));
         } else {
             out.push_str(&element_to_json(e));

@@ -116,6 +116,8 @@ impl Editor {
                 let (handle, tone, msg) = (window.window_handle(), *tone, msg.clone());
                 cx.defer(move |cx| crate::design::toast::show(handle, crate::design::Toast::new(tone, msg), cx));
             }
+            // 评论 on elements (board::comments): made in the document, anchored in the open scene too
+            BoardEvent::Comment(c) => e.board_comment(c.clone(), window, cx),
             // a link out of the board: the window follows it (`quietmd://`, or relative to this file)
             BoardEvent::OpenLink(url) => {
                 let (handle, url) = (window.window_handle(), url.clone());
@@ -132,8 +134,49 @@ impl Editor {
         self.menu = None;
         self.slash = None;
         view.update(cx, |v, cx| v.focus(window, cx));
+        let (threads, can) = (self.core.doc.comments.clone(), !self.preview); // a standalone file's threads go beside it (.quiet/comments)
+        view.update(cx, |v, cx| v.set_comments(threads, can, cx));
         self.boards.open = Some((id, view, sub));
         cx.notify();
+    }
+
+    /// What the open board's comment cards asked (`board::comments`): a new thread on its elements,
+    /// or a thread's reply, 解决, 删除, 👍; the board then gets the document's threads again.
+    fn board_comment(&mut self, c: crate::board::comments::BoardComment, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::board::comments::BoardComment;
+        use crate::comment_card::ThreadCardEvent;
+        let Some((block, view)) = self.boards.open.as_ref().map(|o| (o.0, o.1.clone())) else { return };
+        if self.preview { return }
+        let who = super::comments::author();
+        let made = match c {
+            BoardComment::Start { elements, text } => {
+                let text = self.rich(&text);
+                // the scene as it is now, so the block has the elements
+                let board = view.read(cx).board();
+                if self.core.set_board(block, Arc::unwrap_or_clone(board), self.boards.saved_once) { self.boards.saved_once = true; }
+                let id = self.core.add_element_comment(block, &elements, &who, text);
+                if id.is_none() {
+                    let handle = window.window_handle();
+                    cx.defer(move |cx| crate::design::toast::show(handle, crate::design::Toast::new(crate::design::ToastTone::Info, crate::l10n::tr("评论的内容已经不在了", "What you were commenting on is gone")), cx));
+                }
+                id.map(|id| (elements, id))
+            }
+            BoardComment::Card { id, event } => {
+                match event {
+                    ThreadCardEvent::Reply(t) => { let t = self.rich(&t); self.core.reply_comment(&id, &who, t); }
+                    ThreadCardEvent::Solve(on) => { self.core.solve_comment(&id, on.then_some(who.as_str())); }
+                    ThreadCardEvent::Delete(r) => { self.core.delete_reply(&id, &r); }
+                    ThreadCardEvent::React(r, e) => { self.core.react_comment(&id, &r, &who, &e); }
+                }
+                None
+            }
+        };
+        self.comments_saved(window, cx);
+        let threads = self.core.doc.comments.clone();
+        view.update(cx, |v, cx| {
+            v.set_comments(threads, true, cx);
+            if let Some((elements, id)) = &made { v.anchor_comment(elements, id, window, cx); }
+        });
     }
 
     /// Board `block`'s key in `KEPT`: the editor's document and the block's ref

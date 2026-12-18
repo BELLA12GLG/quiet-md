@@ -18,6 +18,7 @@
 pub mod action;
 pub mod canvas;
 pub mod chrome;
+pub mod comments;
 pub mod eye_dropper;
 pub mod find;
 pub mod fonts;
@@ -68,6 +69,8 @@ pub enum BoardEvent {
     /// A link of the board that leads out of it (`links::open`): a `quietmd://` link
     /// (another board, document or folder) or a relative one, for the window to follow.
     OpenLink(String),
+    /// 评论 on elements (`comments`): for the host to apply.
+    Comment(comments::BoardComment),
 }
 
 /// Room the chrome takes from the canvas edges when fitting (screen px):
@@ -179,6 +182,8 @@ pub struct BoardView {
     pub(crate) convert: Option<chrome::convert::Open>,
     /// Element links: the popup, the hovered icon, the link-to-element dialog (`links`).
     pub(crate) links: links::Links,
+    /// 评论 on its elements: the document's threads, the marks' card (`comments`).
+    pub(crate) comments: comments::Comments,
     /// The laser's trails (`laserTrails.localTrail`) and their outlines this frame (scene).
     pub(crate) laser: laser::LaserTrails,
     pub(crate) laser_paths: Vec<Vec<[f64; 2]>>,
@@ -273,7 +278,7 @@ impl BoardView {
             linear: None, multi: None, suggested: None, snap_lines: vec![], origin_snap_offset: None, text: None, text_tool_hover: None, frame_name: None, frame_labels: vec![], font_cache: None, font_previewing: false, refocus: false, hover_cursor: CursorStyle::Arrow, pointer: point(px(0.), px(0.)),
             menu: None, help: false, copied_styles: vec![], flowchart: FlowChartCreator::default(), navigator: FlowChartNavigator::default(),
             faded: FxHashMap::default(), saved: 0, slider: false, aabbs: RefCell::default(), hits: RefCell::default(), content: RefCell::default(), scrolled_outside: false, chrome: None, font_hint: None, chrome_quiet: Cell::new(false), cursor_hint: None, cursor_hint_at: None,
-            wrap: Default::default(), convert: None, links: Default::default(), laser: Default::default(), laser_paths: vec![], eye_dropper: None, pressure: None, search: None, search_query: String::new(), search_pending: None, palette: None, palette_focus: None, library: None, charts: None, charts_focus: None, mermaid: None, mermaid_focus: None,
+            wrap: Default::default(), convert: None, links: Default::default(), comments: Default::default(), laser: Default::default(), laser_paths: vec![], eye_dropper: None, pressure: None, search: None, search_query: String::new(), search_pending: None, palette: None, palette_focus: None, library: None, charts: None, charts_focus: None, mermaid: None, mermaid_focus: None,
             export: None, export_focus: None, loading: None, loading_focus: None, title: crate::l10n::tr("画板", "Board").into(), locked: false,
         };
         // the loaded scene is the baseline, not an undoable step
@@ -630,6 +635,7 @@ impl Render for BoardView {
         let link_popup = links::popup(self, window, cx);
         let link_tip = links::hotspot(self);
         let link_dialog = links::dialog(self, window, cx);
+        let comment_layer = comments::layer(self, window, cx);
         find::grab(self, window, cx);
         let search = find::panel(self, window, cx);
         library::grab(self, window, cx);
@@ -657,6 +663,7 @@ impl Render for BoardView {
             .children(editor)
             .child(AnyView::from(chrome).cached(StyleRefinement::default().absolute().top_0().left_0().size_full()))
             // the link popup over the chrome (upstream's `--zIndex-hyperlinkContainer` is over the UI layer)
+            .children(comment_layer)
             .child(div().absolute().top_0().left_0().size_full().overflow_hidden().children(link_tip).children(link_popup))
             .children(link_dialog)
             // find on canvas and the library, on the right over the chrome (upstream's sidebar's two tabs)

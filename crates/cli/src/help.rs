@@ -253,6 +253,7 @@ or deleted when its words are gone — 原文已删除), the words (quote), the 
   quiet comments --in 项目 --status all --json"),
     (&["comment"], "quiet comment DOC#REF TEXT [--quote PHRASE [--occurrence N]] [--author NAME]
 quiet comment DOC#REF TEXT --cell R,C | --cells R1,C1:R2,C2   REF a table; from 1
+quiet comment DOC#REF TEXT --element ID[,ID…]                   REF a 画板; ids from `quiet board`
 quiet comment DOC --page TEXT
 quiet comment reply DOC ID TEXT | edit DOC ID --reply RID TEXT
 quiet comment react DOC ID EMOJI [--reply RID]
@@ -262,7 +263,9 @@ A new 评论 on a block: on PHRASE in its words (the Nth time it is there), on
 all of them, or on the block itself when it has none (an image, a code block, a
 画板, a quote or callout as a whole; in code, --quote takes a stretch of it);
 --cell / --cells: on whole cells of the table REF, the rows and columns
-counted from 1 (a merged cell counts as its top-left); --page: on the whole
+counted from 1 (a merged cell counts as its top-left); --element: on elements
+of the board REF (a text in a shape: comment on the shape; a 画板 file takes
+them too, its threads kept in .quiet/comments); --page: on the whole
 page (全文评论). TEXT may use Markdown inline
 (links, **bold**). The author is --author, else $QUIET_AUTHOR, else your
 account's name: an agent writes its own name. `reply` answers a thread,

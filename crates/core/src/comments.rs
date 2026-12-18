@@ -144,13 +144,15 @@ pub fn add_id(ids: &mut Vec<String>, id: &str) {
 }
 
 /// Where a thread is anchored: a range of one block's text, or (`range` None)
-/// the whole block, or (`cell` Some) one cell of the table `block`.
+/// the whole block, or (`cell` Some) one cell of the table `block`, or
+/// (`element` Some) one element of the board `block`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Span {
     pub id: String,
     pub block: BlockId,
     pub range: Option<Range<usize>>,
     pub cell: Option<(usize, usize)>,
+    pub element: Option<String>,
 }
 
 /// Every anchor in the document, in document order (a thread over two blocks
@@ -158,21 +160,24 @@ pub struct Span {
 pub fn spans(doc: &Document) -> Vec<Span> {
     let mut out = vec![];
     doc.for_each_block(|b| {
-        for id in &b.comments { out.push(Span { id: id.clone(), block: b.id, range: None, cell: None }) }
+        for id in &b.comments { out.push(Span { id: id.clone(), block: b.id, range: None, cell: None, element: None }) }
         if let BlockKind::Table(t) = &b.kind {
-            for (r, c, ids) in cell_anchors(t) { ids.iter().for_each(|id| out.push(Span { id: id.clone(), block: b.id, range: None, cell: Some((r, c)) })) }
+            for (r, c, ids) in cell_anchors(t) { ids.iter().for_each(|id| out.push(Span { id: id.clone(), block: b.id, range: None, cell: Some((r, c)), element: None })) }
+        }
+        if let BlockKind::Board(bd) = &b.kind {
+            for (e, ids) in bd.commented() { ids.into_iter().for_each(|id| out.push(Span { id, block: b.id, range: None, cell: None, element: Some(e.id.clone()) })) }
         }
         let mut open: Vec<(String, Range<usize>)> = vec![];
         for (r, m) in b.text.spans() {
             // Close what this run doesn't continue, extend what it does.
             for (id, range) in std::mem::take(&mut open) {
-                if m.comments.contains(&id) { open.push((id, range.start..r.end)) } else { out.push(Span { id, block: b.id, range: Some(range), cell: None }) }
+                if m.comments.contains(&id) { open.push((id, range.start..r.end)) } else { out.push(Span { id, block: b.id, range: Some(range), cell: None, element: None }) }
             }
             for id in &m.comments {
                 if !open.iter().any(|(o, _)| o == id) { open.push((id.clone(), r.clone())) }
             }
         }
-        out.extend(open.into_iter().map(|(id, range)| Span { id, block: b.id, range: Some(range), cell: None }));
+        out.extend(open.into_iter().map(|(id, range)| Span { id, block: b.id, range: Some(range), cell: None, element: None }));
     });
     out
 }
@@ -184,6 +189,7 @@ pub fn anchored(doc: &Document) -> HashSet<String> {
         out.extend(b.comments.iter().cloned());
         for r in &b.text.runs { out.extend(r.marks.comments.iter().cloned()) }
         if let BlockKind::Table(t) = &b.kind { t.rows.iter().flatten().for_each(|c| out.extend(c.comments.iter().cloned())) }
+        if let BlockKind::Board(bd) = &b.kind { bd.commented().for_each(|(_, ids)| out.extend(ids)) }
     });
     out
 }
@@ -198,6 +204,7 @@ pub fn anchor_texts(doc: &Document) -> HashMap<String, String> {
         let part = match (&s.range, s.cell, &b.kind) {
             (Some(r), _, _) => b.text.slice(r.clone()).plain_text(),
             (None, Some((r, c)), BlockKind::Table(t)) => t.rows.get(r).and_then(|row| row.get(c)).map(cell_label).unwrap_or_default(),
+            (None, None, BlockKind::Board(bd)) if s.element.is_some() => element_label(bd, s.element.as_deref().unwrap_or_default()),
             _ => block_label(b),
         };
         let e = out.entry(s.id).or_default();
@@ -240,6 +247,22 @@ pub fn block_label(b: &Block) -> String {
     }
 }
 
+/// What an anchor on board element `id` reads as (`Board::comment_label`); 画板 when it is gone.
+pub fn element_label(bd: &crate::board_model::Board, id: &str) -> String {
+    bd.elements.iter().find(|e| e.id == id).map_or_else(|| "画板".into(), |e| bd.comment_label(e))
+}
+
+/// Board `bd` with the anchors `drop` says taken off its elements; None when it has none of them.
+pub fn strip_board(bd: &crate::board_model::Board, drop: &dyn Fn(&str) -> bool) -> Option<crate::board_model::Board> {
+    if !bd.commented().any(|(_, ids)| ids.iter().any(|id| drop(id))) { return None }
+    let mut out = bd.clone();
+    for e in &mut out.elements {
+        let ids = e.comment_ids();
+        if ids.iter().any(|id| drop(id)) { e.set_comment_ids(ids.into_iter().filter(|id| !drop(id)).collect()); }
+    }
+    Some(out)
+}
+
 fn file_name(src: &str) -> String { src.rsplit(['/', '\\']).next().unwrap_or(src).to_string() }
 
 /// Sets each anchored thread's `quote` to what its anchor covers now.
@@ -275,6 +298,7 @@ pub fn strip_blocks(blocks: &mut [Block], drop: &dyn Fn(&str) -> bool) {
 fn strip_block(b: &mut Block, drop: &dyn Fn(&str) -> bool) {
     b.comments.retain(|id| !drop(id));
     if let BlockKind::Table(t) = &mut b.kind { t.rows.iter_mut().flatten().for_each(|c| c.comments.retain(|id| !drop(id))) }
+    if let BlockKind::Board(bd) = &mut b.kind && let Some(n) = strip_board(bd, drop) { *bd = std::sync::Arc::new(n) }
     if b.text.runs.iter().any(|r| r.marks.comments.iter().any(|id| drop(id))) {
         let n = b.text.len();
         b.text.update_marks(0..n, |m| m.comments.retain(|id| !drop(id)));

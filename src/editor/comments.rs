@@ -474,7 +474,7 @@ impl Editor {
     }
 
     /// A thread or reply changed: saved as an edit is; 阅读模式 keeps it.
-    fn comments_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn comments_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(d) = &mut self.ro_doc { *d = self.core.doc.clone(); }
         self.cm.generation = None;
         self.changed_preserving_viewport(window, cx);
@@ -1468,7 +1468,7 @@ impl Editor {
     }
 
     /// Typed text as a reply's: its lines kept, each `@title` of a picked document a link to it.
-    fn rich(&self, s: &str) -> RichText {
+    pub(super) fn rich(&self, s: &str) -> RichText {
         let s = s.trim();
         let mut picked: Vec<&(String, String)> = self.cm.picked.iter().filter(|(t, _)| !t.is_empty()).collect();
         picked.sort_by_key(|(t, _)| std::cmp::Reverse(t.len()));

@@ -466,6 +466,16 @@ impl Session {
     /// Run `f` on the document through the editing core, as one edit.
     pub(crate) fn edit<T>(&mut self, i: usize, f: impl FnOnce(&mut Core) -> R<T>) -> R<T> {
         self.editable(i)?;
+        self.edit_any(i, f)
+    }
+
+    /// `edit` for 评论, which a 画板 file takes too (its threads beside it, the anchors on its elements).
+    pub(crate) fn edit_comments<T>(&mut self, i: usize, f: impl FnOnce(&mut Core) -> R<T>) -> R<T> {
+        if self.docs[i].kind != "board" { self.editable(i)?; }
+        self.edit_any(i, f)
+    }
+
+    fn edit_any<T>(&mut self, i: usize, f: impl FnOnce(&mut Core) -> R<T>) -> R<T> {
         let mut core = Core::new(std::mem::take(&mut self.docs[i].doc));
         let r = f(&mut core);
         let d = &mut self.docs[i];

@@ -360,6 +360,23 @@ fn duplicate_clones_arrow_element() {
     assert_eq!(copy, expected);
 }
 
+// quiet.md: comment anchors (`customData.quietComments`) stay on the original; other custom data goes along
+#[test]
+fn duplicate_leaves_comments_on_the_original() {
+    setup();
+    let mut e = rect("r", 0., 0., 10., 10.);
+    e.custom_data = Some(serde_json::json!({ "quietComments": ["c1"], "mine": 1 }));
+    let copy = duplicate_element(None, &mut FxHashMap::default(), &e, false);
+    assert_eq!(copy.custom_data, Some(serde_json::json!({ "mine": 1 })));
+    e.custom_data = Some(serde_json::json!({ "quietComments": ["c1"] }));
+    assert_eq!(duplicate_element(None, &mut FxHashMap::default(), &e, false).custom_data, None);
+    assert_eq!(e.custom_data, Some(serde_json::json!({ "quietComments": ["c1"] })));
+    let json = fdl_core::board::clipboard::serialize_as_clipboard_json(&[&e], None);
+    assert!(!json.contains("quietComments"), "{json}");
+    let item = fdl_core::board::library::LibraryItem::new(vec![e.clone()]);
+    assert_eq!(item.elements[0].custom_data, None);
+}
+
 #[test]
 fn duplicate_clones_text_element() {
     setup();

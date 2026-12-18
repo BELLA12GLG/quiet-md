@@ -1338,3 +1338,44 @@ fn comments_on_cells_code_and_containers() {
     let xml = std::fs::read_to_string(std::fs::read_dir(&*lib).unwrap().filter_map(Result::ok).map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "xml")).unwrap()).unwrap();
     assert!(xml.contains("<td comment-ids=") && xml.contains("<code>fn <span comment-ids=") && xml.contains("<blockquote comment-ids="), "{xml}");
 }
+
+/// comments-anywhere.md 5: a comment on board elements in a document, listed with them.
+#[test]
+fn comments_on_board_elements() {
+    let lib = library(&[]);
+    let doc = fdl_core::docxml::parse(&format!("<title>Sketch</title>{}", BOARD)).unwrap();
+    Store::open_at(lib.to_path_buf()).unwrap().create_from(&doc).unwrap();
+    let blocks = json(&lib, &["blocks", "Sketch"]);
+    let board = at(&blocks["blocks"][0]["ref"]);
+    let c = json(&lib, &["comment", &format!("Sketch{board}"), "这个框", "--element", "r1"]);
+    assert_eq!((c["added"]["anchor"].as_str(), c["added"]["quote"].as_str(), c["added"]["anchors"][0]["element"].as_str()), (Some("element"), Some("画板 <&>"), Some("r1")));
+    assert!(ok(&lib, &["comments", "Sketch"]).contains("画板元素 r1"));
+    assert!(!quiet(&lib, &["comment", &format!("Sketch{board}"), "x", "--element", "nope"]).status.success());
+    assert!(!quiet(&lib, &["comment", &format!("Sketch{board}"), "x", "--element", "r1", "--page"]).status.success());
+}
+
+/// A 画板 file's threads live beside it (.quiet/comments), the anchors on its elements: the file stays Excalidraw's.
+#[test]
+fn comments_on_a_board_file() {
+    let lib = library(&[]);
+    let inner = BOARD.split_once('>').unwrap().1.strip_suffix("</whiteboard>").unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(inner).unwrap();
+    v["type"] = "excalidraw".into(); v["version"] = 2.into(); v["source"] = "test".into();
+    std::fs::write(lib.join("流程.excalidraw"), serde_json::to_string(&v).unwrap()).unwrap();
+    let blocks = json(&lib, &["blocks", "流程"]);
+    let board = at(&blocks["blocks"][0]["ref"]);
+    let c = json(&lib, &["comment", &format!("流程{board}"), "这个框", "--element", "r1"]);
+    assert_eq!(c["added"]["anchor"], "element");
+    let file = std::fs::read_to_string(lib.join("流程.excalidraw")).unwrap();
+    assert!(file.contains("quietComments") && !file.contains("这个框"), "{file}");
+    let side = std::fs::read_dir(lib.join(".quiet/comments")).unwrap().flatten().flat_map(|d| std::fs::read_dir(d.path()).unwrap().flatten()).map(|f| std::fs::read_to_string(f.path()).unwrap()).collect::<String>();
+    assert!(side.contains("这个框"), "{side}");
+    let list = ok(&lib, &["comments", "流程"]);
+    assert!(list.contains("画板元素 r1") && list.contains("这个框"), "{list}");
+}
+
+const BOARD: &str = r##"<whiteboard type="excalidraw" height="360">{"elements":[
+{"id":"r1","type":"rectangle","x":0,"y":0,"strokeColor":"#1e1e1e","backgroundColor":"#a5d8ff","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roundness":{"type":3},"roughness":0,"opacity":100,"width":160,"height":80,"angle":0,"seed":1,"version":2,"versionNonce":1,"index":"a0","isDeleted":false,"groupIds":[],"frameId":null,"boundElements":[{"id":"t1","type":"text"}],"updated":1,"created":null,"link":null,"locked":false},
+{"id":"t1","type":"text","x":40,"y":27.5,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roundness":null,"roughness":0,"opacity":100,"width":80,"height":25,"angle":0,"seed":2,"version":2,"versionNonce":2,"index":"a1","isDeleted":false,"groupIds":[],"frameId":null,"boundElements":[],"updated":1,"created":null,"link":null,"locked":false,"fontSize":20,"fontFamily":5,"baseFontSize":null,"text":"画板 &lt;&amp;&gt;","textAlign":"center","verticalAlign":"middle","containerId":"r1","originalText":"画板 &lt;&amp;&gt;","autoResize":true,"lineHeight":1.25,"labelPosition":null},
+{"id":"a1","type":"arrow","x":170,"y":40,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"dashed","roundness":null,"roughness":0,"opacity":100,"width":100,"height":0,"angle":0,"seed":3,"version":2,"versionNonce":3,"index":"a2","isDeleted":false,"groupIds":[],"frameId":null,"boundElements":[],"updated":1,"created":null,"link":null,"locked":false,"points":[[0,0],[100,0]],"startBinding":null,"endBinding":null,"startArrowhead":null,"endArrowhead":"arrow","elbowed":false}
+],"files":{}}</whiteboard>"##;

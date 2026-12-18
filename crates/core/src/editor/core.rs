@@ -459,18 +459,21 @@ pub struct RemovedComment {
 }
 
 /// What one anchor of a comment is on: a stretch of a block's text (`range`), the whole block, or
-/// (`cell`) one cell of the table `block` (comments-anywhere.md).
+/// (`cell`) one cell of the table `block`, or (`element`) one element of the board `block`
+/// (comments-anywhere.md).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target {
     pub block: BlockId,
     pub range: Option<Range<usize>>,
     pub cell: Option<(usize, usize)>,
+    pub element: Option<String>,
 }
 
 impl Target {
-    pub fn text(block: BlockId, r: Range<usize>) -> Target { Target { block, range: Some(r), cell: None } }
-    pub fn block(block: BlockId) -> Target { Target { block, range: None, cell: None } }
-    pub fn cell(block: BlockId, r: usize, c: usize) -> Target { Target { block, range: None, cell: Some((r, c)) } }
+    pub fn text(block: BlockId, r: Range<usize>) -> Target { Target { block, range: Some(r), cell: None, element: None } }
+    pub fn block(block: BlockId) -> Target { Target { block, range: None, cell: None, element: None } }
+    pub fn cell(block: BlockId, r: usize, c: usize) -> Target { Target { block, range: None, cell: Some((r, c)), element: None } }
+    pub fn element(block: BlockId, id: &str) -> Target { Target { block, range: None, cell: None, element: Some(id.to_string()) } }
 }
 
 /// Where thread `id` is anchored in `doc`, as `mark_comment` takes it (with the words of each text anchor).
@@ -479,7 +482,7 @@ fn comment_anchors(doc: &Document, id: &str) -> Vec<(Target, String)> {
     doc.for_each_block(|b| { words.insert(b.id, b.text.text.clone()); });
     crate::comments::spans(doc).into_iter().filter(|s| s.id == id).map(|s| {
         let w = s.range.as_ref().and_then(|r| words.get(&s.block).and_then(|t| t.get(r.clone()))).unwrap_or_default().to_string();
-        (Target { block: s.block, range: s.range, cell: s.cell }, w)
+        (Target { block: s.block, range: s.range, cell: s.cell, element: s.element }, w)
     }).collect()
 }
 
@@ -487,6 +490,14 @@ fn mark_comment(doc: &mut Document, id: &str, anchors: &[(Target, String)]) {
     doc.for_each_block_mut(|b| {
         for (t, words) in anchors {
             if t.block != b.id { continue }
+            if let Some(el) = &t.element {
+                if let BlockKind::Board(bd) = &mut b.kind && let Some(e) = std::sync::Arc::make_mut(bd).elements.iter_mut().find(|e| e.id == *el) {
+                    let mut ids = e.comment_ids();
+                    crate::comments::add_id(&mut ids, id);
+                    e.set_comment_ids(ids);
+                }
+                continue;
+            }
             match (&t.range, t.cell) {
                 (_, Some((r, c))) => if let BlockKind::Table(tb) = &mut b.kind
                     && let Some(cell) = tb.rows.get_mut(r).and_then(|row| row.get_mut(c)).filter(|x| !x.is_covered()) {
@@ -3135,10 +3146,23 @@ impl Core {
     /// undoing another edit doesn't drop it.
     pub fn add_comment(&mut self, author: &str, text: RichText) -> Option<String> {
         let targets = self.comment_targets();
+        self.add_comment_on(targets, author, text)
+    }
+
+    /// A thread on elements `elements` of board `block` (a text bound in a container: the
+    /// container, as the board's toolbar asks); None when the board has none of them.
+    pub fn add_element_comment(&mut self, block: BlockId, elements: &[String], author: &str, text: RichText) -> Option<String> {
+        let Some(BlockKind::Board(bd)) = self.block(block).map(|b| &b.kind) else { return None };
+        let targets: Vec<Target> = elements.iter().filter(|id| bd.elements.iter().any(|e| e.id == **id)).map(|id| Target::element(block, id)).collect();
+        self.add_comment_on(targets, author, text)
+    }
+
+    fn add_comment_on(&mut self, targets: Vec<Target>, author: &str, text: RichText) -> Option<String> {
         if targets.is_empty() { return None }
         let quote: Vec<String> = targets.iter().filter_map(|t| {
             let b = self.block(t.block)?;
             Some(match (&t.range, t.cell, &b.kind) {
+                (_, _, BlockKind::Board(bd)) if t.element.is_some() => crate::comments::element_label(bd, t.element.as_deref().unwrap_or_default()),
                 (Some(r), _, _) => b.text.slice(r.clone()).plain_text(),
                 (None, Some((r, c)), BlockKind::Table(tb)) => crate::comments::cell_label(tb.rows.get(r)?.get(c)?),
                 _ => crate::comments::block_label(b),
@@ -4860,6 +4884,44 @@ mod tests {
         c.select_cells(super::super::table_ops::CellSel { table, anchor: (0, 0), head: (0, 1), kind: super::super::table_ops::CellSelKind::Rows });
         c.table_delete_selected();
         assert!(crate::comments::detached(&c.doc).contains(&cells));
+    }
+
+    const BOARD: &str = r##"<whiteboard type="excalidraw" height="360">{"elements":[
+{"id":"r1","type":"rectangle","x":0,"y":0,"strokeColor":"#1e1e1e","backgroundColor":"#a5d8ff","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roundness":{"type":3},"roughness":0,"opacity":100,"width":160,"height":80,"angle":0,"seed":1,"version":2,"versionNonce":1,"index":"a0","isDeleted":false,"groupIds":[],"frameId":null,"boundElements":[{"id":"t1","type":"text"}],"updated":1,"created":null,"link":null,"locked":false},
+{"id":"t1","type":"text","x":40,"y":27.5,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"solid","roundness":null,"roughness":0,"opacity":100,"width":80,"height":25,"angle":0,"seed":2,"version":2,"versionNonce":2,"index":"a1","isDeleted":false,"groupIds":[],"frameId":null,"boundElements":[],"updated":1,"created":null,"link":null,"locked":false,"fontSize":20,"fontFamily":5,"baseFontSize":null,"text":"画板 &lt;&amp;&gt;","textAlign":"center","verticalAlign":"middle","containerId":"r1","originalText":"画板 &lt;&amp;&gt;","autoResize":true,"lineHeight":1.25,"labelPosition":null},
+{"id":"a1","type":"arrow","x":170,"y":40,"strokeColor":"#1e1e1e","backgroundColor":"transparent","fillStyle":"solid","strokeWidth":2,"strokeStyle":"dashed","roundness":null,"roughness":0,"opacity":100,"width":100,"height":0,"angle":0,"seed":3,"version":2,"versionNonce":3,"index":"a2","isDeleted":false,"groupIds":[],"frameId":null,"boundElements":[],"updated":1,"created":null,"link":null,"locked":false,"points":[[0,0],[100,0]],"startBinding":null,"endBinding":null,"startArrowhead":null,"endArrowhead":"arrow","elbowed":false}
+],"files":{}}</whiteboard>"##;
+
+    /// comments-anywhere.md 5: a thread on board elements, anchored in their customData; read back
+    /// as written, quoting a container's bound text, 原文已删除 when the element goes, stripped with
+    /// the thread.
+    #[test]
+    fn comments_on_board_elements() {
+        let mut c = doc(&format!("<title>T</title>{}", BOARD));
+        let b = c.doc.blocks[0].id;
+        assert!(c.add_element_comment(b, &["nope".into()], "eve", RichText::plain("x")).is_none());
+        let id = c.add_element_comment(b, &["r1".into()], "eve", RichText::plain("这个框")).unwrap();
+        assert_eq!(c.doc.comments[0].quote, "画板 <&>");
+        let s = crate::comments::spans(&c.doc);
+        assert_eq!((s.len(), s[0].element.as_deref(), s[0].block), (1, Some("r1"), b));
+        assert!(crate::comments::anchored(&c.doc).contains(&id));
+        let x = xml(&c);
+        assert!(x.contains(&format!("\"customData\":{{\"quietComments\":[\"{id}\"]}}")), "{x}");
+        assert_eq!(crate::docxml::serialize(&crate::docxml::parse(&x).unwrap()), x);
+        // the arrow as well, then the rectangle gone: the arrow keeps the thread
+        let two = c.add_element_comment(b, &["a1".into()], "eve", RichText::plain("箭头")).unwrap();
+        assert_eq!(c.doc.comments[1].quote, "箭头");
+        let BlockKind::Board(bd) = &c.doc.blocks[0].kind else { panic!() };
+        let mut bd = (**bd).clone();
+        bd.elements.retain(|e| e.id != "r1");
+        assert!(c.set_board(b, bd, false));
+        assert!(crate::comments::detached(&c.doc).contains(&id) && !crate::comments::detached(&c.doc).contains(&two));
+        // undone, the rectangle comes back with its anchor
+        c.undo();
+        assert!(crate::comments::detached(&c.doc).is_empty());
+        crate::comments::strip(&mut c.doc, |t| t == two);
+        let BlockKind::Board(bd) = &c.doc.blocks[0].kind else { panic!() };
+        assert!(bd.elements.iter().all(|e| e.comment_ids() != vec![two.clone()]) && bd.commented().count() == 1);
     }
 
     #[test]

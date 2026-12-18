@@ -788,6 +788,7 @@ pub(crate) fn render(me: &BoardView, window: &mut Window, cx: &mut Context<Board
             let tip = if sel.first().is_some_and(|e| e.is_embeddable()) { tr("链接与嵌入", "Link & embed") } else { tr("链接", "Link") };
             v.push(act("board-act-link", design::icon("link", 16., fg), tip, Some(&shortcut("CtrlOrCmd+K")), BoardAction::Link, cx).selected(on).relative().children(crate::devtools::anchor_probe("board-act-link")));
         }
+        if me.can_comment() { v.push(act("board-act-comment", design::icon("comment", 16., fg), tr("评论", "Comment"), None, BoardAction::Comment, cx).relative().children(crate::devtools::anchor_probe("board-act-comment"))); }
         if s.crop_editor { v.push(act("board-act-crop", picture("crop", 16., fg), tr("裁剪图片", "Crop image"), None, BoardAction::ToggleCrop, cx)); }
         if s.line_editor { v.push(act("board-act-line", picture("line-editor", 16., fg), if editing_arrow { tr("编辑箭头", "Edit arrow") } else { tr("编辑线条", "Edit line") }, None, BoardAction::ToggleLinearEditor, cx)); }
         body = body.child(fieldset(tr("操作", "Actions")).child(options(v)));

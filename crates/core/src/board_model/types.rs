@@ -204,8 +204,55 @@ impl ElementType {
 /// loops (an ellipse's steps, a fill's lines) never end.
 pub const MAX_EXTENT: f64 = 1e7;
 
+/// The `customData` key holding the 评论 threads anchored on an element (Quiet's, not Excalidraw's,
+/// which keeps it as it is): `["c…", …]`, the threads living in the document's `<comments>` or a
+/// standalone board's `.quiet/comments` sidecar (comments-anywhere.md 5).
+pub const COMMENTS_KEY: &str = "quietComments";
+
+/// Takes the comment anchors off an element's `customData` (an object left empty goes): a copy,
+/// a duplicate, a pasted or library one starts without the original's threads.
+pub fn strip_comments(custom_data: &mut Option<Value>) {
+    let Some(Value::Object(o)) = custom_data else { return };
+    if o.remove(COMMENTS_KEY).is_some() && o.is_empty() { *custom_data = None; }
+}
+
 impl Element {
     pub fn ty(&self) -> ElementType { self.kind.element_type() }
+
+    /// The threads anchored on it (`COMMENTS_KEY`), sorted.
+    pub fn comment_ids(&self) -> Vec<String> {
+        let Some(Value::Array(a)) = self.custom_data.as_ref().and_then(|c| c.get(COMMENTS_KEY)) else { return vec![] };
+        let mut v: Vec<String> = a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    /// Sets the threads anchored on it (none: the key goes). False when they were these already.
+    /// Its version stays: a document's anchors are outside its undo history, and taking one off
+    /// leaves the element as it was; the open board bumps it for its store (`board::comments`).
+    pub fn set_comment_ids(&mut self, ids: Vec<String>) -> bool {
+        if self.comment_ids() == ids { return false }
+        if ids.is_empty() { strip_comments(&mut self.custom_data) } else {
+            if !matches!(self.custom_data, Some(Value::Object(_))) { self.custom_data = Some(Value::Object(Map::new())) }
+            if let Some(Value::Object(o)) = &mut self.custom_data { o.insert(COMMENTS_KEY.into(), Value::Array(ids.into_iter().map(Value::String).collect())); }
+        }
+        true
+    }
+
+    /// What a comment on it quotes: its words (a text's, or a container's bound text, `bound`), a
+    /// frame's name, else what it is.
+    pub fn comment_label(&self, bound: Option<&Element>) -> String {
+        let words = |e: &Element| e.text().map(|t| t.original_text.lines().next().unwrap_or("").trim().chars().take(80).collect::<String>()).filter(|s| !s.is_empty());
+        if let Some(w) = words(self).or_else(|| bound.and_then(words)) { return w }
+        if let Some(n) = self.frame_name().filter(|n| !n.trim().is_empty()) { return n.to_string() }
+        match self.ty() {
+            ElementType::Rectangle => "矩形", ElementType::Diamond => "菱形", ElementType::Ellipse => "椭圆", ElementType::Arrow => "箭头",
+            ElementType::Line => "线条", ElementType::FreeDraw => "画笔", ElementType::Image => "图片", ElementType::StickyNote => "便签",
+            ElementType::Frame | ElementType::MagicFrame => "框架", ElementType::Text => "文字", ElementType::Embeddable | ElementType::Iframe => "网页",
+            _ => "元素",
+        }.into()
+    }
 
     /// Position, size, angle, stroke width, points and font size all numbers
     /// within `MAX_EXTENT` (an element from a bad file or a bad reading is not).

@@ -294,8 +294,10 @@ fn down(me: &mut BoardView, ev: &MouseDownEvent, window: &mut Window, cx: &mut C
     me.pointer = ev.position;
     me.menu = None;
     me.help = false;
-    // a press closes the shape-switch popup (`handleCanvasPointerDown`)
+    // a press closes the shape-switch popup (`handleCanvasPointerDown`), and a comment's card (one
+    // being written with words in it stays)
     me.convert = None;
+    me.close_comment(cx);
     me.snap_lines.clear();
     // a click outside the text being edited submits it (the editor's own
     // clicks stop at its element)
