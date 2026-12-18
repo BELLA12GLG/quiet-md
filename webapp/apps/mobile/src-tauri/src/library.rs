@@ -229,7 +229,7 @@ impl State {
             "folder" => store.create_folder(title, parent).map_err(err)?,
             "board" => store.create_board_in(title, &Default::default(), parent).map_err(err)?,
             "table" => {
-                let base = fdl_core::table::model::Base::blank_named(fdl_core::time::now_ms() as i64, title, "名称");
+                let base = fdl_core::table_model::Base::blank_named(fdl_core::time::now_ms() as i64, title, "名称");
                 store.create_table_in(title, &base, parent).map_err(err)?
             }
             _ => store.create_from_in(&doc, parent).map_err(err)?,

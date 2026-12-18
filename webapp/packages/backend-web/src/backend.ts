@@ -7,7 +7,7 @@ import type { Backend, Backlink, Conflict, Copied, DocInfo, Entry, InfoRow, Loca
 import { Rpc } from "./rpc";
 import { stateText } from "./words";
 import { t } from "@quiet/ui/i18n";
-import type { EngineState, LibEvent, OpenedLib, PageToSync, SyncToPage, Unlock } from "./protocol";
+import type { EngineState, LibEvent, OpenedLib, PageToSync, SyncToPage } from "./protocol";
 import { OPFS_ROOT } from "./protocol";
 import { call, emailStart, emailVerify, testSignIn } from "./cloud";
 import type { CloudLibrary, Deleted, Export, Server, Session, SignIn, Usage, User } from "./cloud";
@@ -43,7 +43,6 @@ export interface WebState {
   states: Record<string, EngineState>;
   /** First downloads under way. */
   fetching: string[];
-  unlock: Unlock | null;
   recovering: boolean;
   recoverError: string | null;
   devices: Session[];
@@ -105,7 +104,7 @@ export class WebBackend implements Backend {
   private reqs = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>();
   private urls = new Map<string, string>();
   private leaving = false;
-  state: WebState = { started: false, user: undefined, usage: null, libraries: [], opened: [], listed: [], states: {}, fetching: [], unlock: null, recovering: false, recoverError: null, devices: [], signIns: [], deleted: [], export: null, server: null, device: null, online: typeof navigator === "undefined" ? true : navigator.onLine, stale: null, fatal: null, waiting: [], canAddFolder: canAddFolder(), space: null, spaceBusy: null, conflicts: [] };
+  state: WebState = { started: false, user: undefined, usage: null, libraries: [], opened: [], listed: [], states: {}, fetching: [], recovering: false, recoverError: null, devices: [], signIns: [], deleted: [], export: null, server: null, device: null, online: typeof navigator === "undefined" ? true : navigator.onLine, stale: null, fatal: null, waiting: [], canAddFolder: canAddFolder(), space: null, spaceBusy: null, conflicts: [] };
 
   constructor(private o: WebBackendOptions = {}) {
     this.started = this.start();
@@ -154,7 +153,6 @@ export class WebBackend implements Backend {
         break;
       }
       case "state": this.set({ states: { ...this.state.states, [m.id]: JSON.parse(m.state) } }); break;
-      case "e2ee": this.set({ unlock: JSON.parse(m.unlock) }); break;
       case "recovered": this.set({ recovering: false, recoverError: m.error }); break;
       case "fetching": this.set({ fetching: [...new Set([...this.state.fetching, ...m.ids])] }); break;
       case "fetched": this.set({ fetching: this.state.fetching.filter((x) => x !== m.id) }); break;
@@ -287,7 +285,9 @@ export class WebBackend implements Backend {
     const s = this.state;
     const signedIn = !!s.user;
     const states = s.opened.filter((o) => s.listed.includes(o.id) || s.fetching.includes(o.id)).map((o) => s.states[o.id]).filter(Boolean) as EngineState[];
-    const locked = signedIn && (s.unlock?.state === "asking" || s.unlock?.state === "needs_app") && s.libraries.some((l) => l.enc === "x1" && !s.opened.some((o) => o.id === l.id));
+    // a folder an old version encrypted, not opened here yet (cloud-e2ee-removal.md): it waits for another device's
+    // newer Quiet to make it plaintext, or for the recovery code
+    const locked = signedIn && s.libraries.some((l) => l.enc === "x1" && !s.opened.some((o) => o.id === l.id));
     const attention = states.find((x) => x.state === "attention");
     let status: SyncState["status"] = "idle";
     if (!s.online || states.some((x) => x.state === "offline")) status = "offline";
@@ -424,8 +424,7 @@ export class WebBackend implements Backend {
 
   // ---- end-to-end encryption
 
-  askAgain() { this.post({ t: "keys" }); }
-  recover(text: string, password = false) { this.set({ recovering: true, recoverError: null }); this.post({ t: "recover", text, password }); }
+  recover(text: string) { this.set({ recovering: true, recoverError: null }); this.post({ t: "recover", text }); }
 
   // ---- a server of one's own
 

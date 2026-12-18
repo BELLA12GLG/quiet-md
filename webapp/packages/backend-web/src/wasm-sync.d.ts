@@ -30,7 +30,6 @@ export class QuietSync {
      * those are read before any edit goes in (one may remove where another comes from).
      */
     apply(edits: Array<any>): string;
-    ask_step(): string;
     /**
      * `{user, usage, libraries, opened}` or `{error}`.
      */
@@ -59,11 +58,6 @@ export class QuietSync {
     forget_all(): void;
     history(lib: string, path: string): string;
     /**
-     * Where this browser stands on end-to-end encryption (`Worker::keys`): `{state: off | ready |
-     * asking, pairing, digits}` or `{error}`; asking, the script calls `ask_step` every few seconds.
-     */
-    keys(): string;
-    /**
      * The ids of the libraries the page lists as folders (`Worker::listed`).
      */
     listed(): string;
@@ -81,15 +75,15 @@ export class QuietSync {
      */
     open(library: string): string;
     /**
-     * Let in: the encrypted libraries that waited for it open (`Worker::open_waiting`), with the
+     * The keys open: the encrypted libraries that waited for them open (`Worker::open_waiting`), with the
      * account's list as `account` has it. `[opened]`.
      */
     open_waiting(libraries: string): string;
     opened(): string;
     /**
-     * 用恢复码找回: the recovery code, or the recovery password. As `keys`.
+     * 输入恢复码: `{}`, or `{error}`.
      */
-    recover(text: string, password: boolean): string;
+    recover(text: string): string;
     remove(id: string): string;
     /**
      * The page renamed library `id`'s folder to `to`, named `name` (`Worker::rename`; the
@@ -98,7 +92,6 @@ export class QuietSync {
      */
     rename(id: string, to: string, name: string): string;
     states(): string;
-    stop_asking(): void;
     /**
      * `{state, retry_in, signed_out, changed, more}`. A first download stops after about `budget` ms
      * (`more`: keep what came, then sync again); meanwhile `progress(state)` hears how it goes,
@@ -144,17 +137,12 @@ export class QuietSync {
      */
     readonly had_account: boolean;
     /**
-     * This browser holds device keys: false again once another device removed it (the
-     * engine let them go), and the script asks `keys` to ask to be let in again.
-     */
-    readonly has_keys: boolean;
-    /**
      * A server of the person's own is connected (cloud-self-host.md §1.3).
      */
     readonly own: boolean;
     /**
      * The protocol this engine speaks (`api::PROTOCOL`): the live feed's `?protocol=`, as a
-     * browser's WebSocket can't send the header; an encrypted library's feed needs 3.
+     * browser's WebSocket can't send the header; a library made plaintext from encrypted needs 4.
      */
     readonly protocol: number;
     /**
@@ -204,7 +192,6 @@ export interface InitOutput {
     readonly quietsync_ahead: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly quietsync_all: (a: number, b: number) => number;
     readonly quietsync_apply: (a: number, b: number, c: number) => void;
-    readonly quietsync_ask_step: (a: number, b: number) => void;
     readonly quietsync_base: (a: number, b: number) => void;
     readonly quietsync_boot: (a: number, b: number) => void;
     readonly quietsync_close: (a: number, b: number, c: number, d: number) => void;
@@ -218,9 +205,7 @@ export interface InitOutput {
     readonly quietsync_follow_names: (a: number, b: number, c: number, d: number) => void;
     readonly quietsync_forget_all: (a: number) => void;
     readonly quietsync_had_account: (a: number) => number;
-    readonly quietsync_has_keys: (a: number) => number;
     readonly quietsync_history: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
-    readonly quietsync_keys: (a: number, b: number) => void;
     readonly quietsync_listed: (a: number, b: number) => void;
     readonly quietsync_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly quietsync_open: (a: number, b: number, c: number, d: number) => void;
@@ -228,11 +213,10 @@ export interface InitOutput {
     readonly quietsync_opened: (a: number, b: number) => void;
     readonly quietsync_own: (a: number) => number;
     readonly quietsync_protocol: (a: number) => number;
-    readonly quietsync_recover: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly quietsync_recover: (a: number, b: number, c: number, d: number) => void;
     readonly quietsync_remove: (a: number, b: number, c: number, d: number) => void;
     readonly quietsync_rename: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly quietsync_states: (a: number, b: number) => void;
-    readonly quietsync_stop_asking: (a: number) => void;
     readonly quietsync_sync: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly quietsync_take: (a: number, b: number) => number;
     readonly quietsync_take_ahead: (a: number, b: number, c: number) => number;

@@ -5,4 +5,4 @@
 export { WebBackend } from "./backend";
 export type { WebBackendOptions, WebState } from "./backend";
 export type { User, Usage, CloudLibrary, Session, SignIn, Deleted, Export, Server } from "./cloud";
-export type { Unlock, EngineState, OpenedLib } from "./protocol";
+export type { EngineState, OpenedLib } from "./protocol";

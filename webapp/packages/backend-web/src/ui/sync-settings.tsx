@@ -2,7 +2,7 @@
 // signed out, what signing in gives and the ways to, a server of one's own, and the folders only in this
 // browser; signed in, a home — what needs the person, the account with its space, the folders (the
 // cloud's others and the recently removed folded under them), a row per page and 退出登录 — and its
-// pages: 登录方式 (with 注销账号), 登录的设备, 云端空间, 导出数据, 待确认的改动, 端到端加密.
+// pages: 登录方式 (with 注销账号), 登录的设备, 云端空间, 导出数据, 待确认的改动.
 import { useEffect, useState } from "react";
 import { Avatar, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Field, FieldError, Input, Item, Label, Notice, Progress, Separator, Spinner, StatusDot } from "@quiet/ui";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloudDownloadIcon, CloudIcon, CloudSlashIcon, EllipsisIcon, FolderIcon, FolderPlusIcon, GlobeIcon, LockIcon } from "@quiet/ui/icons";
@@ -20,8 +20,8 @@ import { stateText } from "../words";
 export { stateText };
 
 /** The page's own pages (page.rs `Sub`). */
-export type Sub = "signins" | "devices" | "space" | "export" | "conflicts" | "e2ee";
-const subTitle = (s: Sub) => ({ signins: t("登录方式", "Ways to sign in"), devices: t("登录的设备", "Where you’re signed in"), space: t("云端空间", "Cloud storage"), export: t("导出数据", "Export your data"), conflicts: t("待确认的改动", "Edits to review"), e2ee: t("端到端加密", "End-to-end encryption") })[s];
+export type Sub = "signins" | "devices" | "space" | "export" | "conflicts";
+const subTitle = (s: Sub) => ({ signins: t("登录方式", "Ways to sign in"), devices: t("登录的设备", "Where you’re signed in"), space: t("云端空间", "Cloud storage"), export: t("导出数据", "Export your data"), conflicts: t("待确认的改动", "Edits to review") })[s];
 
 /** A group of rows on one card, its caption over it (the desktop's `settings::group`). */
 export function Group({ title, children, testid }: { title?: React.ReactNode; children: React.ReactNode; testid?: string }) {
@@ -77,7 +77,6 @@ export function SyncSettings({ backend, onSignIn, onOpen, start }: { backend: We
         : at === "space" ? <SpacePage backend={backend} s={s} ask={ask} onOpen={onOpen} />
         : at === "export" ? <ExportPage backend={backend} s={s} />
         : at === "conflicts" ? <ConflictsPage backend={backend} s={s} onOpen={onOpen} />
-        : at === "e2ee" ? <E2eePage s={s} />
         : <Home backend={backend} s={s} roots={roots} go={setSub} ask={ask} />}
       {asking}
     </div>
@@ -192,12 +191,10 @@ function Home({ backend, s, roots, go, ask }: { backend: WebBackend; s: WebState
   const x = s.export;
   const exportNote = x?.status === "running" ? t("正在打包…", "Packing…") : x?.status === "ready" && (x.expires ?? 0) > Date.now() ? t("可以下载", "Ready to download") : "";
   const conflicts = s.conflicts.reduce((n, f) => n + f.pending.length, 0);
-  const e2ee = s.unlock && s.unlock.state !== "off";
   const links: [Sub, string, React.ReactNode?][] = [
     ...(s.server ? [] : [["signins", ways.join(t("、", ", "))] as [Sub, string]]),
     ["devices", s.devices.length ? t("{n} 台", "{n}", { n: s.devices.length }) : ""],
     ...(conflicts ? [["conflicts", t("{n} 处", "{n}", { n: conflicts }), <StatusDot key="d" />] as [Sub, string, React.ReactNode]] : []),
-    ...(e2ee ? [["e2ee", s.unlock?.state === "ready" ? t("已开启", "On") : t("等待允许", "Waiting to be allowed"), <LockIcon key="l" className="size-3.5 text-muted-foreground" />] as [Sub, string, React.ReactNode]] : []),
     ["export", exportNote],
   ];
   return (
@@ -292,7 +289,7 @@ function Folders({ backend, s, roots, ask, go }: { backend: WebBackend; s: WebSt
       const locked = l.enc === "x1" && !l.name;
       const nm = locked ? t("加密的文件夹", "Encrypted folder") : l.name;
       rows.push(<Item className="pl-10" data-testid="elsewhere-row" data-name={nm} title={<span className="flex items-center gap-2">{nm}{l.enc === "x1" && <LockIcon className="size-3 text-muted-foreground" />}</span>}
-        description={locked ? t("端到端加密 · 这个浏览器加入后才能打开", "End-to-end encrypted · opens once this browser has joined") : `${bytes(l.bytes)} · ${t("{n} 个文件", "{n|one:# file|other:# files}", { n: l.files })} · ${t("更新于 {}", "Changed {}", [ago(l.updated)])}`}
+        description={locked ? t("旧版本加密的文件夹 · 输入恢复码后才能打开", "Encrypted by an older version · opens with the recovery code") : `${bytes(l.bytes)} · ${t("{n} 个文件", "{n|one:# file|other:# files}", { n: l.files })} · ${t("更新于 {}", "Changed {}", [ago(l.updated)])}`}
         actions={<>
           <Button variant="outline" size="sm" data-testid="elsewhere-open" disabled={locked} onClick={() => backend.openCloudFolder(l.id)}><CloudDownloadIcon />{t("在这个浏览器中打开", "Open in this browser")}</Button>
           <More danger testid="elsewhere-more" items={[{ label: t("从云端删除…", "Remove from Cloud…"), run: () => ask({ title: t("从云端删除「{}」？", "Remove “{}” from the cloud?", [nm]), text: t("这个文件夹会从云端移除，30 天内可以在「最近删除」里找回；各设备上已有的文件不受影响。", "The folder leaves the cloud; you can restore it from Recently removed for 30 days. Files already on your devices are not affected."), button: t("从云端删除", "Remove from Cloud"), destructive: true, run: () => backend.removeLibrary(l.id) }) }]} />
@@ -379,24 +376,5 @@ function ExportPage({ backend, s }: { backend: WebBackend; s: WebState }) {
         {controls && <div className="flex flex-wrap gap-2">{controls}</div>}
       </div>
     </Group>
-  );
-}
-
-/** 端到端加密 in the browser: what it is, and which folders are (the browser holds no keys first, so the
- *  devices, the recovery code and the password are the apps' to manage: e2ee.rs `page`, its web status). */
-function E2eePage({ s }: { s: WebState }) {
-  const enc = s.libraries.filter((l) => l.enc === "x1");
-  return (
-    <>
-      <Group testid="sync-e2ee-about">
-        <div className="flex items-start gap-3 px-4 py-3.5 text-sm">
-          <LockIcon className="mt-0.5 size-4 shrink-0" />
-          <p className="text-muted-foreground">{t("文件在你的设备上加密后才上传。Quiet 的服务器只存加密后的内容，只有你允许过的设备能打开。", "Files are encrypted on your devices before they upload. Quiet’s servers keep only the encrypted copy; only devices you’ve allowed can open it.")}</p>
-        </div>
-        <Item data-testid="e2ee-state" title={t("这个浏览器", "This browser")} description={s.unlock?.state === "ready" ? t("已经允许，可以打开加密的文件夹。", "Allowed; it opens your encrypted folders.") : t("还没加入，加入后才能打开加密的文件夹。", "Hasn’t joined yet. Once it has, it can open your encrypted folders.")} />
-      </Group>
-      {enc.length > 0 && <Group title={t("加密的文件夹", "Encrypted folders")}>{enc.map((l) => <Item key={l.id} title={<span className="flex items-center gap-2"><LockIcon className="size-3.5 text-muted-foreground" />{l.name || t("加密的文件夹", "Encrypted folder")}</span>} description={`${bytes(l.bytes)} · ${t("{n} 个文件", "{n|one:# file|other:# files}", { n: l.files })}`} />)}</Group>}
-      <p className="px-1 text-xs text-muted-foreground">{t("能打开文件的设备、恢复码和恢复密码在 Quiet 应用的 设置 › 同步 › 端到端加密 里管理。", "The devices that can open your files, the recovery code and the recovery password are managed in the Quiet app, under Settings › Sync › End-to-end encryption.")}</p>
-    </>
   );
 }

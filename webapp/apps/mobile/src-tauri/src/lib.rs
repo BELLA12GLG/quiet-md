@@ -141,13 +141,7 @@ async fn email_verify(s: S<'_>, email: String, code: String) -> R<()> { let c = 
 #[tauri::command]
 async fn sign_out(s: S<'_>) -> R<()> { let c = s.cloud.clone(); blocking(move || c.sign_out()).await }
 #[tauri::command]
-fn e2ee_join(s: S<'_>) { s.cloud.join() }
-#[tauri::command]
-fn e2ee_confirm(s: S<'_>, yes: bool) { s.cloud.confirm_digits(yes) }
-#[tauri::command]
-fn e2ee_cancel(s: S<'_>) { s.cloud.cancel_join() }
-#[tauri::command]
-async fn e2ee_recover(s: S<'_>, text: String, password: bool) -> R<()> { let c = s.cloud.clone(); blocking(move || c.recover(&text, password)).await }
+async fn e2ee_recover(s: S<'_>, text: String) -> R<()> { let c = s.cloud.clone(); blocking(move || c.recover(&text)).await }
 #[tauri::command]
 async fn new_cloud_folder(s: S<'_>, name: String) -> R<String> { let c = s.cloud.clone(); blocking(move || c.new_folder(&name)).await }
 #[tauri::command]
@@ -239,7 +233,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             roots, list, open, save, close, create, rename, move_to, trash, pin, list_trash, restore, purge, versions, version, restore_version,
             search, asset_path, put_asset, sync_state, sync_now, sign_in, cancel_sign_in, email_start, email_verify, sign_out,
-            e2ee_join, e2ee_confirm, e2ee_cancel, e2ee_recover, new_cloud_folder, account, revoke_device, focus, share, take_inbox, safe_area, info,
+            e2ee_recover, new_cloud_folder, account, revoke_device, focus, share, take_inbox, safe_area, info,
             add_folder, forget_folder, table,
         ])
         .build(tauri::generate_context!())

@@ -93,7 +93,7 @@ export function SignIn({ backend }: { backend: MobileBackend }) {
   );
 }
 
-/** Shown while this phone isn't let in to the account's encrypted folders yet; null otherwise. */
+/** Shown while folders an old version encrypted wait to open on this phone (cloud-e2ee-removal.md); null otherwise. */
 export function UnlockCard({ backend }: { backend: MobileBackend }) {
   useT();
   const s = useMobileState(backend);
@@ -102,8 +102,6 @@ export function UnlockCard({ backend }: { backend: MobileBackend }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   if (!s.user || s.keys !== "needs" || !s.locked.length) return null;
-  const j = s.join;
-  const digits = j?.state === "digits" ? j.digits : null;
   const recover = async () => {
     setBusy(true); setErr(null);
     try { await backend.recover(text.trim()); setCode(false); }
@@ -113,32 +111,18 @@ export function UnlockCard({ backend }: { backend: MobileBackend }) {
   return (
     <Card data-testid="e2ee">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><LockIcon />{digits ? t("核对数字", "Check the Digits") : t("加密的文件夹还打不开", "Encrypted Folders Are Locked")}</CardTitle>
-        <CardDescription>{digits
-          ? t("另一台设备上也显示这四位数时，点「一致」，再在那台设备上点「允许」。", "When the other device shows the same four digits, tap Match, then Allow there.")
-          : j?.state === "asking"
-            ? t("在一台已经登录的电脑或手机上打开 设置 › 同步，点「允许」。", "On a computer or phone that’s signed in, open Settings › Sync and choose Allow.")
-            : t("有 {n} 个端到端加密的文件夹。让一台已经能打开它们的设备允许这台设备，或者输入恢复码。", "{n|one:# folder is|other:# folders are} end-to-end encrypted. Let a device that can open them allow this one, or enter your recovery code.", { n: s.locked.length })}</CardDescription>
+        <CardTitle className="flex items-center gap-2"><LockIcon />{t("旧版本加密的文件夹", "Folders an Older Version Encrypted")}</CardTitle>
+        <CardDescription>{t("本机文件都完好。这个文件夹是旧版本加密的，这台设备打不开。把其他设备上的 Quiet 更新到最新版并打开一次，它就会转成普通的云端文件夹，这里也能同步；也可以输入当时导出的恢复码。", "Your files on this device are safe. This folder was encrypted by an older version, and this device can’t open it. Update Quiet on your other devices and open it once: it becomes an ordinary cloud folder that syncs here too. You can also enter the recovery code you exported then.")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {digits && <>
-          <div data-testid="e2ee-digits" className="text-center text-4xl font-semibold tracking-[0.35em] tabular-nums">{digits}</div>
-          <div className="flex gap-2"><Button className="flex-1" onClick={() => void backend.confirmDigits(true)}>{t("一致", "Match")}</Button><Button className="flex-1" variant="outline" onClick={() => void backend.confirmDigits(false)}>{t("不一致", "Don’t Match")}</Button></div>
-        </>}
-        {j?.state === "failed" && <FieldError>{t("没有成功：{}", "That didn’t work: {}", [j.error])}</FieldError>}
-        {!digits && (code
+        {code
           ? <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void recover(); }}>
               <Field><Label htmlFor="qr-code">{t("恢复码", "Recovery Code")}</Label>
                 <Input id="qr-code" autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} placeholder="XXXX-XXXX-…" /></Field>
               {err && <FieldError>{err}</FieldError>}
-              <div className="flex gap-2"><Button type="submit" disabled={busy || text.trim().length < 8}>{busy && <Spinner />}{t("找回", "Recover")}</Button><Button type="button" variant="ghost" onClick={() => setCode(false)}>{t("取消", "Cancel")}</Button></div>
+              <div className="flex gap-2"><Button type="submit" disabled={busy || text.trim().length < 8}>{busy && <Spinner />}{t("输入恢复码", "Enter Recovery Code")}</Button><Button type="button" variant="ghost" onClick={() => setCode(false)}>{t("取消", "Cancel")}</Button></div>
             </form>
-          : <div className="flex flex-wrap gap-2">
-              {j?.state === "asking"
-                ? <Button variant="outline" onClick={() => void backend.cancelJoin()}><Spinner />{t("取消请求", "Cancel Request")}</Button>
-                : <Button onClick={() => void backend.join()}>{t("请求允许", "Ask to Be Allowed")}</Button>}
-              <Button variant="ghost" onClick={() => setCode(true)}>{t("输入恢复码…", "Enter Recovery Code…")}</Button>
-            </div>)}
+          : <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setCode(true)}>{t("输入恢复码…", "Enter Recovery Code…")}</Button></div>}
       </CardContent>
     </Card>
   );

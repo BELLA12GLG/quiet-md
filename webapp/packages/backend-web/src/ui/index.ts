@@ -5,5 +5,4 @@ export { SyncSettings, stateText, type Sub as SyncPage, type OpenPath } from "./
 export { ConflictsPage, outsideName } from "./sync-conflicts";
 export { UnlockCard, recoverErrorText } from "./e2ee";
 export { SyncBadge, OfflineNotice, syncText } from "./offline";
-export { QrCode } from "./qr";
 export { useWebState, useSyncState } from "./hooks";

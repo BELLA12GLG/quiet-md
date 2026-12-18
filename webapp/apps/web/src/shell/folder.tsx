@@ -161,7 +161,7 @@ function EmptyFolder({ path }: { path: Path }) {
   // An end-to-end encrypted folder this browser hasn't been let in to: nothing to show or make here yet.
   if (c.store.root(path)?.locked) return <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-24 text-center text-[14px] text-[var(--q-text-caption)]" data-testid="folder-locked">
     <Glyph name="lock" size={40} className="text-[var(--q-icon-muted)]" />
-    <span>{t("这个文件夹是端到端加密的，要先在另一台设备上允许这个浏览器", "This folder is end-to-end encrypted: let this browser in from another device first")}</span>
+    <span>{t("这个文件夹是旧版本加密的。把其他设备上的 Quiet 更新到最新版，或输入恢复码，就能继续同步。", "This folder was encrypted by an older version. Update Quiet on your other devices, or enter the recovery code, to keep syncing.")}</span>
     <div className="flex gap-2"><Button variant="outline" size="sm" onClick={() => c.store.open({ t: "settings", page: "sync" })}>{t("打开同步设置", "Open Sync Settings")}</Button></div>
   </div>;
   return <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-24 text-[14px] text-[var(--q-text-caption)]" data-testid="folder-empty">

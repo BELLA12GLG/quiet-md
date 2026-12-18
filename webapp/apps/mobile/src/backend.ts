@@ -16,7 +16,6 @@ export interface User { id: string; email: string; name: string; picture?: strin
 export type FolderState = { state: "off" } | { state: "synced"; at: number } | { state: "syncing"; phase: string; done: number; total: number; bytes: [number, number] | null }
   | { state: "offline" } | { state: "paused"; done: number; total: number } | { state: "attention"; reason: string; [k: string]: unknown };
 export interface CloudFolder { library: string; name: string; dir: string; state: FolderState; encrypted: boolean }
-export type Join = { state: "asking"; code?: string } | { state: "digits"; digits: string } | { state: "done" } | { state: "failed"; error: string };
 
 /** The native side's whole account and sync state (`quiet://sync`). */
 export interface MobileState {
@@ -27,7 +26,6 @@ export interface MobileState {
   folders: CloudFolder[];
   locked: [string, string][];
   keys: "off" | "ready" | "needs";
-  join: Join | null;
   signing_in: boolean;
   sign_in_error: string | null;
   server: string;
@@ -50,7 +48,7 @@ const opened = (r: Raw): Opened & { title?: string; markdown?: boolean; docKind?
 
 export class MobileBackend implements Backend {
   readonly host = "mobile" as const;
-  state: MobileState = { user: null, expired: false, status: "idle", message: null, folders: [], locked: [], keys: "off", join: null, signing_in: false, sign_in_error: null, server: "" };
+  state: MobileState = { user: null, expired: false, status: "idle", message: null, folders: [], locked: [], keys: "off", signing_in: false, sign_in_error: null, server: "" };
   private changes = new Set<(p: Path[]) => void>();
   private syncs = new Set<(s: SyncState) => void>();
   private states = new Set<(s: MobileState) => void>();
@@ -146,11 +144,8 @@ export class MobileBackend implements Backend {
   addFolder?: () => Promise<Path | null> = /Android/.test(navigator.userAgent) ? () => invoke<string | null>("add_folder") : undefined;
   forgetFolder?: (root: Path) => Promise<void> = /Android/.test(navigator.userAgent) ? (root) => invoke<void>("forget_folder", { root }) : undefined;
   async newRoot(name: string): Promise<Path> { await invoke<string>("new_cloud_folder", { name }); return `/Cloud/${name}`; }
-  // ---- end-to-end encryption
-  join() { return invoke<void>("e2ee_join"); }
-  confirmDigits(yes: boolean) { return invoke<void>("e2ee_confirm", { yes }); }
-  cancelJoin() { return invoke<void>("e2ee_cancel"); }
-  recover(text: string, password = false) { return invoke<void>("e2ee_recover", { text, password }); }
+  // ---- folders an old version encrypted: 输入恢复码 (cloud-e2ee-removal.md)
+  recover(text: string) { return invoke<void>("e2ee_recover", { text }); }
   // ---- the system
   share(o: { path?: Path; text?: string; title?: string }) { return invoke<void>("share", { path: o.path ?? null, text: o.text ?? null, title: o.title ?? null }); }
   info() { return invoke<{ platform: "ios" | "android" | string; docs: string; version: string }>("info"); }

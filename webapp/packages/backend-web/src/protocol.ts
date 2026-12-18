@@ -31,12 +31,6 @@ export type EngineState =
   | { state: "error"; message?: string; [k: string]: unknown }
   | { state: string; [k: string]: unknown };
 
-/** crates/web-sync `Unlock`, or why it couldn't be asked. */
-export type Unlock =
-  | { state: "off" } | { state: "needs_app" } | { state: "ready" }
-  | { state: "asking"; pairing: string; digits: string | null }
-  | { state: "error"; kind: string; message: string };
-
 /** sync worker → library worker. */
 export type ToLib =
   | { t: "files"; files: WireFile[] }
@@ -52,7 +46,6 @@ export type SyncToPage =
   | { t: "ready"; early: boolean; signed_out: boolean; user: string | null; usage: string | null; libraries: string | null; opened: string; listed: string; states: string; device: string; server: string | null; persistent: boolean }
   | { t: "status"; states: string; opened: string; listed: string; user?: string; usage?: string; libraries?: string; signed_out?: boolean }
   | { t: "state"; id: string; state: string }
-  | { t: "e2ee"; unlock: string }
   | { t: "recovered"; error: string | null }
   | { t: "res"; id: number; ok: boolean; value?: unknown; error?: string }
   | { t: "fetching"; ids: string[] } | { t: "fetched"; id: string }
@@ -63,8 +56,8 @@ export type SyncToPage =
 /** page → sync worker. */
 export type PageToSync =
   | { t: "hello"; library: string | null; lib: MessagePort; wasm?: string }
-  | { t: "now"; id?: string } | { t: "focus" } | { t: "account" } | { t: "keys" }
-  | { t: "recover"; text: string; password: boolean }
+  | { t: "now"; id?: string } | { t: "focus" } | { t: "account" }
+  | { t: "recover"; text: string }
   | { t: "open"; library: string; made?: string } | { t: "close"; id: string }
   | { t: "sign_out" } | { t: "export_unsynced" }
   | { t: "req"; id: number; op: "history" | "version" | "version_at" | "connect" | "remove"; args: unknown[] }

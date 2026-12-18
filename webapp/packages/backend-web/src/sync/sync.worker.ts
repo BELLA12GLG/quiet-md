@@ -186,15 +186,15 @@ async function handle(m: PageToSync) {
       return start(m.library, m.wasm);
     case "now": for (const id of ids(m.id)) await sync(id, false); return;
     case "online": return syncAll();
-    case "focus": await syncAll(); if (unlock?.state === "error") await checkKeys(); return refreshAccount();
+    case "focus": await syncAll(); return refreshAccount();
     case "account": return refreshAccount();
-    case "keys": clearTimeout(askTimer); return checkKeys();
+    // 输入恢复码 (cloud-e2ee-removal.md): a folder an old version encrypted opens with it, made plaintext as it does
     case "recover": {
       if (signedOut || !account) return toPage({ t: "recovered", error: "sign in" });
-      clearTimeout(askTimer);
-      const k = JSON.parse(w.recover(m.text, !!m.password));
+      const k = JSON.parse(w.recover(m.text));
       toPage({ t: "recovered", error: k.error ? k.error.message : null });
-      return k.error ? checkKeys() : onKeys(k);
+      if (!k.error) later(letIn);
+      return;
     }
     case "open": return openLibrary(m.library, m.made ? JSON.parse(m.made) : null);
     case "close": {
@@ -255,7 +255,6 @@ const ids = (id?: string) => (id ? [id] : [...libs.keys()]);
 async function syncAll() { for (const id of libs.keys()) await sync(id, false); }
 
 async function forget() {
-  clearTimeout(askTimer);
   for (const s of libs.values()) { stopLive(s); clearTimeout(s.timer); clearTimeout(s.retry); }
   libs.clear();
   queue.length = 0;
@@ -351,7 +350,6 @@ async function start(requested: string | null, wasm?: string) {
   if (signedOut) return expired();
   for (const o of fresh) fetching.add(o.id);
   for (const o of JSON.parse(w.opened()) as OpenedLib[]) { live(o.id, lib_(o.id)); enqueue(o.id); }
-  later(checkKeys);
   self.setInterval(() => later(syncAll), FULL);
 }
 
@@ -391,23 +389,7 @@ async function refreshAccount() {
 
 // ---- Let in to the account's encrypted folders (cloud-e2ee.md §6.3).
 
-const ASK = 2000, ASK_AGAIN = 15_000;
-let unlock: any = null, askTimer = 0;
-
-async function checkKeys() { if (!signedOut && account) onKeys(JSON.parse(w.keys())); }
-async function askStep() { if (!signedOut && account) onKeys(JSON.parse(w.ask_step())); }
-
-function onKeys(k: any) {
-  clearTimeout(askTimer);
-  const was = unlock?.state;
-  unlock = k.error ? { state: "error", kind: k.error.kind, message: k.error.message } : k;
-  toPage({ t: "e2ee", unlock: JSON.stringify(unlock) });
-  if (k.error) { if (k.error.kind === "auth") return later(expired); askTimer = self.setTimeout(() => later(checkKeys), ASK_AGAIN); return; }
-  if (k.state === "asking") askTimer = self.setTimeout(() => later(askStep), ASK);
-  if (k.state === "needs_app") askTimer = self.setTimeout(() => later(checkKeys), ASK_AGAIN);
-  if (k.state === "ready" && was && was !== "ready") later(letIn);
-}
-
+// A folder an old version encrypted, opened by the recovery code: it and any other that waited open now.
 async function letIn() {
   await refreshAccount();
   for (const o of JSON.parse(w.open_waiting(JSON.stringify(account?.libraries ?? []))) as OpenedLib[]) { fetching.add(o.id); toPage({ t: "fetching", ids: [o.id] }); live(o.id, lib_(o.id)); enqueue(o.id); }
@@ -441,7 +423,6 @@ async function sync(id: string, edit: boolean) {
   await flush();
   if (fetching.delete(id)) toPage({ t: "fetched", id });
   if (r.signed_out) return expired();
-  if (unlock?.state === "ready" && !w.has_keys) { unlock = null; later(checkKeys); }
   if (r.more) enqueue(id);
   if (r.retry_in != null) s.retry = self.setTimeout(() => later(() => sync(id, false)), Math.max(1000, r.retry_in));
   status();

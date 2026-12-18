@@ -222,7 +222,8 @@ function SyncName({ path, name }: { path: Path; name: string }) {
   return line ? <Tip label={line}>{span}</Tip> : span;
 }
 
-const cloudTip = (encrypted: boolean) => encrypted ? t("已同步到云端 · 端到端加密", "Synced to the cloud · End-to-end encrypted") : t("已同步到云端", "Synced to the cloud");
+// cloud/ui/sidebar.rs cloud_tip: one tip, Quiet no longer encrypts (cloud-e2ee-removal.md)
+const cloudTip = (_encrypted?: boolean) => t("已同步到云端", "Synced to the cloud");
 
 /** A synced top-level folder up to date, its heading hovered: a small cloud beside its "…" (cloud/ui/sidebar.rs `cloud`,
  *  as wide as the row's buttons). Not on touch, as there. */

@@ -23,7 +23,6 @@
     "test": "node --test test/*.test.mjs",
     "e2e": "node test/e2e.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "e2ee": "node test/e2ee.mjs",
     "offline": "node test/offline.mjs",
     "shots": "node test/shots.mjs"
   },
@@ -31,8 +30,7 @@
     "@quiet/backend": "*",
     "@quiet/core": "*",
     "@quiet/table": "*",
-    "@quiet/ui": "*",
-    "qrcode-generator": "^1.5.2"
+    "@quiet/ui": "*"
   },
   "peerDependencies": {
     "react": "^19.2.0",

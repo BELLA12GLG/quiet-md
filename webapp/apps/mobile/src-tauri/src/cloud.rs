@@ -12,15 +12,14 @@ use crate::http::{self, SharedHttp};
 use crate::library::Lib;
 use fdl_core::remote::Error;
 use fdl_core::remote::cloud::api::{self, Library, User};
-use fdl_core::remote::cloud::e2ee::account::{self as acc, DeviceKeys, PairUi};
-use fdl_core::remote::cloud::local::{self, Home, Keys, Link, Run};
+use fdl_core::remote::cloud::local::{self, Home, Link, Run};
 use fdl_core::remote::cloud::signin;
 use fdl_core::remote::cloud::status::{Phase, SyncState};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, mpsc};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
@@ -39,10 +38,8 @@ pub struct Status {
     pub folders: Vec<FolderInfo>,
     /// Encrypted folders this device has no keys for yet: `locked` roots.
     pub locked: Vec<(String, String)>,
-    /// End-to-end encryption: off, ready, or needs (a device to let this one in, or the recovery code).
+    /// Folders an old version encrypted: off (none), ready (opened here), or needs (a newer Quiet elsewhere, or the recovery code).
     pub keys: &'static str,
-    /// The join under way: `asking`, then `digits` (both screens show them), then done or failed.
-    pub join: Option<Value>,
     pub signing_in: bool,
     pub sign_in_error: Option<String>,
     pub server: String,
@@ -57,9 +54,6 @@ pub struct Cloud {
     pub st: Mutex<Status>,
     wake: (Mutex<bool>, Condvar),
     signing: Mutex<Option<Arc<AtomicBool>>>,
-    /// The person's answer to the join's four digits.
-    digits: Mutex<Option<mpsc::Sender<bool>>>,
-    join_cancel: Arc<AtomicBool>,
     edits: std::sync::atomic::AtomicU64,
 }
 
@@ -90,7 +84,7 @@ impl Cloud {
         let http = http::for_base(&home.base);
         let c = home.load();
         let st = Status { user: c.user.clone().filter(|_| home.token().is_some()), expired: c.expired, status: "idle", keys: "off", server: home.base.clone(), ..Default::default() };
-        Arc::new(Cloud { home, http, docs, lib, emit, st: Mutex::new(st), wake: (Mutex::new(false), Condvar::new()), signing: Mutex::new(None), digits: Mutex::new(None), join_cancel: Arc::new(AtomicBool::new(false)), edits: Default::default() })
+        Arc::new(Cloud { home, http, docs, lib, emit, st: Mutex::new(st), wake: (Mutex::new(false), Condvar::new()), signing: Mutex::new(None), edits: Default::default() })
     }
 
     pub fn status(&self) -> Status { self.st.lock().unwrap().clone() }
@@ -148,11 +142,12 @@ impl Cloud {
             Err(e) => { self.set(|s| { s.status = "error"; s.message = Some(e.to_string()) }); return Err(e) }
         };
         let encrypted = libs.iter().any(Library::encrypted);
-        let keys = if encrypted { self.home.ensure_keys(&api, &run.device).unwrap_or(Keys::NeedsDevice) } else { Keys::Off };
+        // a folder an old version encrypted (cloud-e2ee-removal.md): opened with this device's keys from then, or
+        // the recovery code typed here; else it waits, closed, for a newer Quiet elsewhere to make it plaintext
+        let ready = !encrypted || matches!(self.home.unlocked(&api), Ok(Some(_)));
         self.home.open_names(&api, &mut libs, &mut Default::default());
-        let ready = matches!(keys, Keys::Ready);
         let locked: Vec<(String, String)> = libs.iter().filter(|l| l.encrypted() && !ready).map(|l| (l.id.clone(), l.name.clone())).collect();
-        self.set(|s| { s.keys = match keys { Keys::Off => "off", Keys::Ready => "ready", Keys::NeedsDevice => "needs" }; s.locked = locked; s.expired = false });
+        self.set(|s| { s.keys = if !encrypted { "off" } else if ready { "ready" } else { "needs" }; s.locked = locked; s.expired = false });
         // every cloud folder here (a phone holds the account's folders); new ones joined
         let mut cfg = self.home.load();
         let gone: Vec<Link> = cfg.folders.iter().filter(|l| !libs.iter().any(|x| x.id == l.library)).cloned().collect();
@@ -328,53 +323,12 @@ impl Cloud {
         Ok(())
     }
 
-    // ------------------------------------------------------------ end-to-end encryption (cloud-e2ee.md §6)
-
-    /// Asks a device that has the keys to let this one in: it shows the request, both screens
-    /// show four digits, the person says whether they match (`confirm_digits`).
-    pub fn join(self: &Arc<Self>) {
-        self.join_cancel.store(false, Ordering::SeqCst);
-        self.set(|s| s.join = Some(json!({ "state": "asking" })));
-        let me = self.clone();
-        std::thread::spawn(move || {
-            struct Ui<'a>(&'a Cloud);
-            impl PairUi for Ui<'_> {
-                fn show(&self, code: &str) { self.0.set(|s| s.join = Some(json!({ "state": "asking", "code": code }))) }
-                fn confirm(&self, digits: &str) -> bool {
-                    let (tx, rx) = mpsc::channel();
-                    *self.0.digits.lock().unwrap() = Some(tx);
-                    self.0.set(|s| s.join = Some(json!({ "state": "digits", "digits": digits })));
-                    rx.recv().unwrap_or(false)
-                }
-                fn cancelled(&self) -> bool { self.0.join_cancel.load(Ordering::SeqCst) }
-            }
-            let r = (|| {
-                let run = me.run()?;
-                let api = run.api();
-                acc::request(&api, DeviceKeys::generate(&run.device.id), &run.device.name, &Ui(&me)).map_err(|e| Error::Locked(e.0))
-            })();
-            match r {
-                Ok(u) => { me.home.keep_unlocked(u); me.set(|s| { s.join = Some(json!({ "state": "done" })); s.keys = "ready" }); me.nudge(); }
-                Err(e) => me.set(|s| s.join = Some(json!({ "state": "failed", "error": e.to_string() }))),
-            }
-        });
-    }
-
-    pub fn confirm_digits(&self, yes: bool) { if let Some(tx) = self.digits.lock().unwrap().take() { let _ = tx.send(yes); } }
-    pub fn cancel_join(&self) { self.join_cancel.store(true, Ordering::SeqCst); self.confirm_digits(false); self.set(|s| s.join = None); }
-
-    /// The keys back with the recovery code (or the recovery password).
-    pub fn recover(self: &Arc<Self>, text: &str, password: bool) -> Result<(), String> {
+    /// 输入恢复码 (cloud-e2ee-removal.md): the account's keys opened for this run, nothing written; the folders an old
+    /// version encrypted open, and are made plaintext as they sync.
+    pub fn recover(self: &Arc<Self>, text: &str) -> Result<(), String> {
         let run = self.run().map_err(said)?;
-        let api = run.api();
-        if password {
-            self.home.recover_with_password(&api, &run.device, text).map_err(|e| e.to_string())?;
-        } else {
-            let rk = fdl_core::remote::cloud::e2ee::recovery::RecoveryKey::parse(text).map_err(|e| e.0)?;
-            let u = acc::recover(&api, &rk, DeviceKeys::generate(&run.device.id), &run.device.name).map_err(|e| e.0)?;
-            self.home.keep_unlocked(u);
-        }
-        self.set(|s| { s.keys = "ready"; s.join = Some(json!({ "state": "done" })) });
+        self.home.unlock_with_code(&run.api(), text).map_err(|e| e.to_string())?;
+        self.set(|s| s.keys = "ready");
         self.nudge();
         Ok(())
     }
@@ -383,7 +337,7 @@ impl Cloud {
     pub fn new_folder(&self, name: &str) -> Result<String, String> {
         let run = self.run().map_err(said)?;
         let api = run.api();
-        let l = local::create_library(&self.home, &api, &local::fresh_name(name, &api.libraries().unwrap_or_default())).map_err(said)?;
+        let l = local::create_library(&api, &local::fresh_name(name, &api.libraries().unwrap_or_default())).map_err(said)?;
         self.nudge();
         Ok(l.id)
     }
