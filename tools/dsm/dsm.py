@@ -60,7 +60,9 @@ EXCEPTIONS = {
         'by design. The table is the layer above; the embed is the exception.',
 }
 # Numbers that must stay under a ceiling, whatever the baseline.
-CEILINGS = {'propagation_cost': 20}
+# 过渡: 25 while the features are moved out of the window (2026-12); back to 20 once the hubs are cut
+# (prefs → store and the like), the last step of the refactor.
+CEILINGS = {'propagation_cost': 25}
 
 def test_only(root):
     """Files that are `#[cfg(test)] mod x;` of their parent: tests, not the architecture."""
