@@ -49,8 +49,10 @@ use std::process::Stdio;
 use std::time::Duration;
 use crate::curl::{CurlProxy, curl_proxy, curl_via};
 // Programs run on the desktop only.
+#[cfg(any(target_os = "macos", not(unix)))]
+use crate::platform::command;
 #[cfg_attr(any(target_os = "ios", target_os = "android", target_family = "wasm"), allow(unused_imports))]
-use {crate::platform::command, std::process::Command};
+use std::process::Command;
 
 const BASE: &str = "https://download.quiet.md/latest";
 /// Where every package lives (`v<version>/<name>`); a manifest naming any
