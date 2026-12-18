@@ -16,19 +16,20 @@ impl Workspace {
         self.close_history(cx);
         self.flush(cx);
         let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        self.history = Some(HistoryView {
+        let view = HistoryView {
             id: String::new(), versions: vec![], selected: None, marks: false, named_only: false, delta: HashMap::new(), error: None,
             list_scroll: ScrollHandle::new(), cloud: vec![], cloud_from: None, past: None, authors: HashMap::new(), expanded: HashSet::new(), blocked: None, pending: None,
             folder: Some(Folder { key: key.to_string(), root: root.clone(), name, read: false, changes: vec![], selected: None, busy: false }),
-        });
+        };
+        self.versions.update(cx, |v, _| v.view = Some(view));
         let task = crate::cloud::Cloud::folder_history(key, root, cx);
         let want = key.to_string();
         cx.spawn_in(window, async move |this, cx| {
             let past = match task.await { Ok(p) => Arc::new(p), Err(e) => { let _ = this.update(cx, |w, cx| w.folder_history_failed(&want, e.to_string(), cx)); return } };
             // which files each change touched: a tree compared per change, off the main thread
             let read = cx.background_executor().spawn({ let past = past.clone(); async move { past.log(&mine, LIMIT, None, None, false) } }).await;
-            let _ = this.update(cx, |w, cx| {
-                let Some(h) = w.history.as_mut().filter(|h| h.folder.as_ref().is_some_and(|f| f.key == want)) else { return };
+            let _ = this.update(cx, |w, cx| w.versions.update(cx, |v, cx| {
+                let Some(h) = v.view.as_mut().filter(|h| h.folder.as_ref().is_some_and(|f| f.key == want)) else { return };
                 let f = h.folder.as_mut().expect("folder");
                 match read {
                     Ok(list) => f.changes = list.into_iter().map(|(i, files)| {
@@ -41,30 +42,34 @@ impl Workspace {
                 f.read = true;
                 h.past = Some(past);
                 cx.notify();
-            });
+            }));
         }).detach();
         cx.notify();
     }
 
     fn folder_history_failed(&mut self, key: &str, e: String, cx: &mut Context<Self>) {
-        let Some(h) = self.history.as_mut().filter(|h| h.folder.as_ref().is_some_and(|f| f.key == key)) else { return };
-        if let Some(f) = h.folder.as_mut() { f.read = true }
-        h.error = Some(crate::localized_format!("读不到云端版本：{}", "Couldn’t read the cloud versions: {}", e));
-        cx.notify();
+        self.versions.update(cx, |v, cx| {
+            let Some(h) = v.view.as_mut().filter(|h| h.folder.as_ref().is_some_and(|f| f.key == key)) else { return };
+            if let Some(f) = h.folder.as_mut() { f.read = true }
+            h.error = Some(crate::localized_format!("读不到云端版本：{}", "Couldn’t read the cloud versions: {}", e));
+            cx.notify();
+        });
     }
 
     pub(crate) fn select_folder_change(&mut self, commit: &str, cx: &mut Context<Self>) {
-        let Some(h) = self.history.as_mut() else { return };
-        let Some(f) = h.folder.as_mut() else { return };
-        f.selected = if f.selected.as_deref() == Some(commit) { None } else { Some(commit.to_string()) };
-        h.error = None;
-        h.blocked = None;
-        cx.notify();
+        self.versions.update(cx, |v, cx| {
+            let Some(h) = v.view.as_mut() else { return };
+            let Some(f) = h.folder.as_mut() else { return };
+            f.selected = if f.selected.as_deref() == Some(commit) { None } else { Some(commit.to_string()) };
+            h.error = None;
+            h.blocked = None;
+            cx.notify();
+        });
     }
 
     /// A file of the change clicked: that page, with its 版本历史 open at the change.
     pub(crate) fn open_change_file(&mut self, rel: &str, commit: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(root) = self.history.as_ref().and_then(|h| h.folder.as_ref()).map(|f| f.root.clone()) else { return };
+        let Some(root) = self.versions.read(cx).view.as_ref().and_then(|h| h.folder.as_ref()).map(|f| f.root.clone()) else { return };
         let full = root.join(rel);
         let Some(id) = self.entries.iter().find(|e| self.store.file_path(&e.id).as_deref() == Some(full.as_path())).map(|e| e.id.clone()) else {
             return self.set_history_error(crate::l10n::tr("这个文件已经不在了", "This file isn’t here any more").to_string(), cx);
@@ -75,22 +80,22 @@ impl Workspace {
     }
 
     /// The change selected, by commit: its round (when an agent's), its place in the history.
-    fn folder_selected(&self) -> Option<(FolderChange, crate::history::Past, std::path::PathBuf)> {
-        let h = self.history.as_ref()?;
+    fn folder_selected(&self, cx: &App) -> Option<(FolderChange, crate::history::Past, std::path::PathBuf)> {
+        let h = self.versions.read(cx).view.as_ref()?;
         let f = h.folder.as_ref()?;
         let c = f.changes.iter().find(|c| Some(&c.commit) == f.selected.as_ref())?;
         Some((FolderChange { index: c.index, commit: c.commit.clone(), ms: c.ms, who: c.who.clone(), round: c.round.clone(), files: c.files.clone() }, h.past.clone()?, f.root.clone()))
     }
 
     fn folder_busy(&mut self, on: bool, cx: &mut Context<Self>) {
-        if let Some(f) = self.history.as_mut().and_then(|h| h.folder.as_mut()) { f.busy = on }
+        self.versions.update(cx, |v, _| if let Some(f) = v.view.as_mut().and_then(|h| h.folder.as_mut()) { f.busy = on });
         cx.notify();
     }
 
     /// 撤回这一轮 / 撤回这次改动 for the folder: what the change (or the agent's round) did to its files
     /// undone, later edits kept; nothing written where later edits touch the same blocks, until 仍然撤回.
     pub(crate) fn undo_folder_change(&mut self, round: bool, take: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((c, past, root)) = self.folder_selected() else { return };
+        let Some((c, past, root)) = self.folder_selected(cx) else { return };
         let undo = match (round, c.round.clone()) { (true, Some(b)) => ops::Undo::Batch(b), (true, None) => return, _ => ops::Undo::Change(c.index) };
         self.flush(cx);
         self.folder_busy(true, cx);
@@ -107,7 +112,7 @@ impl Workspace {
                 match r {
                     Err(e) => w.set_history_error(e.to_string(), cx),
                     Ok(r) if !r.left.is_empty() => {
-                        if let Some(h) = w.history.as_mut() { h.blocked = Some((round, c.commit.clone())) }
+                        w.versions.update(cx, |v, _| if let Some(h) = v.view.as_mut() { h.blocked = Some((round, c.commit.clone())) });
                         w.set_history_error(crate::l10n::tr("之后又改过同一段，没能自动撤回", "Edited again since; couldn’t undo it on its own").to_string(), cx)
                     }
                     Ok(r) if r.writes.is_empty() => w.show_toast_kind(ToastKind::Info, crate::l10n::tr("文件已经是撤回后的样子", "The files already read as they did before"), cx),
@@ -124,7 +129,7 @@ impl Workspace {
     /// 恢复到此版本, once asked (`Confirm::RestoreFolder`): the folder's files as they were after the
     /// change, files made since kept; written as an ordinary change, so it can be undone in turn.
     pub(crate) fn restore_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((c, past, root)) = self.folder_selected() else { return };
+        let Some((c, past, root)) = self.folder_selected(cx) else { return };
         self.flush(cx);
         self.folder_busy(true, cx);
         let task = cx.background_executor().spawn(async move {
@@ -147,7 +152,7 @@ impl Workspace {
 
     /// 导出为 Git 仓库: the folder's history as a Git repository in a folder picked (named after the folder there).
     pub(crate) fn export_folder_git(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((past, name)) = self.history.as_ref().and_then(|h| Some((h.past.clone()?, h.folder.as_ref()?.name.clone()))) else { return };
+        let Some((past, name)) = self.versions.read(cx).view.as_ref().and_then(|h| Some((h.past.clone()?, h.folder.as_ref()?.name.clone()))) else { return };
         let picked = crate::devtools::take_pick();
         let prompt = picked.is_none().then(|| cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some(crate::l10n::tr("导出到这里", "Export Here").into()), extensions: None }));
         cx.spawn_in(window, async move |this, cx| {

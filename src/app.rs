@@ -552,12 +552,10 @@ pub struct Workspace {
     pub email_login: Option<Layer<crate::cloud::ui::email::EmailLogin>>,
     /// 输入恢复码 for a folder still end-to-end encrypted, while its dialog is open (`cloud::ui::e2ee`).
     pub e2ee_recover: Option<Layer<crate::cloud::ui::e2ee::Form>>,
-    /// 版本历史 drawer, open for `HistoryView::id`.
-    pub history: Option<crate::history::HistoryView>,
-    /// A snapshot is on screen: the editor state to put back, and which one.
-    pub preview: Option<crate::history::Preview>,
-    /// 命名版本: the row's name being typed.
-    pub version_rename: Option<crate::history::VersionRename>,
+    /// The tab in front's 版本历史: its drawer, the version in the page's place (`app::versions`).
+    pub versions: Entity<crate::history::Versions>,
+    /// Which `versions` the window follows (`watch_versions`).
+    pub(crate) versions_watched: Option<(EntityId, Subscription)>,
     pub(crate) synced_note_generation: u64,
     pub list_scroll: ScrollHandle,
     /// Last-frame bounds of the row menu's 下载 submenu.
@@ -807,6 +805,7 @@ impl Workspace {
         let (create, create_subs) = Self::create_menu(store.clone(), folder_page.anchors(), window, cx);
         subs.extend(create_subs);
         subs.extend(tables_subs);
+        crate::app::versions::give_cloud_reads(cx);
         let mut ws = Workspace {
             tracking: None,
             quick_note: quick,
@@ -862,9 +861,8 @@ impl Workspace {
             assets_page: None,
             email_login: None,
             e2ee_recover: None,
-            history: None,
-            preview: None,
-            version_rename: None,
+            versions: cx.new(|_| crate::history::Versions::default()),
+            versions_watched: None,
             synced_note_generation: 0,
             list_scroll: ScrollHandle::new(),
             row_sub_bounds: Rc::new(Cell::new(None)),
@@ -1198,7 +1196,7 @@ impl Workspace {
         if self.opening.as_deref().is_some_and(|o| o != id) { self.opening = None; self.preloaded = None; cx.notify(); }
         // A snapshot is on screen: back to the live document before anything
         // else touches the editor.
-        if self.history.is_some() { self.close_history(cx); }
+        if self.history_open(cx) { self.close_history(cx); }
         // 阅读位置: remember where the document being left was, before the
         // editor is swapped out.
         self.remember_scroll(cx);
@@ -1327,7 +1325,7 @@ impl Workspace {
                 let this = cx.entity();
                 cx.defer(move |cx| {
                     this.update(cx, |w, cx| {
-                        if w.preview.is_some() { w.exit_preview(cx) } else { w.close_history(cx) }
+                        if w.previewing(cx) { w.exit_preview(cx) } else { w.close_history(cx) }
                     });
                 });
             }
@@ -1743,9 +1741,9 @@ impl Workspace {
     pub(crate) fn document_peers(&self, id: &str, window: &Window, cx: &mut Context<Self>) -> Vec<Entity<Editor>> {
         cx.windows().into_iter().filter(|w| w.window_id() != window.window_handle().window_id())
             .filter_map(|w| w.downcast::<Workspace>())
-            .filter_map(|w| w.update(cx, |ws, _, _| {
+            .filter_map(|w| w.update(cx, |ws, _, cx| {
                 // The same file listed through two nested top-level folders is one document (workspaces.md 2.6).
-                let front = ws.current.as_deref().is_some_and(|c| ws.preview.is_none() && ws.store.same_file(c, id)).then(|| ws.editor.clone()).flatten();
+                let front = ws.current.as_deref().is_some_and(|c| !ws.previewing(cx) && ws.store.same_file(c, id)).then(|| ws.editor.clone()).flatten();
                 Some(front.into_iter().chain(ws.parked_editors(id)).collect::<Vec<_>>())
             }).ok().flatten())
             .flatten()
@@ -1774,7 +1772,7 @@ impl Workspace {
 
     pub(crate) fn showing(id: &str, cx: &mut App) -> Vec<(Entity<Self>, Entity<Editor>)> {
         cx.windows().into_iter().filter_map(|h| h.downcast::<Workspace>()).filter_map(|h| h.update(cx, |ws, _, cx| {
-            let ed = ws.editor.clone().filter(|_| ws.preview.is_none() && ws.current.as_deref().is_some_and(|c| ws.store.same_file(c, id)))?;
+            let ed = ws.editor.clone().filter(|_| !ws.previewing(cx) && ws.current.as_deref().is_some_and(|c| ws.store.same_file(c, id)))?;
             Some((cx.entity(), ed))
         }).ok().flatten()).collect()
     }
@@ -1829,7 +1827,7 @@ impl Workspace {
     pub(crate) fn sync_document(&mut self, window: &Window, cx: &mut Context<Self>) {
         // The previewed snapshot is not the live document: never hand it to a
         // sibling window.
-        if self.preview.is_some() { return }
+        if self.previewing(cx) { return }
         let (Some(id), Some(editor)) = (self.current.clone(), self.editor.clone()) else { return };
         let peers = self.document_peers(&id, window, cx);
         if peers.is_empty() { return; }
@@ -1852,7 +1850,7 @@ impl Workspace {
     }
 
     pub(crate) fn schedule_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.preview.is_some() { return }
+        if self.previewing(cx) { return }
         self.status = SaveStatus::Saving;
         if !self.unsaved || self.dirty_since.is_none() {
             self.dirty_since = Some(Instant::now());
@@ -1920,7 +1918,7 @@ impl Workspace {
     /// Edits here go first, as a save: one that finds the file changed refuses
     /// to write over it (保存失败: 重试, 另存副本, 重新载入), a document and a 画板 alike.
     pub(crate) fn refresh_external(&mut self, on_stack: Option<gpui::WindowId>, cx: &mut Context<Self>) -> bool {
-        if self.preview.is_some() || self.store.file_task_busy() || self.tree_writes_pending() || matches!(self.confirm, Some(Confirm::SaveFailed)) { return false }
+        if self.previewing(cx) || self.store.file_task_busy() || self.tree_writes_pending() || matches!(self.confirm, Some(Confirm::SaveFailed)) { return false }
         let Some(id) = self.current.clone() else { return true };
         if !self.unsaved { self.follow_moved_links(cx); }
         if self.store.kind(&id) == crate::doc_kind::DocKind::Table { return true }
@@ -1945,7 +1943,7 @@ impl Workspace {
     /// (`Store::follow_moved_links`): every window showing it follows, so no
     /// save writes the old paths back. Each link as it was → as it is now.
     pub(crate) fn follow_moved_links(&mut self, cx: &mut Context<Self>) -> Option<HashMap<String, String>> {
-        let id = self.current.clone().filter(|_| self.preview.is_none())?;
+        let id = self.current.clone().filter(|_| !self.previewing(cx))?;
         let map = self.store.with(Some(&id), |s| Ok(s.follow_moved_links(&id))).ok().flatten()?;
         let relink = |w: &mut Self, cx: &mut Context<Self>| if let Some(ed) = &w.editor {
             ed.update(cx, |e, cx| if e.core.relink_files(&|l| map.get(l).cloned()) { cx.notify(); });
@@ -1964,8 +1962,9 @@ impl Workspace {
         let before = self.editor.as_ref().map(|e| e.read(cx).core.doc.clone());
         let core = fdl_core::editor::core::Core::new(doc);
         let install = |w: &mut Self, cx: &mut Context<Self>| {
-            if let Some(p) = &mut w.preview { p.core = core.clone(); }
-            else if let Some(ed) = &w.editor { ed.update(cx, |e, cx| e.receive_markdown(&core, cx)); }
+            let shown = w.versions.update(cx, |v, _| v.preview.as_mut().map(|p| p.core = core.clone()).is_some());
+            // a version on screen: the live text it goes back to is what changed
+            if !shown && let Some(ed) = &w.editor { ed.update(cx, |e, cx| e.receive_markdown(&core, cx)); }
             w.save_task = None;
             w.unsaved = false;
             w.dirty_since = None;
@@ -2013,7 +2012,7 @@ impl Workspace {
         crate::table::flush_all(cx);
         // 版本历史 preview: the editor holds an older snapshot, so writing it
         // would overwrite the live document with history.
-        if self.preview.is_some() { return true }
+        if self.previewing(cx) { return true }
         if !self.unsaved {
             return true;
         }
@@ -2051,7 +2050,7 @@ impl Workspace {
                 if meta.markdown || self.store.nests() {
                     for peer in Self::other_workspaces(cx) {
                         let w = peer.read(cx);
-                        if w.unsaved && w.current.as_ref().is_some_and(|c| self.store.same_file(c, &id)) && w.preview.is_none()
+                        if w.unsaved && w.current.as_ref().is_some_and(|c| self.store.same_file(c, &id)) && !w.previewing(cx)
                             && w.editor.as_ref().is_some_and(|e| e.read(cx).core.doc == ed.read(cx).core.doc) {
                             peer.update(cx, |w, cx| {
                                 w.unsaved = false;
@@ -3109,6 +3108,7 @@ impl Render for Workspace {
 impl Workspace {
     fn render_whole(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         crate::devtools::frame_begin();
+        self.watch_versions(cx);
         // iOS, signed out: the sign-in page is the whole window (`cloud::ui::mobile`).
         if let Some(gate) = crate::cloud::ui::mobile::sign_in_gate(cx) && (gate || !crate::cloud::Cloud::ready(cx)) {
             return div().size_full().bg(crate::design::color::background()).child(crate::cloud::ui::mobile::sign_in_page(gate, crate::settings::about_icon(), self.email_login.as_ref().map(|l| l.view.clone().into()), crate::cloud::ui::act::on(), window, cx)).into_any_element();
@@ -3451,13 +3451,13 @@ impl Workspace {
                     return;
                 }
                 // Esc in the sidebar or the header (nothing there took it): back to the document
-                if ev.keystroke.key == "escape" && !w.doc_menu && !w.mode_menu && w.doc_info.is_none() && w.history.is_none() && w.escape_to_page(window, cx) {
+                if ev.keystroke.key == "escape" && !w.doc_menu && !w.mode_menu && w.doc_info.is_none() && !w.history_open(cx) && w.escape_to_page(window, cx) {
                     cx.stop_propagation();
                     return;
                 }
-                if ev.keystroke.key == "escape" && (w.doc_info.is_some() || w.history.is_some() || w.doc_menu || w.mode_menu) {
+                if ev.keystroke.key == "escape" && (w.doc_info.is_some() || w.history_open(cx) || w.doc_menu || w.mode_menu) {
                     w.doc_info = None;
-                    if w.history.is_some() { w.close_history(cx); }
+                    if w.history_open(cx) { w.close_history(cx); }
                     w.mode_menu = false;
                     w.doc_menu = false;
                     w.doc_sub = None;
@@ -3492,10 +3492,10 @@ impl Workspace {
                 if w.store.file_task_busy() || (w.file_history.busy && !undo) { cx.stop_propagation(); return; }
                 // 版本历史: the editor keeps the caret, so Esc has to be taken
                 // before it reaches the read-only key handler.
-                if ev.keystroke.key == "escape" && w.preview.is_some() {
+                if ev.keystroke.key == "escape" && w.previewing(cx) {
                     w.exit_preview(cx); cx.stop_propagation(); return;
                 }
-                if ev.keystroke.key == "escape" && w.history.is_some() {
+                if ev.keystroke.key == "escape" && w.history_open(cx) {
                     w.close_history(cx); cx.stop_propagation(); return;
                 }
                 if ev.keystroke.key == "escape" && w.has_card_drag() {

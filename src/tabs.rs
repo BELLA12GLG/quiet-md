@@ -89,9 +89,7 @@ pub struct TabState {
     pub save_task: Option<Task<()>>,
     pub dirty_since: Option<web_time::Instant>,
     pub unsaved: bool,
-    pub history: Option<crate::history::HistoryView>,
-    pub preview: Option<crate::history::Preview>,
-    pub version_rename: Option<crate::history::VersionRename>,
+    pub versions: Entity<crate::history::Versions>,
     pub conflicts_for: Option<(String, usize)>,
     pub nav: crate::nav_history::NavHistory,
     pub folder_page: crate::folder_page::FolderPage,
@@ -106,7 +104,7 @@ impl TabState {
     pub fn new(pending: Option<String>, cx: &mut App) -> Self {
         TabState {
             current: None, editor: None, editor_sub: None, view: View::Default, folder_current: None, status: SaveStatus::Idle,
-            save_task: None, dirty_since: None, unsaved: false, history: None, preview: None, version_rename: None, conflicts_for: None,
+            save_task: None, dirty_since: None, unsaved: false, versions: cx.new(|_| crate::history::Versions::default()), conflicts_for: None,
             nav: Default::default(), folder_page: Default::default(), page_nav: crate::page_keys::PageNav::new(cx), settings_from: View::Default, pending,
         }
     }

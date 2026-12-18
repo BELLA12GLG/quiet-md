@@ -20,9 +20,7 @@ impl Workspace {
         s(&mut self.save_task, &mut t.save_task);
         s(&mut self.dirty_since, &mut t.dirty_since);
         s(&mut self.unsaved, &mut t.unsaved);
-        s(&mut self.history, &mut t.history);
-        s(&mut self.preview, &mut t.preview);
-        s(&mut self.version_rename, &mut t.version_rename);
+        s(&mut self.versions, &mut t.versions);
         s(&mut self.conflicts_for, &mut t.conflicts_for);
         s(&mut self.nav, &mut t.nav);
         s(&mut self.folder_page, &mut t.folder_page);
@@ -131,7 +129,7 @@ impl Workspace {
     /// `st` into the `Workspace`'s fields; what was there comes back, parked. A page still being
     /// read for the one leaving is opened when it comes back.
     fn install(&mut self, mut st: Box<TabState>, cx: &mut Context<Self>) -> Box<TabState> {
-        if self.history.is_some() { self.close_history(cx); }
+        if self.history_open(cx) { self.close_history(cx); }
         self.remember_scroll(cx);
         let reading = self.opening.take().or_else(|| self.downloading.take());
         self.preloaded = None;
