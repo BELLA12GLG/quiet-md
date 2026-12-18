@@ -2,6 +2,7 @@
 //! folders open) following the changes features make, through `shell::Ask::WhenSaved`, and the
 //! changes it makes itself: files brought in (`import`), pages made and moved (`tree`), written in the
 //! background one after another (`tree_writes`), and kept for 撤销 (`file_history`).
+mod copies;
 mod entries;
 mod create;
 mod file_history;
