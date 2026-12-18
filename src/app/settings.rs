@@ -1,8 +1,9 @@
 //! The window's side of `settings` (its `impl Workspace`): moved here from src/settings.rs,
 //! which keeps the feature's own types and logic.
 use crate::settings::{DOC_CUSTOM, DOC_SIZE_GEN, GAP_CUSTOM, LINE_CUSTOM, NARROW};
-use crate::settings::*;
-use crate::{app::{View, Workspace}, theme::{self, Theme}, themes, ui};
+use crate::l10n::{Lang, lang, tr, label, diagnostic};
+use crate::prefs::{typewriter, paragraph_focus, browsers, Preferences, load, prefs, save};
+use crate::{app::Workspace, shell::View, theme::{self, Theme}, themes, ui};
 use crate::design::{Button, ButtonSize, Field, FieldSize, MenuItem, MenuLabel, Popover, Segment, Segmented, menu};
 use crate::ui::{TitleBarExt, TipExt};
 use crate::design::Pointer;
@@ -318,7 +319,7 @@ impl Workspace {
         if self.view != View::Settings || !matches!(self.settings_page, Page::General | Page::Editing | Page::Sync) { return None }
         let rows = m.labels.iter().enumerate().map(|(i, label)| {
             let g = SharedString::from(format!("{}-opt-{i}", m.id));
-            let item = MenuItem::new(g).label(crate::settings::label(label)).selected(i == m.focused);
+            let item = MenuItem::new(g).label(crate::l10n::label(label)).selected(i == m.focused);
             match m.actions { Some(danger) => item.destructive(danger == Some(i)), None => item.checked(i == m.selected) }
                 .on_hover(cx.listener(move |w, hovered: &bool, _, cx| if *hovered && let Some(m) = &mut w.pref_menu && m.focused != i { m.focused = i; cx.notify(); }))
                 .on_click(cx.listener(move |w, _, _, cx| w.pick_pref(i, cx)))
@@ -970,7 +971,7 @@ impl Workspace {
             let labels: Vec<&'static str> = std::iter::once(tr("系统默认", "Default")).chain(browsers.iter().copied()).collect();
             vec![row(tr("打开链接", "Open links"), desc(tr("点击链接时用哪个浏览器打开；网页搜索也用它。", "Which browser a link opens in; “Web search” uses it too.")), {
                 self.select("browser", labels, sel, |w, i, cx| {
-                    let app = crate::settings::browser_at(i);
+                    let app = crate::prefs::browser_at(i);
                     w.set_pref(|p| p.browser = app.clone(), cx)
                 }, cx)
             }).into_any_element()]
@@ -1419,7 +1420,7 @@ impl Workspace {
             let at = root.clone();
             let sweep = cx.background_executor().spawn(async move { crate::store::Store::unused_assets_at(at, live, outside) }).await;
             let _ = this.update(cx, |w, cx| match sweep {
-                Ok(files) if files.is_empty() => w.show_toast_kind(ui::ToastKind::Info, crate::settings::text("资源都在使用中"), cx),
+                Ok(files) if files.is_empty() => w.show_toast_kind(ui::ToastKind::Info, crate::l10n::text("资源都在使用中"), cx),
                 Ok(files) => { w.confirm = Some(crate::app::Confirm::RemoveUnused(root, files)); cx.notify(); }
                 Err(e) => w.sweep_failed(&e, cx),
             });

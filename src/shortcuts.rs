@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn new_defaults_keep_custom_keys() {
         use super::{Shortcuts, yield_to_custom, default_key};
-        use crate::{app::{ToggleSidebar, FocusSearch}, nav_history::{GoBack, GoForward}};
+        use crate::{shell::{ToggleSidebar, FocusSearch}, nav_history::{GoBack, GoForward}};
         let base = vec![KeyBinding::new("cmd-alt-b", ToggleSidebar, None), KeyBinding::new("cmd-\\", ToggleSidebar, None), KeyBinding::new("cmd-[", GoBack, None), KeyBinding::new("cmd-]", GoForward, None), KeyBinding::new("cmd-j", FocusSearch, None)];
         let custom = |pairs: &[(&str, &str)]| pairs.iter().map(|(a, k)| (a.to_string(), k.to_string())).collect::<std::collections::BTreeMap<_, _>>();
         // A sidebar key of the user's own, and 搜索文档 unset: both kept.

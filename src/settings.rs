@@ -9,16 +9,8 @@ use crate::input::TextField;
 use gpui::{prelude::FluentBuilder, *};
 use std::sync::{Arc, LazyLock};
 
-// The preferences and the interface language were here until 12-18 (`prefs`, `l10n`); their old paths
-// stay for branches in flight. Write the new ones.
-#[allow(unused_imports)]
-pub use crate::l10n::{Lang, lang, english, tr, localized, label, text, display_title, diagnostic};
-#[allow(unused_imports)]
-pub(crate) use crate::l10n::translate;
-#[allow(unused_imports)]
-pub use crate::prefs::{feishu, motion_high, smooth_caret, typewriter, title_mode, page_width, doc_info, doc_props, paragraph_focus, insert_tiles, browsers, browser_at, quick_new_markdown_in, Preferences, CUSTOM_COLORS, remember_color, ColorPreset, COLOR_PRESETS, last_colors, remember_last_colors, add_color_preset, remove_color_preset, migrate_later, migrate_ask_due, load, vim, vim_ime, spell_check, grammar_check, spell_lang, prefs};
-#[allow(unused_imports)]
-pub(crate) use crate::prefs::{set_base, show_lang, set_has_folders, save};
+use crate::l10n::{Lang, lang, tr};
+use crate::prefs::{Preferences, prefs};
 
 /// What a change of preferences does in the window, after `prefs::apply` set the switches: the
 /// names sorted again, the web's strings fetched, the phone's shortcuts, the document theme and fonts.

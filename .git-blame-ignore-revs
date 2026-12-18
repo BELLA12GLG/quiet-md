@@ -22,3 +22,6 @@ ee63219050f55d3c0a424ceed622afc0fb99aaae
 
 # refactor(app): the window's side of 12 more features moves to src/app/<feature>.rs (batch 4)
 bf28dd3e8df36ab209c4f9aa790bbe82aae42fea
+
+# refactor(app): the window's side of settings, the phone's pages and sync's pages moves to src/app/ (batch 5)
+7f3c4c56e22a523a249c50fee65a18d5158ce9fb
