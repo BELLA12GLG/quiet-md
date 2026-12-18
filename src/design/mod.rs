@@ -71,31 +71,7 @@ impl<T: gpui::Styled> Pointer for T {}
 use crate::theme::{dark, rgbaf};
 use gpui::{BoxShadow, Bounds, Corners, Hsla, Pixels, Window, point, px, rgb};
 
-/// The neutral ramp (Tailwind's neutral, which shadcn's Neutral theme is built from).
-pub mod neutral {
-    pub const N0: u32 = 0xffffff;
-    /// oklch(0.985 0 0)
-    pub const N50: u32 = 0xfafafa;
-    /// oklch(0.97 0 0)
-    pub const N100: u32 = 0xf5f5f5;
-    /// oklch(0.922 0 0)
-    pub const N200: u32 = 0xe5e5e5;
-    pub const N300: u32 = 0xd4d4d4;
-    /// oklch(0.708 0 0)
-    pub const N400: u32 = 0xa1a1a1;
-    /// oklch(0.556 0 0)
-    pub const N500: u32 = 0x737373;
-    /// oklch(0.439 0 0)
-    pub const N600: u32 = 0x525252;
-    /// oklch(0.371 0 0)
-    pub const N700: u32 = 0x404040;
-    /// oklch(0.269 0 0)
-    pub const N800: u32 = 0x262626;
-    /// oklch(0.205 0 0)
-    pub const N900: u32 = 0x171717;
-    /// oklch(0.145 0 0)
-    pub const N950: u32 = 0x0a0a0a;
-}
+pub use crate::theme::neutral;
 
 fn hex(v: u32) -> Hsla { rgb(v).into() }
 /// `light` in the light look, `dark` in the dark one.

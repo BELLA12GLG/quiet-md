@@ -1,5 +1,6 @@
 //! Small shared UI pieces: icons, tooltips, popover shells.
 
+use crate::fonts::{cjk_punct_font, is_cjk_punct};
 use crate::theme::{self, Theme, craft};
 use crate::time::civil;
 use gpui::{prelude::FluentBuilder, *};
@@ -39,7 +40,6 @@ pub fn row_line(touches_lit: bool) -> Hsla {
 
 
 
-
 /// A busy mark for a button: three short bars rising and falling in turn,
 /// for `t` seconds since it started. The caller asks for frames while it shows.
 pub fn spinner(t: f32, color: Hsla) -> Div {
@@ -53,10 +53,8 @@ pub fn spinner(t: f32, color: Hsla) -> Div {
 
 
 
-
 /// A list row's corners under the pointer (a folder's page, 回收站).
 pub const ROW_RADIUS: f32 = 6.;
-
 
 /// Tooltip bubble: shadcn's tooltip (`tip_bg`) with an arrow.
 pub struct Tooltip {
@@ -495,30 +493,6 @@ pub fn format_visit(secs: u64) -> String {
     }
 }
 
-/// Full-width CJK punctuation (、。〈〉《》「」『』【】〔〕（）：，… in U+3001–301B / U+FF01–FF65).
-pub fn is_cjk_punct(ch: char) -> bool {
-    matches!(ch, '\u{3001}'..='\u{3003}' | '\u{3008}'..='\u{3011}' | '\u{3014}'..='\u{301B}'
-        | '\u{FF01}'..='\u{FF0F}' | '\u{FF1A}'..='\u{FF20}' | '\u{FF3B}'..='\u{FF40}' | '\u{FF5B}'..='\u{FF65}')
-}
-
-/// Font for full-width punctuation, and curly quotes in Chinese text. When
-/// CoreText falls back from the system UI font it squeezes these (an opening
-/// paren after a CJK character loses ~5px). Browsers draw them full width
-/// with PingFang SC. Each system's own Chinese sans, which has bold: a
-/// missing family would draw every weight and style in one regular face
-/// (`cjk_punct_font`).
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-pub const CJK_PUNCT_FONT: &str = "PingFang SC";
-#[cfg(target_os = "windows")]
-pub const CJK_PUNCT_FONT: &str = "Microsoft YaHei";
-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
-pub const CJK_PUNCT_FONT: &str = "Noto Sans CJK SC";
-
-/// `CJK_PUNCT_FONT`, unless this system was found not to have it
-/// (`fonts::check_cjk_punct`): then that text keeps its own family, as
-/// before there was one.
-pub fn cjk_punct_font() -> Option<&'static str> { crate::fonts::cjk_punct_installed().then_some(CJK_PUNCT_FONT) }
-
 /// Single-line UI text that keeps full-width punctuation at full width,
 /// with an optional colored range (search hits). Inherits the parent text
 /// style; honours `text_ellipsis()` against the final width (StyledText
@@ -910,7 +884,6 @@ pub fn squircle_outline(radius: f32, width: f32, color: Hsla) -> impl IntoElemen
         if let Some(p) = squircle_path(b, radius, width / 2., PathBuilder::stroke(px(width))) { window.paint_path(p, color); }
     }).absolute().inset_0()
 }
-
 
 /// `path` as someone finds it on the phone: 「文件」 › Quiet › … for the app's own storage,
 /// 内部存储 › Documents › Quiet › … for the shared folder; None for a path elsewhere.

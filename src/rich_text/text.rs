@@ -807,7 +807,7 @@ pub fn run_colors(spec: &TextSpec, m: &Marks) -> (Hsla, Option<Hsla>) {
     (match bg { Some(b) => crate::theme::on_mark(ink, b), None => ink }, bg)
 }
 
-use crate::editor_ui::{cjk_punct_font, is_cjk_punct};
+use crate::fonts::{cjk_punct_font, is_cjk_punct};
 
 /// A family the platform has: a missing one resolves to GPUI's last-resort
 /// face in its regular style, so quotes in bold or italic text lost theirs (#419).
