@@ -202,3 +202,62 @@ impl Workspace {
         Some(deferred(layer).with_priority(5).into_any_element())
     }
 }
+
+impl Workspace {
+    /// Files dragged over a folder's page (the pointer, the folder
+    /// card under it, whether it is over the tray).
+    pub(crate) fn file_drag_move(&mut self, ev: &DragMoveEvent<ExternalPaths>, cx: &mut Context<Self>) {
+        // Every listener hears every move: off the page (over the sidebar) it steps back.
+        if !ev.bounds.contains(&ev.event.position) {
+            if self.folder_page.update(cx, |p, _| p.folders.file_leave()) { cx.notify(); }
+            return;
+        }
+        let paths = ev.drag(cx).paths().to_vec();
+        self.file_drag_at(ev.event.position, paths, cx);
+    }
+
+    /// `file_drag_move` from a position and the dragged paths (scripted runs too).
+    pub(crate) fn file_drag_at(&mut self, at: Point<Pixels>, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
+        if !matches!(self.view, crate::shell::View::Default | crate::shell::View::Folder) { return; }
+        let shown = self.level_entries(self.folder_current.as_deref(), cx);
+        self.folder_page.update(cx, |p, _| p.folders.file_at(at, paths, &shown));
+        cx.notify();
+    }
+
+    /// Let go over the list: import into the folder under the pointer, the
+    /// folder page shown, or the top of 我的文档; nothing to import, a shake.
+    pub(crate) fn file_dropped(&mut self, paths: &ExternalPaths, window: &mut Window, cx: &mut Context<Self>) {
+        self.file_drop_paths(paths.paths().to_vec(), window, cx);
+    }
+
+    pub(crate) fn file_drop_paths(&mut self, paths: Vec<std::path::PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        use fdl_core::vfs::PathExt as _;
+        if !matches!(self.view, crate::shell::View::Default | crate::shell::View::Folder) { return; }
+        // The first listing still running: Markdown files and folders open where they are, as from the Finder.
+        if self.store.loading() {
+            self.folder_page.update(cx, |p, _| p.folders.file_drop = None);
+            let open: Vec<_> = paths.into_iter().filter(|p| p.fs_is_dir() || crate::local_files::is_markdown_path(p)).collect();
+            if open.is_empty() { self.still_loading(cx); } else { self.open_paths(&open, crate::local_files::Landing::Tab, window, cx); }
+            return;
+        }
+        let page = if self.view == crate::shell::View::Folder { self.folder_current.clone() } else { None };
+        let Some(landed) = self.folder_page.update(cx, |p, _| p.folders.file_drop(paths, page)) else { return };
+        if let Some((target, paths)) = landed && !paths.is_empty() { self.import_paths(&paths, target, false, window, cx); }
+        cx.notify();
+    }
+
+    pub(crate) fn file_drop_over(&self, id: &str, cx: &App) -> bool { self.folder_page.read(cx).folders.file_over(id) }
+
+    /// The veil and the tray, over the page while files are dragged in.
+    pub(crate) fn render_file_drop(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !matches!(self.view, crate::shell::View::Default | crate::shell::View::Folder) { self.folder_page.update(cx, |p, _| p.folders.file_drop = None); return None; }
+        let dragging = cx.has_active_drag() || crate::devtools::file_drag();
+        let page = if self.view == crate::shell::View::Folder { self.folder_current.clone() } else { None };
+        let target = self.folder_page.read(cx).folders.file_target()?;
+        let place = target.or(page).and_then(|id| self.entries.iter().find(|e| e.id == id)).map(|e| crate::l10n::display_title(&e.title))
+            .unwrap_or_else(|| self.front_top_name());
+        let shown = self.folder_page.update(cx, |p, _| p.folders.file_layer(dragging, place.into(), window));
+        if shown.is_none() { cx.notify(); }
+        shown
+    }
+}
