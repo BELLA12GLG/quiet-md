@@ -148,8 +148,9 @@ def emptied():
     assert names(lib / "Project" / "Other") == [], names(lib / "Project" / "Other")
     # Opened again: still there.
     out = work / "emptied-again"
-    # relaunched, the top-level folder's heading comes back folded (Project stays unfolded under it): a click
-    # unfolds it and opens lib's page, in the list it was left in, whose Project row opens Project's
+    # run.py copies the library to a new place, and a top-level folder is keyed by its place on disk: here its
+    # heading comes back folded (Project stays unfolded under it; in place it would come back as left,
+    # top_fold_kept.py). A click unfolds it and opens lib's page, in the list it was left in, whose Project row opens Project's
     (work / "emptied-again.txt").write_text("resize 1300 850\nwait 300\nmove 700 500\nwait 1200\nrow lib\nwait 600\nhoverrow Other\nwait 300\n"
                                             "anchor list:Project\nwait 800\n" + SEE_OTHER)
     r = subprocess.run([sys.executable, str(here / "run.py"), str(work / "emptied-again.txt"), str(lib), str(out)], env=dict(os.environ, FDL_NOBLINK="1"), timeout=180)
