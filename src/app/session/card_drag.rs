@@ -62,29 +62,6 @@ impl Workspace {
         }
     }
 
-    /// Touch: a card's or a row's long press, which picks it up. The hitbox makes
-    /// a menu or the sidebar's drawer over the card take the press instead.
-    pub(crate) fn doc_card_hold(&self, id: &str, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let (id, ws) = (id.to_string(), cx.entity());
-        canvas(|b, window, _| window.insert_hitbox(b, HitboxBehavior::Normal), move |_, hitbox, window, _| {
-            window.on_mouse_event(move |ev: &LongPressEvent, phase, window, cx| {
-                if phase != DispatchPhase::Bubble || ev.phase != TouchPhase::Started || !hitbox.is_hovered(window) { return; }
-                if ws.update(cx, |w, cx| w.touch_card_press(&id, ev.position, cx)) { window.prevent_default(); cx.stop_propagation(); }
-            });
-        }).absolute().inset_0()
-    }
-
-    /// A card or list row in its layout place, moved aside by its spring while a drag reorders.
-    pub(crate) fn card_motion(&self, id: &str, child: AnyElement, cx: &App) -> AnyElement {
-        let lit = self.page_nav.lit.borrow().as_deref() == Some(id);
-        self.folder_page.read(cx).folders.motion(id, child, lit)
-    }
-
-    /// Before the drag starts the pointer is tracked by the folder page's body.
-    pub(crate) fn track_card_press(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
-        if self.folder_page.update(cx, |p, _| p.folders.track_press(ev)) { self.row_menu = None; cx.notify(); }
-    }
-
     pub(crate) fn card_drop_over(&self, id: &str, cx: &App) -> bool { self.folder_page.read(cx).folders.drop_over(id) }
 
     pub(crate) fn card_dragging(&self, id: &str, cx: &App) -> bool { self.folder_page.read(cx).folders.dragging(id) }
@@ -203,6 +180,18 @@ impl Workspace {
     }
 }
 
+/// Touch: a card's or a row's long press, which picks it up. The hitbox makes
+/// a menu or the sidebar's drawer over the card take the press instead.
+pub(crate) fn card_hold(ws: &Entity<Workspace>, id: &str) -> impl IntoElement + use<> {
+    let (id, ws) = (id.to_string(), ws.clone());
+    canvas(|b, window, _| window.insert_hitbox(b, HitboxBehavior::Normal), move |_, hitbox, window, _| {
+        window.on_mouse_event(move |ev: &LongPressEvent, phase, window, cx| {
+            if phase != DispatchPhase::Bubble || ev.phase != TouchPhase::Started || !hitbox.is_hovered(window) { return; }
+            if ws.update(cx, |w, cx| w.touch_card_press(&id, ev.position, cx)) { window.prevent_default(); cx.stop_propagation(); }
+        });
+    }).absolute().inset_0()
+}
+
 impl Workspace {
     /// Files dragged over a folder's page (the pointer, the folder
     /// card under it, whether it is over the tray).
@@ -245,8 +234,6 @@ impl Workspace {
         if let Some((target, paths)) = landed && !paths.is_empty() { self.import_paths(&paths, target, false, window, cx); }
         cx.notify();
     }
-
-    pub(crate) fn file_drop_over(&self, id: &str, cx: &App) -> bool { self.folder_page.read(cx).folders.file_over(id) }
 
     /// The veil and the tray, over the page while files are dragged in.
     pub(crate) fn render_file_drop(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {

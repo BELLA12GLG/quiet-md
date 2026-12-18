@@ -103,4 +103,22 @@ impl Workspace {
         let title = crate::localized_format!("「{}」的排序", "Sort “{}”", name);
         Some(crate::settings::phone_sheet("folder-sort-sheet", title.into(), false, crate::settings::sheet_rows("folder-sort-list", rows), |w, _, cx| { w.folder_page.update(cx, |p, _| p.sort_sheet = None); cx.notify(); }, window, cx))
     }
+
+    /// 显示设置 and the sort dropdown: the menu panel; the sort item is a
+    /// native menu row.
+    pub(crate) fn render_page_menus(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut out = vec![];
+        if !matches!(self.view, crate::shell::View::Default | crate::shell::View::Folder) {
+            return out;
+        }
+        let place = |pos: Point<Pixels>, corner: Anchor, menu: crate::design::Popover| {
+            deferred(anchored().anchor(corner).position(pos).snap_to_window_with_margin(crate::design::menu::margin()).child(menu.fit(crate::design::room(pos, corner)))).with_priority(2).into_any_element()
+        };
+        if self.folder_page.read(cx).view_menu && let Some(b) = self.folder_page.read(cx).anchor("page-view") {
+            let (pos, corner) = crate::design::hang(b, crate::design::Align::End, None);
+            out.push(place(pos, corner, self.view_menu(self.phone_pages(window, cx), cx)));
+            if let Some(folder) = self.folder_current.as_deref() { out.extend(self.folder_sort_sub(folder, self.folder_page.read(cx).sort_sub, view_sort_sub(), cx)); }
+        }
+        out
+    }
 }

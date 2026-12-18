@@ -1,7 +1,7 @@
 //! The window's side of a folder's page: its view and sort order (kept in `folder_page::FolderPage`,
 //! remembered in settings.json), the level a page lists, a card picked in 批量管理.
 use crate::app::Workspace;
-use crate::folder_page::{GRIDS, KEPT, Order, PageSort, SortSpec, held_generation, hold};
+use crate::folder_page::{fetch_card_grids, Order, PageSort, SortSpec, held_generation, hold};
 use crate::store::Entry;
 use gpui::*;
 use std::rc::Rc;
@@ -15,14 +15,6 @@ impl Workspace {
             self.show_toast_kind(crate::ui::ToastKind::Error, &crate::localized_format!("一次最多选择 {} 项", "Select up to {} items at a time", crate::sidebar::BATCH_LIMIT), cx);
         }
         cx.notify();
-    }
-
-    /// The row's / card's checkbox while 批量管理 is on.
-    pub(crate) fn card_check(&self, e: &Entry, cx: &App) -> Option<crate::design::Checkbox> {
-        use crate::sidebar::{BATCH_LIMIT, Check, checkbox};
-        let sel = self.batch.read(cx).ids.as_ref().filter(|_| self.in_batch_scope(&e.id, cx))?;
-        let on = sel.contains(&e.id);
-        Some(checkbox(if on { Check::On } else { Check::Off }, !on && sel.len() >= BATCH_LIMIT))
     }
 
     /// One level of the tree as a folder's page shows it.
@@ -140,14 +132,14 @@ impl Workspace {
         if self.folder_page.update(cx, |p, _| p.set_page_view(folder, v)) { self.save_page_view(cx); }
     }
 
-    /// The first `n` pictures of folder `id` by name and how many it holds, for its card.
-    pub(crate) fn folder_cover(&self, id: &str, n: usize, cx: &mut Context<Self>) -> (Vec<std::sync::Arc<std::path::Path>>, usize) {
-        let store = &self.store;
-        self.folder_page.update(cx, |p, cx| p.folder_cover(id, n, store, cx))
-    }
-
     /// Page `e`'s first page in miniature, as its card shows it (`FolderPage::thumb`).
     pub(crate) fn thumb(&self, e: &Entry, cx: &App) -> crate::folder_page::Thumb { self.folder_page.read(cx).thumb(e, &self.store, &self.entries) }
+
+    /// A document's first page in miniature (`FolderPage::thumb_page`). `pad`: its margin.
+    pub(crate) fn thumb_page(&self, e: &Entry, pad: f32, cx: &App) -> gpui::Div {
+        let thumb = self.thumb(e, cx);
+        crate::folder_page::thumb_page_with(e, &thumb, pad, 0., crate::folder_page::GRID_ROOM)
+    }
 
     /// Builds the previews a phone's cards asked for, one document a turn, each file read
     /// off the UI thread first: scrolling never waits for a card's document.
@@ -181,28 +173,5 @@ impl Workspace {
     /// a phone shows it (`phone_list`; 批量管理 there keeps the cards it had).
     pub(crate) fn shows_grid(&self, window: &Window, cx: &App) -> bool {
         if crate::theme::compact(f32::from(window.viewport_size().width)) { !self.phone_list(cx) || self.batch.read(cx).on() } else { self.folder_page.read(cx).grid }
-    }
-}
-
-/// Reads the grids `card_grid` was asked for this frame on the background executor (the file, its
-/// view run, cut to what a card shows), and draws the window again as each comes in; the main
-/// thread only lays the cut copy out.
-pub(crate) fn fetch_card_grids(cx: &mut Context<Workspace>) {
-    let asked = GRIDS.with(|g| { let mut g = g.borrow_mut(); let asked = std::mem::take(&mut g.asked); for (k, _, _, _) in &asked { g.reading.insert(k.clone()); } asked });
-    let (rows, width) = crate::table::still::Thumb::room();
-    for (key, r, time, root) in asked {
-        let read = cx.background_executor().spawn({ let r = r.clone(); async move { let _s = crate::devtools::span("card-grid-read"); fdl_core::table::block_still(&root, &r, rows, width) } });
-        cx.spawn(async move |this, cx| {
-            let still = read.await;
-            GRIDS.with(|g| {
-                let mut g = g.borrow_mut();
-                g.reading.remove(&key);
-                let thumb = still.map(|s| crate::table::still::Thumb::new(s, &r, key.3));
-                if g.done.len() >= KEPT && !g.done.contains_key(&key) && let Some(old) = g.done.iter().min_by_key(|(_, (_, _, used))| *used).map(|(k, _)| k.clone()) { g.done.remove(&old); }
-                g.done.insert(key, (time, thumb, web_time::Instant::now()));
-                g.arrived += 1;
-            });
-            let _ = this.update(cx, |_, cx| cx.notify());
-        }).detach();
     }
 }

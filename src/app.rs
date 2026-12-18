@@ -43,8 +43,6 @@ pub(crate) mod quick_note;
 pub(crate) mod local_folders;
 pub(crate) mod local_files;
 pub(crate) mod tabs;
-pub(crate) mod folder_page;
-pub(crate) mod folder_card;
 pub(crate) mod docmenu;
 pub(crate) mod versions;
 pub(crate) mod restore;

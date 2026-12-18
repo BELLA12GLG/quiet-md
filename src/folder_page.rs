@@ -11,6 +11,7 @@ mod text_preview;
 pub(crate) mod header;
 mod pictures;
 pub(crate) mod menus;
+pub(crate) mod cards;
 use crate::l10n::display_title;
 use crate::model::BlockKind;
 use crate::search::doc_icon;
@@ -116,6 +117,29 @@ pub(crate) struct CardGrids {
 }
 thread_local! { pub(crate) static GRIDS: std::cell::RefCell<CardGrids> = Default::default(); }
 pub(crate) const KEPT: usize = 128;
+
+/// Reads the grids `card_grid` was asked for this frame on the background executor (the file, its
+/// view run, cut to what a card shows), and draws `T` again as each comes in; the main thread only
+/// lays the cut copy out.
+pub(crate) fn fetch_card_grids<T: 'static>(cx: &mut Context<T>) {
+    let asked = GRIDS.with(|g| { let mut g = g.borrow_mut(); let asked = std::mem::take(&mut g.asked); for (k, _, _, _) in &asked { g.reading.insert(k.clone()); } asked });
+    let (rows, width) = crate::table::still::Thumb::room();
+    for (key, r, time, root) in asked {
+        let read = cx.background_executor().spawn({ let r = r.clone(); async move { let _s = crate::devtools::span("card-grid-read"); fdl_core::table::block_still(&root, &r, rows, width) } });
+        cx.spawn(async move |this, cx| {
+            let still = read.await;
+            GRIDS.with(|g| {
+                let mut g = g.borrow_mut();
+                g.reading.remove(&key);
+                let thumb = still.map(|s| crate::table::still::Thumb::new(s, &r, key.3));
+                if g.done.len() >= KEPT && !g.done.contains_key(&key) && let Some(old) = g.done.iter().min_by_key(|(_, (_, _, used))| *used).map(|(k, _)| k.clone()) { g.done.remove(&old); }
+                g.done.insert(key, (time, thumb, web_time::Instant::now()));
+                g.arrived += 1;
+            });
+            let _ = this.update(cx, |_, cx| cx.notify());
+        }).detach();
+    }
+}
 
 /// A card's grid of the 数据库 `r` (`inline`: a block in a page), or none while it is read
 /// (`fetch_card_grids`); a grid of an older file time stands in meanwhile.

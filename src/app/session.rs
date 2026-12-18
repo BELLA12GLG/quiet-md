@@ -11,6 +11,8 @@ mod folder_view;
 mod folder_menus;
 mod folder_header;
 mod card_drag;
+mod folder_cards;
+pub(crate) use card_drag::card_hold;
 mod import;
 #[cfg(not(target_family = "wasm"))]
 mod folder_history;
@@ -20,8 +22,7 @@ mod tree;
 mod tree_writes;
 pub(crate) use entries::share_with_all;
 pub(crate) use tree_writes::TreeWrites;
-pub(crate) use folder_view::fetch_card_grids;
-pub(crate) use folder_menus::{row_sort_sub, view_sort_sub};
+pub(crate) use folder_menus::row_sort_sub;
 
 use crate::app::Workspace;
 use crate::shell::{Changed, Then};

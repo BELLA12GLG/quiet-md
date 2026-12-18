@@ -178,7 +178,7 @@ impl Workspace {
         // the page header's "…" leads with 批量管理 over the page (the header has no button of its own), as a
         // top-level folder's "…" does
         let page = m.from.as_deref() == Some(crate::folder_page::header::TB_MORE);
-        let sub = crate::app::folder_page::row_sort_sub();
+        let sub = crate::app::session::row_sort_sub();
         let menu = crate::design::Popover::new("folder-row-menu").menu().fit(crate::design::room(pos, m.corner)).w(px(crate::design::menu_w::SM))
             .on_mouse_down_out(cx.listener(|w, ev: &MouseDownEvent, _, cx| { if crate::folder_page::in_sort_sub(ev.position) { return } w.row_menu = None; cx.notify(); }))
             .on_mouse_move(self.sort_sub_shut(sub.clone(), cx))
