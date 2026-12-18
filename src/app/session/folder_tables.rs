@@ -90,7 +90,7 @@ impl Workspace {
         }
         if !trash.is_empty() { self.delete_docs(&trash, window, cx); }
         self.entries.set(self.store.list());
-        self.sort();
+        self.sort(cx);
         state.update(cx, |s, _| s.folder_settled());
         cx.notify();
     }

@@ -151,6 +151,7 @@ mod tray;
 mod toast;
 mod autostart;
 mod sidebar_drag;
+mod sidebar_tree;
 mod sidebar_drop;
 mod folder_card;
 mod folders;

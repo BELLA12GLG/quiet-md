@@ -290,7 +290,7 @@ pub fn start(window: &mut Window, cx: &mut App) {
                         let w = ws.read(cx);
                         let title = |id: &str| w.entries.iter().find(|e| e.id == id).map_or_else(|| id.to_string(), |e| e.title.to_string());
                         let page = match w.view { crate::shell::View::Folder => w.folder_current.as_deref().map(title), _ => w.current.as_deref().map(title) };
-                        let mut open: Vec<String> = w.expanded.iter().map(|id| title(id)).collect();
+                        let mut open: Vec<String> = w.sidebar.read(cx).expanded.iter().map(|id| title(id)).collect();
                         open.sort();
                         let ed = w.editor.as_ref().map(|e| e.read(cx));
                         Some(format!("view {:?} page {:?} open {open:?} scroll {:?} caret {:?}", w.view, page.unwrap_or_default(), ed.and_then(|e| e.scroll_top()), ed.and_then(|e| e.caret_place())))

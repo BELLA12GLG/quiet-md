@@ -12,6 +12,10 @@ mod folder_menus;
 mod folder_header;
 mod card_drag;
 mod folder_nav;
+mod sidebar_rows;
+mod pin_rows;
+mod sidebar_drop;
+mod tree_keys;
 mod folder_cards;
 pub(crate) use card_drag::card_hold;
 mod import;
@@ -60,10 +64,10 @@ impl Workspace {
     /// library's warnings said, the files kept for 撤销.
     pub(crate) fn library_changed(&mut self, c: &Changed, window: &mut Window, cx: &mut Context<Self>) {
         if c.made { self.search_open = false; self.doc_info = None; }
-        if c.list { self.entries.set(self.store.list()); self.sort(); }
-        if let Some(p) = &c.expand { self.expanded.insert(p.clone()); }
+        if c.list { self.entries.set(self.store.list()); self.sort(cx); }
+        if let Some(p) = &c.expand { self.sidebar.update(cx, |s, _| s.expanded.insert(p.clone())); }
         if let Some(id) = &c.open {
-            self.reveal_in_tree(id);
+            self.reveal_in_tree(id, cx);
             self.open(id, window, cx);
             let folder = self.entries.iter().any(|e| &e.id == id && e.meta.folder.is_some() && e.note.is_none());
             if c.made && !folder && let Some(ed) = &self.editor { let f = ed.read(cx).focus.clone(); window.focus(&f, cx); }

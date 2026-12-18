@@ -411,7 +411,7 @@ impl Workspace {
             self.activate_tab(t, window, cx);
         }
         // with no sidebar kept (restore.rs): the way to the page in front unfolds, as `open_start` does
-        if reveal && let Some(id) = self.current.clone() { self.reveal_in_tree(&id); }
+        if reveal && let Some(id) = self.current.clone() { self.reveal_in_tree(&id, cx); }
         true
     }
 

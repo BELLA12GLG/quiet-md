@@ -130,13 +130,13 @@ impl Workspace {
     }
 
     fn folder_added(&mut self, key: &str, _window: &mut Window, cx: &mut Context<Self>) {
-        self.folded_tops.remove(key);
+        self.sidebar.update(cx, |s, _| s.folded_tops.remove(key));
         if self.store.set_active_top(key) { cx.defer(crate::app::settings::top_switched); }
         // Listed off the main thread, as a big library is at launch (`loading`): here at
         // once when quick, else every window takes it in when done (`Workspace::loaded`).
         if let Some(entries) = crate::app::loading::begin_added(&mut self.store, key, cx) {
             self.entries.set(entries);
-            self.sort();
+            self.sort(cx);
         }
         self.show_store_warnings_from(&self.store.take_warnings(), cx);
         cx.notify();
@@ -145,7 +145,7 @@ impl Workspace {
     /// A folder that is already open: shown there instead.
     fn add_failed(&mut self, e: AddError, cx: &mut Context<Self>) {
         match e {
-            AddError::Open(key) => { self.folded_tops.remove(&key); cx.notify(); }
+            AddError::Open(key) => { self.sidebar.update(cx, |s, _| s.folded_tops.remove(&key)); cx.notify(); }
             AddError::TooBroad => self.show_toast_kind(ToastKind::Error, tr("请分别添加文稿、桌面等文件夹", "Add Documents, Desktop and other folders one at a time"), cx),
             AddError::System => self.show_toast_kind(ToastKind::Error, tr("请添加存放笔记的文件夹", "Add the folder your notes are in"), cx),
             AddError::Other(e) => self.show_toast_with(crate::design::Toast::new(ToastKind::Error, tr("添加文件夹失败", "Adding the folder failed")).description(crate::l10n::diagnostic(&e)), cx),
@@ -185,7 +185,7 @@ impl Workspace {
         cx.defer(crate::app::settings::top_switched);
         self.entries.set(self.store.list());
         self.trash = self.store.list_trash();
-        self.sort();
+        self.sort(cx);
         cx.notify();
     }
 
@@ -215,7 +215,7 @@ impl Workspace {
         cx.defer(crate::app::settings::top_switched);
         self.entries.set(self.store.list());
         self.trash = self.store.list_trash();
-        self.sort();
+        self.sort(cx);
         cx.notify();
     }
 
@@ -223,7 +223,7 @@ impl Workspace {
     fn folders_relisted(&mut self, entries: crate::shared_store::Rows, cx: &mut Context<Self>) {
         self.entries.set(entries);
         self.trash = self.store.list_trash();
-        self.sort();
+        self.sort(cx);
         cx.notify();
     }
 
@@ -287,7 +287,7 @@ impl Workspace {
         if gone(self, &self.folder_current) { self.folder_current = None; if self.view == View::Folder { self.view = View::Default; } }
         self.entries.set(self.store.listed_rows());
         self.trash = self.store.list_trash();
-        self.sort();
+        self.sort(cx);
         cx.notify();
     }
 
@@ -306,7 +306,7 @@ impl Workspace {
             e.meta.folder = Some(name.clone());
             e.title = name;
         }
-        self.sort();
+        self.sort(cx);
         if !self.store.file_task_busy() && !self.store.loading() { self.relist(vec![key.to_string()], cx); }
         cx.notify();
     }
@@ -338,7 +338,7 @@ impl Workspace {
         let shown = crate::folder_tops::Menu {
             key: key.to_string(), id: m.id.clone(), name, path, missing, create: m.from.is_none(), page,
             // 全部折叠 (#760): anything open inside it
-            open_inside: self.entries.iter().any(|e| e.top == key && e.id != m.id && self.expanded.contains(&e.id)),
+            open_inside: self.entries.iter().any(|e| e.top == key && e.id != m.id && self.sidebar.read(cx).expanded.contains(&e.id)),
             history: crate::app::versions::folder_history_offered(key, cx),
             can_rename: self.store.can_rename_folder_top(key), keeps_name: self.store.folder_top_keeps_name(key),
             sort_row: (!page && !missing).then(|| self.folder_sort_row("rr-sort", crate::l10n::text("排序"), m.sub, sub.clone(), cx)),
@@ -384,7 +384,7 @@ impl Workspace {
                 close(self);
                 self.store.retry_folder(&k);
                 self.entries.set(self.store.list());
-                self.sort();
+                self.sort(cx);
                 cx.notify();
             }
             Act::NewDoc(doc) => { close(self); let md = self.quick_markdown(Some(&doc)); self.create_doc(md, Some(doc), window, cx); }
@@ -394,13 +394,13 @@ impl Workspace {
                 self.folder_page.update(cx, |p, _| p.view_menu = false);
                 let page = top.is_none();
                 self.batch.update(cx, |b, _| (b.ids, b.top) = (Some(vec![]), top));
-                if !page { self.expanded.insert(row); }
+                if !page { self.sidebar.update(cx, |s, _| s.expanded.insert(row)); }
                 cx.notify();
             }
             Act::CollapseAll { key, row } => {
                 close(self);
                 let inside: Vec<String> = self.entries.iter().filter(|e| e.top == key && e.id != row).map(|e| e.id.clone()).collect();
-                for id in inside { self.expanded.remove(&id); }
+                for id in inside { self.sidebar.update(cx, |s, _| s.expanded.remove(&id)); }
                 cx.notify();
             }
             Act::Open(id, crate::shell::OpenIn::Window) => { self.open_in(&id, crate::shell::OpenIn::Window, window, cx); }

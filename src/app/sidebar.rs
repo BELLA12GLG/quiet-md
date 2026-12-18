@@ -90,16 +90,16 @@ impl Workspace {
         use std::hash::{Hash, Hasher};
         let w = self.sidebar_w(window);
         let mut h = std::hash::DefaultHasher::new();
-        let mut open: Vec<&String> = self.expanded.iter().chain(self.folded_tops.iter()).collect();
+        let mut open: Vec<&String> = self.sidebar.read(cx).expanded.iter().chain(self.sidebar.read(cx).folded_tops.iter()).collect();
         open.sort();
-        (self.list_key(), open, &self.current, &self.folder_current, self.view == View::Doc, self.folded, self.sidebar_open, w.to_bits(), theme::dark(), theme::ui_font().to_bits()).hash(&mut h);
+        (self.list_key(), open, &self.current, &self.folder_current, self.view == View::Doc, self.sidebar.read(cx).folded, self.sidebar_open, w.to_bits(), theme::dark(), theme::ui_font().to_bits()).hash(&mut h);
         format!("{:?}", crate::cloud::Cloud::status(cx).account).hash(&mut h);
         let size = window.viewport_size();
         let mouse = window.mouse_position();
         let away = !self.sidebar_open || f32::from(mouse.x) > w + 16. || mouse.y < px(0.) || mouse.y > size.height;
         let rest = away && matches!(self.view, View::Doc | View::Folder | View::Default) && self.row_menu.is_none() && self.account_menu.is_none()
-            && self.create.read(cx).open.is_none() && self.rename.is_none() && !self.batch.read(cx).on() && self.folder_drag.active.is_none()
-            && self.folder_drag.pins.active.is_none() && !crate::loading::phase(cx).moving();
+            && self.create.read(cx).open.is_none() && self.rename.is_none() && !self.batch.read(cx).on() && self.sidebar.read(cx).drag.active.is_none()
+            && self.sidebar.read(cx).drag.pins.active.is_none() && !crate::loading::phase(cx).moving();
         crate::web_boot::note_snap(h.finish(), rest, if self.sidebar_open { w } else { 0. }, SNAP_FOOT);
     }
 
@@ -134,7 +134,7 @@ impl Workspace {
                 .on_mouse_move(cx.listener(|w, ev: &MouseMoveEvent, window, cx| w.track_sidebar_press(ev, window, cx)))
                 .on_mouse_up(MouseButton::Left, cx.listener(|w, _, window, cx| {
                     // A document tapped closes the drawer even when it is the one open.
-                    let doc = w.pressed_row().is_some_and(|id| w.entries.iter().any(|e| e.id == id && e.meta.folder.is_none()));
+                    let doc = w.pressed_row(cx).is_some_and(|id| w.entries.iter().any(|e| e.id == id && e.meta.folder.is_none()));
                     w.finish_sidebar_click(window, cx);
                     if doc { w.sidebar_open = false; cx.notify(); }
                 }))
@@ -181,7 +181,8 @@ impl Workspace {
     }
 
     pub(crate) fn render_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        self.tree_lit = self.tree_ring(window);
+        let lit = self.tree_ring(window, cx);
+        self.sidebar.update(cx, |s, _| s.lit = lit);
         self.more_bounds.borrow_mut().clear();
         self.settle_sidebar_drop(cx);
         crate::devtools::rows_begin(window);
@@ -205,16 +206,18 @@ impl Workspace {
         let pinned: Vec<Entry> = fdl_core::pins::sorted(self.entries.iter()).into_iter().cloned().collect();
         if !pinned.is_empty() {
             fixed = fixed.child(self.section(0, crate::l10n::text("置顶"), cx));
-            if !self.folded[0] {
+            if !self.sidebar.read(cx).folded[0] {
                 let ids: Vec<String> = pinned.iter().map(|e| e.id.clone()).collect();
-                let offsets = self.pin_offsets(&ids, window);
+                let (offsets, moving) = self.sidebar.update(cx, |s, _| s.drag.pins.offsets(&ids));
+                if moving { window.request_animation_frame(); }
                 let mut rows = div().flex().flex_col()
                     .on_mouse_move(cx.listener(|w, ev: &MouseMoveEvent, window, cx| {
-                        if w.folder_drag.pins.active.as_ref().is_some() { w.move_pin_drag(ev.position, ev.pressed_button == Some(MouseButton::Left), window, cx); }
+                        if w.sidebar.read(cx).drag.pins.active.as_ref().is_some() { w.move_pin_drag(ev.position, ev.pressed_button == Some(MouseButton::Left), window, cx); }
                     }))
                     .on_mouse_up(MouseButton::Left, cx.listener(|w, _, window, cx| w.finish_pin_click(window, cx)));
                 for (e, off) in pinned.iter().zip(offsets) {
-                    rows = rows.child(self.pin_row(&e.id, off, self.doc_row(e, "pinned", 0, false, cx)));
+                    let row = self.doc_row(e, "pinned", 0, false, cx).into_any_element();
+                    rows = rows.child(self.sidebar.read(cx).drag.pins.row(&e.id, off, row));
                 }
                 // Keep the shortcuts above the main list, with room for the main rows
                 // and the footer even when there are more pins than fit in the window.
@@ -292,7 +295,7 @@ impl Workspace {
             .child(header)
             .child(nav)
             .child(fixed)
-            .child(self.sidebar_drop_zone(div().id("doc-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.list_scroll).child(list).child(crate::design::scroll::bar("doc-list", &self.list_scroll, 0.)), cx))
+            .child(self.sidebar_drop_zone(div().id("doc-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.sidebar.read(cx).list_scroll).child(list).child(crate::design::scroll::bar("doc-list", &self.sidebar.read(cx).list_scroll, 0.)), cx))
             // A phone's drawer leaves the notes out: iOS tells what is new on the App Store.
             .when(!self.drawer(window), |d| d.children(crate::changelog::card(cx.listener(|_, _, _, cx| cx.notify()), cx.listener(|w, _, _, cx| w.open_settings(crate::settings::Page::Changelog, cx)))))
             .child(footer)
@@ -381,7 +384,7 @@ impl Workspace {
     fn section(&self, idx: usize, title: impl AsRef<str>, cx: &mut Context<Self>) -> Div {
         let title = crate::l10n::label(title);
         let group = SharedString::from(format!("section-{idx}"));
-        let folded = self.folded[idx];
+        let folded = self.sidebar.read(cx).folded[idx];
         let trigger = |id: &'static str, name: &'static str| Button::ghost(id).sized(ButtonSize::Xs).on_wash().icon(name);
         let row = div().h(px(if idx == 1 { LIBRARY_H } else { SECTION_H })).pl(px(4.)).pt(px(SECTION_TOP)).flex().items_center().group(group.clone());
         if let (1, Some(sel)) = (idx, self.batch.read(cx).ids.as_ref()) {
@@ -438,7 +441,7 @@ impl Workspace {
                         .child(icon(if folded { "chevron-right" } else { "chevron-down" }, 10., Theme::icon())),
                 )
                 .on_click(cx.listener(move |w, _, _, cx| {
-                    w.folded[idx] = !w.folded[idx];
+                    w.sidebar.update(cx, |s, _| s.folded[idx] = !s.folded[idx]);
                     cx.notify();
                 })),
         )
@@ -498,7 +501,7 @@ impl Workspace {
                     // A checked row pressed in 批量操作 is dragged with the other checked ones (手动排序);
                     // let go where it was, it is unchecked (`sidebar_click`).
                     if in_lib && !ev.modifiers.shift && w.batch.read(cx).has(&id) {
-                        w.folder_drag.batch_press = true;
+                        w.sidebar.update(cx, |s, _| s.drag.batch_press = true);
                         w.arm_folder_drag(&id, ev.position, cx);
                         return;
                     }
@@ -507,7 +510,8 @@ impl Workspace {
                         cx.notify();
                         return;
                     }
-                    w.folder_drag.tab_press = ev.modifiers.secondary(cx);
+                    let tab = ev.modifiers.secondary(cx);
+                    w.sidebar.update(cx, |s, _| s.drag.tab_press = tab);
                     if in_lib { w.arm_folder_drag(&id, ev.position, cx); }
                     // A 置顶 row opens when let go without moving, else it is dragged (`pin_drag`).
                     else if pinned { w.arm_pin_drag(&id, ev.position, cx); }
@@ -540,7 +544,7 @@ impl Workspace {
         let open = self.row_menu.as_ref().is_some_and(|m| m.id == e.id && m.from.as_ref() == Some(&from));
         let (kid, kslot, klookup, kfrom) = (id.clone(), slot.clone(), self.more_bounds.clone(), from.clone());
         // 我的文档 rows fade their buttons in with the hover wash.
-        let reveal = (key == "doc").then(|| self.folder_drag.reveal(&e.id));
+        let reveal = (key == "doc").then(|| self.sidebar.read(cx).drag.reveal(&e.id));
         Button::ghost(SharedString::from(format!("more-{slot}")))
             .sized(ButtonSize::Xs)
             .on_wash()
@@ -590,7 +594,7 @@ impl Workspace {
             .sized(ButtonSize::Xs)
             .on_wash()
             .relative()
-            .opacity(if open { 1. } else { self.folder_drag.reveal(&e.id) })
+            .opacity(if open { 1. } else { self.sidebar.read(cx).drag.reveal(&e.id) })
             .has_popup().selected(open)
             .icon("plus")
             .child({ let slot = slot.clone(); canvas(move |b, _, _| { record.borrow_mut().insert(slot.clone(), b); }, |_, _, _, _| {}).absolute().inset_0() })
@@ -605,7 +609,7 @@ impl Workspace {
     }
 
     pub(crate) fn doc_row(&self, e: &Entry, key: &str, depth: usize, _kids: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let drop_target = self.folder_drop_target(&e.id);
+        let drop_target = self.folder_drop_target(&e.id, cx);
         // 我的文档 rows float their buttons over the row's right end instead of reserving
         // the room: at rest the name runs to the edge, and it gives way as they fade in.
         // A folder with a 正文 is that document with child pages (#357): a page's face and buttons.
@@ -624,11 +628,11 @@ impl Workspace {
         let pulled = if touch && key == "doc" { self.swiped(&e.id, true) } else { 0. };
         // a synced top-level folder that is up to date: hovered, a cloud beside its "…" (cloud/ui/sidebar.rs)
         let cloud = (float && heading && !touch).then(|| crate::shared_store::top_of_row(&e.id)).flatten()
-            .and_then(|k| crate::cloud::ui::sidebar::hover_of(k, if menu_open { 1. } else { self.folder_drag.reveal(&e.id) }, cx));
-        let give = if float { (if folder && !touch { 52. } else if touch && !folder { 0. } else { 28. } + if cloud.is_some() { crate::cloud::ui::sidebar::CLOUD_W } else { 0. }) * if menu_open { 1. } else { self.folder_drag.reveal(&e.id) } } else { 0. };
+            .and_then(|k| crate::cloud::ui::sidebar::hover_of(k, if menu_open { 1. } else { self.sidebar.read(cx).drag.reveal(&e.id) }, cx));
+        let give = if float { (if folder && !touch { 52. } else if touch && !folder { 0. } else { 28. } + if cloud.is_some() { crate::cloud::ui::sidebar::CLOUD_W } else { 0. }) * if menu_open { 1. } else { self.sidebar.read(cx).drag.reveal(&e.id) } } else { 0. };
         let selected = (self.view == View::Doc && (self.current.as_deref() == Some(e.id.as_str()) || (note.is_some() && self.current.as_deref() == note))) || (self.view == View::Folder && self.folder_current.as_deref() == Some(e.id.as_str()))
             // the open page is inside this folded folder (`here_row`, #556)
-            || (key == "doc" && self.sidebar_here.as_deref() == Some(e.id.as_str()));
+            || (key == "doc" && self.sidebar.read(cx).here.as_deref() == Some(e.id.as_str()));
         let renaming = self.rename.as_ref().filter(|r| r.id == e.id).map(|r| r.field.clone());
         let title = match renaming {
             // The field opens with the text exactly where the name was (2 + 1 + 6 = the
@@ -637,7 +641,7 @@ impl Workspace {
             // the well's radius + 3 — inner 圆角 + padding = outer 圆角, corners parallel.
             // Both layers overflow without taking layout space, and fade in together.
             Some(field) => {
-                let a = self.folder_drag.rename_in(&e.id);
+                let a = self.sidebar.read(cx).drag.rename_in(&e.id);
                 let r = ROW_R - 2.;
                 div()
                     // a heading's name starts 8 in, with no icon before it
@@ -691,7 +695,7 @@ impl Workspace {
         // that only folds (the name opens the folder's page).
         if heading && crate::cloud::Cloud::is_fake(cx) { crate::cloud::Cloud::lend_fake(&self.store.top_folders(), cx) }
         let title = if heading && self.rename.as_ref().is_none_or(|r| r.id != e.id) {
-            let open = self.expanded.contains(&e.id);
+            let open = self.sidebar.read(cx).expanded.contains(&e.id);
             // cloud sync: the name says where the folder's sync stands; a mark after the chevron only when it wants a look
             let top = crate::shared_store::top_of_row(&e.id).map(str::to_string);
             let sync_tip = top.as_deref().and_then(|k| crate::cloud::Cloud::folder(k, cx)).and_then(crate::cloud::ui::sidebar::tip);
@@ -711,9 +715,9 @@ impl Workspace {
                     .overflow_hidden().whitespace_nowrap().text_ellipsis().text_color(Theme::text_placeholder()).child(ui_text(hint))))
                 .child(div().id(SharedString::from(format!("fold-{}", e.id))).ml(px(2.)).size(px(18.)).flex_none().flex().items_center().justify_center()
                     .rounded(px(5.)).cursor_control().hover(|s| s.bg(Theme::sidebar_hover()))
-                    .on_mouse_down(MouseButton::Left, cx.listener(|w, ev: &MouseDownEvent, _, _| {
-                        w.folder_drag.icon_press = true;
-                        w.folder_drag.icon_alt = ev.modifiers.alt;
+                    .on_mouse_down(MouseButton::Left, cx.listener(|w, ev: &MouseDownEvent, _, cx| {
+                        let alt = ev.modifiers.alt;
+                        w.sidebar.update(cx, |s, _| (s.drag.icon_press, s.drag.icon_alt) = (true, alt));
                     }))
                     .child(icon(if open { "chevron-down" } else { "chevron-right" }, 12., Theme::sidebar_chevron())))
                 .children(mark)
@@ -736,7 +740,7 @@ impl Workspace {
             .w_full()
             .relative()
             // the keyboard's cursor row (`tree_keys`)
-            .when(key == "doc" && self.tree_lit.as_deref() == Some(e.id.as_str()), |d| d.child(crate::design::focus::ring(ROW_R)))
+            .when(key == "doc" && self.sidebar.read(cx).lit.as_deref() == Some(e.id.as_str()), |d| d.child(crate::design::focus::ring(ROW_R)))
             .children(hold)
             .children(swipe)
             .when(pulled > 0., |d| d.pr(px(pulled)))
@@ -744,7 +748,7 @@ impl Workspace {
             .children(crate::devtools::row_probe(display_title(&e.title)))
             .flex()
             .items_center()
-            // In 我的文档 the selection pill and the hover wash are drawn under the row (`sidebar_drag.rs`).
+            // In 我的文档 the selection pill and the hover wash are drawn under the row (`sidebar_tree/rows.rs`).
             .when(checked || (selected && key != "doc"), |d| d.bg(Theme::sidebar_selected()))
             .when(!selected && !checked && !drop_target && key != "doc", |d| d.hover(|s| s.bg(Theme::sidebar_hover())))
             .pl(px(6. + INDENT * depth as f32))
@@ -766,20 +770,20 @@ impl Workspace {
                 // A folder with something in it folds from its icon, the way Notion's
                 // pages do: hovering the row turns the icon into a chevron (pointing
                 // down when open), and a press on it folds instead of opening the page.
-                let toggle = e.meta.folder.is_some() && key == "doc" && !drop_target && (heading || self.folder_drag.has_children(&e.id));
-                let chevron = if heading { 1. } else if toggle { self.folder_drag.reveal(&e.id) } else { 0. };
-                let open = self.expanded.contains(&e.id);
+                let toggle = e.meta.folder.is_some() && key == "doc" && !drop_target && (heading || self.sidebar.read(cx).drag.has_children(&e.id));
+                let chevron = if heading { 1. } else if toggle { self.sidebar.read(cx).drag.reveal(&e.id) } else { 0. };
+                let open = self.sidebar.read(cx).expanded.contains(&e.id);
                 div().size(px(20.)).flex_none().flex().items_center().justify_center().relative()
                     .when(toggle, |d| d.rounded(px(5.)).hover(|s| s.bg(Theme::sidebar_hover()))
-                        .on_mouse_down(MouseButton::Left, cx.listener(|w, ev: &MouseDownEvent, _, _| {
-                            w.folder_drag.icon_press = true;
-                            w.folder_drag.icon_alt = ev.modifiers.alt;
+                        .on_mouse_down(MouseButton::Left, cx.listener(|w, ev: &MouseDownEvent, _, cx| {
+                            let alt = ev.modifiers.alt;
+                            w.sidebar.update(cx, |s, _| (s.drag.icon_press, s.drag.icon_alt) = (true, alt));
                         })))
                     .map(|d| match &e.icon {
                     _ if folder => {
-                        let s = if key == "doc" { self.folder_drag.pop(&e.id) } else { 1. };
+                        let s = if key == "doc" { self.sidebar.read(cx).drag.pop(&e.id) } else { 1. };
                         // Open, the open folder's icon, crossfading with the closed one as it opens and closes (#750).
-                        let o = if drop_target || !toggle { 0. } else if key == "doc" { self.folder_drag.open_icon(&e.id, open) } else if open { 1. } else { 0. };
+                        let o = if drop_target || !toggle { 0. } else if key == "doc" { self.sidebar.read(cx).drag.open_icon(&e.id, open) } else if open { 1. } else { 0. };
                         let face = |name: &'static str, a: f32| div().absolute().inset_0().flex().items_center().justify_center().opacity((1. - chevron) * a)
                             .child(icon(name, ROW_ICON, Theme::icon()).with_transformation(Transformation::scale(size(s, s))));
                         d.when(o < 0.995, |d| d.child(face(if drop_target { "folder-input" } else { "folder" }, 1. - o)))
@@ -882,7 +886,7 @@ impl Workspace {
         let new_window = doc.clone();
         let sub_doc = m.id.clone();
         let conv = doc.clone();
-        let sub_bounds = self.row_sub_bounds.clone();
+        let sub_bounds = self.sidebar.read(cx).row_sub_bounds.clone();
         // The row menu leaves out the cloud entries 在新标签页打开, 分享,
         // 复制链接, 添加快捷方式到, 转移所有权, 设置密级.
         let menu = Popover::new("row-menu")
@@ -988,7 +992,7 @@ impl Workspace {
                 .into_any_element(),
         ];
         if m.sub {
-            let record = self.row_sub_bounds.clone();
+            let record = self.sidebar.read(cx).row_sub_bounds.clone();
             record.set(None);
             // beside 下载 where it was last painted (`design::beside_row`), on its right unless there's no room;
             // 下载 can't open it before it is painted
@@ -1010,7 +1014,7 @@ impl Workspace {
                 .into_any_element(),
             ); }
         } else {
-            self.row_sub_bounds.set(None);
+            self.sidebar.read(cx).row_sub_bounds.set(None);
         }
         out
     }
