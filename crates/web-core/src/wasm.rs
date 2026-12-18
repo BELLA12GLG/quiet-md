@@ -17,6 +17,7 @@ pub fn start() {
 }
 
 fn js(e: String) -> JsError { JsError::new(&e) }
+#[cfg(feature = "library")]
 fn opt(s: &str) -> Option<&str> { Some(s).filter(|s| !s.is_empty()) }
 
 // ---- the library, in a Worker (its own build: feature `library`)
@@ -310,14 +311,10 @@ pub fn board_files(scene: &str) -> String { extras::board_files(scene) }
 pub fn export_markdown(bytes: &[u8], kind_: &str, name: &str, assets: Option<String>, library: Option<String>) -> Result<String, JsError> { extras::export_markdown(bytes, kind(kind_)?, name, assets.as_deref(), library.as_deref()).map(|v| v.to_string()).map_err(js) }
 #[wasm_bindgen(js_name = toMarkdown)]
 pub fn to_markdown(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsError> { extras::to_markdown(bytes, kind(kind_)?, name).map_err(js) }
-#[wasm_bindgen(js_name = toHtml)]
-pub fn to_html(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsError> { extras::to_html(bytes, kind(kind_)?, name).map_err(js) }
 #[wasm_bindgen(js_name = plainText)]
 pub fn plain_text(bytes: &[u8], kind_: &str, name: &str) -> Result<String, JsError> { extras::plain_text(bytes, kind(kind_)?, name).map_err(js) }
 #[wasm_bindgen(js_name = markdownToDocxml)]
 pub fn markdown_to_docxml(md: &str) -> String { extras::markdown_to_docxml(md) }
-#[wasm_bindgen(js_name = htmlToDocxml)]
-pub fn html_to_docxml(html: &str) -> String { extras::html_to_docxml(html) }
 #[wasm_bindgen(js_name = colorPalette)]
 pub fn color_palette() -> String { extras::palette().to_string() }
 #[wasm_bindgen(js_name = customColor)]
@@ -336,8 +333,6 @@ pub fn props_move(yaml: &str, key: &str, to: usize) -> String { extras::props_mo
 pub fn props_free_key(yaml: &str, base: &str) -> String { extras::props_free_key(yaml, base) }
 #[wasm_bindgen(js_name = tableBlank)]
 pub fn table_blank(name: &str, column: &str) -> Vec<u8> { extras::table_blank(name, column) }
-#[wasm_bindgen(js_name = tableQuery)]
-pub fn table_query(wire: &[u8], table: &str, view: &str) -> Result<String, JsError> { extras::table_query(wire, opt(table), opt(view)).map(|v| v.to_string()).map_err(js) }
 
 // ---- 数据表 (L7, webapp/packages/table): the page's session over a base; the Worker's file calls
 

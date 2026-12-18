@@ -31,8 +31,9 @@ const BIG = 32 * 1024;
 interface Lib { first: number; last: number; timer: number; retry: number; ws: WebSocket | null; backoff: number; closing: boolean }
 interface Account { user?: unknown; usage: unknown; libraries: { id: string; bytes?: number; [k: string]: unknown }[] }
 
-// The engine's binding, typed loosely: its calls answer JSON strings.
-let w: any = null;
+// The engine's binding (wasm-sync.d.ts; its calls answer JSON strings), made by `boot`: what can come
+// before it (refreshing the account, a sync on a timer) checks.
+let w!: QuietSync;
 let opfs: FileSystemDirectoryHandle | null = null;
 let lib: MessagePort | null = null;
 let ready = false, signedOut = false, stale = false, stepping = false;
@@ -204,7 +205,7 @@ async function handle(m: PageToSync) {
     }
     case "sign_out": return forget();
     case "export_unsynced": {
-      const url = URL.createObjectURL(new Blob([w.unsynced_zip()], { type: "application/zip" }));
+      const url = URL.createObjectURL(new Blob([w.unsynced_zip() as Uint8Array<ArrayBuffer>], { type: "application/zip" }));
       const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       return toPage({ t: "download", url, name: `Quiet — not uploaded ${day}.zip` });
     }
@@ -294,7 +295,7 @@ async function expired() {
 async function request(m: Extract<PageToSync, { t: "req" }>) {
   const reply = (ok: boolean, value?: unknown, error?: string) => toPage({ t: "res", id: m.id, ok, value, error }, value instanceof Uint8Array ? [value.buffer as ArrayBuffer] : []);
   try {
-    const [a, b, c] = m.args as string[];
+    const [a, b, c] = m.args as [string, string, string];
     let value: unknown;
     if (m.op === "history") { value = w.history(a, b); const v = JSON.parse(value as string); if (v.error) throw new Error(v.error.message); }
     else if (m.op === "version") value = w.version(a, b);
@@ -304,8 +305,8 @@ async function request(m: Extract<PageToSync, { t: "req" }>) {
       await flush(); value = r.base;
     } else if (m.op === "remove") {
       const r = JSON.parse(w.remove(a)); if (r.error) throw new Error(r.error.message);
-      const s = libs.get(a!); if (s) { stopLive(s); libs.delete(a!); }
-      unqueue(a!);
+      const s = libs.get(a); if (s) { stopLive(s); libs.delete(a); }
+      unqueue(a);
       await flush(); await refreshAccount(); status(); value = true;
     } else throw new Error(`no such request ${m.op}`);
     reply(true, value);

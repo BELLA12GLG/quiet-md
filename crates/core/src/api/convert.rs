@@ -3,7 +3,7 @@
 
 pub mod docxml { pub use crate::docxml::{parse, raw_summary, serialize, to_inline}; }
 pub mod markdown { pub use crate::markdown::{EXPORT_ASSETS, export, Loss, clipboard, export_to, front_matter, front_matter_times, losses, parse_file, wiki_images}; }
-pub mod paste { pub use crate::paste::{Off, html_to_blocks, markdown_to_blocks, md_inline}; }
+pub mod paste { pub use crate::paste::{Off, markdown_to_blocks, md_inline}; }
 pub mod siyuan {
     pub use crate::siyuan::{DataTables, Labels, Ref, Report, import, markdown_text, markdown_times, open, recognizes};
     /// A `.sy.zip` packed (tests make one).
@@ -51,10 +51,3 @@ pub fn export_markdown(doc: &Document, assets: Option<&str>, library: Option<&st
     MarkdownExport { text, files, generated: out.generated }
 }
 
-/// A document as an HTML page under its title (导出 › HTML and the clipboard's HTML).
-pub fn to_html(doc: &Document) -> String {
-    let title = crate::model::display_title(&doc.title.text);
-    let body = crate::clip_html::blocks_to_html(&doc.blocks, Path::new(""));
-    let title = title.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    crate::clip_html::html_page(&format!("<h1>{title}</h1>{body}"))
-}

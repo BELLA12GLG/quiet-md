@@ -252,16 +252,6 @@ impl TableSession {
     }
 }
 
-/// The records view `view` (its name; none: the first) of table `table` (its name; none: the first) of a
-/// base (`table::wire`) shows, in its order, filtered and sorted: the table's and view's names and the ids.
-pub fn query_file(wire_bytes: &[u8], table: Option<&str>, view: Option<&str>) -> anyhow::Result<(String, String, Vec<RecId>)> {
-    let (base, _) = tb::wire::decode(wire_bytes)?;
-    let t = match table { Some(n) => base.table_named(n), None => base.tables.first() }.ok_or_else(|| anyhow::anyhow!("no such table"))?;
-    let v = match view { Some(n) => t.views.iter().find(|v| v.name == n), None => t.views.first() }.ok_or_else(|| anyhow::anyhow!("no such view"))?;
-    let r = tb::query::run(&base, t, v);
-    Ok((t.name.clone(), v.name.clone(), r.records.iter().map(|&i| t.records[i].id).collect()))
-}
-
 /// A new base (`table::wire`): one table of one text column, named in the interface's language.
 pub fn blank_file(name: &str, column: &str) -> Vec<u8> {
     tb::wire::encode(&Base::blank_named(crate::time::now_ms() as i64, name, column), &Default::default())

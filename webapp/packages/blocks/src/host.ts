@@ -70,24 +70,28 @@ export interface InlineProps {
 }
 export type Highlighter = (code: string, lang: string) => { from: number; to: number; cls: string }[];
 
+/** A component the editor puts in one of its slots: a function of its props, so one written against
+ *  `BlockHost` takes the editor's fuller API (a class's `defaultProps` would have to match it exactly). */
+export type Slot<P> = (props: P) => ReactNode;
+
 export interface Registry {
   registerBlock(t: string, C: ComponentType<any>): void;
   registerInline(t: string, C: ComponentType<any>): void;
   registerHighlighter?(h: Highlighter): void;
   /** A button in the format bar after the editor's own (L2 `registerFormatTool`). */
-  registerFormatTool?(C: ComponentType<{ editor: any }>): void;
+  registerFormatTool?(C: Slot<{ editor: BlockHost }>): void;
   /** The class of commented words (L2 `registerMarkClass`); call `redraw` when it changes. */
-  registerMarkClass?(f: (editor: any, comments: string[]) => string | null): void;
+  registerMarkClass?(f: (editor: BlockHost, comments: string[]) => string | null): void;
   /** A key handler run before the editor's own shortcuts (L2 `registerKeyHandler`); true = handled. */
-  registerKeyHandler?(f: (editor: any, e: KeyboardEvent) => boolean): void;
+  registerKeyHandler?(f: (editor: BlockHost, e: KeyboardEvent) => boolean): void;
   /** 评论 from the block menu (on blocks) or the editor's own button (L2 `registerCommenter`). */
-  registerCommenter?(f: (editor: any, at: { blocks?: BlockId[] }) => boolean): void;
+  registerCommenter?(f: (editor: BlockHost, at: { blocks?: BlockId[] }) => boolean): void;
   /** What follows the last block (L2 `registerPageEnd`): 评论's 全文评论. */
-  registerPageEnd?(C: ComponentType<{ editor: any }>): void;
+  registerPageEnd?(C: Slot<{ editor: BlockHost }>): void;
   /** A command the page's menus run by name (L2 `registerCommand`): 评论's "pageComment", "commentHistory". */
-  registerCommand?(name: string, f: (editor: any) => void): void;
+  registerCommand?(name: string, f: (editor: BlockHost) => void): void;
   /** The column beside the page (L2 `registerAside`): 评论's pane. */
-  registerAside?(C: ComponentType<{ editor: any; tops: Map<string, number>; setRoom(px: number): void }>): void;
+  registerAside?(C: Slot<{ editor: BlockHost; tops: Map<string, number>; setRoom(px: number): void }>): void;
 }
 
 /** A UI string in the interface language (Chinese is the key). */

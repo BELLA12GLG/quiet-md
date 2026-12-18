@@ -315,10 +315,8 @@ fn boards_and_exports() {
     assert_eq!(crate::extras::board_file(&scene).unwrap(), file);
     let md = crate::extras::to_markdown(FIXTURE.as_bytes(), Kind::Xml, "").unwrap();
     assert!(md.contains("被折叠的段落"));
-    assert!(crate::extras::to_html(FIXTURE.as_bytes(), Kind::Xml, "").unwrap().contains("<html"));
-    let wire = crate::extras::table_blank("表", "名称");
-    let q = crate::extras::table_query(&wire, None, None).unwrap();
-    assert!(q["records"].is_array(), "{q}");
+    let (_, rest) = fdl_core::api::table::wire::decode(&crate::extras::table_blank("表", "名称")).unwrap();
+    assert!(rest.is_clean(), "a blank base has nothing left to write");
     let svg = crate::extras::board_svg(&scene, true, &Default::default(), &fdl_core::api::board::text_measure::TestMeasure).unwrap();
     assert!(svg.starts_with("<svg"), "{svg}");
     assert!(crate::extras::board_svg("nope", false, &Default::default(), &fdl_core::api::board::text_measure::TestMeasure).is_none());

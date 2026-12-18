@@ -53,9 +53,6 @@ pub fn export_markdown(bytes: &[u8], kind: Kind, name: &str, assets: Option<&str
         "generated": out.generated.iter().map(|(rel, text)| json!({ "rel": rel, "text": text })).collect::<Vec<_>>() }))
 }
 
-/// A document as an HTML page (导出 › HTML and the clipboard's HTML).
-pub fn to_html(bytes: &[u8], kind: Kind, name: &str) -> Result<String, String> { Ok(fdl_core::api::convert::to_html(&parse(bytes, kind, name)?)) }
-
 /// A document's plain text (search, the list's snippet, word counts).
 pub fn plain_text(bytes: &[u8], kind: Kind, name: &str) -> Result<String, String> { Ok(parse(bytes, kind, name)?.plain_text()) }
 
@@ -65,19 +62,8 @@ pub fn markdown_to_docxml(md: &str) -> String {
     fdl_core::api::convert::docxml::serialize(&fdl_core::api::doc::model::Document { blocks, ..Default::default() })
 }
 
-/// HTML as DocxXML blocks.
-pub fn html_to_docxml(html: &str) -> String {
-    fdl_core::api::convert::docxml::serialize(&fdl_core::api::doc::model::Document { blocks: fdl_core::api::convert::paste::html_to_blocks(html), ..Default::default() })
-}
-
 /// 数据表: a new base (`table::wire`, what the panel and the Worker pass), one table of one text column.
 pub fn table_blank(name: &str, column: &str) -> Vec<u8> { fdl_core::api::table::blank_file(name, column) }
-
-/// 数据表: the records a view shows, in its order, filtered and sorted.
-pub fn table_query(wire: &[u8], table: Option<&str>, view: Option<&str>) -> Result<Value, String> {
-    let (table, view, records) = fdl_core::api::table::query_file(wire, table, view).map_err(|e| e.to_string())?;
-    Ok(json!({ "table": table, "view": view, "records": records }))
-}
 
 /// 待确认的改动 of a top-level folder at `root` (its key the cloud library's id): the conflict records
 /// sync left in this worker's file system (`store::local_data_dir()`, as the sync worker wrote them),
