@@ -9,7 +9,7 @@ mod web;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use fdl_core::top_folders::TopFolders;
+use fdl_core::api::library::top_folders::TopFolders;
 use serde_json::{Value, json};
 
 use crate::{Input, execute};
@@ -181,7 +181,7 @@ impl Panel {
                 "ui": { "prefersBorder": false, "csp": { "connectDomains": [], "resourceDomains": [] } },
                 "openai/ui": { "preferredDisplayMode": "fullscreen", "availableDisplayModes": ["inline", "fullscreen"] } } }], "ttlMs": 0 }));
         }
-        let path = uri.strip_prefix(DOC).map(fdl_core::paths::percent_decode).ok_or_else(|| format!("no resource {uri}"))?;
+        let path = uri.strip_prefix(DOC).map(fdl_core::api::util::paths::percent_decode).ok_or_else(|| format!("no resource {uri}"))?;
         let v = self.quiet(&["read", &path, "--as", "md", "--max-chars", "200000"])?;
         Ok(json!({ "contents": [{ "uri": uri, "mimeType": "text/markdown", "text": v["text"].as_str().unwrap_or("") }] }))
     }

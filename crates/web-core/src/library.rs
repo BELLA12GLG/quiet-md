@@ -1,17 +1,17 @@
-//! The document library (`fdl_core::store::Store`) for the web: in a Worker over fdl_core's
+//! The document library (`fdl_core::api::library::store::Store`) for the web: in a Worker over fdl_core's
 //! in-memory file system (`vfs`), which the browser backend fills from OPFS and empties back
 //! (`vfs_*`, `take_journal`). JSON in and out; the TypeScript side is
 //! webapp/packages/core/src/library.ts. A page opened for editing goes to the main thread as
 //! DocxXML whatever its file is (`open_doc`), and comes back the same way (`save_doc`), so
 //! Markdown files keep what only the library knows of them (column widths, folds, comments).
-use fdl_core::store::{DocKind, Entry, Place, Store};
+use fdl_core::api::library::store::{DocKind, Entry, Place, Store};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
 pub struct Library {
     pub store: Store,
-    /// 搜索's index (`fdl_core::search::Index`): the pages' text folded once, the last query's hits.
-    index: fdl_core::search::Index,
+    /// 搜索's index (`fdl_core::api::library::search::Index`): the pages' text folded once, the last query's hits.
+    index: fdl_core::api::library::search::Index,
 }
 
 fn err(e: impl std::fmt::Display) -> String { e.to_string() }
@@ -29,9 +29,9 @@ fn ranges16(s: &str, rs: &[std::ops::Range<usize>]) -> Value {
 fn anchor(a: Option<(String, String, usize)>) -> Value { a.map_or(Value::Null, |(term, line, nth)| json!({ "term": term, "line": line, "nth": nth })) }
 
 /// 搜索's toggles from the page: `{ case, word, titleOnly }`, each left out for off.
-pub fn search_options(o: &Value) -> fdl_core::search::SearchOptions {
+pub fn search_options(o: &Value) -> fdl_core::api::library::search::SearchOptions {
     let on = |k: &str| o[k].as_bool().unwrap_or(false);
-    fdl_core::search::SearchOptions { case: on("case"), word: on("word"), title_only: on("titleOnly"), here: false }
+    fdl_core::api::library::search::SearchOptions { case: on("case"), word: on("word"), title_only: on("titleOnly"), here: false }
 }
 
 impl Library {
@@ -87,7 +87,7 @@ impl Library {
         }).collect())
     }
 
-    /// 搜索 as the desktop's dialog (src/search.rs over `fdl_core::search`): `raw` as typed, its terms each
+    /// 搜索 as the desktop's dialog (src/search.rs over `fdl_core::api::library::search`): `raw` as typed, its terms each
     /// found in the title (its 拼音, an alias) or the body, `tag:读书` / `#读书` and `key:value` (属性)
     /// narrowing; titles first, then bodies, in list order; at most `limit`. `o`: the toggles
     /// (`{ case, word, titleOnly }`) and `propKeys`, every searched library's `propKeys()` when several
@@ -96,7 +96,7 @@ impl Library {
     /// summary, "" for none) and its `hits` (UTF-16 ranges to mark), `lines` (up to three further hits
     /// on later lines, #467: `text`, `hits`, `anchor`), and the page's `tags`.
     pub fn search(&mut self, raw: &str, limit: usize, o: &Value) -> Value {
-        use fdl_core::search::{body_hit, hit_anchor, hit_line, snippet_folded};
+        use fdl_core::api::library::search::{body_hit, hit_anchor, hit_line, snippet_folded};
         let opts = search_options(o);
         let q = if opts.case { raw.trim().to_string() } else { raw.trim().to_lowercase() };
         if q.is_empty() { return json!([]) }
@@ -142,29 +142,29 @@ impl Library {
     /// The library's tags with how many pages carry each (`search::tag_counts`): most used first, a
     /// tag differing only in case one. `pages`: every searched library's `page_tags`.
     pub fn tag_counts(pages: &[Vec<String>]) -> Value {
-        Value::Array(fdl_core::search::tag_counts(pages.iter().map(Vec::as_slice)).into_iter().map(|(tag, count)| json!({ "tag": tag, "count": count })).collect())
+        Value::Array(fdl_core::api::library::search::tag_counts(pages.iter().map(Vec::as_slice)).into_iter().map(|(tag, count)| json!({ "tag": tag, "count": count })).collect())
     }
 
     /// The 标签 line over the results for the field's text `raw` (`search::tag_line`): `under`, the tag
     /// they are nested under (the path over the chips, `标签 › 读书`), and the chips (`tag` searched for,
     /// `label` shown, `count`, `nested`: tags under it). null: no line.
     pub fn tag_line(pages: &[Vec<String>], raw: &str) -> Value {
-        fdl_core::search::tag_line(pages.iter().map(Vec::as_slice), raw).map_or(Value::Null, |(under, chips)| json!({ "under": under,
+        fdl_core::api::library::search::tag_line(pages.iter().map(Vec::as_slice), raw).map_or(Value::Null, |(under, chips)| json!({ "under": under,
             "chips": chips.into_iter().map(|c| json!({ "tag": c.tag, "label": c.label, "count": c.n, "nested": c.nested })).collect::<Vec<_>>() }))
     }
 
     /// A page for the editor: DocxXML, whether its file is Markdown, its title and kind.
     pub fn open_doc(&mut self, id: &str) -> Result<Value, String> {
         let doc = self.store.load_for_edit(id, false).map_err(err)?;
-        Ok(json!({ "id": id, "docxml": fdl_core::docxml::serialize(&doc), "markdown": self.store.is_markdown(id), "kind": kind_name(self.store.kind(id)), "title": doc.title.text }))
+        Ok(json!({ "id": id, "docxml": fdl_core::api::convert::docxml::serialize(&doc), "markdown": self.store.is_markdown(id), "kind": kind_name(self.store.kind(id)), "title": doc.title.text }))
     }
 
     /// The editor's page back (DocxXML), saved as the desktop's editor saves: merged with a change
     /// made outside since it was opened.
     pub fn save_doc(&mut self, id: &str, docxml: &str) -> Result<Value, String> {
-        let doc = fdl_core::docxml::parse(docxml).map_err(err)?;
+        let doc = fdl_core::api::convert::docxml::parse(docxml).map_err(err)?;
         let m = self.store.save_editor(id, &doc).map_err(err)?;
-        let merged = self.store.take_outside_merge(id).map(|o| fdl_core::docxml::serialize(&o.doc));
+        let merged = self.store.take_outside_merge(id).map(|o| fdl_core::api::convert::docxml::serialize(&o.doc));
         Ok(json!({ "modified": m.modified, "merged": merged }))
     }
 
@@ -176,15 +176,15 @@ impl Library {
     /// one notebook a folder, several in one `wrap` folder (思源笔记). `labels`: the words it writes, in
     /// the interface's language. What to show (that folder) and the report, for the page to say and list.
     pub fn import_siyuan(&mut self, zip: &[u8], name: &str, parent: Option<&str>, labels: &Value, wrap: &str) -> Result<Value, String> {
-        use fdl_core::siyuan;
+        use fdl_core::api::convert::siyuan;
         let l = |k: &str| labels.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
         let labels = siyuan::Labels { attributes: l("attributes"), block: l("block"), name: l("name"), value: l("value"), document: l("document"), query: l("query"), note: l("note"), end: l("end"), links: l("links") };
         // the export as a file where `siyuan::open` reads it, gone again after
         let dir = PathBuf::from("/tmp/quiet-siyuan");
-        let _ = fdl_core::vfs::remove_dir_all(&dir);
-        fdl_core::vfs::create_dir_all(&dir).map_err(err)?;
+        let _ = fdl_core::api::util::vfs::remove_dir_all(&dir);
+        fdl_core::api::util::vfs::create_dir_all(&dir).map_err(err)?;
         let file = dir.join(if name.ends_with(".zip") { name.to_string() } else { format!("{name}.sy.zip") });
-        fdl_core::vfs::write(&file, zip).map_err(err)?;
+        fdl_core::api::util::vfs::write(&file, zip).map_err(err)?;
         let out = (|| -> Result<Value, String> {
             let src = siyuan::open(&file).map_err(err)?;
             let wrapped = src.notebooks.len() > 1;
@@ -200,11 +200,11 @@ impl Library {
                 "embeds": r.embeds, "queries": r.queries, "databases": r.databases, "tables": r.tables, "table_losses": r.table_losses,
                 "missing_assets": r.missing_assets, "attributes": r.attributes, "flashcards": r.flashcards }))
         })();
-        let _ = fdl_core::vfs::remove_dir_all(&dir);
+        let _ = fdl_core::api::util::vfs::remove_dir_all(&dir);
         out
     }
     pub fn create(&mut self, kind: &str, title: &str, parent: Option<&str>) -> Result<String, String> {
-        let mut doc = fdl_core::model::Document { title: fdl_core::model::RichText::plain(title), ..Default::default() };
+        let mut doc = fdl_core::api::doc::model::Document { title: fdl_core::api::doc::model::RichText::plain(title), ..Default::default() };
         match kind {
             "md" => { doc.props = Some(String::new()); self.store.create_markdown_in(&doc, "", parent).map_err(err) }
             "folder" => self.store.create_folder(title, parent).map_err(err),
@@ -213,7 +213,7 @@ impl Library {
                 // the desktop's blank table (table::blank_base): five 「文本 n」 columns, named in the interface's
                 // language, which the title the page gives is in (「未命名数据库」, "Untitled database")
                 let column = if title.is_ascii() { "Text" } else { "文本" };
-                let base = fdl_core::table_model::Base::blank_named(fdl_core::time::now_ms() as i64, title, column);
+                let base = fdl_core::api::doc::table_model::Base::blank_named(fdl_core::api::util::time::now_ms() as i64, title, column);
                 self.store.create_table_in(title, &base, parent).map_err(err)
             }
             _ => self.store.create_from_in(&doc, parent).map_err(err),
@@ -224,19 +224,19 @@ impl Library {
     /// `name`, five `column n` columns) as `<uuid>.sqlite` in this library's assets, the src a 数据表 block
     /// names it by (`paths::portable_in` from the library's top, as the desktop's, `.assets/<uuid>.sqlite`).
     pub fn new_table_asset(&mut self, name: &str, column: &str) -> Result<String, String> {
-        let dir = fdl_core::library_paths::assets_in(self.store.top_dir());
-        fdl_core::vfs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let dir = fdl_core::api::library::library_paths::assets_in(self.store.top_dir());
+        fdl_core::api::util::vfs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let path = dir.join(format!("{}.sqlite", uuid::Uuid::new_v4()));
-        let base = fdl_core::table_model::Base::blank_named(fdl_core::time::now_ms() as i64, name, column);
-        fdl_core::table::sqlite::create(&path, &base).map_err(err)?;
-        fdl_core::paths::portable_in(&path, self.store.top_dir()).ok_or_else(|| "the assets are outside the library".to_string())
+        let base = fdl_core::api::doc::table_model::Base::blank_named(fdl_core::api::util::time::now_ms() as i64, name, column);
+        fdl_core::api::table::sqlite::create(&path, &base).map_err(err)?;
+        fdl_core::api::util::paths::portable_in(&path, self.store.top_dir()).ok_or_else(|| "the assets are outside the library".to_string())
     }
 
     /// A new page's name when it has no title (`model::untitled`), in the interface's language:
     /// the desktop sets it from its settings, the web from its strings.
     pub fn set_untitled(name: &str) {
         let name = name.trim();
-        if !name.is_empty() && name != fdl_core::model::untitled() { fdl_core::model::set_untitled(Box::leak(name.to_string().into_boxed_str())) }
+        if !name.is_empty() && name != fdl_core::api::doc::model::untitled() { fdl_core::api::doc::model::set_untitled(Box::leak(name.to_string().into_boxed_str())) }
     }
 
     /// A drop in the sidebar or a folder page: `id` into folder `parent` (None: the top), before
@@ -288,13 +288,13 @@ impl Library {
     pub fn pin_keys_for(order: &Value) -> Result<Value, String> {
         let v: Vec<(String, Option<String>)> = serde_json::from_value(order.clone()).map_err(|e| e.to_string())?;
         let order: Vec<(&str, Option<&str>)> = v.iter().map(|(i, k)| (i.as_str(), k.as_deref())).collect();
-        Ok(json!(fdl_core::pins::keys_for(&order)))
+        Ok(json!(fdl_core::api::library::pins::keys_for(&order)))
     }
 
     /// The key that puts a new pin on top of 置顶 (`pins::top_key`, app.rs `toggle_pin`): `keys`, the pins'
     /// `pinOrder` in 置顶's order (nulls too), the first valid one the key goes before.
     pub fn pin_top_key(keys: &[Option<String>]) -> String {
-        use fdl_core::order_key::{generate_key_between, validate_order_key};
+        use fdl_core::api::library::order_key::{generate_key_between, validate_order_key};
         let first = keys.iter().flatten().find(|k| validate_order_key(k).is_ok()).map(String::as_str);
         generate_key_between(None, first).or_else(|_| generate_key_between(None, None)).unwrap_or_else(|_| "a0".into())
     }
@@ -307,21 +307,21 @@ impl Library {
     pub fn doc_info(&mut self, id: &str) -> Result<Value, String> {
         let meta = self.store.list().into_iter().find(|e| e.id == id).map(|e| e.meta).ok_or_else(|| format!("no page {id}"))?;
         let doc = self.store.load(id).map_err(err)?;
-        let text = fdl_core::doc_stats::doc_text(&doc);
+        let text = fdl_core::api::library::doc_stats::doc_text(&doc);
         let top = self.store.top_dir().to_path_buf();
-        let len = |p: &std::path::Path| fdl_core::vfs::metadata(p).map(|m| m.len()).unwrap_or(0);
+        let len = |p: &std::path::Path| fdl_core::api::util::vfs::metadata(p).map(|m| m.len()).unwrap_or(0);
         let size = self.store.file_path(id).map_or(0, |p| len(&p))
-            + doc.asset_sources().iter().filter_map(|s| fdl_core::library_paths::image_path_in(&top, s)).map(|p| len(&p)).sum::<u64>();
+            + doc.asset_sources().iter().filter_map(|s| fdl_core::api::library::library_paths::image_path_in(&top, s)).map(|p| len(&p)).sum::<u64>();
         Ok(json!({
-            "created": fdl_core::doc_stats::created(meta.created, doc.props.as_deref()) * 1000, "modified": meta.modified * 1000,
-            "words": fdl_core::doc_stats::word_count(&text), "chars": fdl_core::doc_stats::char_count(&text), "size": size,
+            "created": fdl_core::api::library::doc_stats::created(meta.created, doc.props.as_deref()) * 1000, "modified": meta.modified * 1000,
+            "words": fdl_core::api::library::doc_stats::word_count(&text), "chars": fdl_core::api::library::doc_stats::char_count(&text), "size": size,
             "row": info_row(&meta.info),
         }))
     }
     /// 选择要展示的文档信息 / 隐藏文档信息 / 展示文档信息: the page's row, kept in its meta as the desktop's
     /// `set_info_row` keeps it (synced).
     pub fn set_info_row(&mut self, id: &str, hidden: bool, created: bool, modified: bool) -> Result<(), String> {
-        self.store.update_meta(id, |m| m.info = fdl_core::store::InfoRow { hidden, created, modified }).map_err(err)
+        self.store.update_meta(id, |m| m.info = fdl_core::api::library::store::InfoRow { hidden, created, modified }).map_err(err)
     }
     /// The file at `path` is about to be written over by sync (another device's change, or a clash the
     /// other side kept): its text now, `previous`, kept as a version first, as the desktop's sync does
@@ -350,14 +350,14 @@ impl Library {
 
     /// A version as DocxXML, to show or to put back with `save_doc`.
     pub fn version(&self, id: &str, name: &str) -> Result<String, String> {
-        self.store.version_document(id, name).map(|d| fdl_core::docxml::serialize(&d)).map_err(err)
+        self.store.version_document(id, name).map(|d| fdl_core::api::convert::docxml::serialize(&d)).map_err(err)
     }
 
     /// 恢复 a version: the present kept as a version first; the page as it is now, as DocxXML.
     pub fn restore_version(&mut self, id: &str, name: &str) -> Result<String, String> {
         let doc = self.store.restore_version(id, name).map_err(err)?;
         self.store.save(id, &doc).map_err(err)?;
-        Ok(fdl_core::docxml::serialize(&doc))
+        Ok(fdl_core::api::convert::docxml::serialize(&doc))
     }
 
     // ---- 设置 › 编辑 › 版本历史 (settings.rs `history_rows`): this top-level folder's settings, as the desktop's
@@ -376,7 +376,7 @@ impl Library {
     /// 空间回收 does it in the background, which a browser has not), the newest kept.
     pub fn set_history_limit(&mut self, n: u32) -> Result<u32, String> {
         let mut s = self.store.settings();
-        let fewer = fdl_core::versions::clamp_limit(n) < s.history_limit();
+        let fewer = fdl_core::api::library::versions::clamp_limit(n) < s.history_limit();
         s.set_history_limit(n);
         self.store.save_settings(&s).map_err(err)?;
         if fewer { self.store.trim_history().map_err(err)?; }
@@ -413,7 +413,7 @@ impl Library {
     pub fn convert_losses(&mut self, id: &str, markdown: bool) -> Result<Value, String> {
         if !markdown { return Ok(json!([])) }
         let doc = self.store.load(id).map_err(err)?;
-        Ok(Value::Array(fdl_core::markdown::losses(&doc).iter().map(|l| {
+        Ok(Value::Array(fdl_core::api::convert::markdown::losses(&doc).iter().map(|l| {
             let n = format!("{l:?}");
             Value::String(n[..1].to_lowercase() + &n[1..])
         }).collect()))
@@ -472,10 +472,10 @@ static SIZES: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (u64, u
 fn picture_size(path: &std::path::Path, len: u64, modified: u64) -> (u32, u32) {
     let seen = |s: &mut Option<std::collections::HashMap<PathBuf, (u64, u64, (u32, u32))>>| s.get_or_insert_with(Default::default).get(path).filter(|(l, t, _)| (*l, *t) == (len, modified)).map(|e| e.2);
     if let Some(size) = SIZES.lock().ok().and_then(|mut s| seen(&mut s)) { return size }
-    let mut n = fdl_core::picture::HEAD;
+    let mut n = fdl_core::api::library::picture::HEAD;
     let size = loop {
-        let Ok(head) = fdl_core::vfs::read_head(path, n) else { break (0, 0) };
-        match fdl_core::picture::pixel_size(&head) {
+        let Ok(head) = fdl_core::api::util::vfs::read_head(path, n) else { break (0, 0) };
+        match fdl_core::api::library::picture::pixel_size(&head) {
             Some(size) => break size,
             None if head.len() == n && head.starts_with(&[0xff, 0xd8]) && n < 16 << 20 => n *= 8,
             None => break (0, 0),
@@ -487,8 +487,8 @@ fn picture_size(path: &std::path::Path, len: u64, modified: u64) -> (u32, u32) {
 
 /// scan.rs `walk`: (path, name, size, modified, created) of each picture in `dir`, then under it.
 fn walk_pictures(dir: &std::path::Path, deep: bool, depth: usize, out: &mut Vec<(PathBuf, String, (u32, u32), u64, u64)>) {
-    let Ok(rd) = fdl_core::vfs::read_dir(dir) else { return };
-    let items: Vec<(String, fdl_core::vfs::DirEntry)> = rd.flatten().filter_map(|e| Some((e.file_name().into_string().ok()?, e))).collect();
+    let Ok(rd) = fdl_core::api::util::vfs::read_dir(dir) else { return };
+    let items: Vec<(String, fdl_core::api::util::vfs::DirEntry)> = rd.flatten().filter_map(|e| Some((e.file_name().into_string().ok()?, e))).collect();
     let names: Vec<String> = items.iter().map(|(n, _)| n.clone()).collect();
     let parent = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let mut subdirs = vec![];
@@ -496,12 +496,12 @@ fn walk_pictures(dir: &std::path::Path, deep: bool, depth: usize, out: &mut Vec<
         if name.starts_with('.') || out.len() >= PICTURES_AT_MOST { continue }
         let Ok(kind) = e.file_type() else { continue };
         if kind.is_dir() {
-            if deep && depth < 12 && !fdl_core::shown::skips_dir(name, parent, &names) { subdirs.push(e.path()); }
-        } else if fdl_core::shown::is_picture(name) && let Ok(meta) = e.metadata() {
+            if deep && depth < 12 && !fdl_core::api::library::shown::skips_dir(name, parent, &names) { subdirs.push(e.path()); }
+        } else if fdl_core::api::library::shown::is_picture(name) && let Ok(meta) = e.metadata() {
             let path = e.path();
-            let modified = fdl_core::vfs::modified_secs(&meta);
+            let modified = fdl_core::api::util::vfs::modified_secs(&meta);
             // made where the system keeps it (none in the browser: its change), never after its change
-            let created = fdl_core::vfs::file_times(&path).map_or(modified, |(made, _)| made).min(modified.max(1));
+            let created = fdl_core::api::util::vfs::file_times(&path).map_or(modified, |(made, _)| made).min(modified.max(1));
             let size = picture_size(&path, meta.len(), modified);
             out.push((path, name.clone(), size, modified, created));
         }
@@ -509,4 +509,4 @@ fn walk_pictures(dir: &std::path::Path, deep: bool, depth: usize, out: &mut Vec<
     for d in subdirs { walk_pictures(&d, deep, depth + 1, out); }
 }
 
-fn info_row(i: &fdl_core::store::InfoRow) -> Value { json!({ "hidden": i.hidden, "created": i.created, "modified": i.modified }) }
+fn info_row(i: &fdl_core::api::library::store::InfoRow) -> Value { json!({ "hidden": i.hidden, "created": i.created, "modified": i.modified }) }

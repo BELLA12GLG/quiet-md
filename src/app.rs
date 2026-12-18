@@ -18,6 +18,15 @@ use std::rc::Rc;
 use std::time::Duration;
 use web_time::Instant;
 // The window's sides of the features (their `impl Workspace`), one file each beside the feature's own.
+#[cfg(feature = "devtools")]
+pub(crate) mod devtools;
+/// Release builds drive no scripts (see `crate::devtools`'s stand-in).
+#[cfg(not(feature = "devtools"))]
+pub(crate) mod devtools {
+    pub fn start(_: &mut gpui::Window, _: &mut gpui::App) {}
+    pub fn opened(_: &mut gpui::Window, _: &mut gpui::App) {}
+    pub fn frame_probe() -> Option<gpui::AnyElement> { None }
+}
 pub(crate) mod settings;
 pub(crate) mod cloud;
 pub(crate) mod phone_nav;
@@ -871,9 +880,9 @@ impl Workspace {
         {
             let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
             let shake = tx.clone();
-            gpui_platform_ios::ios::on_status_bar_tap(move || { crate::phone::TO_TOP.store(true, std::sync::atomic::Ordering::Relaxed); tx.unbounded_send(()).ok(); });
+            gpui_platform_ios::ios::on_status_bar_tap(move || { crate::platform::TO_TOP.store(true, std::sync::atomic::Ordering::Relaxed); tx.unbounded_send(()).ok(); });
             // And a shake undoes, as it does in every iOS text view.
-            gpui_platform_ios::ios::on_shake(move || { crate::phone::SHAKEN.store(true, std::sync::atomic::Ordering::Relaxed); shake.unbounded_send(()).ok(); });
+            gpui_platform_ios::ios::on_shake(move || { crate::platform::SHAKEN.store(true, std::sync::atomic::Ordering::Relaxed); shake.unbounded_send(()).ok(); });
             cx.spawn(async move |this, cx| {
                 use futures::StreamExt;
                 while rx.next().await.is_some() { if this.update(cx, |_, cx| cx.notify()).is_err() { break } }
@@ -1560,7 +1569,7 @@ impl Workspace {
         // 锁定: kept (and so is a folder holding something locked)
         let row = self.row_of(id);
         if self.refuse_locked_delete(&row, cx) { return cx.notify() }
-        crate::phone::haptic(crate::phone::Haptic::Warning);
+        crate::platform::haptic(crate::platform::Haptic::Warning);
         // A document with children goes with them, folder and all.
         self.confirm = Some(Confirm::Delete { ids: vec![self.row_of(id)], batch: false });
         cx.notify();
@@ -2714,9 +2723,9 @@ impl Workspace {
         crate::design::menu::set_viewport(window);
         self.sync_note_rows();
         self.phone_tick(window);
-        if crate::phone::TO_TOP.swap(false, std::sync::atomic::Ordering::Relaxed) { self.scroll_to_top(window, cx); }
-        if crate::phone::SHAKEN.swap(false, std::sync::atomic::Ordering::Relaxed) && self.view == View::Doc {
-            crate::phone::haptic(crate::phone::Haptic::Light);
+        if crate::platform::TO_TOP.swap(false, std::sync::atomic::Ordering::Relaxed) { self.scroll_to_top(window, cx); }
+        if crate::platform::SHAKEN.swap(false, std::sync::atomic::Ordering::Relaxed) && self.view == View::Doc {
+            crate::platform::haptic(crate::platform::Haptic::Light);
             window.dispatch_action(Box::new(crate::editor::keymap::Undo), cx);
         }
         // iOS: the status bar's text is light over the dark look, dark over the light one.
@@ -2940,7 +2949,7 @@ impl Workspace {
         crate::design::focus::root(div()
             .id("workspace")
             // iOS's Bold Text: text that names no weight of its own is a step heavier.
-            .when(crate::phone::system().bold, |d| d.font_weight(FontWeight::MEDIUM))
+            .when(crate::platform::system().bold, |d| d.font_weight(FontWeight::MEDIUM))
             .key_context("Workspace"))
             .capture_action(cx.listener(|w, _: &crate::editor::keymap::Undo, window, cx| w.capture_file_history(false, window, cx)))
             .capture_action(cx.listener(|w, _: &crate::editor::keymap::Redo, window, cx| w.capture_file_history(true, window, cx)))
@@ -3185,7 +3194,7 @@ impl Workspace {
             .children(crate::agent_panel::attached_bar(window))
             .children(toast)
             .children(crate::ui::resize_edges(window))
-            .children(crate::devtools::frame_probe())
+            .children(crate::app::devtools::frame_probe())
             .into_any_element()
     }
 }

@@ -1,7 +1,7 @@
 //! fdl_core's blocks as the contract's `RenderBlock` (webapp/packages/core/src/index.ts), and the
 //! contract's kinds and inline objects back into fdl_core's. Span text is a string: JavaScript
 //! measures it in UTF-16 itself.
-use fdl_core::model::{Align, Block, BlockKind, ButtonAction, ColorName, Countdown, FileBlock, FileView, Inline, InlineButton, InlineDocLink, InlineKind, InlineReminder, Marks, RichText};
+use fdl_core::api::doc::model::{Align, Block, BlockKind, ButtonAction, ColorName, Countdown, FileBlock, FileView, Inline, InlineButton, InlineDocLink, InlineKind, InlineReminder, Marks, RichText};
 use serde_json::{Value, json};
 
 fn color(c: &Option<ColorName>) -> Value { c.as_ref().map_or(Value::Null, |c| Value::String(c.0.clone())) }
@@ -50,7 +50,7 @@ pub fn inline_of(v: &Value) -> Option<InlineKind> {
             text: s("text"),
             action: match v["action"].as_str() { Some("DuplicatePage") => ButtonAction::DuplicatePage, Some("FollowPage") => ButtonAction::FollowPage, _ => ButtonAction::OpenLink },
             src: s("src"),
-            color: v["color"].as_str().unwrap_or(fdl_core::model::BUTTON_DEFAULT_COLOR).into(),
+            color: v["color"].as_str().unwrap_or(fdl_core::api::doc::model::BUTTON_DEFAULT_COLOR).into(),
         }),
         "reminder" => InlineKind::Reminder(InlineReminder {
             expire: v["expire"].as_i64().unwrap_or(0), notify: v["notify"].as_i64().unwrap_or(0),
@@ -117,7 +117,7 @@ pub fn kind(k: &BlockKind) -> Value {
         BlockKind::File(f) => json!({ "t": "file", "file": file_info(f) }),
         BlockKind::Board(bd) => json!({ "t": "board", "height": bd.height, "scene": bd.scene_json() }),
         BlockKind::DataTable(t) => json!({ "t": "dataTable", "src": t.src, "view": t.view, "table": t.table, "docId": t.doc_id, "height": t.height, "width": t.width }),
-        BlockKind::Raw { tag, xml } => { let (summary, _) = fdl_core::docxml::raw_summary(xml); json!({ "t": "raw", "tag": tag, "summary": summary }) }
+        BlockKind::Raw { tag, xml } => { let (summary, _) = fdl_core::api::convert::docxml::raw_summary(xml); json!({ "t": "raw", "tag": tag, "summary": summary }) }
     }
 }
 
@@ -202,12 +202,12 @@ pub fn kind_of(v: &Value, old: &BlockKind) -> Option<BlockKind> {
         }
         "file" => BlockKind::File(file_of(&v["file"])),
         "board" => {
-            let height = f32_of(&v["height"]).unwrap_or(fdl_core::whiteboard::DEFAULT_HEIGHT);
-            let bd = match v["scene"].as_str() { Some(scene) => fdl_core::whiteboard::Board::from_scene(scene, height)?, None => match old { BlockKind::Board(bd) => fdl_core::whiteboard::Board { height, ..(**bd).clone() }, _ => return None } };
+            let height = f32_of(&v["height"]).unwrap_or(fdl_core::api::board::whiteboard::DEFAULT_HEIGHT);
+            let bd = match v["scene"].as_str() { Some(scene) => fdl_core::api::board::whiteboard::Board::from_scene(scene, height)?, None => match old { BlockKind::Board(bd) => fdl_core::api::board::whiteboard::Board { height, ..(**bd).clone() }, _ => return None } };
             BlockKind::Board(std::sync::Arc::new(bd))
         }
         "dataTable" => {
-            let mut t = match old { BlockKind::DataTable(t) => t.clone(), _ => fdl_core::table::TableRef::new("") };
+            let mut t = match old { BlockKind::DataTable(t) => t.clone(), _ => fdl_core::api::table::TableRef::new("") };
             if let Some(src) = s("src") { t.src = src; }
             t.view = s("view");
             if v.get("table").is_some() { t.table = s("table"); }
@@ -222,7 +222,7 @@ pub fn kind_of(v: &Value, old: &BlockKind) -> Option<BlockKind> {
     })
 }
 
-/// `Engine.highlight`: fdl_core::highlight's tokens of a code block's text as
+/// `Engine.highlight`: fdl_core::api::render::highlight's tokens of a code block's text as
 /// `[{from, to, cls}]`, UTF-16 offsets (one pass over the text, the ranges in order).
 pub fn highlight(code: &str, lang: &str) -> serde_json::Value {
     let (mut b, mut u) = (0usize, 0usize);
@@ -232,7 +232,7 @@ pub fn highlight(code: &str, lang: &str) -> serde_json::Value {
         b = byte;
         u
     };
-    serde_json::Value::Array(fdl_core::highlight::spans(lang, code).into_iter().map(|(r, t)| {
+    serde_json::Value::Array(fdl_core::api::render::highlight::spans(lang, code).into_iter().map(|(r, t)| {
         let from = at(r.start);
         let to = at(r.end);
         serde_json::json!({ "from": from, "to": to, "cls": t.class() })

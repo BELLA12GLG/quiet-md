@@ -810,12 +810,17 @@ telemetry.quiet.md, with quiet's version and the system (macos/windows, arm or
 x86). `status` shows what is kept and waiting; `off` stops it and forgets the
 id. Nothing is counted while DO_NOT_TRACK or QUIET_NO_TELEMETRY is set, in CI,
 or while Settings › General › Anonymous usage statistics (设置 › 通用 › 匿名使用统计)
-is off in Quiet (untouched, it follows Check for updates automatically)."),
+is off in Quiet (untouched, it follows Check for updates automatically).
+
+The reply may name the newest release; when it, or one Quiet has downloaded,
+is newer than this quiet, a line on stderr says so (a version once a day;
+`quiet version` too). Off with QUIET_NO_UPDATE_NOTICE, and wherever counting is."),
     (&["guide", "skill"], "quiet guide
 quiet guide import [--in FOLDER] [--lang zh|en]
 
 The full guide for agents: addressing, every command, the script API,
-examples. It matches this quiet; the agent skill (npx skills add
+examples, and the pitfalls. Its first line is this quiet's version: it
+matches this quiet; the agent skill (npx skills add
 s1dashu/quiet-md) carries the same guide as its reference.
 
 `guide import` is Settings › About › Import the latest guide (设置 › 关于 ›

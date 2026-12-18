@@ -1,10 +1,10 @@
 //! 数据表 for the web client (L7, webapp/packages/table): the page holds the file's base in a
 //! `TableSession` (`table::Doc`: the data, its undo, the computed columns) and every edit, query and
-//! count runs here as on the desktop (`src/table` over `fdl_core::table`); only reading and writing
+//! count runs here as on the desktop (`src/table` over `fdl_core::api::table::table`); only reading and writing
 //! the file goes to the library Worker, where SQLite is (`call`, `table::serve`, the panel's protocol).
 //! JSON in and out; ids are numbers (below 2^53, `ID_LIMIT`).
-use fdl_core::table::{self, Dirty, Doc, FieldType, Value as Cell, ViewKind, field, query, wire};
-use fdl_core::table_model::*;
+use fdl_core::api::table::{self, Dirty, Doc, FieldType, Value as Cell, ViewKind, field, query, wire};
+use fdl_core::api::doc::table_model::*;
 use serde_json::{Value, json};
 
 fn err(e: impl std::fmt::Display) -> String { e.to_string() }
@@ -466,7 +466,7 @@ mod tests {
 
     #[test]
     fn the_workers_calls() {
-        let dir = fdl_core::vfs::TestDir::new("web-table");
+        let dir = fdl_core::api::util::vfs::TestDir::new("web-table");
         let p = dir.join("表.sqlite");
         let path = p.to_str().unwrap();
         let s = demo();

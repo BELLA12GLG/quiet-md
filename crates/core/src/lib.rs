@@ -77,6 +77,7 @@ pub mod object_model;
 pub mod journal;
 pub mod library_paths;
 pub mod vfs;
+pub mod api;
 pub mod writers;
 pub mod whiteboard;
 pub mod top_folders;

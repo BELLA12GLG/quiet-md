@@ -37,13 +37,14 @@ Code is arranged in layers, and a module uses only the layers below it (and its 
 
 | Layer | Modules |
 |---|---|
-| Core: foundations | `time`, `lang`, `paths`, `vfs`, `order_key`, `file_ids`, `provenance`, `emoji`, `natural`… |
-| Core: entities | `model` (the document), `table_model` (a 数据表's data), `board_model` (a 画板's), `comments`, `props`, `block_ref`, `app_url`… |
+| Core: foundations | `time`, `lang`, `paths`, `vfs`, `journal`, `hash`, `order_key`, `file_ids`, `provenance`, `emoji`, `natural`, `highlight` (code blocks' tokens)… |
+| Core: entities | `model` (the document), `table_model` (a 数据表's data), `board_model` (a 画板's), `object_model` (the objects sync and history store), `library_paths` (where things are in a library folder), `comments`, `props`, `block_ref`, `app_url`… |
 | Core: the board engine | `board` |
-| Core: formats, bytes ⇄ model | `markdown`, `docxml`, `comment_sidecar`, `whiteboard`, `paste`, `clip_html`, `siyuan`, `zip_export`, `diff`… |
+| Core: formats, bytes ⇄ model | `markdown`, `docxml`, `comment_sidecar`, `whiteboard`, `paste`, `diff`, `merge` (three-way merge of documents)… |
 | Core: engines, side by side | `editor` (with `editor::find`), `table` |
-| Core: the library on disk | `store` (with its parts in `store/`), `objects`, `writers`, `meta`, `pins`, `shown`… |
-| Core: sync and history | `merge`, `remote`, `sync_base`, `history_ops`, `git_export`, `mirror`… |
+| Core: the library on disk | `store` (with its parts in `store/`), `search` (the library's search: terms, filters, hits), `objects`, `writers`, `meta`, `pins`, `shown`, `library_files`, `merge_file`, `conflict_record`, `zip_export`, `siyuan`, `clip_html`… |
+| Core: sync and history | `remote`, `sync_base`, `history_ops`, `git_export`, `mirror`… |
+| Core: the door | `api`: what the CLI and the web build use, by use case (`api::library`, `doc`, `session`, `table`, `board`, `convert`, `sync`, `render`, `util`). Nothing outside the core reaches past it: `crates/cli/tests/api_only.rs` checks the CLI, `crates/web-sync` and `crates/web-core`. |
 | App: the bottom | `l10n` (the language and its strings), `prefs` (preferences), `shell` (the window's commands and shared words) |
 | App: the design system | `design`, `ui`, `theme`, `themes`, `input`, `fonts`… |
 | App: features, side by side | the editor view, the data table, the board, the sidebar and folders, sync, files (import, export, printing), phone and web, the agent panel |

@@ -223,7 +223,7 @@ fn guide_library_round_trips() {
         let kind = if md { Kind::Md } else { Kind::Xml };
         let name = f.file_stem().unwrap().to_string_lossy();
         let text = String::from_utf8(bytes.clone()).unwrap();
-        let native = if md { None } else { Some(fdl_core::docxml::serialize(&fdl_core::docxml::parse(&text).unwrap())) };
+        let native = if md { None } else { Some(fdl_core::api::convert::docxml::serialize(&fdl_core::api::convert::docxml::parse(&text).unwrap())) };
         let out = Session::open(&bytes, kind, &name).unwrap().serialize();
         let want = native.clone().unwrap_or(text);
         if out != want { bad.push(format!("{} differs from the desktop's", f.display())) }
@@ -241,7 +241,7 @@ fn guide_library_round_trips() {
 
 #[test]
 fn library_in_a_temporary_folder() {
-    let dir = fdl_core::vfs::TestDir::new("web-core-lib");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-lib");
     let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
     let id = lib.create("doc", "第一篇", None).unwrap();
     let opened = lib.open_doc(&id).unwrap();
@@ -267,7 +267,7 @@ fn library_in_a_temporary_folder() {
 
 #[test]
 fn library_order_moves_versions_untitled() {
-    let (da, db) = (fdl_core::vfs::TestDir::new("web-core-a"), fdl_core::vfs::TestDir::new("web-core-b"));
+    let (da, db) = (fdl_core::api::util::vfs::TestDir::new("web-core-a"), fdl_core::api::util::vfs::TestDir::new("web-core-b"));
     let mut a = crate::library::Library::open(da.path().to_str().unwrap()).unwrap();
     let mut b = crate::library::Library::open(db.path().to_str().unwrap()).unwrap();
     let (x, y, z) = (a.create("doc", "甲", None).unwrap(), a.create("doc", "乙", None).unwrap(), a.create("doc", "丙", None).unwrap());
@@ -300,7 +300,7 @@ fn library_order_moves_versions_untitled() {
     let (u, md) = (a.create("doc", "", None).unwrap(), a.create("md", "", None).unwrap());
     let l = a.list();
     let get = |id: &str| l.as_array().unwrap().iter().find(|e| e["id"] == id).unwrap().clone();
-    crate::library::Library::set_untitled(fdl_core::model::UNTITLED);
+    crate::library::Library::set_untitled(fdl_core::api::doc::model::UNTITLED);
     // A page keeps no title (the view shows its 未命名); a Markdown file's title is its name.
     assert_eq!((get(&u)["title"].as_str(), get(&u)["path"].as_str()), (Some(""), Some("Untitled.xml")));
     assert_eq!((get(&md)["title"].as_str(), get(&md)["path"].as_str()), (Some("Untitled"), Some("Untitled.md")));
@@ -308,8 +308,8 @@ fn library_order_moves_versions_untitled() {
 
 #[test]
 fn boards_and_exports() {
-    let doc = fdl_core::docxml::parse(FIXTURE).unwrap();
-    let bd = doc.blocks.iter().find_map(|b| match &b.kind { fdl_core::model::BlockKind::Board(bd) => Some(bd.clone()), _ => None }).unwrap();
+    let doc = fdl_core::api::convert::docxml::parse(FIXTURE).unwrap();
+    let bd = doc.blocks.iter().find_map(|b| match &b.kind { fdl_core::api::doc::model::BlockKind::Board(bd) => Some(bd.clone()), _ => None }).unwrap();
     let file = crate::extras::board_file(&bd.scene_json()).unwrap();
     let scene = crate::extras::board_scene(&file).unwrap();
     assert_eq!(crate::extras::board_file(&scene).unwrap(), file);
@@ -319,9 +319,9 @@ fn boards_and_exports() {
     let wire = crate::extras::table_blank("表", "名称");
     let q = crate::extras::table_query(&wire, None, None).unwrap();
     assert!(q["records"].is_array(), "{q}");
-    let svg = crate::extras::board_svg(&scene, true, &Default::default(), &fdl_core::board::text_measure::TestMeasure).unwrap();
+    let svg = crate::extras::board_svg(&scene, true, &Default::default(), &fdl_core::api::board::text_measure::TestMeasure).unwrap();
     assert!(svg.starts_with("<svg"), "{svg}");
-    assert!(crate::extras::board_svg("nope", false, &Default::default(), &fdl_core::board::text_measure::TestMeasure).is_none());
+    assert!(crate::extras::board_svg("nope", false, &Default::default(), &fdl_core::api::board::text_measure::TestMeasure).is_none());
     assert_eq!(crate::extras::board_files("nope"), "{}");
 }
 
@@ -484,8 +484,8 @@ fn a_siyuan_export_comes_in_with_its_report() {
     add(&data.join("assets"), "读书笔记/assets", &mut files);
     add(&data.join("storage"), "读书笔记/storage", &mut files);
     let refs: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
-    let zip = fdl_core::siyuan::zip::pack(&refs);
-    let dir = fdl_core::vfs::TestDir::new("web-core-siyuan");
+    let zip = fdl_core::api::convert::siyuan::zip::pack(&refs);
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-siyuan");
     let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
     let labels = json!({ "attributes": "思源笔记属性", "block": "块", "name": "属性", "value": "值", "document": "文档", "query": "查询：", "note": "文档", "end": "（结束）", "links": "（链接）" });
     let r = lib.import_siyuan(&zip, "读书笔记.sy.zip", None, &labels, "思源笔记").unwrap();
@@ -502,16 +502,16 @@ fn a_siyuan_export_comes_in_with_its_report() {
     assert_eq!(r["tables"].as_array().map(|t| t.len()), Some(1), "{r}");
     assert!(r["table_losses"].is_object(), "{r}");
     fn walk(at: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        use fdl_core::vfs::PathExt;
-        for e in fdl_core::vfs::read_dir(at).into_iter().flatten().flatten() { let p = e.path(); if p.fs_is_dir() { walk(&p, out) } else { out.push(p) } }
+        use fdl_core::api::util::vfs::PathExt;
+        for e in fdl_core::api::util::vfs::read_dir(at).into_iter().flatten().flatten() { let p = e.path(); if p.fs_is_dir() { walk(&p, out) } else { out.push(p) } }
     }
     let mut all = vec![];
     walk(dir.path(), &mut all);
     let sheet = all.iter().find(|p| p.extension().is_some_and(|x| x == "sqlite")).unwrap_or_else(|| panic!("no .sqlite in {all:?}"));
-    assert!(!fdl_core::table::sqlite::load(sheet).unwrap().tables.is_empty());
-    assert!(all.iter().any(|p| p.extension().is_some_and(|x| x == "xml") && fdl_core::vfs::read_to_string(p).unwrap_or_default().contains("<datatable ")), "no page shows it");
+    assert!(!fdl_core::api::table::sqlite::load(sheet).unwrap().tables.is_empty());
+    assert!(all.iter().any(|p| p.extension().is_some_and(|x| x == "xml") && fdl_core::api::util::vfs::read_to_string(p).unwrap_or_default().contains("<datatable ")), "no page shows it");
     // the export was a file only while it was read
-    { use fdl_core::vfs::PathExt; assert!(!std::path::Path::new("/tmp/quiet-siyuan").fs_exists()); }
+    { use fdl_core::api::util::vfs::PathExt; assert!(!std::path::Path::new("/tmp/quiet-siyuan").fs_exists()); }
 }
 
 /// formatJson says what came of it (the desktop's toasts), and setCover is one undo step each.
@@ -547,7 +547,7 @@ fn format_json_outcomes_and_cover_steps() {
 /// either side keeps them; the titles in a line are the pages' titles now; one line per block; not itself.
 #[test]
 fn backlinks_follow_mentions_through_renames() {
-    let dir = fdl_core::vfs::TestDir::new("web-core-backlinks");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-backlinks");
     let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
     let target = lib.create("doc", "目标", None).unwrap();
     let other = lib.create("doc", "旁人", None).unwrap();
@@ -579,7 +579,7 @@ fn backlinks_follow_mentions_through_renames() {
 /// the Store (core's store.rs `convert_between_markdown_and_docxml` has the rest).
 #[test]
 fn convert_and_delete_version() {
-    let dir = fdl_core::vfs::TestDir::new("web-core-convert");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-convert");
     let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
     let id = lib.create("doc", "周报", None).unwrap();
     lib.save_doc(&id, r##"<title icon="📝">周报</title><p>正文 <span text-color="red">红</span></p>"##).unwrap();
@@ -607,7 +607,7 @@ fn convert_and_delete_version() {
 /// 设置 › 版本历史 and 导入最新的开始指南, as the desktop's settings.rs and transfer.rs call the Store.
 #[test]
 fn history_settings_and_guides() {
-    let dir = fdl_core::vfs::TestDir::new("web-core-history");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-history");
     let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
     assert!(lib.keeps_history());
     assert_eq!(lib.history_limit(), 20);
@@ -652,7 +652,7 @@ fn history_settings_and_guides() {
 /// 显示引用列表: the page's `refs_hidden`, as app.rs `set_refs_hidden` keeps it.
 #[test]
 fn refs_hidden_in_the_meta() {
-    let dir = fdl_core::vfs::TestDir::new("web-core-refs");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-refs");
     let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
     let id = lib.create("doc", "页", None).unwrap();
     let hidden = |lib: &mut crate::library::Library| lib.list().as_array().unwrap().iter().find(|e| e["id"] == id.as_str()).unwrap()["refsHidden"].clone();
@@ -674,12 +674,12 @@ fn refs_hidden_in_the_meta() {
 /// 斜杠菜单 › 数据库: a blank table in the assets, named as the desktop's `new_table_file` names it.
 #[test]
 fn a_new_table_asset() {
-    let dir = fdl_core::vfs::TestDir::new("web-core-table-asset");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-table-asset");
     let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
     let src = lib.new_table_asset("未命名数据库", "文本").unwrap();
     assert!(src.starts_with(".assets/") && src.ends_with(".sqlite"), "{src}");
     let path = dir.path().join(&src);
-    let base = fdl_core::table::sqlite::load(&path).unwrap();
+    let base = fdl_core::api::table::sqlite::load(&path).unwrap();
     assert_eq!(base.tables.len(), 1);
     assert_eq!(base.tables[0].name, "未命名数据库");
     assert!(base.tables[0].fields.iter().any(|f| f.name.starts_with("文本")));
@@ -804,7 +804,7 @@ fn indent_all_with_its_counts() {
 /// 文档信息 (docinfo.rs): times, counts, size and the row's settings, kept in the meta.
 #[test]
 fn doc_info_and_its_row() {
-    let dir = fdl_core::vfs::TestDir::new("web-core-info");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-info");
     let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
     let id = lib.create("doc", "页", None).unwrap();
     lib.save_doc(&id, "<title>页</title><p>Hello world 你好</p>").unwrap();
@@ -830,7 +830,7 @@ fn doc_info_and_its_row() {
 /// `objects::before_sync`), found by its file: within 本机版本历史's switch.
 #[test]
 fn a_synced_replacement_is_kept_as_a_version() {
-    let dir = fdl_core::vfs::TestDir::new("web-core-sync-keep");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-sync-keep");
     let root = dir.path().to_str().unwrap().to_string();
     let mut lib = crate::library::Library::open(&root).unwrap();
     let id = lib.create("doc", "页", None).unwrap();
@@ -838,7 +838,7 @@ fn a_synced_replacement_is_kept_as_a_version() {
     let file = lib.list().as_array().unwrap().iter().find(|e| e["id"] == id.as_str()).unwrap()["path"].as_str().unwrap().to_string();
     let path = format!("{root}/{file}");
     let before = lib.versions(&id).as_array().unwrap().len();
-    let previous = String::from_utf8(fdl_core::vfs::read(&path).unwrap()).unwrap();
+    let previous = String::from_utf8(fdl_core::api::util::vfs::read(&path).unwrap()).unwrap();
     assert!(lib.keep_replaced_at(&path, &previous));
     let after = lib.versions(&id);
     assert_eq!(after.as_array().unwrap().len(), before + 1, "{after}");
@@ -854,7 +854,7 @@ fn a_synced_replacement_is_kept_as_a_version() {
 /// mention of each other pointing at the copies; a template's names and pages with placeholders filled.
 #[test]
 fn copies_and_templates_as_the_core_makes_them() {
-    let dir = fdl_core::vfs::TestDir::new("web-core-copies");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-copies");
     let mut lib = crate::library::Library::open(dir.path().to_str().unwrap()).unwrap();
     let folder = lib.create("folder", "周报 {{date}}", None).unwrap();
     let a = lib.create("doc", "甲", Some(&folder)).unwrap();
@@ -884,7 +884,7 @@ fn copies_and_templates_as_the_core_makes_them() {
     let page = lib.save_as_template(&b, "模板").unwrap()["id"].as_str().unwrap().to_string();
     assert_eq!(lib.templates().len(), 2, "in the same folder");
     // 从模板新建 at 2026-12-16 12:00 local: the folder's name and the pages filled, links to the copies
-    let now = (fdl_core::time::local_to_unix(2026, 12, 16, 12, 0)) as u64;
+    let now = (fdl_core::api::util::time::local_to_unix(2026, 12, 16, 12, 0)) as u64;
     let made = lib.from_template(&t, None, now, true).unwrap()["id"].as_str().unwrap().to_string();
     let e = lib.list().as_array().unwrap().iter().find(|e| e["id"] == made.as_str()).unwrap().clone();
     assert_eq!(e["title"], "周报 2026-12-16", "{e}");
@@ -903,7 +903,7 @@ fn copies_and_templates_as_the_core_makes_them() {
 #[test]
 fn pins_keep_their_order_in_the_library() {
     use crate::library::Library;
-    let dir = fdl_core::vfs::TestDir::new("web-core-pins");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-pins");
     let mut lib = Library::open(dir.path().to_str().unwrap()).unwrap();
     let (a, b) = (lib.create("doc", "甲", None).unwrap(), lib.create("doc", "乙", None).unwrap());
     lib.set_pinned(&a, true).unwrap();
@@ -929,12 +929,12 @@ fn pins_keep_their_order_in_the_library() {
     assert!(Library::pin_keys_for(&json!({"no": 1})).is_err());
 }
 
-/// 搜索 as the desktop's dialog (`fdl_core::search`): terms, titles first, a summary with its hits,
+/// 搜索 as the desktop's dialog (`fdl_core::api::library::search`): terms, titles first, a summary with its hits,
 /// further hits on later lines found again in the open page, tags and their line, 在文件夹内置顶.
 #[test]
 fn search_tags_and_folder_pins_as_the_desktop() {
     use crate::library::Library;
-    let dir = fdl_core::vfs::TestDir::new("web-core-search");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-search");
     let mut lib = Library::open(dir.path().to_str().unwrap()).unwrap();
     let a = lib.create("doc", "苹果笔记", None).unwrap();
     let b = lib.create("md", "Notes", None).unwrap();
@@ -989,19 +989,19 @@ fn search_tags_and_folder_pins_as_the_desktop() {
 #[test]
 fn a_folders_pictures_as_the_masonry_lists_them() {
     use crate::library::Library;
-    let dir = fdl_core::vfs::TestDir::new("web-core-pictures");
+    let dir = fdl_core::api::util::vfs::TestDir::new("web-core-pictures");
     let root = dir.path().to_path_buf();
     let mut lib = Library::open(root.to_str().unwrap()).unwrap();
     let png = |w: u32, h: u32| [b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".as_slice(), &w.to_be_bytes(), &h.to_be_bytes(), &[8, 6, 0, 0, 0]].concat();
     let folder = lib.create("folder", "相册", None).unwrap();
     let at = root.join("相册");
     for (p, b) in [("wide.png", png(30, 10)), ("sub/tall.PNG", png(10, 40)), (".hidden/x.png", png(5, 5)), ("broken.jpg", b"nope".to_vec()), ("note.txt", b"x".to_vec())] {
-        fdl_core::vfs::create_dir_all(at.join(p).parent().unwrap()).unwrap();
-        fdl_core::vfs::write(at.join(p), b).unwrap();
+        fdl_core::api::util::vfs::create_dir_all(at.join(p).parent().unwrap()).unwrap();
+        fdl_core::api::util::vfs::write(at.join(p), b).unwrap();
     }
     // a page's own picture, beside it in the folder: not the folder's
     let page = lib.create("doc", "游记", Some(&folder)).unwrap();
-    fdl_core::vfs::write(at.join("shown.png"), png(2, 2)).unwrap();
+    fdl_core::api::util::vfs::write(at.join("shown.png"), png(2, 2)).unwrap();
     // as the editor gives it (the picture's place resolved, `load_for_edit`), written back relative
     lib.save_doc(&page, &format!("<title>游记</title><img href=\"{}\"/>", at.join("shown.png").display())).unwrap();
     assert!(lib.open_doc(&page).unwrap()["docxml"].as_str().unwrap().contains("shown.png"));

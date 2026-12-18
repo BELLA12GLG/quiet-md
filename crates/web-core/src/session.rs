@@ -4,9 +4,9 @@
 //! is tested natively; src/wasm.rs only passes strings.
 use crate::render;
 use crate::utf16::{to8, to16};
-use fdl_core::editor::core::{Core, DropPlace, EditKind, Pos, Selection, TITLE};
-use fdl_core::editor::table_ops::{CellSel, CellSelKind};
-use fdl_core::model::{Align, Block, BlockId, BlockKind, ColorName, Document, FileView, InlineKind, Marks, RichText, Table};
+use fdl_core::api::session::editor::core::{Core, DropPlace, EditKind, Pos, Selection, TITLE};
+use fdl_core::api::session::editor::table_ops::{CellSel, CellSelKind};
+use fdl_core::api::doc::model::{Align, Block, BlockId, BlockKind, ColorName, Document, FileView, InlineKind, Marks, RichText, Table};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -43,7 +43,7 @@ fn hollow(k: &BlockKind) -> BlockKind {
     match k {
         BlockKind::Table(t) => {
             let mut t2 = Table { rows: vec![], ..t.clone() };
-            t2.rows = t.rows.iter().map(|r| r.iter().map(|c| fdl_core::model::TableCell { blocks: vec![], bg: c.bg.clone(), valign: c.valign.clone(), colspan: c.colspan, rowspan: c.rowspan }).collect()).collect();
+            t2.rows = t.rows.iter().map(|r| r.iter().map(|c| fdl_core::api::doc::model::TableCell { blocks: vec![], bg: c.bg.clone(), valign: c.valign.clone(), colspan: c.colspan, rowspan: c.rowspan }).collect()).collect();
             BlockKind::Table(t2)
         }
         k => k.clone(),
@@ -99,7 +99,7 @@ pub struct Session {
     pub cjk_spacing: bool,
     /// Vim 编辑模式 (设置 › 编辑, `setTyping`'s `vim`; the desktop's src/editor/vim.rs): its state machine,
     /// one per page, and whether it is on.
-    vim: fdl_core::editor::vim::VimState,
+    vim: fdl_core::api::session::editor::vim::VimState,
     vim_on: bool,
     /// A vim op's outcome, for the next Change (`vim`).
     vim_out: Option<Value>,
@@ -120,8 +120,8 @@ fn each(blocks: &[Block], f: &mut impl FnMut(&Block)) {
 pub fn parse(bytes: &[u8], kind: Kind, name: &str) -> Result<Document, String> {
     let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
     match kind {
-        Kind::Xml => fdl_core::docxml::parse(text).map_err(|e| e.to_string()),
-        Kind::Md => Ok(fdl_core::markdown::parse_file(text, name, None)),
+        Kind::Xml => fdl_core::api::convert::docxml::parse(text).map_err(|e| e.to_string()),
+        Kind::Md => Ok(fdl_core::api::convert::markdown::parse_file(text, name, None)),
     }
 }
 
@@ -335,20 +335,20 @@ impl Session {
         let head = c.sel.head.block;
         let rich = head != TITLE && !c.is_code(head);
         let md = self.kind == Kind::Md;
-        let keep = |b: Vec<Block>| if md { fdl_core::markdown::keepable(b) } else { b };
+        let keep = |b: Vec<Block>| if md { fdl_core::api::convert::markdown::keepable(b) } else { b };
         let text = op["text"].as_str().filter(|s| !s.is_empty());
-        let internal = op["docxml"].as_str().and_then(|x| fdl_core::docxml::parse(x).ok()).map(|d| keep(d.blocks)).filter(|b| !b.is_empty() && rich);
+        let internal = op["docxml"].as_str().and_then(|x| fdl_core::api::convert::docxml::parse(x).ok()).map(|d| keep(d.blocks)).filter(|b| !b.is_empty() && rich);
         if op["plain"].as_bool() == Some(true) {
             if let Some(s) = text { c.paste_text(s) }
         } else if let Some(b) = internal {
             c.paste_blocks(b);
-        } else if let Some(bd) = text.filter(|_| rich && !md).and_then(fdl_core::whiteboard::Board::from_clipboard) {
+        } else if let Some(bd) = text.filter(|_| rich && !md).and_then(fdl_core::api::board::whiteboard::Board::from_clipboard) {
             c.paste_blocks(vec![Block::new(BlockKind::Board(std::sync::Arc::new(bd)), RichText::default()), Block::text("")]);
         } else if let Some(md_text) = op["markdown"].as_str().filter(|s| !s.is_empty()) {
             if rich { c.paste_markdown(md_text) } else { c.paste_text(md_text) }
         } else {
-            let html = op["html"].as_str().filter(|_| rich).map(|h| keep(fdl_core::paste::html_to_blocks(h)));
-            let html = fdl_core::paste::rich_paste(html, text, false).map(keep).filter(|b| !b.is_empty());
+            let html = op["html"].as_str().filter(|_| rich).map(|h| keep(fdl_core::api::convert::paste::html_to_blocks(h)));
+            let html = fdl_core::api::convert::paste::rich_paste(html, text, false).map(keep).filter(|b| !b.is_empty());
             // HTML that only restates the text pastes as the text, so Markdown in it still converts.
             let restates = |b: &Vec<Block>| match (b.as_slice(), text) {
                 ([one], Some(t)) => matches!(one.kind, BlockKind::Text) && one.children.is_empty() && one.text.text == t.trim()
@@ -375,7 +375,7 @@ impl Session {
             InlineKind::File(f) => {
                 // As a card first, then into the line: one undo step.
                 c.begin_group();
-                if let Some(id) = c.insert_blocks(vec![Block::new(BlockKind::File(fdl_core::model::FileBlock { view: FileView::Card, ..f }), RichText::default())]) { c.file_to_inline(id); }
+                if let Some(id) = c.insert_blocks(vec![Block::new(BlockKind::File(fdl_core::api::doc::model::FileBlock { view: FileView::Card, ..f }), RichText::default())]) { c.file_to_inline(id); }
                 c.end_group();
             }
             _ => return Err("this inline object can't be inserted".into()),
@@ -488,8 +488,8 @@ impl Session {
             }
             "paste" => self.paste(op),
             "insertBlocks" => {
-                let doc = fdl_core::docxml::parse(&s("docxml").unwrap_or_default()).map_err(|e| e.to_string())?;
-                let blocks = if self.kind == Kind::Md { fdl_core::markdown::keepable(doc.blocks) } else { doc.blocks };
+                let doc = fdl_core::api::convert::docxml::parse(&s("docxml").unwrap_or_default()).map_err(|e| e.to_string())?;
+                let blocks = if self.kind == Kind::Md { fdl_core::api::convert::markdown::keepable(doc.blocks) } else { doc.blocks };
                 self.core.paste_blocks(blocks);
             }
             "insertInline" => self.insert_inline(&op["object"])?,
@@ -518,14 +518,14 @@ impl Session {
                 let c = &op["cover"];
                 let cover = if c.is_null() { None } else {
                     let src = c["src"].as_str().filter(|x| !x.is_empty()).ok_or("setCover needs `cover.src` or null")?;
-                    Some(fdl_core::model::Cover { src: src.into(), x: c["x"].as_f64().unwrap_or(0.) as f32, y: c["y"].as_f64().unwrap_or(0.) as f32 })
+                    Some(fdl_core::api::doc::model::Cover { src: src.into(), x: c["x"].as_f64().unwrap_or(0.) as f32, y: c["y"].as_f64().unwrap_or(0.) as f32 })
                 };
                 if self.core.doc.cover != cover { self.core.checkpoint(EditKind::Other); self.core.doc.cover = cover; self.core.generation += 1; self.core.dirty = true; }
             }
             // 格式化 / 压缩 JSON: the selection (across paragraphs, in one code block, in a table's cells), or with
             // only the caret in a code block the whole block (editor/view.rs `format_json`); the outcome in `json`
             "formatJson" => {
-                use fdl_core::editor::json::{JsonFormat, JsonFormatError as E};
+                use fdl_core::api::session::editor::json::{JsonFormat, JsonFormatError as E};
                 let whole = self.core.sel.is_collapsed();
                 let f = if s("format").as_deref() == Some("compact") { JsonFormat::Compact } else { JsonFormat::Pretty };
                 self.json = Some(match self.core.format_json_selection(f) {
@@ -576,7 +576,7 @@ impl Session {
         Ok(self.diff())
     }
 
-    /// 表格 (L3, docs/design/web-stack.md): fdl_core::editor::table_ops on the cell selection that
+    /// 表格 (L3, docs/design/web-stack.md): fdl_core::api::session::editor::table_ops on the cell selection that
     /// `select`'s `extra.cells` (or the caret's cell) made, as src/editor/table.rs calls them.
     fn table_op(&mut self, name: &str, op: &Value) -> Result<(), String> {
         let id = |k: &str| op[k].as_u64().map(BlockId).ok_or(format!("{name} needs `{k}`"));
@@ -600,7 +600,7 @@ impl Session {
             "tableMove" => { c.table_move_selected(n("to")); }
             "tableFill" => {
                 let to = (op["to"][0].as_u64().unwrap_or(0) as usize, op["to"][1].as_u64().unwrap_or(0) as usize);
-                let mode = if op["copy"].as_bool() == Some(true) { fdl_core::table::fill::Fill::Copy } else { fdl_core::table::fill::Fill::Series };
+                let mode = if op["copy"].as_bool() == Some(true) { fdl_core::api::table::fill::Fill::Copy } else { fdl_core::api::table::fill::Fill::Series };
                 c.table_fill(to, mode);
             }
             o => return Err(format!("unknown op {o:?}")),
@@ -627,7 +627,7 @@ impl Session {
 
     /// 评论: the threads, oldest first, each with whether its anchor is still in the text.
     pub fn threads(&self) -> Value {
-        let on = fdl_core::comments::anchored(&self.core.doc);
+        let on = fdl_core::api::doc::comments::anchored(&self.core.doc);
         Value::Array(self.core.doc.comments.iter().map(|t| json!({
             "id": t.id, "quote": t.quote, "whole": t.whole, "anchored": t.whole || on.contains(&t.id),
             "solved": t.solved.as_ref().map(|s| json!({ "by": s.by, "at": s.at })),
@@ -638,20 +638,20 @@ impl Session {
     /// The selection for the clipboard: plain text, HTML for other programs, DocxXML for Quiet.
     pub fn copy(&self) -> Value {
         let Some((text, blocks)) = self.core.copied() else { return Value::Null };
-        let html = fdl_core::clip_html::blocks_to_html(&blocks, std::path::Path::new(""));
+        let html = fdl_core::api::convert::clip_html::blocks_to_html(&blocks, std::path::Path::new(""));
         let doc = Document { blocks, ..Default::default() };
-        json!({ "text": text, "html": html, "docxml": fdl_core::docxml::serialize(&doc) })
+        json!({ "text": text, "html": html, "docxml": fdl_core::api::convert::docxml::serialize(&doc) })
     }
 
     /// The document as its file holds it. Becomes the base a later `receive` merges against.
     pub fn serialize(&mut self) -> String {
         let doc = &self.core.doc;
         let out = match self.kind {
-            Kind::Xml => fdl_core::docxml::serialize(doc),
+            Kind::Xml => fdl_core::api::convert::docxml::serialize(doc),
             Kind::Md => {
-                let disk = fdl_core::markdown::front_matter(self.original.trim_start_matches('\u{feff}')).0;
-                let front = match &doc.props { Some(yaml) => fdl_core::markdown::framed_front(yaml, disk), None => disk.to_string() };
-                fdl_core::markdown::write_file_with(doc, &front, &fdl_core::markdown::Options { original: Some(&self.original), ..Default::default() }).text
+                let disk = fdl_core::api::convert::markdown::front_matter(self.original.trim_start_matches('\u{feff}')).0;
+                let front = match &doc.props { Some(yaml) => fdl_core::api::convert::markdown::framed_front(yaml, disk), None => disk.to_string() };
+                fdl_core::api::convert::markdown::write_file_with(doc, &front, &fdl_core::api::convert::markdown::Options { original: Some(&self.original), ..Default::default() }).text
             }
         };
         self.base = self.core.doc.clone();
@@ -662,16 +662,16 @@ impl Session {
     /// 文档信息 as the page stands, unsaved edits too (docinfo.rs counts the open editor's): 字数 and 字符数
     /// (`doc_stats`), and the creation time its front matter gives (seconds; null: the library's record).
     pub fn stats(&self) -> Value {
-        let text = fdl_core::doc_stats::doc_text(&self.core.doc);
-        let made = fdl_core::doc_stats::created(0, self.core.doc.props.as_deref());
-        json!({ "words": fdl_core::doc_stats::word_count(&text), "chars": fdl_core::doc_stats::char_count(&text), "created": (made > 0).then_some(made) })
+        let text = fdl_core::api::library::doc_stats::doc_text(&self.core.doc);
+        let made = fdl_core::api::library::doc_stats::created(0, self.core.doc.props.as_deref());
+        json!({ "words": fdl_core::api::library::doc_stats::word_count(&text), "chars": fdl_core::api::library::doc_stats::char_count(&text), "created": (made > 0).then_some(made) })
     }
 
     /// A 搜索 hit opened (search.rs `pick_search`, the editor's `reveal_body_hit`): where `term` is in the
     /// body, the `nth` on the lines reading `line` when given (a hit's `anchor`), else the first; a
     /// block and its UTF-16 range to select and scroll to. null: not in the text (a 画板, a 数据库).
     pub fn body_hit(&self, term: &str, line: Option<&str>, nth: usize) -> Value {
-        let hit = match line { Some(l) => fdl_core::search::body_hit_on(&self.core, term, l, nth), None => fdl_core::search::first_body_hit(&self.core, term) };
+        let hit = match line { Some(l) => fdl_core::api::library::search::body_hit_on(&self.core, term, l, nth), None => fdl_core::api::library::search::first_body_hit(&self.core, term) };
         hit.map_or(Value::Null, |(id, r)| {
             let t = self.text(id).unwrap_or_default();
             json!({ "block": id.0, "start": to16(t, r.start), "end": to16(t, r.end) })
@@ -679,13 +679,13 @@ impl Session {
     }
 
     /// The document as DocxXML whatever its file is (the library's save path takes it so).
-    pub fn docxml(&self) -> String { fdl_core::docxml::serialize(&self.core.doc) }
+    pub fn docxml(&self) -> String { fdl_core::api::convert::docxml::serialize(&self.core.doc) }
 
     /// `xml` (a `docxml` of this session) is now the file: the base a later `receive` merges against, as
     /// `serialize` makes it. Without it a page saved through `docxml` kept the base it was opened with, and
     /// another device's change to a paragraph saved here since merged as a clash, the page keeping its own.
     pub fn saved(&mut self, xml: &str) -> Result<(), String> {
-        self.base = fdl_core::docxml::parse(xml).map_err(|e| e.to_string())?;
+        self.base = fdl_core::api::convert::docxml::parse(xml).map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -693,7 +693,7 @@ impl Session {
     /// undo step.
     pub fn receive(&mut self, bytes: &[u8]) -> Result<Value, String> {
         let theirs = parse(bytes, self.kind, &self.name)?;
-        let merged = fdl_core::merge::merge3(&self.base, &self.core.doc, &theirs).document().clone();
+        let merged = fdl_core::api::sync::merge::merge3(&self.base, &self.core.doc, &theirs).document().clone();
         self.core.take_revision(merged);
         self.base = theirs;
         if self.kind == Kind::Md { self.original = String::from_utf8_lossy(bytes).into(); }
@@ -715,18 +715,18 @@ impl Session {
         if let Some(on) = v["vim"].as_bool() && on != self.vim_on { self.vim_on = on; self.vim_reset(); }
         // 设置 › 编辑 › 代码块 › 自动换行: new and pasted code blocks wrap (model.rs `code_wrap`, read
         // process-wide, as the desktop's settings set it)
-        if let Some(w) = v["codeWrap"].as_bool() { fdl_core::model::set_code_wrap(w) }
+        if let Some(w) = v["codeWrap"].as_bool() { fdl_core::api::doc::model::set_code_wrap(w) }
     }
 
     /// The word round UTF-16 offset `off` of block `id`, as UTF-16 offsets (double-click).
     pub fn word_at(&self, id: u64, off: usize) -> Value {
         let Some(t) = self.text(BlockId(id)) else { return Value::Null };
-        let r = fdl_core::editor::core::word_at(t, to8(t, off));
+        let r = fdl_core::api::session::editor::core::word_at(t, to8(t, off));
         json!([to16(t, r.start), to16(t, r.end)])
     }
 }
 
-// ---- Vim 编辑模式 (the desktop's src/editor/vim.rs over fdl_core::editor::vim): the page hands it its keys
+// ---- Vim 编辑模式 (the desktop's src/editor/vim.rs over fdl_core::api::session::editor::vim): the page hands it its keys
 // outside Insert; what it edits goes through `Core` as every op's, so undo, the other pane and the
 // selection follow as for any op. The view does what only it can (`view`: rows, half pages, find, Flash).
 
@@ -739,13 +739,13 @@ impl Session {
     }
 
     fn vim_state(&self) -> Value {
-        use fdl_core::editor::vim::VimMode;
+        use fdl_core::api::session::editor::vim::VimMode;
         let mode = match self.vim.mode { VimMode::Normal => "normal", VimMode::Insert => "insert", VimMode::VisualChar => "visual", VimMode::VisualLine => "visualLine" };
         json!({ "mode": mode, "badge": self.vim.mode_badge_text(), "pending": self.vim.pending_display(), "flashActive": self.vim.flash.active })
     }
 
     fn vim_op(&mut self, name: &str, op: &Value) -> Result<(), String> {
-        use fdl_core::editor::vim::{FlashKeyResult, InsertKey, VimKey, VimViewCmd};
+        use fdl_core::api::session::editor::vim::{FlashKeyResult, InsertKey, VimKey, VimViewCmd};
         let mut out = match name {
             "vim" => {
                 let k = &op["key"];

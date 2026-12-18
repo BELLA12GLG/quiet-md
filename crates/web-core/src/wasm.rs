@@ -36,7 +36,7 @@ pub struct WasmLibrary(Library);
 impl WasmLibrary {
     /// The library at `root` in the in-memory file system; `settings`: where the app's settings live there.
     pub fn open(root: &str, settings: &str) -> Result<WasmLibrary, JsError> {
-        fdl_core::store::Store::set_web_settings_dir(settings.into());
+        fdl_core::api::library::store::Store::set_web_settings_dir(settings.into());
         Ok(WasmLibrary(Library::open(root).map_err(js)?))
     }
     pub fn list(&mut self) -> String { self.0.list().to_string() }
@@ -57,10 +57,10 @@ impl WasmLibrary {
     pub fn tag_line(pages: &str, raw: &str) -> Result<String, JsError> { Ok(Library::tag_line(&tags_of(pages)?, raw).to_string()) }
     /// A chip of the 标签 line picked (`search::pick_tag`): the field's next text.
     #[wasm_bindgen(js_name = pickTag)]
-    pub fn pick_tag(raw: &str, tag: &str) -> String { fdl_core::search::pick_tag(raw, tag) }
+    pub fn pick_tag(raw: &str, tag: &str) -> String { fdl_core::api::library::search::pick_tag(raw, tag) }
     /// The tag being typed at the end of the field (`#读`, `tag:读`), for Tab: null when none.
     #[wasm_bindgen(js_name = tagPrefix)]
-    pub fn tag_prefix(raw: &str) -> Option<String> { fdl_core::search::tag_prefix(raw).map(str::to_string) }
+    pub fn tag_prefix(raw: &str) -> Option<String> { fdl_core::api::library::search::tag_prefix(raw).map(str::to_string) }
     #[wasm_bindgen(js_name = keepsHistory)]
     pub fn keeps_history(&self) -> bool { self.0.keeps_history() }
     #[wasm_bindgen(js_name = setKeepsHistory)]
@@ -172,21 +172,21 @@ pub fn settle_conflict(root: &str, record: &str, pick: &str) -> Result<(), JsErr
 #[wasm_bindgen(js_name = vfsWrite)]
 pub fn vfs_write(path: &str, bytes: &[u8]) -> Result<(), JsError> {
     let p = Path::new(path);
-    if let Some(d) = p.parent() { fdl_core::vfs::create_dir_all(d).map_err(|e| JsError::new(&e.to_string()))?; }
-    fdl_core::vfs::write(p, bytes).map_err(|e| JsError::new(&e.to_string()))
+    if let Some(d) = p.parent() { fdl_core::api::util::vfs::create_dir_all(d).map_err(|e| JsError::new(&e.to_string()))?; }
+    fdl_core::api::util::vfs::write(p, bytes).map_err(|e| JsError::new(&e.to_string()))
 }
 /// A file put in as it already is on disk (OPFS): not journaled as a change.
 #[wasm_bindgen(js_name = vfsSeed)]
-pub fn vfs_seed(path: &str, bytes: &[u8]) { fdl_core::vfs::unjournaled(|| fdl_core::vfs::seed(Path::new(path), bytes.to_vec())) }
+pub fn vfs_seed(path: &str, bytes: &[u8]) { fdl_core::api::util::vfs::unjournaled(|| fdl_core::api::util::vfs::seed(Path::new(path), bytes.to_vec())) }
 #[wasm_bindgen(js_name = vfsRead)]
-pub fn vfs_read(path: &str) -> Option<Uint8Array> { fdl_core::vfs::read(path).ok().map(|b| Uint8Array::from(&b[..])) }
+pub fn vfs_read(path: &str) -> Option<Uint8Array> { fdl_core::api::util::vfs::read(path).ok().map(|b| Uint8Array::from(&b[..])) }
 #[wasm_bindgen(js_name = vfsRemove)]
-pub fn vfs_remove(path: &str) -> bool { fdl_core::vfs::remove_file(path).is_ok() || fdl_core::vfs::remove_dir_all(path).is_ok() }
+pub fn vfs_remove(path: &str) -> bool { fdl_core::api::util::vfs::remove_file(path).is_ok() || fdl_core::api::util::vfs::remove_dir_all(path).is_ok() }
 /// Names in folder `path`, a folder's ending in `/`.
 #[wasm_bindgen(js_name = vfsList)]
 pub fn vfs_list(path: &str) -> Vec<String> {
-    use fdl_core::vfs::PathExt;
-    fdl_core::vfs::read_dir(path).into_iter().flatten().flatten().map(|e| {
+    use fdl_core::api::util::vfs::PathExt;
+    fdl_core::api::util::vfs::read_dir(path).into_iter().flatten().flatten().map(|e| {
         let p = e.path();
         let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         if p.fs_is_dir() { n + "/" } else { n }
@@ -194,10 +194,10 @@ pub fn vfs_list(path: &str) -> Vec<String> {
 }
 /// A file left in OPFS (`len` bytes, changed at `modified_ms`): read through the loader when used.
 #[wasm_bindgen(js_name = vfsSeedBacked)]
-pub fn vfs_seed_backed(path: &str, len: f64, modified_ms: f64) { fdl_core::vfs::seed_backed(Path::new(path), Path::new(path), len as u64, modified_ms as u64) }
+pub fn vfs_seed_backed(path: &str, len: f64, modified_ms: f64) { fdl_core::api::util::vfs::seed_backed(Path::new(path), Path::new(path), len as u64, modified_ms as u64) }
 /// Files left in OPFS are read by the script's global `quietRead(key)` (synchronous, Uint8Array or null).
 #[wasm_bindgen(js_name = vfsSetLoader)]
-pub fn vfs_set_loader() { fdl_core::vfs::set_loader(load); fdl_core::vfs::set_head_loader(load_head) }
+pub fn vfs_set_loader() { fdl_core::api::util::vfs::set_loader(load); fdl_core::api::util::vfs::set_head_loader(load_head) }
 /// A backed file's first `n` bytes (a picture's header): `self.quietReadHead(key, n)`, the worker's.
 fn load_head(key: &Path, n: usize) -> Option<Vec<u8>> {
     use wasm_bindgen::JsCast;
@@ -215,15 +215,15 @@ fn load(key: &Path) -> Option<Vec<u8>> {
 }
 /// Let go of a file's bytes now kept in OPFS as `path` (not if it changed length or is open).
 #[wasm_bindgen(js_name = vfsEvict)]
-pub fn vfs_evict(path: &str, len: f64) -> bool { fdl_core::vfs::evict(Path::new(path), len as u64) }
+pub fn vfs_evict(path: &str, len: f64) -> bool { fdl_core::api::util::vfs::evict(Path::new(path), len as u64) }
 /// The OPFS key of a file not read into memory yet (after a rename or move: where it was).
 #[wasm_bindgen(js_name = vfsBackingKey)]
-pub fn vfs_backing_key(path: &str) -> Option<String> { fdl_core::vfs::backing_key(Path::new(path)).map(|p| p.to_string_lossy().into_owned()) }
+pub fn vfs_backing_key(path: &str) -> Option<String> { fdl_core::api::util::vfs::backing_key(Path::new(path)).map(|p| p.to_string_lossy().into_owned()) }
 /// Record the files written from now on, for the backend to put back in OPFS (`takeJournal`).
 #[wasm_bindgen(js_name = vfsJournal)]
-pub fn vfs_journal(on: bool) { fdl_core::vfs::journal(on) }
+pub fn vfs_journal(on: bool) { fdl_core::api::util::vfs::journal(on) }
 #[wasm_bindgen(js_name = takeJournal)]
-pub fn take_journal() -> Vec<String> { fdl_core::vfs::take_journal().into_iter().map(|p| p.to_string_lossy().into_owned()).collect() }
+pub fn take_journal() -> Vec<String> { fdl_core::api::util::vfs::take_journal().into_iter().map(|p| p.to_string_lossy().into_owned()).collect() }
 
 }
 
@@ -296,8 +296,8 @@ pub fn board_from_clipboard(text: &str) -> Option<String> { extras::board_from_c
 #[wasm_bindgen(js_name = boardSvg)]
 pub fn board_svg(scene: &str, dark: bool, hrefs: &str, measure: &js_sys::Function) -> Option<String> {
     struct Client<'a>(&'a js_sys::Function);
-    impl fdl_core::board::text_measure::Measure for Client<'_> {
-        fn line_width(&self, text: &str, font: fdl_core::board::text_measure::Font) -> f64 {
+    impl fdl_core::api::board::text_measure::Measure for Client<'_> {
+        fn line_width(&self, text: &str, font: fdl_core::api::board::text_measure::Font) -> f64 {
             self.0.call3(&JsValue::NULL, &text.into(), &font.size.into(), &font.family.into()).ok().and_then(|v| v.as_f64()).unwrap_or(0.)
         }
     }
@@ -383,10 +383,10 @@ impl WasmTable {
 /// one (src/transfer.rs `import_csv`): the first row names the columns, each column's type guessed.
 #[wasm_bindgen(js_name = tableFromCsv)]
 pub fn table_from_csv(name: &str, text: &str) -> Vec<u8> {
-    let mut base = fdl_core::table::Base::default();
-    let t = fdl_core::table::csv::import(&mut base, name, text.trim_start_matches('\u{feff}'));
+    let mut base = fdl_core::api::table::Base::default();
+    let t = fdl_core::api::table::csv::import(&mut base, name, text.trim_start_matches('\u{feff}'));
     base.tables.push(t);
-    fdl_core::table::wire::encode(&base, &Default::default())
+    fdl_core::api::table::wire::encode(&base, &Default::default())
 }
 #[wasm_bindgen(js_name = tableMeta)]
 pub fn table_meta() -> String { crate::table::meta().to_string() }
@@ -405,7 +405,7 @@ pub fn table_call(op: &str, path: &str, query: &str, body: &[u8]) -> JsValue {
     let q: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     let o = js_sys::Object::new();
     let set = |k: &str, v: JsValue| { let _ = js_sys::Reflect::set(&o, &k.into(), &v); };
-    match fdl_core::table::serve::call(op, std::path::Path::new(path), &q, body) {
+    match fdl_core::api::table::serve::call(op, std::path::Path::new(path), &q, body) {
         Ok(r) => {
             set("status", JsValue::from_f64(200.));
             set("body", js_sys::Uint8Array::from(&r.body[..]).into());

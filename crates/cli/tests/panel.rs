@@ -8,8 +8,8 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
-use fdl_core::model::{Document, RichText};
-use fdl_core::store::Store;
+use fdl_core::api::doc::model::{Document, RichText};
+use fdl_core::api::library::store::Store;
 use serde_json::{Value, json};
 
 const PAGE: &str = "<!doctype html><title>Quiet</title><div id=root></div>";
@@ -25,11 +25,11 @@ impl App {
         let lib = std::env::temp_dir().join(format!("quiet-panel-test-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&lib);
         let mut store = Store::open_at(lib.clone()).unwrap();
-        let blocks = fdl_core::paste::markdown_to_blocks("# Goals\nShip the panel.", fdl_core::paste::Off { file: true, ..Default::default() });
+        let blocks = fdl_core::api::convert::paste::markdown_to_blocks("# Goals\nShip the panel.", fdl_core::api::convert::paste::Off { file: true, ..Default::default() });
         store.create_from(&Document { title: RichText::plain("Plan"), blocks, ..Default::default() }).unwrap();
         drop(store);
         // This process's start of the folder's history goes on in the background: its files would be news to the panel.
-        fdl_core::objects::settle(&lib);
+        fdl_core::api::sync::objects::settle(&lib);
         let web = std::env::temp_dir().join(format!("quiet-panel-web-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&web).unwrap();
         std::fs::write(web.join("panel.html"), PAGE).unwrap();
@@ -167,11 +167,11 @@ fn reads_and_writes_pages() {
 
 #[test]
 fn reads_and_writes_tables() {
-    use fdl_core::table::{Dirty, Doc, Op, Value as Cell, sample, sqlite, wire};
+    use fdl_core::api::table::{Dirty, Doc, Op, Value as Cell, sample, sqlite, wire};
     let mut app = App::start("tables");
     let plan = app.page("Plan");
     let real = app.lib.join("书单.sqlite");
-    sqlite::create(&real, &sample::demo(fdl_core::table::field::now())).unwrap();
+    sqlite::create(&real, &sample::demo(fdl_core::api::table::field::now())).unwrap();
     let table = |app: &mut App, call: &str, path: &str, query: Value, body: &[u8]| app.op("table", json!({ "call": call, "path": path, "doc": plan, "query": query, "body": B64.encode(body) }));
     let bytes = |r: &Value| B64.decode(r["body"].as_str().unwrap()).unwrap();
     // a table a page embeds, by its src relative to the page

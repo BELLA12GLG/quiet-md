@@ -44,7 +44,7 @@ fn tidy(p: &Path) -> PathBuf {
     for c in p.components() { match c { Component::ParentDir => { out.pop(); } Component::CurDir => {} c => out.push(c) } }
     out
 }
-fn decode(s: &str) -> String { fdl_core::paths::percent_decode(s) }
+fn decode(s: &str) -> String { fdl_core::api::util::paths::percent_decode(s) }
 
 impl App {
     pub fn new(tops: Vec<(String, PathBuf)>) -> App { App { tops, libs: Mutex::new(HashMap::new()), seen: Mutex::new(HashMap::new()) } }
@@ -181,7 +181,7 @@ impl App {
                 std::fs::write(dir.join(&n), B64.decode(arg(a, "data")?).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
                 Ok(json!(format!(".assets/{}", super::encode(&n))))
             }
-            // 数据库: the table engine on the file (fdl_core::table::serve, as the desktop's and the phone's): a 数据库 page
+            // 数据库: the table engine on the file (fdl_core::api::table::serve, as the desktop's and the phone's): a 数据库 page
             // (`<root>#<id>`) or a table a page embeds (its src, relative to the page); the body both ways as base64.
             "table" => {
                 let path = arg(a, "path")?;
@@ -200,7 +200,7 @@ impl App {
                     .filter_map(|kv| Some((kv.get(0)?.as_str()?, kv.get(1)?.as_str()?))).collect();
                 let body = B64.decode(a["body"].as_str().unwrap_or("")).map_err(|e| e.to_string())?;
                 let call = arg(a, "call")?;
-                Ok(match fdl_core::table::serve::call(call, &file, &q, &body) {
+                Ok(match fdl_core::api::table::serve::call(call, &file, &q, &body) {
                     Ok(r) => {
                         // the panel's own write: not news for `changes`
                         if let Some(id) = id && matches!(call, "save" | "replace" | "rewrite") { self.note(key, id); }
