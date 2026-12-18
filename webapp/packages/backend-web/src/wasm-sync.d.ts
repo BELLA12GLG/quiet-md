@@ -126,7 +126,7 @@ export class QuietSync {
      */
     readonly base: string;
     /**
-     * Where this browser's device id is kept (`fdl_core::store::device`): what signing out
+     * Where this browser's device id is kept (`fdl_core::api::library::store::device`): what signing out
      * leaves, so this browser stays one device in the folders' metadata, as a computer does.
      */
     readonly device_file: string;
