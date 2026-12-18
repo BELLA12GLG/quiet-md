@@ -25,7 +25,7 @@ impl Workspace {
         }
         // Text boxes to connect (and, in the app, deploy) with.
         let own = Cloud::status(cx);
-        let wants = crate::app::cloud::ui::own::choosing(own) || own.server.as_ref().is_some_and(|_| !matches!(own.account, AccountState::SignedIn { .. }));
+        let wants = crate::cloud::ui::own::choosing(own) || own.server.as_ref().is_some_and(|_| !matches!(own.account, AccountState::SignedIn { .. }));
         let inputs = wants.then(|| crate::app::cloud::ui::own::inputs(cx));
         page(Cloud::status(cx), Cloud::view(cx), &on, local, inputs).into_any_element()
     }

@@ -302,6 +302,7 @@ fn start(existed: bool, scripted: bool, background: bool, opening: impl FnOnce()
     if !cfg!(target_family = "wasm") { app::quick_note::install(cx, !scripted); }
     app::set_menus(cx);
     update::init(cx);
+    cloud::on_ask(app::cloud::answer);
     cloud::init(cx);
     usage::init(cx);
     crash::init(cx);
