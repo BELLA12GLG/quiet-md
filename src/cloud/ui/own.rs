@@ -7,7 +7,6 @@
 
 use super::*;
 use crate::design::{Button, ButtonSize, Card, Item, Notice, Progress, Segment, Segmented, Separator, Spinner, alpha, color, geo, icon};
-#[cfg(not(target_family = "wasm"))]
 use crate::cloud::Cloud;
 use crate::l10n::tr;
 use fdl_core::remote::cloud::status::*;
@@ -15,7 +14,7 @@ use crate::design::rows::group;
 use super::page::phone_like;
 use gpui::prelude::FluentBuilder;
 
-/// This computer's text boxes (`Workspace::own_inputs`); None in the 组件库 panel and where there is no
+/// This computer's text boxes (`settings::own_server::inputs`); None in the 组件库 panel and where there is no
 /// keyboard to type a token with.
 pub struct Inputs { pub connect: AnyElement, pub token: AnyElement, pub domain: AnyElement, pub connect_open: bool, pub domain_open: bool }
 
@@ -189,6 +188,15 @@ pub fn text(i: Input, cx: &App) -> String { cx.try_global::<Boxes>().map(|b| b.o
 
 /// Empties box `i` (the token once used: it waits in the keychain, not on the page).
 pub fn clear(i: Input, cx: &mut App) { if let Some(e) = cx.try_global::<Boxes>().map(|b| b.of(i).clone()) { e.update(cx, |f, cx| f.set_text("", cx)) } }
+
+/// 部署 (or 找回, with the address one came back with): with the token typed and the domain, if any; the
+/// token's box empties.
+pub fn deploy(cx: &mut App) {
+    let (t, d) = (text(Input::Token, cx), text(Input::Domain, cx));
+    if t.trim().is_empty() { return }
+    match Cloud::status(cx).setup.clone() { Some(Setup::Token { recover: Some(base), .. }) => Cloud::recover(Some(&t), &base, cx), _ => Cloud::deploy(&t, Some(d.trim().to_string()).filter(|d| !d.is_empty()), cx) }
+    clear(Input::Token, cx)
+}
 
 // ---- what's open on the page, and the token taken off the clipboard
 

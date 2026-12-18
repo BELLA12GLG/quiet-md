@@ -474,7 +474,7 @@ impl Workspace {
             .child(div().h(px(TITLE_H)).flex_none().px(px(16.)).text_size(px(34.)).line_height(px(41.)).font_weight(FontWeight::BOLD).text_color(color::foreground()).truncate()
                 .child(ui_text(title.clone())));
         // Its folder still coming down (a first download): skeleton cards after what is here, not 还是空的.
-        let downloading = self.first_downloading(&fid, cx);
+        let downloading = crate::cloud::ui::mobile::first_downloading(&self.entries, &fid, cx);
         if entries.is_empty() && !downloading {
             column = column.child(div().h(px(vh - top - BAR_H - SEARCH_H - TITLE_H - 80.)).flex().child(crate::trash::empty_state("illus/empty-list.svg", tr("这个文件夹还是空的", "This folder is empty"))));
         }
@@ -493,7 +493,7 @@ impl Workspace {
             let col_w = (vw - 32. - 20.) / 2.;
             let card_h = (col_w * 1.2).round();
             let count = if n == 0 { 6 } else { 2 };
-            let skel = self.skeleton_cards(count, n, 2, col_w, card_h, 20., window);
+            let skel = crate::cloud::ui::mobile::skeleton_cards(count, n, 2, col_w, card_h, 20., window);
             (div().flex_none().child(rows).child(div().pt(px(if n == 0 { 8. } else { 0. })).px(px(16.)).child(skel)), rows_h + (count / 2) as f32 * (card_h + 20.) + 8.)
         } else { (rows, rows_h) };
         // Tall enough to scroll the search field away however short the list; clear of 新建 and the home indicator.

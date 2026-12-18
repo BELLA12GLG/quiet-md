@@ -4,8 +4,8 @@
  "largest_cycle_core": 1,
  "shell_used_by": 0,
  "workspace_outside_shell": 0,
- "workspace_impls": 60,
- "workspace_impl_files": 46,
- "workspace_impls_in_features": 31,
+ "workspace_impls": 55,
+ "workspace_impl_files": 40,
+ "workspace_impls_in_features": 25,
  "uses_up": []
 }

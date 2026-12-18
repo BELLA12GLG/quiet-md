@@ -198,7 +198,7 @@ impl Workspace {
         let host = crate::settings::view::Host {
             nav: std::rc::Rc::new(move |_, cx| nav_ws.update(cx, |w, cx| w.tabs.corner.get().then(|| w.header_navigation(cx))).ok().flatten()),
             track,
-            cloud: std::rc::Rc::new(move |act, window, cx| { let _ = me.update(cx, |w, cx| w.cloud_act(act, window, cx)); }),
+            cloud: crate::cloud::ui::act::on(),
             sync_sections: std::rc::Rc::new(|_| vec![]),
         };
         let view = cx.new(|cx| SettingsView::new(store, focus, host, window, cx));

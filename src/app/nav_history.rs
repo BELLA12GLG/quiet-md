@@ -97,7 +97,7 @@ impl Workspace {
                 self.folder_current = shown;
                 Some(el)
             }
-            Place::Home => Some(self.render_cloud_home(window, cx)),
+            Place::Home => Some(self.cloud_home(window, cx)),
             Place::Doc(_) => None,
         };
         self.phone_nav.under = None;

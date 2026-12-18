@@ -536,8 +536,6 @@ pub struct Workspace {
     pub(crate) tab_pending: Option<String>,
     pub status: SaveStatus,
     pub row_menu: Option<RowMenu>,
-    /// Cloud sync: the sidebar's amber dot explaining itself (folder key, where it hangs).
-    pub cloud_pop: Option<(String, Point<Pixels>)>,
     /// The document and its folder's count of conflict records the editor's bars were read for.
     pub conflicts_for: Option<(String, usize)>,
     pub rename: Option<Rename>,
@@ -561,9 +559,9 @@ pub struct Workspace {
     /// 图片与附件 of a top-level folder (`assets_page.rs`, #586).
     pub assets_page: Option<Layer<crate::assets_page::AssetsPage>>,
     /// 用邮箱登录 under way (`cloud::ui::email`).
-    pub email_login: Option<crate::cloud::ui::email::EmailLogin>,
+    pub email_login: Option<Layer<crate::cloud::ui::email::EmailLogin>>,
     /// 输入恢复码 for a folder still end-to-end encrypted, while its dialog is open (`cloud::ui::e2ee`).
-    pub e2ee_recover: Option<crate::cloud::ui::e2ee::Form>,
+    pub e2ee_recover: Option<Layer<crate::cloud::ui::e2ee::Form>>,
     /// 版本历史 drawer, open for `HistoryView::id`.
     pub history: Option<crate::history::HistoryView>,
     /// A snapshot is on screen: the editor state to put back, and which one.
@@ -884,7 +882,6 @@ impl Workspace {
             preloaded: None,
             status: SaveStatus::Idle,
             row_menu: None,
-            cloud_pop: None,
             conflicts_for: None,
             rename: None,
             file_history: Default::default(),
@@ -2776,7 +2773,7 @@ impl Workspace {
                         .children(self.shortcuts.then(|| { let close = hook(cx, |w, _, cx| { w.shortcuts = false; cx.notify(); }); crate::modes::shortcuts_drawer(move |window, cx| close(window, cx), cx) })),
                 )
                 .into_any_element(),
-            View::Default if crate::cloud::sync_first() => self.render_cloud_home(window, cx),
+            View::Default if crate::cloud::sync_first() => self.cloud_home(window, cx),
             View::Default => self.render_empty(cx),
             View::Folder if self.phone_pages(window) => self.render_phone_list(window, cx),
             View::Folder => self.render_folder(window, cx),
@@ -2797,8 +2794,8 @@ impl Workspace {
     fn render_whole(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         crate::devtools::frame_begin();
         // iOS, signed out: the sign-in page is the whole window (`cloud::ui::mobile`).
-        if let Some(gate) = self.sign_in_gate(cx) && (gate || !crate::cloud::Cloud::ready(cx)) {
-            return div().size_full().bg(crate::design::color::background()).child(self.render_sign_in(gate, window, cx)).into_any_element();
+        if let Some(gate) = crate::cloud::ui::mobile::sign_in_gate(cx) && (gate || !crate::cloud::Cloud::ready(cx)) {
+            return div().size_full().bg(crate::design::color::background()).child(crate::cloud::ui::mobile::sign_in_page(gate, crate::settings::about_icon(), self.email_login.as_ref().map(|l| l.view.clone().into()), crate::cloud::ui::act::on(), window, cx)).into_any_element();
         }
         // No page picked: the default folder's page (iOS: the top-level folder read in last, `start_top`);
         // with no folder open, the empty state. There is no page above the top-level folders.
@@ -2899,7 +2896,7 @@ impl Workspace {
         // A phone: over the note instead of beside it.
         let (sidebar, drawer_el) = if drawer { (None, sidebar.map(|s| self.render_drawer(s, window, cx))) } else { (sidebar, None) };
         let mut row_menu = self.render_row_menu(window, cx);
-        row_menu.extend(self.render_cloud_pop(cx));
+        row_menu.extend(crate::cloud::ui::sidebar::pop_in(window, cx));
         if cx.has_global::<crate::cloud::Cloud>() { self.sync_conflicts(cx); }
         let phone_held = self.render_phone_held(window, cx);
         let sort_sheet = self.folder_sort_sheet(window, cx);
@@ -2915,8 +2912,8 @@ impl Workspace {
         let doc_info = self.doc_info.as_ref().map(|l| l.view.clone());
         let comments_page = self.comments_page.as_ref().map(|l| l.view.clone());
         let assets_page = self.assets_page.as_ref().map(|l| l.view.clone());
-        let email_login = self.render_email_login(window, cx);
-        let e2ee_recover = self.render_e2ee_recover(window, cx);
+        let email_login = self.email_login.as_ref().map(|l| l.view.clone());
+        let e2ee_recover = self.e2ee_recover.as_ref().map(|l| l.view.clone());
         let history = self.render_history(window, cx);
         // The mouse's back / forward side buttons (and on a Mac the system's swipe between pages,
         // which GPUI reports as the same buttons): the same 后退 / 前进 as the 前往 menu and ⌘[ / ⌘].
@@ -3423,5 +3420,18 @@ mod menu_tests {
         for n in gone { assert!(doc.iter().any(|d| d == n) && !md.iter().any(|d| d == n), "{n}"); }
         // Everything else stays, in the same order.
         assert_eq!(doc.into_iter().filter(|d| !gone.contains(&d.as_str())).collect::<Vec<_>>(), md);
+    }
+}
+
+impl Workspace {
+    /// iOS with no folder on the device yet: sync's home (`cloud::ui::mobile::home`) in the page's
+    /// place, as wide as the page beside the sidebar, its bar's button opening the drawer on a
+    /// phone, the sidebar on a tablet when it is hidden.
+    pub(crate) fn cloud_home(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let phone = self.phone(window);
+        let vw = f32::from(window.viewport_size().width);
+        let main_w = vw - if self.sidebar_open && !self.drawer(window) { self.sidebar_w(window) } else { 0. };
+        let lead = (phone || !self.sidebar_open).then(|| hook(cx, move |w, _, cx| if phone { w.sidebar_open = true; cx.notify(); } else { w.set_sidebar(true, cx) }));
+        crate::cloud::ui::mobile::home(main_w, crate::phone::BAR_H, lead, window, cx)
     }
 }
