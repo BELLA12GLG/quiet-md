@@ -169,7 +169,7 @@ impl Workspace {
                 let url = fdl_core::remote::cloud::deploy::token_page();
                 if crate::devtools::scripted() { eprintln!("devtools: open {url}") } else { cx.open_url(&url) }
                 Cloud::await_token(cx);
-                crate::app::cloud::ui::own::watch(cx);
+                crate::cloud::ui::own::watch(cx);
             }
             #[cfg(target_family = "wasm")]
             Act::StartDeploy => {}

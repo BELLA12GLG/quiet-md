@@ -85,6 +85,41 @@ pub struct Cloud {
 
 impl Global for Cloud {}
 
+/// What sync asks of the windows, which it doesn't hold: the window's side does it
+/// (`app::cloud::answer`, given at the start). Each answers whether a window took it.
+// some from the desktop's sync alone, some from the web client's
+#[allow(dead_code)]
+pub enum Ask {
+    /// Whether a window is open to show things in.
+    Open,
+    /// Said in the front window.
+    Toast(crate::design::Toast),
+    /// Every window saves what it holds; `in_use`: sync is about to look at the files, and a
+    /// 数据库 cell being typed in stays open.
+    Flush { in_use: bool },
+    /// A phone's folder that left the cloud leaves the sidebar.
+    DropRemoved(String),
+    /// A library downloaded into this folder goes in the sidebar, as one picked in 添加文件夹.
+    AddDownload(PathBuf),
+    /// Folder `key` took the name `name` (a twin put away for it).
+    RenameTop { key: String, name: String },
+    /// Every window lists folder `key` again where it now is.
+    TopRenamed(String),
+    /// 设置 › 同步 in front.
+    OpenSync,
+    /// The web client's session ended with these files not synced: clear them, or not.
+    ClearBrowser(Vec<String>),
+    /// The first download is listed: every window takes it.
+    Loaded(crate::shared_store::Rows),
+    /// The folder made opens.
+    OpenFolder(String),
+}
+static ANSWER: std::sync::OnceLock<fn(Ask, &mut App) -> bool> = std::sync::OnceLock::new();
+/// The window's side, given once at the start.
+pub fn on_ask(answer: fn(Ask, &mut App) -> bool) { let _ = ANSWER.set(answer); }
+/// `a` done by the windows: false with none open (or nobody answering, as in a test).
+pub fn ask(a: Ask, cx: &mut App) -> bool { ANSWER.get().is_some_and(|f| f(a, cx)) }
+
 pub fn init(cx: &mut App) {
     let fake = std::env::var("QUIET_CLOUD_FAKE").ok();
     let status = fake.as_deref().map(fake_status).unwrap_or_default();

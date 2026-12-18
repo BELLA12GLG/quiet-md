@@ -87,7 +87,7 @@ use gpui::prelude::FluentBuilder;
 impl Editor {
     /// The open board, if one is, and the elements selected in it (an agent's context).
     #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
-    pub(super) fn board_pick(&self, cx: &App) -> Option<(BlockId, Vec<crate::agent_panel::BoardItem>)> {
+    pub(super) fn board_pick(&self, cx: &App) -> Option<(BlockId, Vec<crate::agent_context::BoardItem>)> {
         self.boards.open.as_ref().map(|(id, v, _)| (*id, crate::board::chrome::ask_items(v.read(cx))))
     }
 
