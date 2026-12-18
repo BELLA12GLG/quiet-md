@@ -58,6 +58,7 @@
 //! - 101194e8 toasts on touch: shorter, a tap closes them ... device: a touch screen
 //! - 8cff2224 toasts sit below the header, clear of the crumbs  shot: a toast over a page with breadcrumbs
 //! - 6df22320 a pressed trigger's tooltip stays hidden ...... test: tooltip_ours::hides_after_a_press
+//! - (shadcn: no delay, below its trigger 4pt off, flipped) test: tooltip_ours::comes_and_goes_with_the_pointer, sits_below_and_flips
 //! - d39df8c2 tooltips stay dark in both looks ............. shot: a tooltip, light and dark
 //!
 //! Scrollbars (`design::scroll`)
@@ -317,6 +318,9 @@ const MENU_WINDOW: f32 = 800.;
 /// How far a submenu may cover its menu: the menu's padding (`p-1`), and a point of rounding.
 const OVERLAP: f32 = 5.;
 
+/// Longer than any menu's entrance (`design::motion`).
+const MENU_SETTLE: u64 = 300;
+
 fn mid(b: Bounds<Pixels>) -> Point<Pixels> { b.center() }
 
 /// 80c51ea9: a disabled row takes no click.
@@ -490,7 +494,8 @@ impl MenuDriver for OurMenu {
         vcx.update(|window, cx| { super::menu::set_viewport(window); window.refresh(); let _ = cx; });
         vcx.run_until_parked();
         let mut m = OurMenu { cx: vcx, host };
-        m.rest(16);
+        // past the menu's entrance (it slides in 8pt): rows are read where they settle
+        m.rest(MENU_SETTLE);
         m
     }
     fn row(&mut self, label: &str) -> Option<Bounds<Pixels>> {
@@ -504,12 +509,7 @@ impl MenuDriver for OurMenu {
     }
     fn move_to(&mut self, p: Point<Pixels>) { self.cx.simulate_mouse_move(p, None, Modifiers::default()); self.cx.run_until_parked(); }
     fn click(&mut self, p: Point<Pixels>) { self.cx.simulate_click(p, Modifiers::default()); self.cx.run_until_parked(); }
-    fn rest(&mut self, ms: u64) {
-        self.cx.executor().advance_clock(std::time::Duration::from_millis(ms));
-        self.cx.run_until_parked();
-        self.cx.update(|window, _| window.refresh());
-        self.cx.run_until_parked();
-    }
+    fn rest(&mut self, ms: u64) { frames(&mut self.cx, ms) }
     fn wheel(&mut self, p: Point<Pixels>, dy: f32) {
         self.cx.simulate_event(ScrollEvent { position: p, delta: ScrollDelta::Pixels(point(px(0.), px(dy))), ..Default::default() });
         self.cx.run_until_parked();
@@ -591,23 +591,41 @@ impl DialogDriver for OurDialog {
 
 dialog_contract!(dialog_ours, super::OurDialog);
 
+/// `ms` of the test's clock a frame (16ms) at a time, each frame drawn: what opens on the way (a
+/// submenu, a tooltip) is born on time and its entrance runs as on screen.
+fn frames(cx: &mut VisualTestContext, ms: u64) {
+    let mut left = ms;
+    loop {
+        let step = left.min(16);
+        cx.executor().advance_clock(std::time::Duration::from_millis(step));
+        cx.run_until_parked();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        if left <= 16 { break }
+        left -= 16;
+    }
+}
+
 // ---- tooltips ----
 
-/// A button with a tooltip, in a window of its own.
+/// A button with a tooltip, in a window of its own (600 × 400), its top left at `at`.
 pub(crate) trait TooltipDriver: Sized {
-    fn open(cx: &mut TestAppContext) -> Self;
+    fn open(cx: &mut TestAppContext, at: Point<Pixels>) -> Self;
     fn trigger(&mut self) -> Bounds<Pixels>;
     fn move_to(&mut self, p: Point<Pixels>);
     fn press(&mut self, p: Point<Pixels>);
     fn rest(&mut self, ms: u64);
-    /// Whether a tooltip is on screen.
-    fn shown(&mut self) -> bool;
+    /// The bubble on screen, where it is painted.
+    fn bubble(&mut self) -> Option<Bounds<Pixels>>;
+    fn shown(&mut self) -> bool { self.bubble().is_some() }
 }
+
+const TIP_WINDOW: (f32, f32) = (600., 400.);
 
 /// 6df22320 (Radix, Base UI): a pressed trigger's tooltip stays hidden until the pointer leaves
 /// it — no label over the menu the press opened — and shows again on the next visit.
 fn tooltip_hides_after_a_press<T: TooltipDriver>(cx: &mut TestAppContext) {
-    let mut t = T::open(cx);
+    let mut t = T::open(cx, point(px(40.), px(40.)));
     let b = t.trigger();
     t.move_to(b.center());
     t.rest(1500);
@@ -625,23 +643,59 @@ fn tooltip_hides_after_a_press<T: TooltipDriver>(cx: &mut TestAppContext) {
     assert!(t.shown(), "left and come back: it shows again");
 }
 
+/// shadcn's `TooltipProvider` `delayDuration = 0`: the bubble is there as soon as the pointer is;
+/// it goes when the pointer does.
+fn tooltip_comes_and_goes_with_the_pointer<T: TooltipDriver>(cx: &mut TestAppContext) {
+    let mut t = T::open(cx, point(px(40.), px(40.)));
+    let b = t.trigger();
+    t.move_to(b.center());
+    t.rest(50);
+    assert!(t.shown(), "no delay before it shows");
+    t.move_to(point(b.right() + px(200.), b.bottom() + px(200.)));
+    t.rest(500);
+    assert!(!t.shown(), "away from the trigger it goes");
+}
+
+/// The chrome's tooltip (`TipExt::tip`): below its trigger, centred on it, `sideOffset` 4 off it
+/// (the arrow in between); where there is no room below, above.
+fn tooltip_sits_below_and_flips<T: TooltipDriver>(cx: &mut TestAppContext) {
+    let mut t = T::open(cx, point(px(200.), px(40.)));
+    let b = t.trigger();
+    t.move_to(b.center());
+    t.rest(300);
+    let tip = t.bubble().expect("shown");
+    let gap = f32::from(tip.top() - b.bottom());
+    assert!((2. ..=8.).contains(&gap), "below the trigger, about 4pt off: {gap} ({tip:?} {b:?})");
+    assert!(f32::from(tip.center().x - b.center().x).abs() <= 1.5, "centred on it: {tip:?} {b:?}");
+    let mut t = T::open(cx, point(px(200.), px(TIP_WINDOW.1 - 40.)));
+    let b = t.trigger();
+    t.move_to(b.center());
+    t.rest(300);
+    let tip = t.bubble().expect("shown");
+    let gap = f32::from(b.top() - tip.bottom());
+    assert!((2. ..=8.).contains(&gap), "no room below: above, about 4pt off: {gap} ({tip:?} {b:?})");
+    assert!(tip.bottom() <= px(TIP_WINDOW.1) && tip.top() >= px(0.), "inside the window");
+}
+
 macro_rules! tooltip_contract {
     ($imp:ident, $driver:ty) => {
         mod $imp {
             use super::TestAppContext;
             #[gpui::test] fn hides_after_a_press(cx: &mut TestAppContext) { super::tooltip_hides_after_a_press::<$driver>(cx) }
+            #[gpui::test] fn comes_and_goes_with_the_pointer(cx: &mut TestAppContext) { super::tooltip_comes_and_goes_with_the_pointer::<$driver>(cx) }
+            #[gpui::test] fn sits_below_and_flips(cx: &mut TestAppContext) { super::tooltip_sits_below_and_flips::<$driver>(cx) }
         }
     };
 }
 
 // ---- our own tooltip (`ui::TipExt`) ----
 
-struct TipHost(std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>);
+struct TipHost(Point<Pixels>, std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>);
 impl Render for TipHost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         use crate::design::tooltip::TipExt;
-        let at = self.0.clone();
-        div().size_full().child(div().id("trigger").absolute().top(px(40.)).left(px(40.)).w(px(32.)).h(px(32.)).on_click(|_, _, _| {})
+        let at = self.1.clone();
+        div().size_full().child(div().id("trigger").absolute().left(self.0.x).top(self.0.y).w(px(32.)).h(px(32.)).on_click(|_, _, _| {})
             .child(canvas(move |b, _, _| at.set(Some(b)), |_, _, _, _| {}).absolute().inset_0())
             .tip("Rename", None))
     }
@@ -649,11 +703,11 @@ impl Render for TipHost {
 
 pub(crate) struct OurTooltip { cx: VisualTestContext, at: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>> }
 impl TooltipDriver for OurTooltip {
-    fn open(cx: &mut TestAppContext) -> Self {
+    fn open(cx: &mut TestAppContext, p: Point<Pixels>) -> Self {
         let at = std::rc::Rc::new(std::cell::Cell::new(None));
-        let (_, vcx) = { let at = at.clone(); cx.add_window_view(move |_, _| TipHost(at)) };
+        let (_, vcx) = { let at = at.clone(); cx.add_window_view(move |_, _| TipHost(p, at)) };
         let vcx = vcx.clone();
-        vcx.simulate_window_resize(vcx.window_handle(), size(px(600.), px(400.)));
+        vcx.simulate_window_resize(vcx.window_handle(), size(px(TIP_WINDOW.0), px(TIP_WINDOW.1)));
         vcx.run_until_parked();
         let mut t = OurTooltip { cx: vcx, at };
         t.rest(16);
@@ -662,16 +716,12 @@ impl TooltipDriver for OurTooltip {
     fn trigger(&mut self) -> Bounds<Pixels> { self.at.get().expect("the trigger is drawn") }
     fn move_to(&mut self, p: Point<Pixels>) { self.cx.simulate_mouse_move(p, None, Modifiers::default()); self.cx.run_until_parked(); }
     fn press(&mut self, p: Point<Pixels>) { self.cx.simulate_click(p, Modifiers::default()); self.cx.run_until_parked(); }
-    fn rest(&mut self, ms: u64) {
-        for _ in 0..(ms / 50).max(1) { self.cx.executor().advance_clock(std::time::Duration::from_millis(50)); self.cx.run_until_parked(); }
+    fn rest(&mut self, ms: u64) { frames(&mut self.cx, ms) }
+    fn bubble(&mut self) -> Option<Bounds<Pixels>> {
+        crate::design::tooltip::TIP_AT.set(None);
         self.cx.update(|window, _| window.refresh());
         self.cx.run_until_parked();
-    }
-    fn shown(&mut self) -> bool {
-        crate::ui::TIP_DRAWN.set(false);
-        self.cx.update(|window, _| window.refresh());
-        self.cx.run_until_parked();
-        crate::ui::TIP_DRAWN.get()
+        crate::design::tooltip::TIP_AT.get()
     }
 }
 
@@ -742,17 +792,13 @@ impl ButtonDriver for OurButton {
     fn bounds(&mut self) -> Bounds<Pixels> { let host = self.host.clone(); self.cx.update(|_, cx| host.read(cx).at.get()).expect("the button is drawn") }
     fn move_to(&mut self, p: Point<Pixels>) { self.cx.simulate_mouse_move(p, None, Modifiers::default()); self.cx.run_until_parked(); }
     fn click(&mut self, p: Point<Pixels>) { self.cx.simulate_click(p, Modifiers::default()); self.cx.run_until_parked(); }
-    fn rest(&mut self, ms: u64) {
-        for _ in 0..(ms / 50).max(1) { self.cx.executor().advance_clock(std::time::Duration::from_millis(50)); self.cx.run_until_parked(); }
-        self.cx.update(|window, _| window.refresh());
-        self.cx.run_until_parked();
-    }
+    fn rest(&mut self, ms: u64) { frames(&mut self.cx, ms) }
     fn clicks(&mut self) -> usize { let host = self.host.clone(); self.cx.update(|_, cx| host.read(cx).clicks) }
     fn shown(&mut self) -> bool {
-        crate::ui::TIP_DRAWN.set(false);
+        crate::design::tooltip::TIP_AT.set(None);
         self.cx.update(|window, _| window.refresh());
         self.cx.run_until_parked();
-        crate::ui::TIP_DRAWN.get()
+        crate::design::tooltip::TIP_AT.get().is_some()
     }
 }
 
