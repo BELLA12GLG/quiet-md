@@ -187,7 +187,7 @@ def measure():
     # The blocks left, counted down to that (docs/ARCHITECTURE.md, Layering); those outside the
     # window's own files (SHELL_FILES) counted down to none.
     impls = re.compile(r'^\s*impl(?:<[^>]*>)?\s+(?:crate::app::)?Workspace\b', re.M)
-    blocks = Counter({os.path.relpath(p, ROOT): len(impls.findall(strip(open(p, errors='ignore').read()))) for ps in apps.values() for p in ps})
+    blocks = Counter({os.path.relpath(p, ROOT).replace(os.sep, "/"): len(impls.findall(strip(open(p, errors='ignore').read()))) for ps in apps.values() for p in ps})
     return {
         'modules': len(nodes), 'module_edges': len(edges), 'layer_edges': sum(pairs.values()), 'violations': sum(up.values()),
         'largest_cycle_app': cyc('app/'), 'largest_cycle_core': cyc('core/'),
