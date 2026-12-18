@@ -73,14 +73,10 @@ pub(crate) mod regions;
 pub(crate) mod typewriter;
 pub(crate) mod on_top;
 pub(crate) mod zoom;
-// The window's shared words and sizes, at the bottom for the features that use them (`shell`,
-// `design`); here too for branches in flight.
-#[allow(unused_imports)]
-pub use crate::shell::{View, SaveStatus, RowMenu, DropImport, NewDoc, OpenFile, OpenFolder, ImportDoc, ImportFolder, ImportFromApps, ToggleSidebar, RevealInSidebar, FocusSearch, FindInDoc, ReplaceInDoc, OpenSettings, OpenAbout, CheckForUpdates, CloseWindow, Quit, HideApp, HideOthers, ShowAll, Minimize, Zoom, ToggleFullScreen, ToggleDarkMode, ConfirmOk, ConfirmCancel};
-#[allow(unused_imports)]
-pub use crate::design::{HEADER_H, DOC_MIN_W};
-#[allow(unused_imports)]
-pub(crate) use crate::design::{HEADER_ACTIONS_H, HEADER_INSET_L, HEADER_ACTIONS_GAP};
+// The window's shared words and sizes live at the bottom, in `shell` and `design`.
+use crate::shell::{View, SaveStatus, RowMenu, DropImport, NewDoc, OpenFile, OpenFolder, ImportDoc, ImportFolder, ImportFromApps, ToggleSidebar, RevealInSidebar, FocusSearch, FindInDoc, ReplaceInDoc, OpenSettings, OpenAbout, CheckForUpdates, CloseWindow, Quit, HideApp, HideOthers, ShowAll, Minimize, Zoom, ToggleFullScreen, ToggleDarkMode, ConfirmOk, ConfirmCancel};
+use crate::design::{HEADER_H, DOC_MIN_W};
+use crate::design::{HEADER_ACTIONS_H, HEADER_INSET_L, HEADER_ACTIONS_GAP};
 
 /// Autosave waits for this pause in editing, but never longer than
 /// SAVE_MAX_DELAY after the oldest change not yet on disk.

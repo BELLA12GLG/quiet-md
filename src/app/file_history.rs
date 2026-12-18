@@ -1,6 +1,6 @@
 //! The window's side of `file_history` (its `impl Workspace`): moved here from src/file_history.rs,
 //! which keeps the feature's own types and logic.
-use crate::{app::{Workspace, View}, store::{Entry, FileState, FileDelta}};
+use crate::{app::Workspace, shell::View, store::{Entry, FileState, FileDelta}};
 use gpui::*;
 use std::collections::HashMap;
 use crate::file_history::{Across, Places, Record, files_take_undo, rows_only};
