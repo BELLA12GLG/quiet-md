@@ -11,14 +11,14 @@ impl Workspace {
     /// Something dragged over the sidebar at `at`: where it would land
     /// (`Some(None)`: the top of 我的文档).
     pub(crate) fn sidebar_drop_at(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) -> bool {
-        let target = if self.view == crate::shell::View::Settings || self.view == crate::shell::View::Trash { None } else { self.sidebar_target(at) };
+        let target = if self.view == crate::shell::View::Settings || self.view == crate::shell::View::Trash { None } else { self.sidebar_target(at, cx) };
         if target != self.sidebar_drop {
             if let Some(f) = target.as_ref().filter(|t| t.slot.is_none()).and_then(|t| t.parent.as_ref()) { self.folder_drag.kick(f, 3.2); }
             self.sidebar_drop = target;
             cx.notify();
         }
         // Over the sidebar, the page's own drop veil steps back.
-        if self.sidebar_drop.is_some() && let Some(d) = self.folder_page.folders.file_drop.as_mut() { d.leave(); cx.notify(); }
+        if self.sidebar_drop.is_some() && self.folder_page.update(cx, |p, _| p.folders.file_drop.as_mut().map(|d| d.leave()).is_some()) { cx.notify(); }
         self.sidebar_drop.is_some()
     }
 

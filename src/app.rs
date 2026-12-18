@@ -580,7 +580,7 @@ pub struct Workspace {
     /// A folder page's items from the keyboard (`page_keys`).
     pub(crate) page_nav: crate::page_keys::PageNav,
     pub view: View,
-    pub folder_page: crate::folder_page::FolderPage,
+    pub folder_page: Entity<crate::folder_page::FolderPage>,
     /// 回收站 rows, refreshed when the page opens or changes.
     pub trash: Vec<crate::store::TrashEntry>,
     /// 回收站's page, its menus with it.
@@ -879,7 +879,7 @@ impl Workspace {
             tree_lit: None,
             page_nav: crate::page_keys::PageNav::new(cx),
             view: View::Doc,
-            folder_page,
+            folder_page: cx.new(|_| folder_page),
             tabs: Default::default(),
             tab_pending: None,
             trash: vec![],
@@ -913,7 +913,7 @@ impl Workspace {
             _subs: subs,
         };
         ws.sort();
-        ws.load_page_view();
+        ws.load_page_view(cx);
         // With no folder open the window shows the empty state; only a quick note
         // window starts a document of its own. The main window returns to the
         // document read last (#234), or the default folder's page when that is set; the
@@ -948,7 +948,7 @@ impl Workspace {
         // first document in the sidebar's order — the 欢迎使用 guide — opened and picked out in
         // the tree; else the document read last.
         let id = self.entries.iter().filter(|e| e.meta.opened > 0).max_by_key(|e| e.meta.opened).map(|e| e.id.clone())
-            .or_else(|| self.default_folder().and_then(|row| self.level_entries(Some(&row)).iter().find(|e| e.meta.folder.is_none()).map(|e| e.id.clone())))
+            .or_else(|| self.default_folder().and_then(|row| self.level_entries(Some(&row), cx).iter().find(|e| e.meta.folder.is_none()).map(|e| e.id.clone())))
             .or_else(|| self.entries.iter().find(|e| e.meta.folder.is_none()).map(|e| e.id.clone()));
         match id {
             // The tree as it was left, else the way to its page unfolded.
@@ -973,7 +973,7 @@ impl Workspace {
     pub(crate) fn loaded(&mut self, entries: crate::shared_store::Rows, window: &mut Window, cx: &mut Context<Self>) {
         self.entries.set(entries);
         self.sort();
-        self.load_page_view();
+        self.load_page_view(cx);
         self.load_cover = matches!(self.view, View::Default | View::Folder);
         if std::mem::take(&mut self.start_later) && self.current.is_none() && self.view == View::Default { self.open_start(window, cx); }
         self.show_warnings(cx);
@@ -1355,7 +1355,7 @@ impl Workspace {
         }
         // A 画板 opens straight into its board, over the whole window.
         editor.update(cx, |e, cx| { e.open_board_file(window, cx); e.open_table_file(window, cx); });
-        self.hold_visit(id);
+        self.hold_visit(id, cx);
         if let Some(m) = self.store.touch(id) && self.entries.iter().any(|e| e.id == id) {
             self.edit_rows_everywhere(cx, |rows| if let Some(e) = rows.iter_mut().find(|e| e.id == id) { e.meta.opened = m.opened; });
         }
@@ -2224,7 +2224,7 @@ impl Workspace {
             .collect();
         // 子文档: the pages under it, in the sidebar's order — only a folder's 正文 has any (#357).
         let children = if self.entries.iter().any(|e| e.note.as_deref() == Some(id.as_str())) {
-            crate::tree::Tree::with_overrides(&self.entries, Some(self.folder_page.order()), Some(self.folder_page.overrides())).doc_children(&id).iter().map(|e| crate::tree::child_ref(e)).collect()
+            crate::tree::Tree::with_overrides(&self.entries, Some(self.folder_page.read(cx).order()), Some(self.folder_page.read(cx).overrides())).doc_children(&id).iter().map(|e| crate::tree::child_ref(e)).collect()
         } else { vec![] };
         let hidden = self.entries.iter().find(|e| e.id == id).is_some_and(|e| e.meta.refs_hidden);
         ed.update(cx, |e, cx| e.set_links(id, docs, backlinks, children, hidden, cx));
@@ -2352,8 +2352,8 @@ impl Workspace {
                     .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(ui_text(name.clone()).optical()))
                     // Touch: a carried card held on a folder of the path goes back up there (`folder_card.rs`).
                     .when(crate::design::touch() && self.view == View::Folder && self.entries.iter().any(|e| e.id == id && e.meta.folder.is_some() && e.note.is_none()), |d| d.relative()
-                        .when(self.up_lit(&id), |d| d.bg(crate::design::color::accent()))
-                        .child(self.up_target(&id))), 4.)
+                        .when(self.up_lit(&id, cx), |d| d.bg(crate::design::color::accent()))
+                        .child(self.up_target(&id, cx))), 4.)
                     .on_click(cx.listener(move |w, _, window, cx| w.open(&id, window, cx)))
                     .into_any_element(),
             );
@@ -2495,10 +2495,10 @@ impl Workspace {
                     // a phone makes documents from its pages' 新建
                     .when(!compact, |d| { let open = self.create.read(cx).open_from("doc-new"); d.child(
                         // the 新建 menu a folder's "+" opens (and 新标签页 first), hung from this button's right edge
-                        seg("doc-new", "plus").relative().has_popup().selected(open).child(self.folder_page.track("doc-new"))
+                        seg("doc-new", "plus").relative().has_popup().selected(open).child(self.folder_page.read(cx).track("doc-new"))
                             .tip(crate::l10n::tr("新建", "New"), None)
                             .on_click(cx.listener(move |w, _, window, cx| {
-                                let Some(b) = w.folder_page.anchor("doc-new") else { return };
+                                let Some(b) = w.folder_page.read(cx).anchor("doc-new") else { return };
                                 let pos = crate::design::hang(b, crate::design::Align::End, None).0;
                                 let parent = w.creation_parent();
                                 w.set_create_menu(if open { None } else { Some((parent, pos, "doc-new".into())) }, window, cx);
@@ -2925,14 +2925,14 @@ impl Workspace {
 
     /// A list row on a phone's page (`Phone::row`), or its gap while it is carried.
     fn phone_row(&self, e: &crate::store::Entry, last: bool, cx: &mut Context<Self>) -> AnyElement {
-        let aim = self.record_card(&e.id).into_any_element();
-        if self.card_dragging(&e.id) { return self.phone.row_gap(&e.id, aim) }
+        let aim = self.record_card(&e.id, cx).into_any_element();
+        if self.card_dragging(&e.id, cx) { return self.phone.row_gap(&e.id, aim) }
         let n = self.entries.iter().filter(|c| c.meta.parent.as_deref() == Some(e.id.as_str())).count();
         let x = self.swiped(&e.id, false);
         let strip = (x > 0.).then(|| self.swipe_strip(e, x, cx));
         let (id, open) = (e.id.clone(), self.phone.swipe.is_some());
         // An open row's tap closes it; otherwise it opens the page.
-        self.phone.row(e, crate::phone::row_aux(e, n), last, self.card_drop_over(&e.id), aim, strip,
+        self.phone.row(e, crate::phone::row_aux(e, n), last, self.card_drop_over(&e.id, cx), aim, strip,
             cx.listener(move |w, _, window, cx| if open { w.close_swipe(cx) } else { w.open(&id, window, cx) }))
     }
 
@@ -2945,7 +2945,7 @@ impl Workspace {
         let fid = self.folder_current.clone().unwrap_or_default();
         let title = self.entries.iter().find(|e| e.id == fid).map(|e| display_title(&e.title)).unwrap_or_else(|| crate::l10n::tr("文件夹", "Folder").to_string());
         let root = crate::phone_nav::at_root(&crate::phone_nav::Place::Folder(fid.clone()));
-        let entries = self.level_entries(Some(&fid));
+        let entries = self.level_entries(Some(&fid), cx);
         // A top-level folder's page puts its pinned pages first, wherever in it they live, in the
         // drawer's 置顶 order (#645: they showed only in the drawer).
         let entries: Rc<Vec<crate::store::Entry>> = if root {
@@ -2968,19 +2968,19 @@ impl Workspace {
             column = column.child(div().h(px(vh - top - BAR_H - SEARCH_H - TITLE_H - 80.)).flex().child(crate::trash::empty_state("illus/empty-list.svg", crate::l10n::tr("这个文件夹还是空的", "This folder is empty"))));
         }
         let n = entries.len();
-        let (rows, rows_h) = if self.phone_list() {
+        let (rows, rows_h) = if self.phone_list(cx) {
             let mut rows = div().relative().flex_none().child(self.phone_gestures(cx));
             for (i, e) in entries.iter().enumerate() { rows = rows.child(self.phone_row(e, i + 1 == n, cx)); }
             (rows, n as f32 * crate::phone::row_h())
         } else {
-            self.folder_page.thumb_deferred.set(true);
+            self.folder_page.read(cx).thumb_deferred.set(true);
             let cards = crate::phone::cards(&entries, y, vh - top - BAR_H, vw, |e, col_w, card_h| if e.meta.folder.is_some() && e.note.is_none() {
                 // its long press: the menu, then the finger moving on carries it (`folder_card.rs`)
                 self.render_folder_card(e, col_w, card_h, window, cx).into_any_element()
             } else {
                 self.render_doc_card(e, card_h, cx).into_any_element()
             });
-            self.folder_page.thumb_deferred.set(false);
+            self.folder_page.read(cx).thumb_deferred.set(false);
             cards
         };
         // The previews those cards asked for are built between frames.
@@ -3007,8 +3007,8 @@ impl Workspace {
         let pull = root.then(|| self.drawer_gesture(true, cx));
         let parent = Some(fid);
         // One tap: what to make (文档, Markdown, 数据表, 画板, 文件夹, then 导入), as a folder's "+" asks on the desktop.
-        let fab = crate::phone::new_button(bottom, self.folder_page.track("phone-new").into_any_element(), cx.listener(move |w, ev: &ClickEvent, window, cx| {
-            let pos = w.folder_page.anchor("phone-new").map_or(ev.position(), |b| point(b.right(), b.top() - px(8.)));
+        let fab = crate::phone::new_button(bottom, self.folder_page.read(cx).track("phone-new").into_any_element(), cx.listener(move |w, ev: &ClickEvent, window, cx| {
+            let pos = w.folder_page.read(cx).anchor("phone-new").map_or(ev.position(), |b| point(b.right(), b.top() - px(8.)));
             w.set_create_menu(if w.create.read(cx).open.is_some() { None } else { Some((parent.clone(), pos, "phone-new".into())) }, window, cx);
         }));
         div().relative().flex_1().min_w_0().h_full().flex().flex_col()
@@ -3025,17 +3025,17 @@ impl Workspace {
     /// 显示 (view and sort), 搜索, and the folder's "…" (批量管理 first).
     fn phone_bar_buttons(&self, folder: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
         use crate::folder_page::header::TB_MORE;
-        let view_open = self.folder_page.view_menu;
-        let display = crate::design::Button::ghost("page-view").icon(if self.phone_list() { "view-list" } else { "view-grid" }).relative().selected(view_open)
-            .child(self.folder_page.track("page-view"))
-            .on_mouse_down(MouseButton::Left, cx.listener(move |w, _, _, cx| { cx.stop_propagation(); w.folder_page.view_menu = !view_open; cx.notify(); }));
+        let view_open = self.folder_page.read(cx).view_menu;
+        let display = crate::design::Button::ghost("page-view").icon(if self.phone_list(cx) { "view-list" } else { "view-grid" }).relative().selected(view_open)
+            .child(self.folder_page.read(cx).track("page-view"))
+            .on_mouse_down(MouseButton::Left, cx.listener(move |w, _, _, cx| { cx.stop_propagation(); w.folder_page.update(cx, |p, _| p.view_menu = !view_open); cx.notify(); }));
         let search = crate::design::Button::ghost("tb-search").icon("search")
             .on_click(cx.listener(|w, _, window, cx| w.open_search(window, cx)));
         let (id, open) = (folder.to_string(), self.row_menu.as_ref().is_some_and(|m| m.from.as_deref() == Some(TB_MORE)));
-        let more = crate::design::Button::ghost("tb-more").icon("ellipsis").relative().selected(open).child(self.folder_page.track("tb-more"))
+        let more = crate::design::Button::ghost("tb-more").icon("ellipsis").relative().selected(open).child(self.folder_page.read(cx).track("tb-more"))
             .on_mouse_down(MouseButton::Left, cx.listener(move |w, _, _, cx| {
                 cx.stop_propagation();
-                let Some(b) = w.folder_page.anchor("tb-more") else { return };
+                let Some(b) = w.folder_page.read(cx).anchor("tb-more") else { return };
                 let (pos, corner) = crate::design::hang(b, crate::design::Align::End, None);
                 w.row_menu = (!open).then(|| RowMenu { id: id.clone(), pos, corner, sub: false, batch: false, from: Some(TB_MORE.into()) });
                 cx.notify();
@@ -3088,7 +3088,7 @@ impl Workspace {
         rows.push(item("ph-del", "bin", crate::l10n::text("删除")).destructive(true).on_click(done(|w, id, _, cx| w.ask_delete(id, cx), &e.id)).into_any_element());
         let n = self.entries.iter().filter(|c| c.meta.parent.as_deref() == Some(e.id.as_str())).count();
         let open = e.id.clone();
-        let preview = crate::phone::held_preview(&e, n, f32::from(window.viewport_size().width), crate::phone::held_room(rows.len(), window), |r| self.thumb_page(&e, r).into_any_element(),
+        let preview = crate::phone::held_preview(&e, n, f32::from(window.viewport_size().width), crate::phone::held_room(rows.len(), window), |r| self.thumb_page(&e, r, cx).into_any_element(),
             cx.listener(move |w, _, window, cx| { w.phone.held = None; w.open(&open, window, cx); }));
         self.phone.held_layer(preview, rows, follow, window, cx.listener(|w, _, _, cx| { cx.stop_propagation(); w.phone.held = None; cx.notify(); }))
     }
@@ -3502,7 +3502,7 @@ impl Workspace {
                 if ev.keystroke.key == "escape" && w.history_open(cx) {
                     w.close_history(cx); cx.stop_propagation(); return;
                 }
-                if ev.keystroke.key == "escape" && w.has_card_drag() {
+                if ev.keystroke.key == "escape" && w.has_card_drag(cx) {
                     w.cancel_card_drag(cx); cx.stop_propagation(); return;
                 }
                 if ev.keystroke.key == "escape" && (w.folder_drag.active.is_some() || w.folder_drag.pins.active.is_some()) {

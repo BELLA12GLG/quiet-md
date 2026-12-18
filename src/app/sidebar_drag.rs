@@ -13,31 +13,31 @@ use crate::design::motion::{Fade, HOVER_IN, HOVER_OUT, HOVER_SWITCH, QUICK, SHOW
 impl Workspace {
     /// The tree's rows as shown (folded folders' insides left out), each with its depth, for the
     /// keys (`tree_keys`).
-    pub(crate) fn tree_rows(&self) -> Vec<(String, usize)> { self.drag_rows().iter().map(|r| (r.entry.id.clone(), r.depth)).collect() }
+    pub(crate) fn tree_rows(&self, cx: &App) -> Vec<(String, usize)> { self.drag_rows(cx).iter().map(|r| (r.entry.id.clone(), r.depth)).collect() }
     /// Whether row `id` opens (a folder, a page with child pages).
     pub(crate) fn tree_opens(&self, id: &str) -> bool {
         self.folder_drag.has_children(id) || self.entries.iter().any(|e| e.id == id && e.meta.folder.is_some())
     }
     /// Row `i`'s box in the window as last laid out, the list scrolled as it is now.
-    pub(crate) fn tree_row_box(&self, i: usize) -> Option<Bounds<Pixels>> {
-        let rows = self.drag_rows();
+    pub(crate) fn tree_row_box(&self, i: usize, cx: &App) -> Option<Bounds<Pixels>> {
+        let rows = self.drag_rows(cx);
         let g = group_gaps(&rows);
         let b = self.folder_drag.bounds.get()?;
         let top = b.top() + (self.list_scroll.offset().y - self.folder_drag.measured_offset.get()) + px(i as f32 * PITCH + g.get(i + 1).copied().unwrap_or(0.));
         Some(Bounds::new(point(b.left(), top), size(b.size.width, px(crate::sidebar::ROW_H))))
     }
     /// Scrolls the list so row `i` shows whole.
-    pub(crate) fn tree_reveal(&mut self, i: usize) {
-        let (Some(r), sb) = (self.tree_row_box(i), self.list_scroll.bounds()) else { return };
+    pub(crate) fn tree_reveal(&mut self, i: usize, cx: &App) {
+        let (Some(r), sb) = (self.tree_row_box(i, cx), self.list_scroll.bounds()) else { return };
         let mut o = self.list_scroll.offset();
         if r.top() < sb.top() { o.y += sb.top() - r.top(); } else if r.bottom() > sb.bottom() { o.y -= r.bottom() - sb.bottom(); } else { return }
         self.list_scroll.set_offset(o);
     }
 
-    fn drag_rows(&self) -> Rc<Vec<Row>> {
-        let (key, order) = (self.list_key(), self.folder_page.order());
+    fn drag_rows(&self, cx: &App) -> Rc<Vec<Row>> {
+        let (key, order) = (self.list_key(), self.folder_page.read(cx).order());
         // 文件夹级排序 travels with the rows: a new map (`set_override`) is a new `Rc`.
-        let overrides = self.folder_page.overrides().clone();
+        let overrides = self.folder_page.read(cx).overrides().clone();
         let mut c = self.folder_drag.rows.borrow_mut();
         if c.key != key || c.order != Some(order) || !Rc::ptr_eq(&c.overrides, &overrides) || c.expanded != self.expanded {
             c.rows = crate::tree::Tree::with_overrides(&self.entries, Some(order), Some(&overrides)).rows(|id| self.expanded.contains(id)).into_iter()
@@ -54,7 +54,7 @@ impl Workspace {
     }
 
     pub(crate) fn arm_folder_drag(&mut self, id: &str, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let rows = self.drag_rows();
+        let rows = self.drag_rows(cx);
         let Some(index) = rows.iter().position(|r| r.entry.id == id) else { return };
         let Some(bounds) = self.folder_drag.bounds.get() else { return };
         let Some(s) = self.folder_drag.springs.get(id) else { return };
@@ -77,7 +77,7 @@ impl Workspace {
         if !d.started && (!top || (!self.batch.read(cx).on() && self.store.shown_tops().len() > 1)) && (f32::from(at.x - d.start.x).hypot(f32::from(at.y - d.start.y)) >= 4.) {
             self.lift_folder_drag(window, cx);
         }
-        self.project_folder_drop();
+        self.project_folder_drop(cx);
         // out of the list, over the pages: where it would open there (tabs.rs)
         let out = self.folder_drag.active.as_ref().filter(|d| d.started && crate::shared_store::top_of_row(&d.id).is_none() && !self.list_scroll.bounds().contains(&at));
         self.tabs.doc_drop = if out.is_some() { self.doc_drop_at(at, false) } else { None };
@@ -118,7 +118,7 @@ impl Workspace {
         log::info!("touch: sidebar row {id} picked up at {at:?}");
         crate::platform::haptic(crate::platform::Haptic::Medium);
         self.lift_folder_drag(window, cx);
-        self.project_folder_drop();
+        self.project_folder_drop(cx);
         true
     }
 
@@ -154,11 +154,11 @@ impl Workspace {
         }).absolute().inset_0().into_any_element()
     }
 
-    fn project_folder_drop(&mut self) {
+    fn project_folder_drop(&mut self, cx: &App) {
         let Some(bounds) = self.folder_drag.bounds.get() else { return };
         // Each frame calls this: the rows are only built while a row is dragged.
         if !self.folder_drag.active.as_ref().is_some_and(|d| d.started) { return }
-        let rows = self.drag_rows();
+        let rows = self.drag_rows(cx);
         let g = group_gaps(&rows);
         let Some(d) = self.folder_drag.active.as_mut().filter(|d| d.started) else { return };
         let y = f32::from(d.at.y - d.offset.y - bounds.top()) + crate::sidebar::ROW_H / 2.;
@@ -209,11 +209,11 @@ impl Workspace {
     /// folder row under it (`takes_drop`), or a slot between rows (as a row being moved gets),
     /// beside the row below it.
     /// tree, not back in its own section.
-    pub(crate) fn sidebar_target(&self, at: Point<Pixels>) -> Option<crate::sidebar_drop::SidebarDropAt> {
+    pub(crate) fn sidebar_target(&self, at: Point<Pixels>, cx: &App) -> Option<crate::sidebar_drop::SidebarDropAt> {
         use crate::sidebar_drop::SidebarDropAt;
         if !self.list_scroll.bounds().contains(&at) { return None; }
         let Some(b) = self.folder_drag.bounds.get() else { return Some(SidebarDropAt::top()) };
-        let rows = self.drag_rows();
+        let rows = self.drag_rows(cx);
         let y = f32::from(at.y - b.top());
         let g = group_gaps(&rows);
         // Below the tree: the end of 我的文档.
@@ -242,9 +242,9 @@ impl Workspace {
     pub(crate) fn end_folder_drag(&mut self, cancel: bool, cx: &mut Context<Self>) {
         self.tabs.doc_drop = None;
         if self.folder_drag.pins.active.is_some() { return self.end_pin_drag(cancel, cx); }
-        let rows = self.drag_rows();
+        let rows = self.drag_rows(cx);
         // 自动排序 decides the order among siblings: a drop that only reorders them springs back.
-        let sorted = self.folder_page.order().field != crate::folder_page::PageSort::Manual;
+        let sorted = self.folder_page.read(cx).order().field != crate::folder_page::PageSort::Manual;
         let held = self.folder_drag.active.as_ref().and_then(|d| self.entries.iter().find(|e| e.id == d.id)).map(|e| e.meta.parent.clone());
         let Some(d) = self.folder_drag.active.as_mut() else { return };
         if !d.started { self.folder_drag.active = None; cx.notify(); return; }
@@ -355,9 +355,9 @@ impl Workspace {
             let y = (off.y - px(dir * crate::folder_card::EDGE_SPEED * dt)).clamp(-max.y, px(0.));
             if y != off.y { self.list_scroll.set_offset(point(off.x, y)); window.request_animation_frame(); }
         }
-        self.project_folder_drop();
+        self.project_folder_drop(cx);
         self.update_sidebar_here();
-        let rows = self.drag_rows();
+        let rows = self.drag_rows(cx);
         let g = group_gaps(&rows);
         let width = self.sidebar_w(window) - 2. * crate::sidebar::SB_X;
         let active = self.folder_drag.active.as_ref().filter(|d| d.started);

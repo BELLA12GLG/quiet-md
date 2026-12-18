@@ -35,15 +35,15 @@ impl Workspace {
         self.editor = None;
         // Left as when another page opens: what was written last stays a version (#488).
         if let Some(previous) = self.current.take() && self.document_peers(&previous, window, cx).is_empty() { self.store.forget_loaded(&previous); }
-        if self.folder_current.as_deref() != Some(id) { self.reset_folder_scroll(); }
+        if self.folder_current.as_deref() != Some(id) { self.reset_folder_scroll(cx); }
         // Shown again: what was opened in it sorts by its latest visit; the folder itself holds its place.
         crate::folder_page::release_visits(Some(id));
-        self.hold_visit(id);
+        self.hold_visit(id, cx);
         if let Some(meta) = { let _s = crate::devtools::span("folder-touch"); self.store.touch(id) } && self.entries.iter().any(|e| e.id == id) {
             self.edit_rows_everywhere(cx, |rows| if let Some(entry) = rows.iter_mut().find(|e| e.id == id) { entry.meta = meta; });
         }
         self.schedule_view_state(cx);
-        if self.manual_page_sort() { let _s = crate::devtools::span("manual-order"); self.prepare_manual_order(false, cx); }
+        if self.manual_page_sort(cx) { let _s = crate::devtools::span("manual-order"); self.prepare_manual_order(false, cx); }
         self.folder_current = Some(id.to_string());
         self.view = View::Folder;
         self.row_menu = None;
@@ -58,7 +58,7 @@ impl Workspace {
     /// Shuts a row's menu, or the 新建 menu unless it has the keys (its own Esc shuts its submenu
     /// first): whether one was open.
     pub(crate) fn close_list_menus(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
-        if self.folder_page.sort_sheet.take().is_some() { crate::phone::sheet_closed("folder-sort-sheet"); cx.notify(); return true }
+        if self.folder_page.update(cx, |p, _| p.sort_sheet.take()).is_some() { crate::phone::sheet_closed("folder-sort-sheet"); cx.notify(); return true }
         let create = { let m = self.create.read(cx); m.open.is_some() && !m.has_keys(window) };
         // a row's menu with the keys shuts itself on Esc and gives the focus back (`Popover::keyboard`)
         let row = self.row_menu.is_some() && !crate::design::menu_has_focus(window);
@@ -132,7 +132,7 @@ impl Workspace {
     pub(crate) fn render_folder(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let id = self.folder_current.clone().unwrap_or_default();
         let header = self.topbar(&id, window, cx);
-        let children = self.level_entries(Some(&id));
+        let children = self.level_entries(Some(&id), cx);
         // 瀑布流 lists the pictures too; until they are read it shows nothing rather than the wrong view
         let view = self.page_view(&id, &children, cx);
         // a phone's page (in 批量管理 here) has no 瀑布流
@@ -142,7 +142,7 @@ impl Workspace {
         }
         // 表格: the folder's pages as a 数据表, a column per property (`folder_table.rs`)
         if !self.phone(window) && view == Some(crate::masonry::PageView::Table) {
-            let (dir, views) = (self.table_dir(&id), self.folder_page.masonry.table_views(&id));
+            let (dir, views) = (self.table_dir(&id), self.folder_page.read(cx).masonry.table_views(&id));
             let body = self.folder_tables.update(cx, |t, cx| t.body(&id, dir, views, window, cx));
             return div().size_full().flex().flex_col().child(header).child(body).into_any_element();
         }
@@ -184,7 +184,7 @@ impl Workspace {
             .on_mouse_move(self.sort_sub_shut(sub.clone(), cx))
             .keyboard(crate::app::docmenu::on_ws(cx, |w, cx| { w.row_menu = None; cx.notify(); }))
             .when(page, |d| d.child(row("fr-batch", "batch", crate::l10n::text("批量管理"))
-                .on_click(cx.listener(|w, _, _, cx| { w.row_menu = None; w.batch.update(cx, |b, _| (b.ids, b.top) = (Some(vec![]), None)); w.folder_page.view_menu = false; cx.notify(); }))))
+                .on_click(cx.listener(|w, _, _, cx| { w.row_menu = None; w.batch.update(cx, |b, _| (b.ids, b.top) = (Some(vec![]), None)); w.folder_page.update(cx, |p, _| p.view_menu = false); cx.notify(); }))))
             .when(create, |d| d
                 .child(row("fr-new-doc", "doc", tr("新建文档", "New document")).on_click(cx.listener(move |w, _, window, cx| { w.row_menu = None; w.new_child(&doc, window, cx); })))
                 .child(row("fr-new-folder", "folder", tr("新建文件夹", "New folder")).on_click(cx.listener(move |w, _, window, cx| { w.row_menu = None; w.new_folder(Some(folder.clone()), window, cx); }))))
@@ -227,12 +227,12 @@ impl Workspace {
         let open = self.crumb_menu.is_some();
         crate::design::focus::focusable(div().id(key).no_drag().relative().flex_none().size(px(20.)).flex().items_center().justify_center().rounded(px(4.)).cursor_control()
             .text_color(crate::ui::crumb_ink()).hover(|s| s.text_color(crate::ui::crumb_page())).when(open, |d| d.text_color(crate::ui::crumb_page()))
-            .child(self.folder_page.track(key)).child("…")
+            .child(self.folder_page.read(cx).track(key)).child("…")
             .when(!open, |d| d.tip(&path, None)), 4.)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |w, _: &ClickEvent, _, cx| {
                 // hung from the measured "…", never the pointer
-                let Some(b) = w.folder_page.anchor(key) else { return };
+                let Some(b) = w.folder_page.read(cx).anchor(key) else { return };
                 let (pos, corner) = crate::design::hang(b, crate::design::Align::Start, None);
                 w.crumb_menu = if w.crumb_menu.is_some() { None } else { Some((hidden.clone(), pos, corner)) };
                 cx.notify();

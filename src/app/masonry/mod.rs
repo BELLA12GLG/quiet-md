@@ -24,7 +24,7 @@ impl Workspace {
     /// first time and again when the folder changes; `None` until the first read is in.
     fn pictures(&self, dir: &std::path::Path, deep: bool, cx: &mut Context<Self>) -> Option<Rc<Vec<Pic>>> {
         let key = (dir.to_path_buf(), deep);
-        let mut scans = self.folder_page.masonry.scans.borrow_mut();
+        let mut scans = self.folder_page.read(cx).masonry.scans.borrow_mut();
         let now = Instant::now();
         let s = scans.entry(key.clone()).or_insert_with(|| Scan { pics: None, stamp: None, reading: false, checked: now }); // the first read is due on `pics` (an Instant before the page opened panics on the web)
         // asked of the disk at most every 2 s (every 15 s for a whole tree, whose folders' times aren't watched)
@@ -47,7 +47,7 @@ impl Workspace {
                 cx.spawn(async move |this, cx| {
                     let pics = read.await;
                     let _ = this.update(cx, |w, cx| {
-                        let mut scans = w.folder_page.masonry.scans.borrow_mut();
+                        let mut scans = w.folder_page.read(cx).masonry.scans.borrow_mut();
                         if let Some(s) = scans.get_mut(&key) {
                             s.reading = false;
                             let same = s.pics.as_ref().is_some_and(|old| old.len() == pics.len() && old.iter().zip(&pics).all(|(a, b)| a.path == b.path && (a.w, a.h, a.modified) == (b.w, b.h, b.modified)));
@@ -67,8 +67,8 @@ impl Workspace {
     /// folder of pictures (`AUTO`), else the 宫格 or 列表 picked last anywhere. `None` while
     /// that depends on a listing still being read.
     pub(crate) fn page_view(&self, folder: &str, entries: &[Entry], cx: &mut Context<Self>) -> Option<PageView> {
-        let fallback = if self.folder_page.grid { PageView::Grid } else { PageView::List };
-        if let Some(v) = self.folder_page.masonry.look(folder).view.as_deref().and_then(PageView::of) { return Some(v) }
+        let fallback = if self.folder_page.read(cx).grid { PageView::Grid } else { PageView::List };
+        if let Some(v) = self.folder_page.read(cx).masonry.look(folder).view.as_deref().and_then(PageView::of) { return Some(v) }
         let Some((least, share)) = AUTO else { return Some(fallback) };
         let Some(dir) = self.picture_dir(folder) else { return Some(fallback) };
         let pics = self.pictures(&dir, false, cx)?.len();
@@ -79,31 +79,31 @@ impl Workspace {
     /// A phone's page as a list: the open folder's one view (the wide layout's too) as near as a
     /// phone shows it, 表格 as 列表 and 瀑布流 as 宫格; unset, the 宫格 or 列表 picked last anywhere.
     /// Picking on a phone sets that folder's view to what it shows (`set_page_view`).
-    pub(crate) fn phone_list(&self) -> bool {
+    pub(crate) fn phone_list(&self, cx: &App) -> bool {
         let folder = self.folder_current.as_deref().unwrap_or_default();
-        match self.folder_page.masonry.look(folder).view.as_deref().and_then(PageView::of) {
+        match self.folder_page.read(cx).masonry.look(folder).view.as_deref().and_then(PageView::of) {
             Some(v) => matches!(v, PageView::List | PageView::Table),
-            None => !self.folder_page.grid,
+            None => !self.folder_page.read(cx).grid,
         }
     }
 
     /// The view picked in 显示 for folder page `folder`; 宫格 and 列表 are also what folders
     /// never set open in.
-    pub(crate) fn set_page_view(&mut self, folder: &str, v: PageView) {
-        self.folder_page.masonry.set_look(folder, true, |l| l.view = Some(v.key().into()));
+    pub(crate) fn set_page_view(&mut self, folder: &str, v: PageView, cx: &mut App) {
+        self.folder_page.read(cx).masonry.set_look(folder, true, |l| l.view = Some(v.key().into()));
         // 宫格 and 列表 are also what folders never set open in; 瀑布流 and 表格 are a folder's own
-        if matches!(v, PageView::Grid | PageView::List) { self.folder_page.grid = v == PageView::Grid; self.save_page_view(); }
+        if matches!(v, PageView::Grid | PageView::List) { self.folder_page.update(cx, |p, _| p.grid = v == PageView::Grid); self.save_page_view(cx); }
     }
 
     /// The folder page's cards, as they are now: the pages of `entries` that aren't folders and
     /// the pictures, in the page's order.
-    fn masonry_cards(&self, entries: &Rc<Vec<Entry>>, pics: &Rc<Vec<Pic>>) -> Rc<Cards> {
+    fn masonry_cards(&self, entries: &Rc<Vec<Entry>>, pics: &Rc<Vec<Pic>>, cx: &App) -> Rc<Cards> {
         use std::hash::{Hash, Hasher};
-        let order = self.folder_page.order();
+        let order = self.folder_page.read(cx).order();
         let mut h = rustc_hash::FxHasher::default();
         (Rc::as_ptr(entries) as usize, Rc::as_ptr(pics) as usize, order.field as u8, order.dir == SortDir::Asc).hash(&mut h);
         let stamp = h.finish();
-        let mut m = self.folder_page.masonry.motion.borrow_mut();
+        let mut m = self.folder_page.read(cx).masonry.motion.borrow_mut();
         if let Some((s, c)) = &m.cards && *s == stamp { return c.clone() }
         let mut list: Vec<(Card, &str, u64)> = vec![];
         for (i, p) in pics.iter().enumerate() {
@@ -126,11 +126,11 @@ impl Workspace {
 
     /// Folder page `folder` as a 瀑布流. `None` while its pictures are first read.
     pub(crate) fn render_masonry(&self, folder: &str, entries: &Rc<Vec<Entry>>, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let mz = &self.folder_page.masonry;
+        let mz = self.folder_page.read(cx).masonry.clone();
         let look = mz.look(folder);
         let dir = self.picture_dir(folder);
         let pics = match &dir { Some(d) => self.pictures(d, look.deep, cx)?, None => Rc::new(vec![]) };
-        let cards = self.masonry_cards(entries, &pics);
+        let cards = self.masonry_cards(entries, &pics, cx);
         // the row above the pictures: the subfolders (unless hidden), then the pages
         let subs: Vec<&Entry> = entries.iter().filter(|e| is_subfolder(e)).chain(entries.iter().filter(|e| !is_subfolder(e))).collect();
         if cards.list.is_empty() && subs.is_empty() {
@@ -275,13 +275,13 @@ impl Workspace {
                         // under the pointer, it decodes at the viewer's size, so it opens sharp
                         .when(dwelt == Some(pi), |d| d.child(crate::pictures::picture_eager(&pic.path, crate::masonry::viewer::shown_long(pic, vw, vh)).absolute().size_0().opacity(0.)))
                         .on_hover(cx.listener(move |w, on: &bool, _, cx| {
-                            let h = &w.folder_page.masonry.hover;
+                            let h = &w.folder_page.read(cx).masonry.hover;
                             if *on { h.set(Some((pi, Instant::now()))); cx.notify(); } else if h.get().is_some_and(|(p, _)| p == pi) { h.set(None); cx.notify(); }
                         }))
                         .on_click(cx.listener(move |w, _, window, cx| {
                             let Some(at) = order.iter().position(|o| *o == pi) else { return };
-                            let from = w.folder_page.masonry.motion.borrow().shown.get(&key).copied();
-                            w.folder_page.masonry.open_picture(all.clone(), order.clone(), at, from, window, cx); cx.notify();
+                            let from = w.folder_page.read(cx).masonry.motion.borrow().shown.get(&key).copied();
+                            let mz = w.folder_page.read(cx).masonry.clone(); mz.open_picture(all.clone(), order.clone(), at, from, window, cx); cx.notify();
                         }))
                         .into_any_element()
                 }
@@ -313,7 +313,7 @@ impl Workspace {
                     .child(div().text_size(px(12.)).line_height(px(18.)).text_color(color::muted_foreground()).child(tr("图片瀑布流只排列图片", "Masonry shows pictures only"))))));
         let left = mz.left.clone();
         Some(div().relative().flex_1().min_h_0().flex().flex_col().child(canvas(move |b, _, _| left.set(f32::from(b.left())), |_, _, _, _| {}).absolute().inset_0()).child(content).child(mz.bar.render(&mz.scroll))
-            .children(self.folder_page.masonry.render_viewer(window)).into_any_element())
+            .children(self.folder_page.read(cx).masonry.render_viewer(window)).into_any_element())
     }
 
     /// The subfolders above a 瀑布流, one row however many there are, scrolled sideways: the
@@ -323,7 +323,7 @@ impl Workspace {
         let subs: Rc<Vec<Entry>> = Rc::new(subs.iter().map(|e| (*e).clone()).collect());
         // tiles: room above the cards for their papers rising on hover, as the 宫格's list keeps
         let h = TILE_ROOM + TILE.1 + TILE_SHADOW;
-        let scroll = self.folder_page.masonry.subs_scroll.clone();
+        let scroll = self.folder_page.read(cx).masonry.subs_scroll.clone();
         // how far it runs past the page, estimated (the row's own measure is a frame late)
         let off = -f32::from(scroll.offset().x);
         let max = (subs.len() as f32 * (TILE.0 + 16.) - 16. + 2. * SIDE - view_w).max(0.);
@@ -359,7 +359,7 @@ impl Workspace {
 
     /// 显示's 瀑布流 settings, under its views: 大小 and 间距 with their values (a double click resets one), 显示子文件夹里的图片, and 恢复默认.
     pub(crate) fn masonry_menu_rows(&self, folder: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let look = self.folder_page.masonry.look(folder);
+        let look = self.folder_page.read(cx).masonry.look(folder);
         let g = design::geo();
         // labels where the menu rows' are, in a column as wide as the longest
         let row = |label: &'static str| div().h(px(g.menu_row_h)).pl(px(g.menu_row_px + 4.)).pr(px(g.menu_row_px)).flex().items_center().gap(px(12.))
@@ -369,9 +369,9 @@ impl Workspace {
             let bounds = Rc::new(Cell::new(Bounds::<Pixels>::default()));
             let (b1, b2, b3) = (bounds.clone(), bounds.clone(), bounds);
             let (f1, f2) = (folder.to_string(), folder.to_string());
-            let set = move |w: &mut Workspace, folder: &str, x: Pixels, b: Bounds<Pixels>| {
+            let set = move |w: &mut Workspace, folder: &str, x: Pixels, b: Bounds<Pixels>, cx: &App| {
                 let t = ((f32::from(x - b.left()) - THUMB / 2.) / (f32::from(b.size.width) - THUMB).max(1.)).clamp(0., 1.);
-                w.folder_page.masonry.set_look(folder, false, |l| match held { Held::Size => l.size = Some(t), Held::Gap => l.gap = Some(t) });
+                w.folder_page.read(cx).masonry.set_look(folder, false, |l| match held { Held::Size => l.size = Some(t), Held::Gap => l.gap = Some(t) });
             };
             let set2 = set;
             let me = cx.entity().downgrade();
@@ -381,14 +381,14 @@ impl Workspace {
                     let (me, b3, f2) = (me.clone(), b3.clone(), f2.clone());
                     window.on_mouse_event(move |ev: &MouseMoveEvent, phase, _, cx| {
                         if phase != DispatchPhase::Bubble || ev.pressed_button != Some(MouseButton::Left) { return }
-                        let _ = me.update(cx, |w, cx| if w.folder_page.masonry.held.get() == Some(held) { set2(w, &f2, ev.position.x, b3.get()); cx.notify(); });
+                        let _ = me.update(cx, |w, cx| if w.folder_page.read(cx).masonry.held.get() == Some(held) { set2(w, &f2, ev.position.x, b3.get(), cx); cx.notify(); });
                     });
                 }).absolute().inset_0())
                 .on_mouse_down(MouseButton::Left, cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
                     // a double click puts it back to the default
-                    if ev.click_count == 2 { w.folder_page.masonry.set_look(&f1, true, |l| match held { Held::Size => l.size = None, Held::Gap => l.gap = None }); cx.notify(); return }
-                    w.folder_page.masonry.held.set(Some(held)); set(w, &f1, ev.position.x, b2.get()); cx.notify();
+                    if ev.click_count == 2 { w.folder_page.read(cx).masonry.set_look(&f1, true, |l| match held { Held::Size => l.size = None, Held::Gap => l.gap = None }); cx.notify(); return }
+                    w.folder_page.read(cx).masonry.held.set(Some(held)); set(w, &f1, ev.position.x, b2.get(), cx); cx.notify();
                 }))
                 .on_mouse_up(MouseButton::Left, cx.listener(|w, _, _, cx| w.release_masonry_slider(cx)))
                 .on_mouse_up_out(MouseButton::Left, cx.listener(|w, _, _, cx| w.release_masonry_slider(cx)))
@@ -401,16 +401,16 @@ impl Workspace {
             row(tr("大小", "Size")).child(slider(Held::Size, "masonry-size", look.size(), cx)).child(value(look.column())).into_any_element(),
             row(tr("间距", "Spacing")).child(slider(Held::Gap, "masonry-gap", look.gap(), cx)).child(value(look.spacing())).into_any_element(),
             design::MenuItem::new("masonry-deep").label(tr("显示子文件夹里的图片", "Pictures in subfolders")).switch(look.deep)
-                .on_click(cx.listener(move |w, _, _, cx| { w.folder_page.masonry.set_look(&f, true, |l| l.deep = !l.deep); cx.notify(); })).into_any_element(),
+                .on_click(cx.listener(move |w, _, _, cx| { w.folder_page.read(cx).masonry.set_look(&f, true, |l| l.deep = !l.deep); cx.notify(); })).into_any_element(),
             design::MenuItem::new("masonry-reset").label(tr("恢复默认", "Reset to default")).disabled(!custom)
-                .on_click(cx.listener(move |w, _, _, cx| { w.folder_page.masonry.set_look(&f2, true, |l| { l.size = None; l.gap = None; l.deep = false; }); cx.notify(); })).into_any_element(),
+                .on_click(cx.listener(move |w, _, _, cx| { w.folder_page.read(cx).masonry.set_look(&f2, true, |l| { l.size = None; l.gap = None; l.deep = false; }); cx.notify(); })).into_any_element(),
         ]
     }
 
     fn release_masonry_slider(&mut self, cx: &mut Context<Self>) {
-        if self.folder_page.masonry.held.take().is_none() { return }
+        if self.folder_page.read(cx).masonry.held.take().is_none() { return }
         // written once the slider is let go
-        if let Some(f) = self.folder_current.clone() { self.folder_page.masonry.set_look(&f, true, |_| {}); }
+        if let Some(f) = self.folder_current.clone() { self.folder_page.read(cx).masonry.set_look(&f, true, |_| {}); }
         cx.notify();
     }
 }
