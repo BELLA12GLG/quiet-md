@@ -7,7 +7,7 @@ import { preferredLang, setLang } from "@quiet/ui/i18n";
 import { WebBackend } from "@quiet/backend-web";
 import { registerOffline } from "@quiet/backend-web/offline";
 import { App } from "./App";
-import { savedLang } from "./shell";
+import { savedLang } from "@quiet/shell";
 
 const q = new URLSearchParams(location.search);
 const lang = savedLang() ?? preferredLang();

@@ -34,7 +34,7 @@ directories; the lead (L0) merges them into `feat/web-stack`. Changes to the two
 | L12 input & touch | `webapp/packages/editor/src/input/` |
 | L3 rich blocks | `webapp/packages/blocks` |
 | L4 design system | `webapp/packages/ui`, `tools/web-tokens`, l10n export |
-| L5 shell | `webapp/apps/web/src/shell` |
+| L5 shell | `webapp/packages/shell` (@quiet/shell: src/ the app's frame; dev/ its page and cases, mock/ the in-memory backend) |
 | L6 storage & sync | `webapp/packages/backend-web` (uses crates/web-sync as it is; changes there are additive) |
 | L7 数据库 | `webapp/packages/table`, the wasm storage layer under `crates/core/src/table/` |
 | L8 board | `webapp/packages/board` |

@@ -4,9 +4,9 @@
 @import "@quiet/blocks/styles.css";
 @import "@quiet/table/styles.css";
 @source "../";
-@source "../../../../../packages/ui/src";
-@source "../../../../../packages/editor/src";
-@source "../../../../../packages/blocks/src";
-@source "../../../../../packages/board/src";
-@source "../../../../../packages/table/src";
+@source "../../ui/src";
+@source "../../editor/src";
+@source "../../blocks/src";
+@source "../../board/src";
+@source "../../table/src";
 html, body, #root { height: 100%; margin: 0; }

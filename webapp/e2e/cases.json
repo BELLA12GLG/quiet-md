@@ -217,7 +217,7 @@
     "title": "移动端抽屉式侧栏打开与选择文档后自动关闭",
     "steps": "在手机宽度（390×844）下点击左上角打开侧栏按钮，再点击「欢迎使用 Quiet」",
     "expected": "抽屉滑出显示文档树；点击文档后自动收起抽屉并打开文档",
-    "source": "shared-mock/guides/src/zh/01-welcome.xml:7; webapp/apps/web/src/shell/dev/e2e.mjs:115",
+    "source": "shared-mock/guides/src/zh/01-welcome.xml:7; webapp/packages/shell/dev/e2e.mjs:115",
     "webApplicable": true,
     "automation": "auto"
   },
@@ -2584,7 +2584,7 @@
     "title": "按中文拼音首字母搜索标题（如输入 bj 搜到「笔记」/ bg 搜到「表格」）",
     "steps": "按 ⌘J 输入「bg」",
     "expected": "命中标题含「表格」的文档",
-    "source": "src/search.rs:1284; webapp/apps/web/src/shell/dev/e2e.mjs:83",
+    "source": "src/search.rs:1284; webapp/packages/shell/dev/e2e.mjs:83",
     "webApplicable": true,
     "automation": "auto"
   },
@@ -2756,7 +2756,7 @@
     "title": "关闭当前标签页（关闭按钮或 ⌥W / ⌘W）",
     "steps": "打开 2 个标签页后点击当前标签关闭按钮（或按 ⌥W）",
     "expected": "当前标签页关闭，自动切换到剩余标签页",
-    "source": "src/tabs.rs:58; webapp/apps/web/src/shell/dev/e2e.mjs:73",
+    "source": "src/tabs.rs:58; webapp/packages/shell/dev/e2e.mjs:73",
     "webApplicable": true,
     "automation": "auto"
   },
@@ -2827,7 +2827,7 @@
     "title": "拖动分屏分隔线调整左右面板宽度",
     "steps": "分屏后按住中间分屏线向左拖动 150px 释放",
     "expected": "左侧面板变窄、右侧面板变宽",
-    "source": "shared-mock/guides/src/zh/08-organize.xml:19; webapp/apps/web/src/shell/dev/e2e.mjs:77",
+    "source": "shared-mock/guides/src/zh/08-organize.xml:19; webapp/packages/shell/dev/e2e.mjs:77",
     "webApplicable": true,
     "automation": "auto"
   },

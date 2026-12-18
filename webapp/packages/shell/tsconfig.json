@@ -1,0 +1,2 @@
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "outDir": "../../node_modules/.tsc/shell", "types": ["vite/client"] }, "include": ["src", "dev", "mock"], "exclude": ["dev/vite.config.ts"],
+  "references": [{ "path": "../core" }, { "path": "../backend" }, { "path": "../ui" }, { "path": "../editor" }, { "path": "../blocks" }, { "path": "../board" }, { "path": "../table" }] }

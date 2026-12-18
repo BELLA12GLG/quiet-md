@@ -5,15 +5,15 @@
 //
 //   apps      web, panel, mobile          what people open
 //   widgets   shell, backend-web          each puts features together for the apps: shell the app's frame
-//                                         (sidebar, folder pages, tabs, settings; still apps/web/src/shell,
-//                                         the panel and the phone reach it as `@quiet/shell`), backend-web
+//                                         (sidebar, folder pages, tabs, settings; packages/shell, which the
+//                                         site, the panel and the phone all run), backend-web
 //                                         the browser's Backend (OPFS, the Worker, sync, sign-in)
 //   features  editor, blocks, board, table   each a part of a page, unaware of the others;
 //                                         they meet only through the editor's slots, which an app fills
 //   shared    core, backend, ui           the engine, the contract, the design system
 //
 // Checked: each package's `dependencies` / `peerDependencies`, and every import in its shipped
-// code. A package's harnesses (playground/, gallery/, tests/) put several features together, as an
+// code. A package's harnesses (playground/, gallery/, tests/, the shell's dev/ and mock/) put several features together, as an
 // app does: they may use any feature or shared package (declared in `devDependencies`), never an
 // app or a widget.
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -27,7 +27,7 @@ const LAYERS = [
 ];
 const rank = new Map(LAYERS.flatMap(([, ps], i) => ps.map((p) => [`@quiet/${p}`, i])));
 const layerOf = (pkg) => LAYERS[rank.get(pkg)][0];
-const HARNESS = /^(playground|gallery|tests|e2e)(\/|$)/;
+const HARNESS = /^(playground|gallery|tests|e2e|dev|mock)(\/|$)/;
 const SOURCE = /\.(m?[jt]sx?|css)$/;
 
 const root = new URL("..", import.meta.url).pathname;
@@ -54,21 +54,12 @@ function* files(dir) {
   }
 }
 
-// the shell has no package.json yet: checked as its own package, with @quiet/web's dependencies
-const SHELL = "apps/web/src/shell";
 const units = [];
 for (const group of ["packages", "apps"]) {
   for (const dir of readdirSync(join(root, group))) {
     try { units.push({ path: `${group}/${dir}`, pkg: JSON.parse(readFileSync(join(root, group, dir, "package.json"), "utf8")) }) } catch {}
   }
 }
-const web = units.find((u) => u.path === "apps/web");
-if (web) {
-  const lower = (deps) => Object.fromEntries(Object.entries(deps ?? {}).filter(([d]) => !rank.has(d) || rank.get(d) < rank.get("@quiet/shell")));
-  units.push({ path: SHELL, pkg: { name: "@quiet/shell", dependencies: lower(web.pkg.dependencies), devDependencies: {} } });
-}
-// reached by an alias (vite resolve.alias, tsconfig paths), not a package.json entry
-const ALIASED = new Set(["@quiet/shell"]);
 
 for (const { path, pkg } of units) {
   {
@@ -87,7 +78,6 @@ for (const { path, pkg } of units) {
     const declared = new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.peerDependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})]);
     for (const f of files(at)) {
       const rel = relative(at, f);
-      if (path === "apps/web" && f.startsWith(join(root, SHELL) + "/")) continue;
       const harness = HARNESS.test(rel);
       for (const dep of importsOf(readFileSync(f, "utf8"))) {
         if (dep === me) continue;
@@ -97,7 +87,7 @@ for (const { path, pkg } of units) {
           if (rank.get(dep) > 1) errors.push(`${where}: a harness on ${dep} (${layerOf(dep)}); harnesses use features and shared only`);
           else if (!declared.has(dep)) errors.push(`${where}: ${dep} is not in ${me}'s package.json`);
         } else if (!below(dep)) errors.push(`${where}: ${me} (${layerOf(me)}) imports ${dep} (${layerOf(dep)}); only a lower layer`);
-        else if (!declared.has(dep) && !ALIASED.has(dep)) errors.push(`${where}: ${dep} is not in ${me}'s dependencies`);
+        else if (!declared.has(dep)) errors.push(`${where}: ${dep} is not in ${me}'s dependencies`);
       }
     }
   }

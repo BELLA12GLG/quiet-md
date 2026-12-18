@@ -17,7 +17,7 @@ import type { DocLook, Prefs } from "./prefs";
 import type { DocPrefs } from "@quiet/editor";
 import { fontChoices, fontSample, installed, stack, type FontKind } from "./fonts";
 import { isDarkNow } from "./theme";
-import icon from "../../../../../assets/branding/app-icon-352.png";
+import icon from "../../../../assets/branding/app-icon-352.png";
 
 export const VERSION = "0.2.12";
 
@@ -508,7 +508,7 @@ function Shortcuts({ q }: { q: string }) {
 
 // ---- 更新日志
 
-const NOTES = import.meta.glob("../../../../../assets/releases/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const NOTES = import.meta.glob("../../../../assets/releases/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 interface Release { version: string; date: string; zh: string; en: string }
 function releases(): Release[] {

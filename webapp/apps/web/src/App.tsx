@@ -4,9 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WebBackend } from "@quiet/backend-web";
 import { toast } from "@quiet/ui";
 import { t } from "@quiet/ui/i18n";
-import { later, tableNow } from "./shell/lazy";
-import { EditorSlot, FileSlot, Shell } from "./shell";
-import type { ShellStore } from "./shell/store";
+import { later, tableNow } from "@quiet/shell/lazy";
+import { EditorSlot, FileSlot, Shell, type ShellStore } from "@quiet/shell";
 import { EnvBanner, useTestEnvironment } from "./env-banner";
 
 const SIGN_IN = "/sign-in";

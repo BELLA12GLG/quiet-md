@@ -6,7 +6,7 @@
 // optional calls (shell/backend.ts).
 import type { Entry, Opened, Path, Picture, Root, SearchHit, SearchOptions, SyncState, TagLine, Version } from "@quiet/backend";
 import { Library, loadLibrary, type LibEntry } from "@quiet/core/library";
-import type { ShellBackend, ShellEntry, Trashed } from "../backend";
+import type { ShellBackend, ShellEntry, Trashed } from "../src/backend";
 import { t } from "@quiet/ui/i18n";
 
 /** `assets`: another bundle whose `.assets/` this folder takes too (the Chinese guides use the English ones' pictures). */

@@ -52,7 +52,7 @@
 | SB-019 | ⌘⇧B 在侧栏中定位当前打开的文档 | 打开折叠文件夹内的文档，折叠其父文件夹后按 ⌘⇧B | 自动展开父文件夹并高亮滚动到当前文档行 | `src/app.rs:224; shared-mock/guides/src/zh/08-organize.xml:5` | 是 |
 | SB-020 | 侧栏拖拽调整同级文档顺序（手动排序） | 拖动侧栏中一个文档到另一文档上方释放 | 文档顺序更新并在刷新后保持 | `tools/harness/manual_order.py:137; src/sidebar_drag.rs:1097` | 是 |
 | SB-021 | 编辑器中修改标题时侧栏标题实时跟随 | 打开「欢迎使用 Quiet」，在文档标题开头输入「前缀」 | 无需手动保存，侧栏对应行标题实时变为「前缀欢迎使用 Quiet」 | `tools/harness/optimistic_rename.py:69; src/tree_writes.rs:1` | 是 |
-| SB-022 | 移动端抽屉式侧栏打开与选择文档后自动关闭 | 在手机宽度（390×844）下点击左上角打开侧栏按钮，再点击「欢迎使用 Quiet」 | 抽屉滑出显示文档树；点击文档后自动收起抽屉并打开文档 | `shared-mock/guides/src/zh/01-welcome.xml:7; webapp/apps/web/src/shell/dev/e2e.mjs:115` | 是 |
+| SB-022 | 移动端抽屉式侧栏打开与选择文档后自动关闭 | 在手机宽度（390×844）下点击左上角打开侧栏按钮，再点击「欢迎使用 Quiet」 | 抽屉滑出显示文档树；点击文档后自动收起抽屉并打开文档 | `shared-mock/guides/src/zh/01-welcome.xml:7; webapp/packages/shell/dev/e2e.mjs:115` | 是 |
 | SB-023 | 侧栏「在访达中显示」 | 右键文档或文件夹 -> 点击「在访达中显示」 | 在系统文件管理器中选中该文件 | `src/sidebar.rs:1055; src/folders.rs:495` | 否（Web 端运行在浏览器 OPFS 沙箱中，无系统文件管理器） |
 | SB-024 | 侧栏「复制路径 / 复制相对路径」（⌘⌥⇧C / ⌘⌥⇧R） | 右键文档 -> 点击「复制路径」或按 ⌘⌥⇧C | 将本地磁盘绝对路径写入剪贴板 | `src/copy_path.rs:11; src/app.rs:225` | 否（桌面版已明确在 wasm 隐藏复制磁盘路径（src/app.rs:225）） |
 | SB-025 | 侧栏「在新窗口中打开」 | 右键文档或文件夹 -> 点击「在新窗口中打开」 | 打开新的原生桌面窗口并继承主窗口尺寸和侧栏状态 | `src/sidebar.rs:1030; tools/harness/new_window.py:1` | 否（桌面版原生多窗口管理在 Web 端不适用（src/docmenu.rs:436）） |
@@ -339,7 +339,7 @@
 | SR-002 | 点击顶栏搜索图标打开全局搜索 | 点击顶栏搜索按钮 | 弹出全局搜索对话框 | `shared-mock/guides/src/zh/08-organize.xml:16` | 是 |
 | SR-003 | 空搜索词时展示最近访问的文档列表 | 打开两篇文档后按 ⌘J（不输入文字） | 搜索结果区展示最近访问过的文档 | `shared-mock/guides/src/zh/08-organize.xml:16; src/search.rs:61` | 是 |
 | SR-004 | 按标题关键词搜索并高亮匹配，Enter 打开目标文档 | 按 ⌘J 输入「表格」，按 Enter | 结果中「表格、分栏、代码与公式」排在前列，按 Enter 打开该文档并关闭弹窗 | `shared-mock/guides/src/zh/08-organize.xml:16; src/search.rs:1284` | 是 |
-| SR-005 | 按中文拼音首字母搜索标题（如输入 bj 搜到「笔记」/ bg 搜到「表格」） | 按 ⌘J 输入「bg」 | 命中标题含「表格」的文档 | `src/search.rs:1284; webapp/apps/web/src/shell/dev/e2e.mjs:83` | 是 |
+| SR-005 | 按中文拼音首字母搜索标题（如输入 bj 搜到「笔记」/ bg 搜到「表格」） | 按 ⌘J 输入「bg」 | 命中标题含「表格」的文档 | `src/search.rs:1284; webapp/packages/shell/dev/e2e.mjs:83` | 是 |
 | SR-006 | 全文正文内容搜索并展示上下文片段 | 按 ⌘J 输入正文专有词「Mermaid」或「Excalidraw」 | 命中包含该词的文档并在结果行展示带高亮的正文摘录 | `shared-mock/guides/src/zh/08-organize.xml:16` | 是 |
 | SR-007 | 搜索选项「Aa」区分大小写开关 | 在搜索弹窗开启「Aa」按钮，搜索「MERMAID」与「Mermaid」 | 开启区分大小写后「MERMAID」与「Mermaid」命中结果不同 | `src/search.rs:61,1400; shared-mock/guides/src/zh/08-organize.xml:16` | 是 |
 | SR-008 | 搜索选项「ab」全词匹配开关 | 开启「ab」全词匹配，搜索部分词根与完整词 | 全词匹配时仅命中完整单词 | `src/search.rs:63,1420; shared-mock/guides/src/zh/08-organize.xml:16` | 是 |
@@ -361,14 +361,14 @@
 | TS-001 | ⌘-点击侧栏文档在新标签页中打开 | 打开「欢迎使用 Quiet」，再按住 ⌘ 点击「写作、格式与内容块」 | 顶部出现标签栏并包含 2 个标签页 | `tools/harness/tabs_splits.py:95; shared-mock/guides/src/zh/08-organize.xml:19` | 是 |
 | TS-002 | 右键侧栏文档选择「在新标签页中打开」 | 右键侧栏中另一篇文档 -> 点击「在新标签页中打开」 | 新增一个标签页打开该文档 | `src/sidebar.rs:1022; shared-mock/guides/src/zh/08-organize.xml:19` | 是 |
 | TS-003 | 点击标签页切换与数字快捷键（⌘1 / ⌘2）切换 | 打开 2 个标签页，点击第一个标签或按 ⌘1 / ⌘2 | 活动标签页与下方编辑器内容随之切换 | `src/tabs.rs:64; tools/harness/tabs_splits.py:95` | 是 |
-| TS-004 | 关闭当前标签页（关闭按钮或 ⌥W / ⌘W） | 打开 2 个标签页后点击当前标签关闭按钮（或按 ⌥W） | 当前标签页关闭，自动切换到剩余标签页 | `src/tabs.rs:58; webapp/apps/web/src/shell/dev/e2e.mjs:73` | 是 |
+| TS-004 | 关闭当前标签页（关闭按钮或 ⌥W / ⌘W） | 打开 2 个标签页后点击当前标签关闭按钮（或按 ⌥W） | 当前标签页关闭，自动切换到剩余标签页 | `src/tabs.rs:58; webapp/packages/shell/dev/e2e.mjs:73` | 是 |
 | TS-005 | 重新打开最近关闭的标签页（⌘⇧T） | 关闭一个标签页后按 ⌘⇧T | 刚关闭的文档标签页重新恢复打开 | `src/tabs.rs:60; tools/harness/tabs_splits.py:95` | 是 |
 | TS-006 | 标签页右键菜单：关闭其他标签页、关闭右侧标签页 | 打开 3 个标签页，右键第一个标签点击「关闭其他标签页」 | 仅保留第一个标签页，其余全部关闭 | `src/tabs.rs:1047-1060` | 是 |
 | TS-007 | 标签页右键「固定标签页」后不被普通点击替换 | 右键标签页点击「固定」，再普通点击侧栏另一篇文档 | 固定标签页保持保留，新文档在新标签页打开 | `src/tabs.rs:1062; shared-mock/guides/src/zh/08-organize.xml:19` | 是 |
 | TS-008 | 同一文档重复 ⌘-点击聚焦已有标签而不重复开两个 | 已打开「欢迎使用 Quiet」标签后再次 ⌘-点击它 | 聚焦已有标签页，标签总数不增加 | `tools/harness/tab_overflow.py:71; shared-mock/guides/src/zh/08-organize.xml:19` | 是 |
 | TS-009 | 中键点击标签页快速关闭 | 打开 2 个标签页，用鼠标中键点击其中一个标签 | 该标签页被关闭 | `shared-mock/guides/src/zh/08-organize.xml:19` | 是 |
 | TS-010 | 右键「在右侧打开」或快捷键向右分屏 | 右键侧栏文档选择「在右侧打开」（或按分屏快捷键 ⌘\） | 主区域拆分为左右两个 pane，中间出现可拖动分屏线 | `src/sidebar.rs:1025; tools/harness/tabs_splits.py:95` | 是 |
-| TS-011 | 拖动分屏分隔线调整左右面板宽度 | 分屏后按住中间分屏线向左拖动 150px 释放 | 左侧面板变窄、右侧面板变宽 | `shared-mock/guides/src/zh/08-organize.xml:19; webapp/apps/web/src/shell/dev/e2e.mjs:77` | 是 |
+| TS-011 | 拖动分屏分隔线调整左右面板宽度 | 分屏后按住中间分屏线向左拖动 150px 释放 | 左侧面板变窄、右侧面板变宽 | `shared-mock/guides/src/zh/08-organize.xml:19; webapp/packages/shell/dev/e2e.mjs:77` | 是 |
 | TS-012 | 双击分屏分隔线恢复左右等宽 | 拖偏分屏线后双击分隔线 | 左右两个分屏面板恢复近似等宽（50% / 50%） | `shared-mock/guides/src/zh/08-organize.xml:19` | 是 |
 | TS-013 | 同一文档在左右分屏同时打开并实时同步编辑 | 左右分屏打开同一篇文档，在左屏输入「实时同步测试」 | 右屏无需刷新即实时显示「实时同步测试」 | `tools/harness/tabs_splits.py:95; shared-mock/guides/src/zh/08-organize.xml:19` | 是 |
 | TS-014 | 标签页右键「向下分屏」上下分屏 | 右键标签页点击「向下分屏」 | 主区域拆分为上下两个面板 | `src/tabs.rs:1070` | 是 |

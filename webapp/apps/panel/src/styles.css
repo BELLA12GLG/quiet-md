@@ -3,7 +3,7 @@
 @import "@quiet/editor/styles.css";
 @import "@quiet/blocks/styles.css";
 @import "@quiet/table/styles.css";
-@source "../../web/src";
+@source "../../../packages/shell/src";
 @source "../../../packages/board/src";
 @source "../../../packages/table/src";
 @source "../../../packages/ui/src";

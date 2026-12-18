@@ -4,6 +4,7 @@
 @import "@quiet/blocks/styles.css";
 @import "@quiet/table/styles.css";
 @source "./";
+@source "../../../packages/shell/src";
 @source "../../../packages/ui/src";
 @source "../../../packages/editor/src";
 @source "../../../packages/blocks/src";

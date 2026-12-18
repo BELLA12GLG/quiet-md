@@ -15,12 +15,12 @@ import { KIND_GLYPH, askNewFolder, templatesFolder, templatesOf, fromTemplate } 
 import type { Trashed, ShellEntry } from "./backend";
 import { assets } from "./text";
 import { when } from "./search";
-import emptyTrashL from "../../../../../assets/illus/empty-trash.svg";
-import emptyPicturesL from "../../../../../assets/illus/empty-pictures.svg";
-import emptyListL from "../../../../../assets/illus/empty-list.svg";
-import emptyTrashD from "../../../../../assets/illus/dark/empty-trash.svg";
-import emptyPicturesD from "../../../../../assets/illus/dark/empty-pictures.svg";
-import emptyListD from "../../../../../assets/illus/dark/empty-list.svg";
+import emptyTrashL from "../../../../assets/illus/empty-trash.svg";
+import emptyPicturesL from "../../../../assets/illus/empty-pictures.svg";
+import emptyListL from "../../../../assets/illus/empty-list.svg";
+import emptyTrashD from "../../../../assets/illus/dark/empty-trash.svg";
+import emptyPicturesD from "../../../../assets/illus/dark/empty-pictures.svg";
+import emptyListD from "../../../../assets/illus/dark/empty-list.svg";
 import { isDarkNow } from "./theme";
 const ART = { trash: [emptyTrashL, emptyTrashD], pictures: [emptyPicturesL, emptyPicturesD], list: [emptyListL, emptyListD] } as const;
 const emptyTrash = "trash", emptyPictures = "pictures", emptyList = "list";

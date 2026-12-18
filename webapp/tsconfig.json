@@ -9,6 +9,7 @@
     { "path": "packages/backend-web" },
     { "path": "packages/board" },
     { "path": "packages/table" },
+    { "path": "packages/shell" },
     { "path": "apps/web" }
   ]
 }

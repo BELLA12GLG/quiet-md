@@ -1,7 +1,7 @@
 // The shell's cases by their ids (the desktop-derived list, e2e-cases-draft.md): 侧栏 SB, 文件夹页 FL,
 // 搜索 SR, 标签页和分屏 TS, 版本历史 VH, 回收站 TR, 设置 ST. Each case starts on a fresh page and its
 // own browser context (on the mock, a fresh library too), so one failing leaves the rest to run.
-// `node src/shell/dev/cases.mjs [id-prefix…]` with the shell's page up (`npm run shell`, :5195), or
+// `node dev/cases.mjs [id-prefix…]` in packages/shell with its page up (`npm run dev` there, :5195), or
 // ORIGIN=<a deployed site>. Cases the web can't have, or that wait on another part, say so as "skip".
 import { chromium } from "playwright";
 // 设置: a phone's 设置 row; a wider window has it in the account's menu, ⌘, signed out (sidebar.tsx Footer)

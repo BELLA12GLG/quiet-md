@@ -1,4 +1,4 @@
-// The panel's view: the web app's own shell (L5, apps/web/src/shell) over this computer's library through
+// The panel's view: the web app's own shell (L5, packages/shell/src) over this computer's library through
 // the host (PanelBackend), as the narrow layout (the sidebar a drawer) and with its history kept to itself
 // (the page is the host's `about:srcdoc` frame, whose address can't change). Around it, what only an agent's
 // panel does: show the document the agent named (open_quiet's `path`), hand the page shown to the model as

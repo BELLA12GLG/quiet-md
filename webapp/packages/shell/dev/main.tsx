@@ -1,11 +1,12 @@
 // The shell's own page (L5's dev entry): the guides library in memory (MemoryBackend over fdl_core's
 // Library in wasm), the real engine and L2's editor. ?lang=en|zh picks the guides and the interface;
-// ?look=dark|light. `npx vite --config apps/web/src/shell/dev/vite.config.ts` (port 5195).
+// ?look=dark|light. `npx vite --config packages/shell/dev/vite.config.ts` (port 5195).
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { setLang } from "@quiet/ui/i18n";
-import { Shell, MemoryBackend } from "../index";
-import { EditorSlot } from "../editor-slot";
+import { Shell } from "../src/index";
+import { MemoryBackend } from "../mock/memory-backend";
+import { EditorSlot } from "../src/editor-slot";
 import "./styles.css";
 
 const q = new URLSearchParams(location.search);

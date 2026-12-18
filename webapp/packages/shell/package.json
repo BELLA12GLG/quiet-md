@@ -1,0 +1,15 @@
+{
+  "name": "@quiet/shell",
+  "private": true,
+  "type": "module",
+  "sideEffects": ["*.css"],
+  "exports": { ".": "./src/index.ts", "./lazy": "./src/lazy.tsx", "./settings": "./src/settings.tsx" },
+  "scripts": {
+    "dev": "(test -f ../../apps/web/public/guides/zh.bin || npm run guides -w @quiet/web) && vite --config dev/vite.config.ts",
+    "cases": "node dev/cases.mjs",
+    "typecheck": "tsc -b"
+  },
+  "peerDependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" },
+  "dependencies": { "@quiet/core": "*", "@quiet/backend": "*", "@quiet/ui": "*", "@quiet/editor": "*", "@quiet/blocks": "*", "@quiet/board": "*", "@quiet/table": "*" },
+  "devDependencies": { "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "@vitejs/plugin-react": "^6.0.0", "@tailwindcss/vite": "^4.3.0", "tailwindcss": "^4.3.0", "playwright": "^1.57.0", "vite": "^8.0.0" }
+}

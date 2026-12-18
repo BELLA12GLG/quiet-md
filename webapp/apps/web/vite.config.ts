@@ -57,7 +57,7 @@ const cloud = {
   },
 };
 const proxy = { "^/(v1|auth)(/.*)?$": cloud, "/terms": cloud, "/privacy": cloud };
-// the shell reads the repo's assets/ (release notes, illustrations, the app icon)
+// the shell (@quiet/shell) reads the repo's assets/ (release notes, illustrations, the app icon)
 const repo = fileURLToPath(new URL("../../..", import.meta.url));
 
 export default defineConfig({
