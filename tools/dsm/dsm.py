@@ -186,6 +186,9 @@ def measure():
     # window's own files (SHELL_FILES) counted down to none.
     impls = re.compile(r'^\s*impl(?:<[^>]*>)?\s+(?:crate::app::)?Workspace\b', re.M)
     blocks = Counter({os.path.relpath(p, ROOT).replace(os.sep, "/"): len(impls.findall(strip(open(p, errors='ignore').read()))) for ps in apps.values() for p in ps})
+    # A step of a refactor that leaves the code in between says so (`// 过渡: …`, what it waits for);
+    # none may stay behind: counted, and held at none.
+    marks = sum(open(os.path.join(dp, f), errors='ignore').read().count('过渡:') for top in ('src', 'crates') for dp, _, fs in os.walk(os.path.join(ROOT, top)) if '/target' not in dp for f in fs if f.endswith('.rs'))
     return {
         'modules': len(nodes), 'module_edges': len(edges), 'layer_edges': sum(pairs.values()), 'violations': sum(up.values()),
         'largest_cycle_app': cyc('app/'), 'largest_cycle_core': cyc('core/'),
@@ -195,9 +198,10 @@ def measure():
         'workspace_outside_shell': len(outside),
         'workspace_impls': sum(blocks.values()), 'workspace_impl_files': sum(1 for v in blocks.values() if v),
         'workspace_impls_in_features': sum(v for f, v in blocks.items() if not shell_file(f)),
+        'transitional': marks,
     }, pairs, up, edges, blocks
 
-RATCHET = ('violations', 'largest_cycle_app', 'largest_cycle_core', 'shell_used_by', 'workspace_outside_shell', 'workspace_impls', 'workspace_impl_files', 'workspace_impls_in_features')
+RATCHET = ('violations', 'largest_cycle_app', 'largest_cycle_core', 'shell_used_by', 'workspace_outside_shell', 'workspace_impls', 'workspace_impl_files', 'workspace_impls_in_features', 'transitional')
 
 def svg(pairs, numbers, path):
     names = [n for n in ORDER if any(n in k for k in pairs)]

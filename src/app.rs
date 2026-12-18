@@ -547,8 +547,6 @@ pub struct Workspace {
     pub(crate) synced_note_generation: u64,
     /// 批量操作: the rows checked, the sidebar's and the folder page's.
     pub(crate) batch: Entity<crate::sidebar_batch::Batch>,
-    /// What the window shows of the library, for its features to read (`publish_library`).
-    pub(crate) library: Entity<crate::shell::Library>,
     /// The open confirmation dialog.
     pub confirm: Option<Confirm>,
     /// The dialog's focus while it is up, and where focus was before it
@@ -842,7 +840,6 @@ impl Workspace {
             versions_watched: None,
             synced_note_generation: 0,
             batch: cx.new(|_| crate::sidebar_batch::Batch::default()),
-            library: cx.new(|_| crate::shell::Library::default()),
             confirm: None,
             confirm_focus: cx.focus_handle(),
             confirm_return: None,
@@ -3077,7 +3074,6 @@ impl Render for Workspace {
 impl Workspace {
     fn render_whole(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         crate::devtools::frame_begin();
-        self.publish_library(cx);
         self.watch_versions(cx);
         // iOS, signed out: the sign-in page is the whole window (`cloud::ui::mobile`).
         if let Some(gate) = crate::cloud::ui::mobile::sign_in_gate(cx) && (gate || !crate::cloud::Cloud::ready(cx)) {

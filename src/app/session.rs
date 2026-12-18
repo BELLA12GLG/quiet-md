@@ -37,13 +37,6 @@ use crate::shell::{Changed, Then};
 use gpui::*;
 
 impl Workspace {
-    /// The library as the window shows it now, for its features (`shell::Library`): updated as the
-    /// window is drawn, its readers notified only when it changed.
-    pub(crate) fn publish_library(&mut self, cx: &mut Context<Self>) {
-        let now = crate::shell::Library { generation: self.entries.generation(), view: self.view, current: self.current.clone(), folder_current: self.folder_current.clone(), tabs_on: self.tabs_on() };
-        self.library.update(cx, |l, cx| if *l != now { *l = now; cx.notify(); });
-    }
-
     /// Page `id` as it is now (the open one with its edits), with its child pages' titles.
     pub(crate) fn page_now(&mut self, id: &str, cx: &mut Context<Self>) -> Option<(crate::model::Document, Vec<String>)> {
         let doc = self.doc_of(id, cx)?;

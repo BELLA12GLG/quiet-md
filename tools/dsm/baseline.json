@@ -7,5 +7,6 @@
  "workspace_impls": 52,
  "workspace_impl_files": 41,
  "workspace_impls_in_features": 0,
+ "transitional": 0,
  "uses_up": []
 }
