@@ -173,7 +173,7 @@ impl Workspace {
                 self.folder_current = shown;
                 el
             }
-            Place::Home => self.render_cloud_home(window, cx),
+            Place::Home => self.cloud_home(window, cx),
             // Another document can't be drawn without opening it: its title on a blank page.
             Place::Doc(_) => div().size_full().px(px(24.)).pt(px(64.)).text_size(px(28.)).font_weight(FontWeight::BOLD).text_color(Theme::text())
                 .child(crate::editor_ui::ui_text(self.nav_name(&target))).into_any_element(),

@@ -643,7 +643,7 @@ impl Workspace {
         let pulled = if touch && key == "doc" { self.swiped(&e.id, true) } else { 0. };
         // a synced top-level folder that is up to date: hovered, a cloud beside its "…" (cloud/ui/sidebar.rs)
         let cloud = (float && heading && !touch).then(|| crate::shared_store::top_of_row(&e.id)).flatten()
-            .and_then(|k| self.cloud_hover(k, if menu_open { 1. } else { self.folder_drag.reveal(&e.id) }, cx));
+            .and_then(|k| crate::cloud::ui::sidebar::hover_of(k, if menu_open { 1. } else { self.folder_drag.reveal(&e.id) }, cx));
         let give = if float { (if folder && !touch { 52. } else if touch && !folder { 0. } else { 28. } + if cloud.is_some() { crate::cloud::ui::sidebar::CLOUD_W } else { 0. }) * if menu_open { 1. } else { self.folder_drag.reveal(&e.id) } } else { 0. };
         let selected = (self.view == View::Doc && (self.current.as_deref() == Some(e.id.as_str()) || (note.is_some() && self.current.as_deref() == note))) || (self.view == View::Folder && self.folder_current.as_deref() == Some(e.id.as_str()))
             // the open page is inside this folded folder (`here_row`, #556)
@@ -714,7 +714,7 @@ impl Workspace {
             // cloud sync: the name says where the folder's sync stands; a mark after the chevron only when it wants a look
             let top = crate::shared_store::top_of_row(&e.id).map(str::to_string);
             let sync_tip = top.as_deref().and_then(|k| crate::cloud::Cloud::folder(k, cx)).and_then(crate::cloud::ui::sidebar::tip);
-            let mark = top.as_deref().and_then(|k| self.cloud_mark(k, cx));
+            let mark = top.as_deref().and_then(|k| crate::cloud::ui::sidebar::mark_of(k, self.window, cx));
             // on its first download: the name shimmers as the page's skeleton cards do, until it is here
             let coming = top.as_deref().and_then(|k| crate::cloud::Cloud::folder(k, cx))
                 .is_some_and(|f| matches!(f.state, fdl_core::remote::cloud::status::SyncState::Syncing { phase: fdl_core::remote::cloud::status::Phase::FirstDownload, .. }));

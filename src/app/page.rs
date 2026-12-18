@@ -76,3 +76,66 @@ impl Workspace {
         if let Some(ed) = &self.editor && ed.read(cx).locked != locked { ed.update(cx, |e, cx| e.set_locked(locked, reading, cx)); }
     }
 }
+
+/// The open page's conflict bars (`editor::conflict_bar`, records from `cloud::ui::conflicts`), kept up to
+/// date in every view of it: this tab, the tabs and panes behind, the other windows.
+impl Workspace {
+    /// Bring the open document's conflict bars up to date: when another document opens, or the
+    /// folder's count of records changes.
+    pub(crate) fn sync_conflicts(&mut self, cx: &mut Context<Self>) {
+        let Some(ed) = self.editor.clone() else { self.conflicts_for = None; return };
+        let Some(id) = self.current.clone() else { return };
+        let count = crate::cloud::ui::conflicts::count(&self.store, &id, cx);
+        let now = Some((id.clone(), count));
+        if self.conflicts_for == now { return }
+        self.conflicts_for = now;
+        let records = crate::cloud::ui::conflicts::records(&self.store, &id, count);
+        ed.update(cx, |e, cx| e.set_cloud_bars(crate::editor::conflict_bar::bars(&records), cx));
+    }
+
+    /// A save merged the editor's text with a change made outside (`Store::save_editor_since`):
+    /// every view of the page takes the merge as one undo step, the bars come up for the places
+    /// both changed, and a toast says whose change came in.
+    pub(crate) fn take_outside_merge(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Ok(Some(m)) = self.store.with(Some(id), |s| Ok(s.take_outside_merge(id))) else { return };
+        let install = |w: &mut Self, cx: &mut Context<Self>| if let Some(ed) = &w.editor { ed.update(cx, |e, cx| e.receive_external(&m.doc, cx)); };
+        install(self, cx);
+        // the same page in another pane or tab, here or in another window (tabs.rs), takes it too
+        let mut parked = self.parked_editors(id);
+        for peer in Self::other_workspaces(cx) {
+            parked.extend(peer.read(cx).parked_editors(id));
+            if peer.read(cx).current.as_deref().is_some_and(|c| self.store.same_file(c, id)) { peer.update(cx, install); }
+        }
+        for ed in parked { ed.update(cx, |e, cx| e.receive_external(&m.doc, cx)); }
+        self.refresh_conflict_bars(id, cx);
+        let by = crate::editor::conflict_bar::outside_name(&m.by);
+        let t = if m.conflicts == 0 { crate::localized_format!("已合并{}的改动", "Merged the change from {}", by) }
+            else { crate::localized_format!("已合并{}的改动，有 {} 处两边都改了", "Merged the change from {}; {} places changed on both sides", by, m.conflicts) };
+        self.show_toast_kind(ToastKind::Info, &t, cx);
+    }
+
+    /// Every page showing `id` takes its bars afresh: this tab, the tabs and panes behind (a
+    /// document open in two panes has the bars in both) and the other windows.
+    pub(crate) fn refresh_conflict_bars(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.conflicts_for = None;
+        self.sync_conflicts(cx);
+        let count = crate::cloud::ui::conflicts::count(&self.store, id, cx);
+        let records = crate::cloud::ui::conflicts::records(&self.store, id, count);
+        let mut parked = self.parked_editors(id);
+        for peer in Self::other_workspaces(cx) {
+            parked.extend(peer.read(cx).parked_editors(id));
+            if peer.read(cx).current.as_deref().is_some_and(|c| self.store.same_file(c, id)) { peer.update(cx, |w, cx| { w.conflicts_for = None; w.sync_conflicts(cx) }) }
+        }
+        for ed in parked { ed.update(cx, |e, cx| e.set_cloud_bars(crate::editor::conflict_bar::bars(&records), cx)) }
+    }
+
+    /// A pick on a bar: what is typed is written first, then the pick goes to the file (a save's merge
+    /// with a change made outside, settled here) or to the sync's runtime.
+    pub(crate) fn resolve_conflict(&mut self, record: std::path::PathBuf, keep: crate::cloud::Keep, cx: &mut Context<Self>) {
+        if !self.flush(cx) { self.confirm = Some(crate::app::Confirm::SaveFailed); cx.notify(); return }
+        if crate::cloud::ui::conflicts::resolve_local(&self.store, &record, keep) { if let Some(id) = self.current.clone() { self.refresh_conflict_bars(&id, cx) } cx.notify(); return }
+        crate::cloud::Cloud::resolve(&record, keep, cx);
+        self.conflicts_for = None;
+        cx.notify();
+    }
+}

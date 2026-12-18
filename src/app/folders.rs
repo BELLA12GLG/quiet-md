@@ -422,12 +422,12 @@ impl Workspace {
         // not a band between, where a scrolling row was cut off 8 under the header
         // a phone's 批量管理 keeps the cards its page had (`shows_grid`)
         let grid = if self.phone(window) { self.shows_grid(window) } else { view == Some(crate::masonry::PageView::Grid) } && !children.is_empty();
-        let body = if children.is_empty() && self.first_downloading(&id, cx) {
+        let body = if children.is_empty() && crate::cloud::ui::mobile::first_downloading(&self.entries, &id, cx) {
             // its folder still coming down (a first download): the grid's skeleton cards, not 还是空的
             let avail = (self.pane_w(window) - 48.).max(1.);
             let n = (((avail + 16.) / (200. + 16.)).floor() as usize).clamp(1, 6);
             let col_w = (avail - 16. * (n - 1) as f32) / n as f32;
-            div().pt(px(8.)).px(px(24.)).child(self.skeleton_cards(n * 2, 0, n, col_w, col_w * 6. / 5., 16., window)).into_any_element()
+            div().pt(px(8.)).px(px(24.)).child(crate::cloud::ui::mobile::skeleton_cards(n * 2, 0, n, col_w, col_w * 6. / 5., 16., window)).into_any_element()
         } else if children.is_empty() {
             crate::trash::empty_state("illus/empty-list.svg", tr("这个文件夹还是空的", "This folder is empty")).into_any_element()
         } else {
