@@ -1,6 +1,6 @@
 {
  "violations": 1,
- "largest_cycle_app": 7,
+ "largest_cycle_app": 2,
  "largest_cycle_core": 1,
  "shell_used_by": 0,
  "uses_up": [

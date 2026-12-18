@@ -17,9 +17,7 @@ pub struct ExportMd {
 
 const MARKDOWN_EXTS: [&str; 6] = ["md", "markdown", "mdown", "mdx", "mark", "txt"];
 
-/// What the header's 导入 menu picks.
-#[derive(Clone, Copy)]
-pub(crate) enum ImportKind { Markdown, Folder, SiYuan, DocxXml, Csv }
+pub(crate) use crate::import_sources::ImportKind;
 
 /// What a 导入 row does: a kind of file to pick, or the 从其他应用导入… panel.
 #[derive(Clone, Copy)]

@@ -100,7 +100,7 @@ impl Workspace {
         let rest = away && matches!(self.view, View::Doc | View::Folder | View::Default) && self.row_menu.is_none() && self.account_menu.is_none()
             && self.create_menu.is_none() && self.rename.is_none() && self.batch.is_none() && self.folder_drag.active.is_none()
             && self.folder_drag.pins.active.is_none() && !crate::loading::phase(cx).moving();
-        crate::web::note_snap(h.finish(), rest, if self.sidebar_open { w } else { 0. }, SNAP_FOOT);
+        crate::web_boot::note_snap(h.finish(), rest, if self.sidebar_open { w } else { 0. }, SNAP_FOOT);
     }
 
     pub(crate) fn sidebar_w(&self, window: &Window) -> f32 {

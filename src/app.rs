@@ -46,6 +46,9 @@ pub(crate) mod profile_ui;
 pub(crate) mod mirror_settings;
 pub(crate) mod shortcuts;
 pub(crate) mod releases;
+pub(crate) mod reminders;
+pub(crate) mod tray;
+pub(crate) mod update;
 pub(crate) mod quick_note;
 pub(crate) mod external_link;
 pub(crate) mod local_folders;
@@ -899,7 +902,7 @@ impl Workspace {
         // Files written from outside: one look at the disk for all windows (`disk_poll`).
         crate::app::disk_poll::start(cx);
         // 日期提醒: one look for all windows, each reminder posted once.
-        crate::reminders::start(cx);
+        crate::app::reminders::start(cx);
         let settings = store.settings();
         let (sidebar_open, sidebar_width) = if quick { crate::quick_note::new_window_sidebar(opener, settings.sidebar_width.unwrap_or(theme::SIDEBAR_WIDTH)) } else { (!crate::prefs::prefs().sidebar_closed, settings.sidebar_width.unwrap_or(theme::SIDEBAR_WIDTH)) };
         let history_limit = store.history_limit();
@@ -2888,7 +2891,7 @@ impl Workspace {
         let pref_menu = self.render_pref_menu(window, cx);
         let font_menu = self.render_font_menu(window, cx);
         let toast = crate::design::toast::toaster(window, cx);
-        let forced_update = crate::update::prompt(window, cx);
+        let forced_update = crate::app::update::prompt(window, cx);
         let mode_menu = self.render_mode_menu(cx);
         let tab_menu = self.render_tab_menu(cx);
         let divider_drag = self.render_divider_overlay(cx);
@@ -2940,7 +2943,7 @@ impl Workspace {
         crate::loading::drawn(cx);
         // The web page's skeleton goes once the sidebar is drawn as it will stay (not its loading rows).
         #[cfg(target_family = "wasm")]
-        if !crate::loading::phase(cx).moving() || crate::loading::remote(cx) { crate::web::drawn(); }
+        if !crate::loading::phase(cx).moving() || crate::loading::remote(cx) { crate::web_boot::drawn(); }
         #[cfg(target_family = "wasm")] self.note_snap(window, cx);
         let load = crate::loading::phase(cx);
         if load.moving() { window.request_animation_frame(); }

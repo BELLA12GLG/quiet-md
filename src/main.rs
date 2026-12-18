@@ -194,11 +194,14 @@ mod entries;
 mod tree_writes;
 mod ui;
 mod update;
+mod page_order;
 mod pictures;
 mod urls;
 mod usage;
 #[cfg(target_family = "wasm")]
 mod web;
+#[cfg(target_family = "wasm")]
+mod web_boot;
 #[cfg(target_family = "wasm")]
 mod web_parts;
 #[cfg(target_family = "wasm")]
@@ -304,8 +307,11 @@ fn start(existed: bool, scripted: bool, background: bool, opening: impl FnOnce()
     // The web build has no global shortcut to register; a scripted run takes ⌘⇧N but registers none.
     if !cfg!(target_family = "wasm") { app::quick_note::install(cx, !scripted); }
     app::set_menus(cx);
+    app::update::host();
     update::init(cx);
     cloud::on_ask(app::cloud::answer);
+    #[cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))]
+    let _ = cloud::SYNCED.set(mirror_settings::synced);
     external_link::on_follow(app::external_link::follow);
     app::Workspace::host_views();
     cloud::init(cx);
@@ -488,6 +494,7 @@ fn main() {
         // Windows and Linux): the window opens without the keyboard and the app is not activated.
         if local_files::came_behind() { local_files::open_behind() }
         // Before `start`: whether there is a tray decides whether a login start opens a window.
+        let _ = tray::HANDLE.set(app::tray::handle);
         tray::init(cx);
         start(existed, scripted, background, move || opening.join().unwrap_or_else(|e| std::panic::resume_unwind(e)), incoming, cx);
         cx.on_window_closed(move |cx, _| {

@@ -112,6 +112,10 @@ pub enum Ask {
     OpenFolder(String),
 }
 static ANSWER: std::sync::OnceLock<fn(Ask, &mut App) -> bool> = std::sync::OnceLock::new();
+/// What follows a folder's finished sync (`mirror_settings::synced`: its mirror pushed), given at
+/// the start.
+#[cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))]
+pub static SYNCED: std::sync::OnceLock<fn(&str, &mut App)> = std::sync::OnceLock::new();
 /// The window's side, given once at the start.
 pub fn on_ask(answer: fn(Ask, &mut App) -> bool) { let _ = ANSWER.set(answer); }
 /// `a` done by the windows: false with none open (or nobody answering, as in a test).
