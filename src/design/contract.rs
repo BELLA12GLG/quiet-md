@@ -15,6 +15,83 @@
 //! (tools/harness, on the remote Mac): a dialog's long title (`dialog_long_title.py`), toasts and
 //! Esc (`toast_stack.py`, `toast_pause.py`), pointers (`pointer_cursors.py`), the page thumb
 //! (`scrollbar-drag.txt`); on a phone: the system edit menu, the number pad and email keyboards.
+//!
+//! ## The fixes, one row each
+//!
+//! Every fix commit to `src/design`, `src/input.rs`, `src/ui.rs` and `src/editor/scrollbar.rs` (64,
+//! plus the two focus commits whose keys menus and dialogs keep), and what holds it. `test:` a check
+//! here or a unit test; `harness:` a tools/harness script, run on the remote Mac with
+//! `scripts/remote-ui.sh`; `shot:` no test can see it (colour, geometry): the state to photograph
+//! before and after a swap with `scripts/remote-ui.sh compare`, light and dark; `device:` only a
+//! phone or that system shows it; `stays:` not swapped (window chrome, text helpers, the editor's
+//! own scrollbar); `not ours:` the commit only touched these files for work elsewhere.
+//!
+//! Text field (`input::TextField`)
+//! - cd2e7a56 #175 ⌥←/⌥→ by word, ⌘←/⌘→ to the ends ........ test: field_ours::moves_by_word
+//! - f7e8ce93 #802 ⌥⌫/⌥⌦ delete a word; a selection first .. test: field_ours::deletes_a_word
+//! - 79dbdc79 ⌘⌫ deletes to the start of the line ........... test: field_ours::deletes_to_the_start
+//! - 9102e714 composing after the text was emptied .......... test: field_ours::composes_after_emptied
+//! - b4d64b1d #563 lists filter by the text, not the 拼音 ..... test: field_ours::query_skips_composition
+//! - 9bda46b2 fields undo their typing and a composition .... test: field_ours::undoes_typing (its menu keys: menu::tests)
+//! - 366d03b8 email field: 。＠ full-width to ASCII ........... test: field_ours::email_is_ascii; device: the email keyboard (Android, iOS)
+//! - 8bebfaf8 #143 a long line scrolls with the caret ....... test: field_ours::scrolls_with_the_caret
+//! - f26d249e #620 a tap brings Android's keyboard back ..... device: Android (the test platform has no software keyboard)
+//! - 189476ea iOS paste through the system edit menu ....... device: iOS (UIEditMenuInteraction)
+//! - fe3ea79e touch edit menu on long-press, double tap .... device: a touch screen; its other restores: control::tests, focus::tests
+//! - 736723c2 06755614 1d6f910f a5c6e21a 4a776c2d 24ec027c 7f4e196e  not ours: TextSpec fields for the board, outline, Vim, code blocks, smooth caret, scripts
+//!
+//! Menus (`design::menu`, `Popover::menu`)
+//! - 23949f7d a submenu stays on the way to it (safePolygon)  test: menu_ours::submenu_survives_the_way_to_it, menu::tests::the_way_to_a_submenu_on_the_right/_left; harness: submenu_grace.py, ctx_submenu.py, slash_grace.py
+//! - 04660204 a submenu flips at the window's edge .......... test: menu_ours::submenu_flips
+//! - da34b831 #804 a submenu levels with its row as drawn ... test: menu_ours::submenu_opens_beside_its_row
+//! - 87e5b456 #803 the wheel over a disabled row scrolls .... test: menu_ours::wheel_over_disabled_row
+//! - 80c51ea9 a disabled row or button: no click, hover, tip  test: menu_ours::disabled_row_is_inert, button_ours::disabled_is_inert
+//! - 92d3e5ff three fixed widths, not the content's ......... test: menu_ours::keeps_its_width; shot: a row with a long description (two lines, then …), 组件库 › 菜单
+//! - 9fb68633 keyboard menus: ↑↓ skip disabled and wrap, letters  test: menu::tests::arrows_skip_disabled_rows_and_wrap, letters_find_rows; Tab order and dialog traps: focus::tests::tab_wraps_round, from_outside_the_first_or_last
+//! - 4446a173 a focused hover-only button shows; Esc closes a keyboard menu first  shot: Tab onto a sidebar row's …, then Esc
+//! - (modal: a click outside only closes) .................. test: menu_ours::is_modal
+//!
+//! Dialogs, toasts, tooltips
+//! - cbbcf627 #472 a dialog's scrim takes the pointer ....... test: dialog_ours::scrim_takes_the_pointer
+//! - 0951f874 a long title wraps inside the dialog ......... harness: dialog_long_title.py
+//! - 3175b9df Esc closes a toast only while it holds the keys  harness: toast_stack.py, toast_pause.py
+//! - 101194e8 toasts on touch: shorter, a tap closes them ... device: a touch screen
+//! - 8cff2224 toasts sit below the header, clear of the crumbs  shot: a toast over a page with breadcrumbs
+//! - 6df22320 a pressed trigger's tooltip stays hidden ...... test: tooltip_ours::hides_after_a_press
+//! - d39df8c2 tooltips stay dark in both looks ............. shot: a tooltip, light and dark
+//!
+//! Scrollbars (`design::scroll`)
+//! - 6ca9e962 a press on the track jumps there .............. test: scroll_ours::track_press_jumps
+//! - 7d300222 a shown bar stays shown under a resting pointer  test: scroll::tests::fade_holds_at_full
+//! - 03469597 a cached view's thumb redraws; solid over pictures  harness: scroll.txt; shot: the first-run page's thumb
+//! - 86f6c1bf horizontal thumbs are capsules; hover and held tones  shot: a wide data table's thumb idle, hovered, held
+//! - beb341fe the thumb keeps off what takes the pointer and the corners  shot: a scrolled list in a rounded card
+//! - 076ec1a9 the fade and the switch run in a browser ...... the web build (check.sh --full, CI)
+//! - 67d6145d the page thumb reaches the end with the page .. stays (editor::scrollbar): its tests, harness: scrollbar-drag.txt
+//! - fc9c072f #148 wide tables get a sideways bar .......... stays (editor::scrollbar); shot: a wide table
+//!
+//! Buttons, controls, cards
+//! - c18cc3cb a9ab1e53 #538 hands on controls, arrows on rows, I-beam on fields  harness: pointer_cursors.py
+//! - cd3a2a8d the switch's thumb sits level at every scale ... test: control::tests::switch_thumb_sits_level
+//! - fe3ea79e ⇧ arrows move a slider ten steps ............. test: control::tests::slider_keys_step, slider_keys_step_as_radix
+//! - dfdf6da3 a row's buttons light white over its wash ..... shot: a sidebar row hovered, its + hovered
+//! - 4df3c6a9 a header button with a count grows to fit ..... shot: the header's 评论 with a count
+//! - 500b06e0 ea298be7 #624 a settings row's control drops under its text when narrow  shot: Settings at phone width
+//! - a80dcaec a block handle in a narrow column gap ......... harness: column_handle.py
+//! - 1caccfbb option chips read in the dark (20 slots) ...... test: tests::chips_read_in_both_looks
+//! - 66010a12 the picked comment card's shadow .............. shot: a picked comment card
+//! - 9eff2573 sidebar rows 1pt apart ....................... shot: 主页 selected, 添加文件夹 hovered
+//! - 949a89f1 a box at a window corner takes its radius ..... harness: window_corners.py
+//! - 70471e36 not ours: the table menu's icons
+//!
+//! Text and window (`ui`): stays, GPUI Kit has no counterpart
+//! - 152cb4f4 right-to-left ellipsis ....................... test: ui::tests::rtl_title_truncation_keeps_leading_words, truncate_prefix_finds_longest_arabic_prefix
+//! - 8b43c93a optical text level with icons on Linux ....... test: ui::tests::the_cap_height_comes_from_an_outline_only
+//! - 2add46b2 7ca235a5 249f5d4c Chinese punctuation's face per system and font  device: Windows, Linux (the faces installed there)
+//! - 7472286c Linux window edges resize ..................... test: ui::tests::a_windows_edges_resize_it
+//! - 22d951fa f8c210e6 a24f6722 9ff92efa window controls on Windows and Linux  device: Windows, Linux
+//! - 97a51e2f 66acbc91 plural and translated times ......... stays: text helpers
+//! - f7bf7661 7edc8cdb e0575545 8c22199c not ours: search hits, the drop zone, a corner mask's speed, a test's path
 
 use gpui::*;
 use std::ops::Range;
@@ -65,6 +142,16 @@ fn field_deletes_a_word<F: FieldDriver>(cx: &mut TestAppContext) {
     assert_eq!(f.text(), " brave ");
     f.keys("right shift-right shift-right alt-backspace");
     assert_eq!(f.text(), " ave ", "with a selection, ⌥⌫ deletes only the selection");
+}
+
+/// 79dbdc79 (macOS): ⌘⌫ deletes from the caret to the start of the line; with a selection, the selection.
+fn field_deletes_to_the_start<F: FieldDriver>(cx: &mut TestAppContext) {
+    let mut f = F::open(cx, "hello brave world", false);
+    f.keys("home alt-right alt-right cmd-backspace");
+    assert_eq!(f.text(), " world");
+    assert_eq!(f.selection(), 0..0);
+    f.keys("end shift-left shift-left cmd-backspace");
+    assert_eq!(f.text(), " wor", "with a selection, ⌘⌫ deletes only the selection");
 }
 
 /// 9102e714: a composition deleted by a key leaves nothing behind for the next one to replace.
@@ -135,6 +222,7 @@ macro_rules! field_contract {
             use super::{TestAppContext, field_moves_by_word, field_deletes_a_word, field_composes_after_emptied, field_query_skips_composition, field_undoes_typing, field_email_is_ascii};
             #[gpui::test] fn moves_by_word(cx: &mut TestAppContext) { field_moves_by_word::<$driver>(cx) }
             #[gpui::test] fn deletes_a_word(cx: &mut TestAppContext) { field_deletes_a_word::<$driver>(cx) }
+            #[gpui::test] fn deletes_to_the_start(cx: &mut TestAppContext) { super::field_deletes_to_the_start::<$driver>(cx) }
             #[gpui::test] fn composes_after_emptied(cx: &mut TestAppContext) { field_composes_after_emptied::<$driver>(cx) }
             #[gpui::test] fn query_skips_composition(cx: &mut TestAppContext) { field_query_skips_composition::<$driver>(cx) }
             #[gpui::test] fn undoes_typing(cx: &mut TestAppContext) { field_undoes_typing::<$driver>(cx) }
@@ -331,11 +419,22 @@ fn menu_is_modal<M: MenuDriver>(cx: &mut TestAppContext) {
     assert_eq!((clicked, open), (false, false), "a press outside only closes the menu");
 }
 
+/// 92d3e5ff (shadcn's w-56): a menu keeps the fixed width it is given (`menu_w`: 224 / 256 / 288),
+/// not its longest label's, nor a width of the library's own: rows of short labels span all of it.
+fn menu_keeps_its_width<M: MenuDriver>(cx: &mut TestAppContext) {
+    let mut m = M::open(cx, 100.);
+    let (a, d) = (m.row("alpha").expect("alpha is drawn"), m.row("delta").expect("delta is drawn"));
+    assert_eq!(a.size.width, d.size.width, "every row spans the menu");
+    let w = f32::from(a.size.width);
+    assert!((224. - 2. * 4. - 2.0..=224.).contains(&w), "a menu of short labels is still 224 wide (row {w})");
+}
+
 macro_rules! menu_contract {
     ($imp:ident, $driver:ty) => {
         mod $imp {
             use super::{TestAppContext, menu_disabled_row_is_inert, menu_submenu_opens_beside_its_row, menu_submenu_flips, menu_submenu_survives_the_way_to_it, menu_wheel_over_disabled_row};
             #[gpui::test] fn is_modal(cx: &mut TestAppContext) { super::menu_is_modal::<$driver>(cx) }
+            #[gpui::test] fn keeps_its_width(cx: &mut TestAppContext) { super::menu_keeps_its_width::<$driver>(cx) }
             #[gpui::test] fn wheel_over_disabled_row(cx: &mut TestAppContext) { menu_wheel_over_disabled_row::<$driver>(cx) }
             #[gpui::test] fn disabled_row_is_inert(cx: &mut TestAppContext) { menu_disabled_row_is_inert::<$driver>(cx) }
             #[gpui::test] fn submenu_opens_beside_its_row(cx: &mut TestAppContext) { menu_submenu_opens_beside_its_row::<$driver>(cx) }
@@ -575,6 +674,87 @@ impl TooltipDriver for OurTooltip {
 }
 
 tooltip_contract!(tooltip_ours, super::OurTooltip);
+
+// ---- buttons ----
+
+/// A button with a tooltip, enabled or disabled, in a window of its own.
+pub(crate) trait ButtonDriver: Sized {
+    fn open(cx: &mut TestAppContext, disabled: bool) -> Self;
+    fn bounds(&mut self) -> Bounds<Pixels>;
+    fn move_to(&mut self, p: Point<Pixels>);
+    fn click(&mut self, p: Point<Pixels>);
+    fn rest(&mut self, ms: u64);
+    fn clicks(&mut self) -> usize;
+    /// Whether a tooltip is on screen.
+    fn shown(&mut self) -> bool;
+}
+
+/// 80c51ea9 (`disabled:pointer-events-none`): a disabled button takes no click and shows no
+/// tooltip; the same button enabled does both.
+fn button_disabled_is_inert<B: ButtonDriver>(cx: &mut TestAppContext) {
+    for disabled in [true, false] {
+        let mut b = B::open(cx, disabled);
+        let at = b.bounds().center();
+        b.move_to(at);
+        b.rest(1500);
+        assert_eq!(b.shown(), !disabled, "disabled: {disabled}: a tooltip after resting on it");
+        b.click(at);
+        assert_eq!(b.clicks(), usize::from(!disabled), "disabled: {disabled}: clicks taken");
+    }
+}
+
+macro_rules! button_contract {
+    ($imp:ident, $driver:ty) => {
+        mod $imp {
+            use super::TestAppContext;
+            #[gpui::test] fn disabled_is_inert(cx: &mut TestAppContext) { super::button_disabled_is_inert::<$driver>(cx) }
+        }
+    };
+}
+
+// ---- our own button (`design::Button`) ----
+
+struct ButtonHost { disabled: bool, clicks: usize, at: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>> }
+impl Render for ButtonHost {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use crate::ui::TipExt;
+        let at = self.at.clone();
+        let button = super::Button::ghost("contract-button").icon("undo").disabled(self.disabled)
+            .on_click(cx.listener(|h: &mut Self, _, _, cx| { h.clicks += 1; cx.notify(); })).tip("Undo", None);
+        div().size_full().child(div().absolute().top(px(40.)).left(px(40.)).child(button)
+            .child(canvas(move |b, _, _| at.set(Some(b)), |_, _, _, _| {}).absolute().inset_0()))
+    }
+}
+
+pub(crate) struct OurButton { cx: VisualTestContext, host: Entity<ButtonHost> }
+impl ButtonDriver for OurButton {
+    fn open(cx: &mut TestAppContext, disabled: bool) -> Self {
+        let (host, vcx) = cx.add_window_view(|_, _| ButtonHost { disabled, clicks: 0, at: Default::default() });
+        let vcx = vcx.clone();
+        vcx.simulate_window_resize(vcx.window_handle(), size(px(600.), px(400.)));
+        vcx.run_until_parked();
+        let mut b = OurButton { cx: vcx, host };
+        b.rest(16);
+        b
+    }
+    fn bounds(&mut self) -> Bounds<Pixels> { let host = self.host.clone(); self.cx.update(|_, cx| host.read(cx).at.get()).expect("the button is drawn") }
+    fn move_to(&mut self, p: Point<Pixels>) { self.cx.simulate_mouse_move(p, None, Modifiers::default()); self.cx.run_until_parked(); }
+    fn click(&mut self, p: Point<Pixels>) { self.cx.simulate_click(p, Modifiers::default()); self.cx.run_until_parked(); }
+    fn rest(&mut self, ms: u64) {
+        for _ in 0..(ms / 50).max(1) { self.cx.executor().advance_clock(std::time::Duration::from_millis(50)); self.cx.run_until_parked(); }
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+    }
+    fn clicks(&mut self) -> usize { let host = self.host.clone(); self.cx.update(|_, cx| host.read(cx).clicks) }
+    fn shown(&mut self) -> bool {
+        crate::ui::TIP_DRAWN.set(false);
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+        crate::ui::TIP_DRAWN.get()
+    }
+}
+
+button_contract!(button_ours, super::OurButton);
 
 // ---- scrollbars ----
 
