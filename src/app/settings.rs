@@ -940,7 +940,7 @@ impl Workspace {
             Page::Shortcuts => self.shortcut_settings(cx),
             Page::Sync => self.sync_page(cx),
             Page::Agents => crate::app::agent_connect::page(cx),
-            Page::Changelog => self.changelog_page(cx),
+            Page::Changelog => crate::releases::page(self.store.library_format(), &self.settings_scroll, { let ws = cx.entity().downgrade(); std::rc::Rc::new(move |v, _, cx| { let _ = ws.update(cx, |w, cx| { w.confirm = Some(crate::app::Confirm::Rollback(v.to_string())); cx.notify() }); }) }, cx),
             Page::About => self.about_page(cx),
         };
         // A phone's bar takes the page's title over as it scrolls under it, with a hairline below, as

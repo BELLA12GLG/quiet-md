@@ -40,12 +40,10 @@ pub(crate) mod cloud;
 pub(crate) mod phone_nav;
 pub(crate) mod phone;
 pub(crate) mod spelling;
-pub(crate) mod editor;
 pub(crate) mod profile_ui;
 #[cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))]
 pub(crate) mod mirror_settings;
 pub(crate) mod shortcuts;
-pub(crate) mod releases;
 pub(crate) mod reminders;
 pub(crate) mod tray;
 pub(crate) mod update;
@@ -65,7 +63,6 @@ pub(crate) mod trash;
 pub(crate) mod masonry;
 pub(crate) mod folder_table;
 pub(crate) mod folder_header;
-pub(crate) mod entries;
 pub(crate) mod folders;
 pub(crate) mod nav_history;
 pub(crate) mod page_keys;
@@ -1135,7 +1132,7 @@ impl Workspace {
         }
         // back: listed as a folder just opened is (here when quick, else in the background)
         for k in back {
-            if let Some(entries) = crate::app::loading::begin_added(&mut self.store, k, cx) { self.entries.set(entries); self.sort(); crate::app::entries::share_with_all(cx, self.entries.shared()); }
+            if let Some(entries) = crate::app::loading::begin_added(&mut self.store, k, cx) { self.entries.set(entries); self.sort(); crate::app::session::share_with_all(cx, self.entries.shared()); }
         }
         if !back.is_empty() { cx.defer(crate::app::settings::top_switched); }
         cx.notify();
@@ -1160,7 +1157,7 @@ impl Workspace {
                 w.entries.set(entries);
                 w.sort();
                 // one listing for every window (`disk_poll`)
-                crate::app::entries::share_with_all(cx, w.entries.shared());
+                crate::app::session::share_with_all(cx, w.entries.shared());
                 cx.notify();
             });
         }).detach();
@@ -3204,7 +3201,7 @@ impl Workspace {
             .on_action(cx.listener(|w, _: &crate::shell::EditMode, window, cx| w.set_mode(false, window, cx)))
             .on_action(cx.listener(|w, _: &crate::shell::ReadMode, window, cx| w.set_mode(true, window, cx)))
             .on_action(|_: &crate::typewriter::ToggleTypewriter, window, cx| crate::typewriter::set(!crate::prefs::typewriter(), true, window, cx))
-            .on_action(cx.listener(|w, _: &crate::editor::vim::ToggleVim, _, cx| w.toggle_vim(cx)))
+            .on_action(|_: &crate::editor::vim::ToggleVim, window, cx| crate::editor::vim::toggle(window, cx))
             .on_action(cx.listener(|w, _: &crate::shell::ZoomInText, _, cx| w.zoom_text(Some(true), cx)))
             .on_action(cx.listener(|w, _: &crate::shell::ZoomOutText, _, cx| w.zoom_text(Some(false), cx)))
             .on_action(cx.listener(|w, _: &crate::shell::ResetTextZoom, _, cx| w.zoom_text(None, cx)))

@@ -2,10 +2,12 @@
 //! folders open) following the changes features make, through `shell::Ask::WhenSaved`, and the
 //! changes it makes itself: files brought in (`import`), pages made and moved (`tree`), written in the
 //! background one after another (`tree_writes`), and kept for 撤销 (`file_history`).
+mod entries;
 mod file_history;
 mod import;
 mod tree;
 mod tree_writes;
+pub(crate) use entries::share_with_all;
 pub(crate) use tree_writes::TreeWrites;
 
 use crate::app::Workspace;

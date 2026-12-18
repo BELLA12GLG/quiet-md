@@ -21,7 +21,7 @@ pub fn begin(store: &mut crate::shared_store::SharedStore, cx: &mut App) -> Opti
     if let Some(l) = cx.try_global::<Load>() {
         l.done?;
         let rows = store.list();
-        crate::app::entries::share_with_all(cx, rows.clone());
+        crate::app::session::share_with_all(cx, rows.clone());
         return Some(rows)
     }
     let keys = store.top_folders().into_iter().map(|(k, ..)| k).collect();

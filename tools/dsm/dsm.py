@@ -152,11 +152,11 @@ def components(nodes, edges):
 # The window's own files, where `impl Workspace` belongs: putting the window together and drawing it
 # (app.rs, regions, focus), its tabs and where a page opens (tabs, nav_history, local_files: files and
 # links opened here), its keys (page_keys), its window commands (on_top, zoom, sidebar_slide) and the
-# place it was left in (restore), the open page's mode, lock and meta (page), and what it holds of the library, following the
+# place it was left in (restore), the windows it opens (quick_note: a quick note's, a page's own), the open page's mode, lock and meta (page), and what it holds of the library, following the
 # changes features make and it makes itself (session, and src/app/session/).
 def shell_file(f): return f in SHELL_FILES or f.startswith('src/app/session/')
 
-SHELL_FILES = {f'src/app/{n}.rs' for n in ('tabs', 'regions', 'focus', 'on_top', 'zoom', 'sidebar_slide', 'nav_history', 'page_keys', 'restore', 'local_files', 'page', 'session')} | {'src/app.rs'}
+SHELL_FILES = {f'src/app/{n}.rs' for n in ('tabs', 'regions', 'focus', 'on_top', 'zoom', 'sidebar_slide', 'nav_history', 'page_keys', 'restore', 'local_files', 'page', 'session', 'quick_note')} | {'src/app.rs'}
 
 def measure():
     nodes, edges = graph()

@@ -1,5 +1,5 @@
-//! The window's side of `entries` (its `impl Workspace`): moved here from src/entries.rs,
-//! which keeps the feature's own types and logic.
+//! The library's rows as every window holds them: one list, shared, each window taking the new one
+//! when the library lists again or a row changes.
 use crate::store::Entry;
 use std::sync::Arc;
 
