@@ -68,7 +68,7 @@ impl Workspace {
     }
 
     /// What the checked rows' menu asks.
-    fn batch_act(&mut self, a: BatchAct, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn batch_act(&mut self, a: BatchAct, window: &mut Window, cx: &mut Context<Self>) {
         match a {
             BatchAct::Close => { self.row_menu = None; cx.notify(); }
             BatchAct::Copy => self.batch_copy(window, cx),

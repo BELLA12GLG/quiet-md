@@ -49,7 +49,6 @@ pub(crate) mod confirm;
 pub(crate) mod nav_history;
 pub(crate) mod page_keys;
 pub(crate) mod sidebar_slide;
-pub(crate) mod sidebar;
 pub(crate) mod page;
 pub(crate) mod session;
 pub(crate) mod focus;

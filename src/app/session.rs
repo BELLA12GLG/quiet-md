@@ -17,6 +17,7 @@ mod pin_rows;
 mod sidebar_drop;
 mod tree_keys;
 mod row_menus;
+mod sidebar_view;
 mod folder_cards;
 pub(crate) use card_drag::card_hold;
 mod import;
