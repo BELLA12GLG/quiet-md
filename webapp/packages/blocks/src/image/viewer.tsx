@@ -6,7 +6,7 @@
 // `PictureViewer` is the viewer for any list of pictures (a folder's 瀑布流 too, masonry/viewer.rs: it
 // grows out of its card and shrinks back into the one it is on then, its name above); `ImageViewer`
 // gives it a document's.
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPE } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent as RPE } from "react";
 import type { BlockId } from "@quiet/core";
 import type { BlockHost } from "../host";
 import { tr } from "../host";
@@ -117,7 +117,8 @@ export function PictureViewer({ pictures, start, onClose, t = (x) => x, from, di
   // The controls fade out after 5 s without the mouse moving.
   const idle = useRef(0);
   const wake = () => { setChrome(true); clearTimeout(idle.current); idle.current = window.setTimeout(() => setChrome(false), 5000) };
-  useEffect(() => { wake(); return () => clearTimeout(idle.current) }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const woken = useEffectEvent(wake);
+  useEffect(() => { woken(); return () => clearTimeout(idle.current) }, []);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

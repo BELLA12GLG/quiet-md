@@ -2,7 +2,7 @@
 // middle of the note — the page's title, then groups under small headings, each group a card of rows
 // (the name and a line under it on the left, the control on the right). What only a desktop has (登录时
 // 启动, 窗口背景, 打开链接's browsers, Agent's CLI, 网络与隐私's proxy, 回滚, 软件更新) is left out here.
-import { Children, Suspense, cloneElement, isValidElement, lazy, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { Children, Suspense, cloneElement, isValidElement, lazy, useCallback, useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import type { LocalHistory } from "@quiet/backend";
 import { Avatar, Badge, Button, Card, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Input, KbdGroup, Popover, PopoverContent, PopoverTrigger, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, cn, setLook, toast } from "@quiet/ui";
 import { LANGS, LANG_NAMES, getLang, setLang, t, useT, type Lang } from "@quiet/ui/i18n";
@@ -446,6 +446,7 @@ function Shortcuts({ q }: { q: string }) {
   }, [q, c.store.prefs, JSON.stringify(c.store.prefs.keys)]); // eslint-disable-line react-hooks/exhaustive-deps
   const [rec, setRec] = useState<{ id: Action; keys: string; error?: string } | null>(null);
   const save = (r: { id: Action; keys: string }) => { if (!r.keys) return; c.store.setPrefs((p) => rebind(p, r.id, r.keys)); setRec(null); };
+  const saveNow = useEffectEvent(save);
   // shortcuts.rs record_shortcut: ↩ keeps it, Esc lets go, ⌫ records again; a first stroke needs ⌘ ⌃ or ⌥
   useEffect(() => {
     if (!rec) return;
@@ -455,7 +456,7 @@ function Shortcuts({ q }: { q: string }) {
       if (e.repeat) return;
       const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
       if (plain && e.key === "Escape") return setRec(null);
-      if (plain && e.key === "Enter") return save(rec);
+      if (plain && e.key === "Enter") return saveNow(rec);
       if (plain && e.key === "Backspace") return setRec({ id: rec.id, keys: "" });
       const k = strokeOf(e);
       if (!k) return;
@@ -463,7 +464,7 @@ function Shortcuts({ q }: { q: string }) {
     };
     addEventListener("keydown", down, true);
     return () => { recording.on = false; removeEventListener("keydown", down, true); };
-  }, [rec]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rec]);
   const label = (id: Action) => SHORTCUTS().flatMap((g) => g.rows).find((r) => r.id === id)?.label ?? id;
   return <>{groups.map((g) => (
     <Group key={g.title} title={g.title}>

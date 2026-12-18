@@ -4,7 +4,7 @@
 // for whole lines (its hover turns what would go red). Marks, colours and 转换为 act on every text
 // block of the cells (the engine's `whole_blocks`). It sits 15 above the selection (22 above the table when the selection
 // starts at the first row), below it when there is no room, centred, kept 12 inside the window.
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useState, type RefObject } from "react";
 import type { RenderBlock } from "@quiet/core";
 import { tr, type BlocksOp } from "../host";
 import { toast } from "../inline/shared";
@@ -60,7 +60,8 @@ const Glyph = ({ t, b, size = 20, text = 16 }: { t: string | null; b: string | n
 export function TableToolbar({ ctl, colSegs, rowSegs }: { ctl: TableCtl; colSegs: RefObject<(HTMLDivElement | null)[]>; rowSegs: RefObject<(HTMLDivElement | null)[]> }) {
   const { t, editor: e, range, sel } = ctl;
   // Gone with its pointer still on 删除: what would go isn't red any more.
-  useEffect(() => () => ctl.setDanger(false), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const calm = useEffectEvent(() => ctl.setDanger(false));
+  useEffect(() => () => calm(), []);
   // centred over the selected columns, TOOLBAR_GAP above the top row (from the first row, above the
   // column handles), below the bottom row when the top has no room; the cells are the anchor, so it
   // never covers them, and it follows the page's scrolling
