@@ -955,7 +955,7 @@ impl Workspace {
                     })),
             ))
             // 复制路径, 复制相对路径 (#549): the file an AI tool opens
-            .children(crate::app::copy_path::items(&m.id, true, cx).into_iter().map(|i| i.on_hover(set_sub(false))))
+            .children(crate::copy_path::items(&m.id, true, self.closes_row_menu(cx)).into_iter().map(|i| i.on_hover(set_sub(false))))
             .child(
                 item("rm-pin", if pinned { "pin-off" } else { "pin" }, if pinned { crate::l10n::text("从“置顶”移除") } else { crate::l10n::text("添加到“置顶”") })
                     .on_hover(set_sub(false))

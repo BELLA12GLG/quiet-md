@@ -371,6 +371,7 @@ pub(crate) fn init_app(cx: &mut App) {
     emoji_style::init(cx);
     settings::check_fonts(cx);
     cx.observe_global::<font_downloads::Changed>(app::settings::font_changed).detach();
+    cx.observe_global::<crate::prefs::Changed>(app::settings::prefs_changed).detach();
 }
 
 #[cfg(target_family = "wasm")]

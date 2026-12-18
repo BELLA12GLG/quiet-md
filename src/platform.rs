@@ -25,6 +25,12 @@ pub enum Haptic {
 }
 
 /// A tap of the Taptic Engine (Android: the vibrator's haptic feedback); nothing on the desktop.
+/// `p` as the system writes it: backslashes on Windows.
+pub fn shown_path(p: &std::path::Path) -> String {
+    let s = p.to_string_lossy();
+    if cfg!(windows) { s.replace('/', "\\") } else { s.into_owned() }
+}
+
 pub fn haptic(kind: Haptic) {
     #[cfg(target_os = "ios")]
     gpui_platform_ios::ios::haptic(match kind {

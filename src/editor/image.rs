@@ -407,7 +407,7 @@ fn error_el(w: f32, h: f32, missing: Option<&Path>, blocked: bool, border: Hsla,
     };
     // 12pt UI text runs about 7pt a character; the box keeps 15 either side
     let path = missing.filter(|_| w > 120. && h > 96.).map(|p| {
-        div().text_size(px(12.)).line_height(px(16.)).whitespace_nowrap().child(cut_middle(&crate::copy_path::shown(p), ((w - 30.) / 7.) as usize))
+        div().text_size(px(12.)).line_height(px(16.)).whitespace_nowrap().child(cut_middle(&crate::platform::shown_path(p), ((w - 30.) / 7.) as usize))
     });
     let body = if missing.is_some() {
         (w > 58. && h > 58.).then(|| text(crate::l10n::text("文件不存在")).into_any_element())
@@ -1313,7 +1313,7 @@ impl Editor {
                 widths.push(tw::SEPARATOR);
             }
             if shows {
-                let abs = crate::copy_path::shown(&path);
+                let abs = crate::platform::shown_path(&path);
                 bar = bar.child(copy_btn("itb-path", abs.clone(), format!("{}\n{}", fit(&abs), crate::l10n::tr("复制图片路径", "Copy Image Path")), crate::l10n::tr("已复制", "Copied")));
                 widths.push(tw::BUTTON);
             }

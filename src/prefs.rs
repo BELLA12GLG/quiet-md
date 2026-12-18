@@ -581,6 +581,21 @@ pub fn prefs() -> Preferences {
     PREFS.read().unwrap().clone().unwrap_or_default()
 }
 
+/// The preferences changed here (`set`): what they were and are. The window side
+/// (`app::settings::prefs_changed`, observing it) brings the app and every window along.
+pub struct Changed { pub old: Preferences, pub new: Preferences }
+impl gpui::Global for Changed {}
+
+/// Change the preferences: saved, then `Changed` set, so whatever shows them follows.
+pub fn set(f: impl FnOnce(&mut Preferences), cx: &mut gpui::App) -> anyhow::Result<()> {
+    let old = prefs();
+    let mut new = old.clone();
+    f(&mut new);
+    save(&new)?;
+    cx.set_global(Changed { old, new });
+    Ok(())
+}
+
 pub(crate) fn save(p: &Preferences) -> anyhow::Result<()> {
     use std::io::Write;
     let root = crate::store::Store::settings_dir();

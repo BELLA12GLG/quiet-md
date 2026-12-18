@@ -3,7 +3,7 @@
 use crate::settings::{DOC_CUSTOM, DOC_SIZE_GEN, GAP_CUSTOM, LINE_CUSTOM};
 use crate::design::rows::NARROW;
 use crate::l10n::{Lang, lang, tr, label, diagnostic};
-use crate::prefs::{typewriter, paragraph_focus, browsers, Preferences, load, prefs, save};
+use crate::prefs::{typewriter, paragraph_focus, browsers, Preferences, load, prefs};
 use crate::{app::Workspace, shell::View, theme::{self, Theme}, themes, ui};
 use crate::design::{Button, ButtonSize, Field, FieldSize, MenuItem, MenuLabel, Popover, Segment, Segmented, menu};
 use crate::ui::{TitleBarExt, TipExt};
@@ -86,16 +86,52 @@ pub(crate) fn reread(this: &mut Workspace, cx: &mut Context<Workspace>) {
     refresh_all(this, cx);
 }
 
-/// Redraw every window's document after the theme or language changed.
-pub(crate) fn refresh_all(this: &mut Workspace, cx: &mut Context<Workspace>) {
-    fn refresh(ws: &mut Workspace, cx: &mut Context<Workspace>) {
-        ws.settings_filter.update(cx, |f, cx| { f.placeholder_color = Theme::text_disabled(); f.set_placeholder(tr("搜索快捷键", "Search shortcuts"), cx) });
-        ws.search.update(cx, |f, _| f.placeholder_color = Theme::text_disabled());
-        if let Some(editor) = &ws.editor {
-            editor.update(cx, |e, cx| { e.cache.borrow_mut().clear(); e.refresh_theme(); cx.notify(); });
-        }
-        cx.notify();
+/// The preferences changed (`prefs::set`, observed from the start): the app follows, and each
+/// window, its document in front.
+pub(crate) fn prefs_changed(cx: &mut App) {
+    let (old, p) = { let c = cx.global::<crate::prefs::Changed>(); (c.old.clone(), c.new.clone()) };
+    // 匿名使用统计 off: forget the app's id and waiting days.
+    if old.usage_stats() && !p.usage_stats() { crate::usage::forget(); }
+    if p.appearance != old.appearance { apply_appearance(&p.appearance); }
+    if p.close_to_tray != old.close_to_tray { crate::tray::sync(); }
+    if p.doc_family != old.doc_family { crate::fonts::probe(&p.doc_family, cx); }
+    if p.ui_family != old.ui_family { crate::fonts::probe(&p.ui_family, cx); }
+    if p.code_family != old.code_family { crate::fonts::probe(&p.code_family, cx); }
+    if p.fallback_family != old.fallback_family { crate::fonts::probe(&p.fallback_family, cx); }
+    let spelling_changed = (p.spell_check, p.grammar_check, &p.spell_lang) != (old.spell_check, old.grammar_check, &old.spell_lang);
+    if spelling_changed { crate::spelling::bump(); }
+    let redraw = p.theme_id() != old.theme_id() || p.lang() != old.lang() || p.doc_family != old.doc_family || p.doc_size != old.doc_size || p.line_height != old.line_height || p.para_gap != old.para_gap || p.title_size != old.title_size || p.page_width != old.page_width || p.code_family != old.code_family || p.fallback_family != old.fallback_family || p.ui_family != old.ui_family || spelling_changed || sync_dark(cx);
+    for w in cx.windows() {
+        let Some(h) = w.downcast::<Workspace>() else { continue };
+        let _ = h.update(cx, |ws, _, cx| {
+            if let Some(ed) = ws.editor.clone() {
+                if (p.vim, p.vim_ime) != (old.vim, old.vim_ime) { ed.update(cx, |e, cx| e.vim_pref_changed(cx)); }
+                if p.typewriter != old.typewriter { ed.update(cx, |e, cx| e.typewriter_changed(cx)); }
+                if p.paragraph_focus != old.paragraph_focus { ed.update(cx, |_, cx| cx.notify()); }
+            }
+            cx.notify();
+        });
     }
+    if redraw {
+        for w in cx.windows() {
+            if let Some(h) = w.downcast::<Workspace>() { let _ = h.update(cx, |ws, _, cx| refresh(ws, cx)); }
+        }
+        crate::app::set_menus(cx);
+        cx.refresh_windows();
+    }
+}
+
+/// Redraw every window's document after the theme or language changed.
+fn refresh(ws: &mut Workspace, cx: &mut Context<Workspace>) {
+    ws.settings_filter.update(cx, |f, cx| { f.placeholder_color = Theme::text_disabled(); f.set_placeholder(tr("搜索快捷键", "Search shortcuts"), cx) });
+    ws.search.update(cx, |f, _| f.placeholder_color = Theme::text_disabled());
+    if let Some(editor) = &ws.editor {
+        editor.update(cx, |e, cx| { e.cache.borrow_mut().clear(); e.refresh_theme(); cx.notify(); });
+    }
+    cx.notify();
+}
+
+pub(crate) fn refresh_all(this: &mut Workspace, cx: &mut Context<Workspace>) {
     refresh(this, cx);
     // The other windows. Skip this workspace, and never read a window that is
     // mid-update (the one a click came from): GPUI panics on that, so ask
@@ -711,27 +747,7 @@ impl Workspace {
     }
 
     pub(crate) fn set_pref(&mut self, f: impl FnOnce(&mut Preferences), cx: &mut Context<Self>) {
-        let old = prefs();
-        let mut p = old.clone();
-        f(&mut p);
-        if let Err(e) = save(&p) {
-            self.show_toast_kind(ui::ToastKind::Error, &format!("{}: {e}", tr("设置保存失败", "Saving settings failed")), cx);
-            return;
-        }
-        // 匿名使用统计 off: forget the app's id and waiting days.
-        if old.usage_stats() && !p.usage_stats() { crate::usage::forget(); }
-        if p.appearance != old.appearance { apply_appearance(&p.appearance); }
-        if p.close_to_tray != old.close_to_tray { crate::tray::sync(); }
-        if p.doc_family != old.doc_family { crate::fonts::probe(&p.doc_family, cx); }
-        if p.ui_family != old.ui_family { crate::fonts::probe(&p.ui_family, cx); }
-        if p.code_family != old.code_family { crate::fonts::probe(&p.code_family, cx); }
-        if p.fallback_family != old.fallback_family { crate::fonts::probe(&p.fallback_family, cx); }
-        if (p.vim, p.vim_ime) != (old.vim, old.vim_ime) && let Some(ed) = &self.editor { ed.update(cx, |e, cx| e.vim_pref_changed(cx)); }
-        let spelling_changed = (p.spell_check, p.grammar_check, &p.spell_lang) != (old.spell_check, old.grammar_check, &old.spell_lang);
-        if spelling_changed { crate::spelling::bump(); }
-        if p.theme_id() != old.theme_id() || p.lang() != old.lang() || p.doc_family != old.doc_family || p.doc_size != old.doc_size || p.line_height != old.line_height || p.para_gap != old.para_gap || p.title_size != old.title_size || p.page_width != old.page_width || p.code_family != old.code_family || p.fallback_family != old.fallback_family || p.ui_family != old.ui_family || spelling_changed || sync_dark(cx) {
-            refresh_all(self, cx);
-        }
+        if let Err(e) = crate::prefs::set(f, cx) { return self.show_toast_kind(ui::ToastKind::Error, &format!("{}: {e}", tr("设置保存失败", "Saving settings failed")), cx) }
         cx.notify();
     }
 
@@ -1113,9 +1129,9 @@ impl Workspace {
                 row(tr("平滑光标", "Smooth caret"), desc(tr("光标移动时滑到新位置，不直接跳过去。系统开启“减弱动态效果”时不滑动。", "The caret slides to where it goes instead of jumping there. Not while the system is set to reduce motion.")),
                     switch("pref-smooth-caret", p.smooth_caret).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.smooth_caret = !p.smooth_caret, cx)))).into_any_element(),
                 row(tr("打字机模式", "Typewriter mode"), desc(tr("正在输入的一行始终停在页面中间。", "The line you’re typing stays in the middle of the page.")),
-                    switch("pref-typewriter", p.typewriter).on_click(cx.listener(|w, _, _, cx| w.set_typewriter(!typewriter(), false, cx)))).into_any_element(),
+                    switch("pref-typewriter", p.typewriter).on_click(|_, window, cx| crate::typewriter::set(!typewriter(), false, window, cx))).into_any_element(),
                 row(tr("段落聚焦", "Paragraph focus"), desc(tr("正在写的段落保持清晰，其余变淡。", "The paragraph you’re writing stays clear; the rest fade.")),
-                    switch("pref-paragraph-focus", p.paragraph_focus).on_click(cx.listener(|w, _, _, cx| w.set_paragraph_focus(!paragraph_focus(), false, cx)))).into_any_element(),
+                    switch("pref-paragraph-focus", p.paragraph_focus).on_click(|_, window, cx| crate::typewriter::set_paragraph_focus(!paragraph_focus(), false, window, cx))).into_any_element(),
             ]))
             .child(group("group-images", Some(tr("图片", "Pictures")), vec![
                 row(tr("插入图片的默认宽度", "Width of new pictures"), desc(tr("拖入、粘贴或选取的图片插入时的宽度。之后仍可拖动图片边缘调整；把图片拖到另一张图片的左右两侧，可以并排放在一行。", "How wide a dropped, pasted or picked picture comes in. You can still drag its edges later; drag a picture to the left or right of another to put them side by side.")), {

@@ -9,6 +9,12 @@ actions!(workspace, [NewDoc, OpenFile, OpenFolder, ImportDoc, ImportFolder, Impo
 // 快捷键 drawer (`modes`): pages and boards bind them in their own key contexts too.
 actions!(nav_history, [GoBack, GoForward, GoUp]);
 actions!(workspace, [ZoomInText, ZoomOutText, ResetTextZoom, EditMode, ReadMode, ToggleShortcuts]);
+// 复制路径 / 复制相对路径 of the page in front (`copy_path`).
+actions!(workspace, [CopyPath, CopyRelativePath]);
+/// ⌥⇧⌘C / ⌥⇧⌘R (bound in `app`): ⌥⌘C is 代码块 in documents and 复制样式 on boards.
+/// On PCs Shift+Alt+C / Shift+Alt+R, as VS Code's Windows Copy Path (`shortcuts::pc_binding`;
+/// never Ctrl+Alt, which Windows reads as AltGr).
+pub const COPY_PATH_KEYS: [&str; 2] = ["cmd-alt-shift-c", "cmd-alt-shift-r"];
 // A confirmation dialog's keys, in its own key context: ↩ is the action button, Esc 取消.
 actions!(confirm, [ConfirmOk, ConfirmCancel]);
 

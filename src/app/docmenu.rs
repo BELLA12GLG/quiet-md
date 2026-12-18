@@ -285,13 +285,13 @@ impl Workspace {
                     .switch(typewriter)
                     .shortcut(k("workspace::ToggleTypewriter", if cfg!(target_os = "macos") { "⌘ + Control + T" } else { "Alt + Shift + T" }))
                     .on_hover(hover_sub(stay))
-                    .on_click(cx.listener(move |w, _, _, cx| w.set_typewriter(!typewriter, false, cx))).into_any_element(),
+                    .on_click(move |_, window, cx| crate::typewriter::set(!typewriter, false, window, cx)).into_any_element(),
                 // 段落聚焦: its own switch, in 专注模式 or out of it (typewriter.rs)
                 Item::Paragraph => menu_item("dm-paragraph-focus", "pen-line", crate::l10n::tr("段落聚焦", "Paragraph Focus"), false, false)
                     .switch(paragraph)
                     .shortcut(k("workspace::ToggleParagraphFocus", "⌘ + ⇧ + F"))
                     .on_hover(hover_sub(stay))
-                    .on_click(cx.listener(move |w, _, _, cx| w.set_paragraph_focus(!paragraph, false, cx))).into_any_element(),
+                    .on_click(move |_, window, cx| crate::typewriter::set_paragraph_focus(!paragraph, false, window, cx)).into_any_element(),
                 Item::FocusToggle => menu_item("dm-focus-toggle", crate::focus::ICON, if focus { crate::l10n::tr("退出专注模式", "Exit Focus Mode") } else { crate::l10n::tr("进入专注模式", "Enter Focus Mode") }, false, false)
                     .shortcut(crate::focus::hint())
                     .on_hover(hover_sub(stay))
@@ -362,7 +362,7 @@ impl Workspace {
                     menu_item(key, "copy", label, false, false)
                         .shortcut(k(action, keys))
                         .on_hover(hover_sub(stay))
-                        .on_click(cx.listener(move |w, _, _, cx| { w.close_doc_menu(cx); w.copy_path(&print_id, rel, cx); })).into_any_element()
+                        .on_click(cx.listener(move |w, _, window, cx| { w.close_doc_menu(cx); crate::copy_path::copy(&print_id, rel, window, cx); })).into_any_element()
                 }
                 Item::Print => menu_item("dm-print", "printer", crate::l10n::text("打印"), false, false)
                     .on_hover(hover_sub(stay))

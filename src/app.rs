@@ -71,7 +71,6 @@ pub(crate) mod masonry;
 pub(crate) mod folder_zip;
 pub(crate) mod folder_table;
 pub(crate) mod folder_header;
-pub(crate) mod copy_path;
 pub(crate) mod entries;
 pub(crate) mod folders;
 pub(crate) mod nav_history;
@@ -87,7 +86,6 @@ pub(crate) mod sidebar;
 pub(crate) mod modes;
 pub(crate) mod focus;
 pub(crate) mod regions;
-pub(crate) mod typewriter;
 pub(crate) mod on_top;
 pub(crate) mod zoom;
 // The window's shared words and sizes live at the bottom, in `shell` and `design`.
@@ -296,8 +294,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-alt-b", ToggleSidebar, None),
         KeyBinding::new("cmd-\\", ToggleSidebar, None),
         KeyBinding::new("cmd-shift-b", RevealInSidebar, None),
-        KeyBinding::new(crate::copy_path::KEYS[0], crate::copy_path::CopyPath, None),
-        KeyBinding::new(crate::copy_path::KEYS[1], crate::copy_path::CopyRelativePath, None),
+        KeyBinding::new(crate::shell::COPY_PATH_KEYS[0], crate::shell::CopyPath, None),
+        KeyBinding::new(crate::shell::COPY_PATH_KEYS[1], crate::shell::CopyRelativePath, None),
         KeyBinding::new("cmd-j", FocusSearch, None),
         KeyBinding::new("cmd-f", FindInDoc, None),
         KeyBinding::new("cmd-shift-h", ReplaceInDoc, None),
@@ -2674,6 +2672,17 @@ impl Workspace {
             )
     }
 
+    /// The page in front: a document's, or a folder's page.
+    pub(crate) fn page_in_front(&self) -> Option<String> {
+        match self.view { View::Doc => self.current.clone(), View::Folder => self.folder_current.clone(), _ => None }
+    }
+
+    /// What closes the row menu, for an item a feature draws in it.
+    pub(crate) fn closes_row_menu(&self, cx: &Context<Self>) -> impl Fn(&mut App) + Clone + 'static {
+        let ws = cx.entity().downgrade();
+        move |cx: &mut App| { let _ = ws.update(cx, |w, cx| { w.row_menu = None; cx.notify() }); }
+    }
+
     // ------------------------------------------------------------ the features' dialogs
 
     /// `view` drawn over the window in `slot`: each thing it asks ends it, and goes to `ask`.
@@ -3154,8 +3163,8 @@ impl Workspace {
                 w.set_sidebar(open, cx);
             }))
             .on_action(cx.listener(|w, _: &RevealInSidebar, window, cx| w.reveal_current(window, cx)))
-            .on_action(cx.listener(|w, _: &crate::copy_path::CopyPath, _, cx| w.copy_current_path(false, cx)))
-            .on_action(cx.listener(|w, _: &crate::copy_path::CopyRelativePath, _, cx| w.copy_current_path(true, cx)))
+            .on_action(cx.listener(|w, _: &crate::shell::CopyPath, window, cx| if let Some(id) = w.page_in_front() { crate::copy_path::copy(&id, false, window, cx) }))
+            .on_action(cx.listener(|w, _: &crate::shell::CopyRelativePath, window, cx| if let Some(id) = w.page_in_front() { crate::copy_path::copy(&id, true, window, cx) }))
             .on_action(cx.listener(|w, _: &FindInDoc, window, cx| w.find_in_doc(false, window, cx)))
             .on_action(cx.listener(|w, _: &ReplaceInDoc, window, cx| {
                 let replace = !w.reading();
@@ -3163,12 +3172,12 @@ impl Workspace {
             }))
             .on_action(cx.listener(|w, _: &crate::shell::EditMode, window, cx| w.set_mode(false, window, cx)))
             .on_action(cx.listener(|w, _: &crate::shell::ReadMode, window, cx| w.set_mode(true, window, cx)))
-            .on_action(cx.listener(|w, _: &crate::typewriter::ToggleTypewriter, _, cx| w.set_typewriter(!crate::prefs::typewriter(), true, cx)))
+            .on_action(|_: &crate::typewriter::ToggleTypewriter, window, cx| crate::typewriter::set(!crate::prefs::typewriter(), true, window, cx))
             .on_action(cx.listener(|w, _: &crate::editor::vim::ToggleVim, _, cx| w.toggle_vim(cx)))
             .on_action(cx.listener(|w, _: &crate::shell::ZoomInText, _, cx| w.zoom_text(Some(true), cx)))
             .on_action(cx.listener(|w, _: &crate::shell::ZoomOutText, _, cx| w.zoom_text(Some(false), cx)))
             .on_action(cx.listener(|w, _: &crate::shell::ResetTextZoom, _, cx| w.zoom_text(None, cx)))
-            .on_action(cx.listener(|w, _: &crate::typewriter::ToggleParagraphFocus, _, cx| w.set_paragraph_focus(!crate::prefs::paragraph_focus(), true, cx)))
+            .on_action(|_: &crate::typewriter::ToggleParagraphFocus, window, cx| crate::typewriter::set_paragraph_focus(!crate::prefs::paragraph_focus(), true, window, cx))
             .on_action(cx.listener(|w, _: &crate::shell::ToggleShortcuts, _, cx| {
                 w.shortcuts = !w.shortcuts;
                 cx.notify();
