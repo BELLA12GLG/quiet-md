@@ -1,4 +1,4 @@
-//! The window's side of `cloud::ui::conflict` (its `impl Workspace`): moved here from src/cloud/ui/conflict.rs,
+//! The window's side of `editor::conflict_bar` (its `impl Workspace`): moved here from src/cloud/ui/conflict.rs,
 //! which keeps the feature's own types and logic.
 use crate::cloud::Cloud;
 use crate::app::Workspace;
@@ -6,7 +6,7 @@ use gpui::*;
 use std::path::PathBuf;
 use crate::cloud::Keep;
 use fdl_core::remote::cloud::conflict::Conflict;
-use crate::cloud::ui::conflict::{bars, outside_name};
+use crate::editor::conflict_bar::{bars, outside_name};
 
 impl Workspace {
     /// Bring the open document's conflict bars up to date: when another document opens, or the

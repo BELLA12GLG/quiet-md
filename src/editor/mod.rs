@@ -5,6 +5,7 @@ mod button;
 mod caption;
 pub use caption::code_name;
 pub(crate) mod catalogue;
+pub mod conflict_bar;
 mod countdown;
 mod cover;
 pub mod comments;

@@ -6,13 +6,19 @@
 //! The other way round, where this computer's blocks were the ones replaced: 这里换成了 <设备> 的修改,
 //! with 知道了 / 恢复我的 / 都保留 and a fold showing this computer's.
 
-use super::*;
-use crate::cloud::Keep;
+use crate::l10n::tr;
+use gpui::*;
+use std::path::PathBuf;
 use crate::design::{Button, ButtonSize, R, StatusDot, color, geo};
 use fdl_core::merge_file::{self, Kind};
 use fdl_core::model::{Block, BlockId, Document};
 use fdl_core::remote::cloud::conflict::Conflict;
 use gpui::prelude::FluentBuilder;
+
+/// Which side a conflict bar's button keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
+pub enum Keep { Mine, Theirs, Both }
 
 /// Where a bar goes.
 #[derive(Clone, Debug, PartialEq)]

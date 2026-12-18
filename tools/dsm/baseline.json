@@ -1,11 +1,10 @@
 {
- "violations": 3,
+ "violations": 2,
  "largest_cycle_app": 11,
  "largest_cycle_core": 1,
  "shell_used_by": 0,
  "uses_up": [
   "app/editor → app/board",
-  "app/editor → app/cloud",
   "app/editor → app/table"
  ]
 }

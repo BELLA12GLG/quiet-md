@@ -9,7 +9,6 @@
 //! Words follow §0.3: nothing about commits, pushes, branches or device ids — folders, this
 //! computer, the cloud.
 
-pub mod conflict;
 pub mod e2ee;
 pub mod email;
 pub mod mobile;
