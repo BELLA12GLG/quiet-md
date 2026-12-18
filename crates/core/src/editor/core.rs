@@ -545,6 +545,19 @@ pub struct Core {
     typed_in_equation: Option<Pos>,
     /// An open edit group (`begin_group`): its edits are one undo step.
     group: EditGroup,
+    /// The blocks whose text alone changed since some generation (`text_edits_since`).
+    text_edits: TextEdits,
+}
+
+/// Typing's trail: from generation `.0` to `.1`, nothing changed but the text of these blocks
+/// (the title as `TITLE`) — none added, removed, moved, refolded or turned into another kind. Any
+/// other change moves the generation past `.1` without extending it, which ends the trail; a
+/// copy of the `Core` starts without one (its generations are its own from then on).
+#[derive(Default)]
+struct TextEdits(Option<(u64, u64, Vec<BlockId>)>);
+
+impl Clone for TextEdits {
+    fn clone(&self) -> Self { TextEdits(None) }
 }
 
 /// 设置 › 编辑: how typing behaves, set by the view from the preferences.
@@ -614,6 +627,7 @@ impl Core {
             typing: Typing::default(),
             typed_in_equation: None,
             group: EditGroup(None),
+            text_edits: TextEdits::default(),
         }
     }
 
@@ -664,6 +678,7 @@ impl Core {
     }
 
     pub fn text_mut(&mut self, id: BlockId) -> Option<&mut RichText> {
+        self.generation += 1;
         if id == TITLE {
             return Some(&mut self.doc.title);
         }
@@ -1350,6 +1365,8 @@ impl Core {
 
     /// Insert text at the selection. `\n` in a text block is a soft break.
     pub fn insert_text(&mut self, s: &str) {
+        let from = self.generation;
+        let caret = self.sel.is_collapsed() && self.block_sel.is_none() && self.text_of(self.sel.head.block).is_some();
         self.checkpoint(EditKind::Typing);
         let mut p = self.delete_selection_inner();
         if self.text_of(p.block).is_none() {
@@ -1368,10 +1385,38 @@ impl Core {
             t.insert_plain(p.offset, s, marks);
         }
         self.sel = Selection::caret(Pos::new(p.block, p.offset + s.len()));
+        if caret { self.note_text(from, p.block) }
+    }
+
+    /// The blocks whose text alone changed between generation `since` and now (empty when it is
+    /// now), or None when anything else may have changed too, or `since` is too long ago. A
+    /// view keeping something worked out from the whole document at `since` need only look at
+    /// these blocks again: typing in a long document doesn't walk it on every key.
+    pub fn text_edits_since(&self, since: u64) -> Option<&[BlockId]> {
+        if since == self.generation { return Some(&[]) }
+        match &self.text_edits.0 {
+            Some((from, to, ids)) if *to == self.generation && *from <= since && since < *to => Some(ids),
+            _ => None,
+        }
+    }
+
+    /// Typing changed only the text of `id` since generation `from`: the trail goes on if it
+    /// reached `from`, else starts there.
+    fn note_text(&mut self, from: u64, id: BlockId) {
+        const MOST: usize = 64;
+        let to = self.generation;
+        self.text_edits.0 = match self.text_edits.0.take() {
+            Some((start, end, mut ids)) if end == from && (ids.contains(&id) || ids.len() < MOST) => {
+                if !ids.contains(&id) { ids.push(id) }
+                Some((start, to, ids))
+            }
+            _ => Some((from, to, vec![id])),
+        };
     }
 
     /// Replace `range` in the caret block (IME / input handler path).
     pub fn replace_in_block(&mut self, id: BlockId, range: Range<usize>, s: &str) {
+        let from = self.generation;
         self.checkpoint(EditKind::Typing);
         let marks = self.text_of(id).map(|t| t.marks_at(range.start)).unwrap_or_default();
         let marks = self.pending_marks.take().unwrap_or(marks);
@@ -1380,6 +1425,7 @@ impl Core {
             let mut ins = RichText::default();
             ins.push(s, marks);
             t.replace(range.start..range.end.min(t.len()), &ins);
+            self.note_text(from, id);
         }
         self.sel = Selection::caret(Pos::new(id, range.start + s.len()));
     }
@@ -1804,10 +1850,12 @@ impl Core {
                 self.break_coalescing();
                 return;
             }
+            let from = self.generation;
             self.checkpoint(EditKind::Delete);
             let t = self.text_mut(p.block).unwrap();
             t.replace(start..p.offset, &RichText::default());
             self.sel = Selection::caret(Pos::new(p.block, start));
+            if self.block_sel.is_none() { self.note_text(from, p.block) }
             return;
         }
         if p.block == TITLE {
@@ -1980,10 +2028,12 @@ impl Core {
             return;
         };
         if p.offset < len {
+            let from = self.generation;
             self.checkpoint(EditKind::Delete);
             let t = self.text_mut(p.block).unwrap();
             let end = next_grapheme(&t.text, p.offset);
             t.replace(p.offset..end, &RichText::default());
+            if self.block_sel.is_none() { self.note_text(from, p.block) }
             return;
         }
         let us = self.units();
@@ -4768,6 +4818,37 @@ mod tests {
 
     fn id(c: &Core, n: usize) -> BlockId {
         c.units()[n].id
+    }
+
+    #[test]
+    fn typing_leaves_a_trail_of_the_blocks_it_changed() {
+        let mut c = doc("<title>T</title><p>one</p><p>two</p>");
+        let (one, two) = (id(&c, 1), id(&c, 2));
+        let g0 = c.generation;
+        assert_eq!(c.text_edits_since(g0), Some(&[][..]));
+        c.sel = Selection::caret(Pos::new(one, 3));
+        c.insert_text("x");
+        c.backspace();
+        c.sel = Selection::caret(Pos::new(two, 0));
+        c.delete_forward();
+        assert_eq!(c.text_edits_since(g0), Some(&[one, two][..]));
+        let g1 = c.generation;
+        c.replace_in_block(two, 0..0, "W");
+        assert_eq!(c.text_edits_since(g1), Some(&[one, two][..]), "a later start is covered by the same trail");
+        // Anything else ends it: here a block split off.
+        c.enter();
+        assert_eq!(c.text_edits_since(g0), None);
+        assert_eq!(c.text_edits_since(g1), None);
+        // A copy keeps no trail, its generations being its own from then on.
+        let g2 = c.generation;
+        c.insert_text("y");
+        assert!(c.text_edits_since(g2).is_some());
+        assert_eq!(c.clone().text_edits_since(g2), None);
+        // Typing over a selection that spans blocks is no text-only edit.
+        c.sel = Selection { anchor: Pos::new(one, 0), head: Pos::new(two, 1) };
+        let g3 = c.generation;
+        c.insert_text("z");
+        assert_eq!(c.text_edits_since(g3), None);
     }
 
     #[test]
