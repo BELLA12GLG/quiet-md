@@ -390,7 +390,7 @@ impl Workspace {
                 // the top-level folder itself: no path from it to copy
                 .children(crate::copy_path::items(&m.id, false, self.closes_row_menu(cx)))
                 // 锁定 / 解锁 the whole top-level folder (lock_ui.rs)
-                .child(self.lock_row("rr-lock", &m.id, cx))
+                .child(crate::lock_ui::lock_row("rr-lock", &m.id, &self.store, self.window))
                 .child(crate::design::MenuSeparator::new());
             // cloud sync: on, off (the files stay), or the cloud's copy removed (asked first)
             if let Some(synced) = cx.try_global::<crate::cloud::Cloud>().map(|_| crate::cloud::Cloud::folder(key, cx).is_some()) {

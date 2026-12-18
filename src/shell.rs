@@ -1,7 +1,7 @@
 //! The window's shared words: what the main pane shows, the save state, a row's menu, a drop to
 //! import, and the commands (GPUI actions) a feature sends the window instead of calling it. At the
 //! bottom of the app, beside `l10n` and `prefs`: the features use these, `app` acts on them.
-use gpui::{actions, Anchor, Pixels, Point};
+use gpui::{actions, Anchor, AnyWindowHandle, App, Pixels, Point};
 
 actions!(workspace, [NewDoc, OpenFile, OpenFolder, ImportDoc, ImportFolder, ImportFromApps, ToggleSidebar, RevealInSidebar, FocusSearch, FindInDoc, ReplaceInDoc, OpenSettings, OpenAbout, CheckForUpdates, CloseWindow, Quit,
     HideApp, HideOthers, ShowAll, Minimize, Zoom, ToggleFullScreen, ToggleDarkMode]);
@@ -67,6 +67,18 @@ pub enum Ask {
     ShowComment { doc: String, thread: String },
     /// 移出未被引用的文件 of the folder at this path: its confirm, for these files (name, bytes).
     RemoveUnused(std::path::PathBuf, Vec<(String, u64)>),
+    /// 锁定 (`on`) or 解锁 this page or folder row.
+    SetLocked { id: String, on: bool },
+}
+
+/// How the window takes an `Ask` sent by `ask`, set once at the start (`app`).
+static ASKER: std::sync::OnceLock<fn(AnyWindowHandle, Ask, &mut App)> = std::sync::OnceLock::new();
+pub fn set_asker(f: fn(AnyWindowHandle, Ask, &mut App)) { let _ = ASKER.set(f); }
+
+/// `ask` the window `window` from a feature that is no entity of its own (a menu row, a toast's
+/// button): once the update under way is done, as the window may be the one updating.
+pub fn ask(window: AnyWindowHandle, ask: Ask, cx: &mut App) {
+    if let Some(f) = ASKER.get().copied() { cx.defer(move |cx| f(window, ask, cx)) }
 }
 
 /// What a sidebar drop would import: files and folders from the Finder.

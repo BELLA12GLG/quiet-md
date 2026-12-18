@@ -59,7 +59,6 @@ pub(crate) mod templates;
 pub(crate) mod search;
 pub(crate) mod folder_page;
 pub(crate) mod folder_card;
-pub(crate) mod lock_ui;
 pub(crate) mod docmenu;
 pub(crate) mod file_history;
 #[cfg(not(target_family = "wasm"))]
@@ -1388,7 +1387,7 @@ impl Workspace {
         let pinned = meta.as_ref().is_some_and(|m| !m.catalogue_closed);
         let html_path = meta.as_ref().filter(|m| m.html()).and_then(|_| self.store.file_path(id));
         // 锁定 (lock_ui.rs): read-only whatever the mode, its board in view mode, its table taking no edits
-        let locked = self.lock_of(id).is_some();
+        let locked = self.store.lock_of(id).is_some();
         let editor = cx.new(|cx| {
             let mut e = Editor::new(doc, modified, width, window, cx);
             e.cat_pinned = pinned;
@@ -1430,7 +1429,7 @@ impl Workspace {
                 }
             }
             EditorEvent::Mode(reading) => this.set_mode(*reading, window, cx),
-            EditorEvent::Unlock => if let Some(id) = this.current.clone() { if this.lock_of(&id) == Some(crate::store::LockedBy::Own) { this.set_locked(&id, false, window, cx) } else { this.refuse_locked(&id, cx); } },
+            EditorEvent::Unlock => if let Some(id) = this.current.clone() { if this.store.lock_of(&id) == Some(crate::store::LockedBy::Own) { this.set_locked(&id, false, window, cx) } else { crate::lock_ui::refuse(&this.store, &id, this.window, cx); } },
             EditorEvent::Info(info) => this.set_info_row(*info),
             EditorEvent::Save => {
                 if !this.flush(cx) { this.confirm = Some(Confirm::SaveFailed); cx.notify(); }
@@ -1578,7 +1577,7 @@ impl Workspace {
         self.doc_sub = None;
         // 锁定: kept (and so is a folder holding something locked)
         let row = self.row_of(id);
-        if self.refuse_locked_delete(&row, cx) { return cx.notify() }
+        if crate::lock_ui::refuse_delete(&self.store, &row, self.window, cx) { return cx.notify() }
         crate::platform::haptic(crate::platform::Haptic::Warning);
         // A document with children goes with them, folder and all.
         self.confirm = Some(Confirm::Delete { ids: vec![self.row_of(id)], batch: false });
@@ -1818,7 +1817,7 @@ impl Workspace {
         // A top-level folder's row renames its folder on disk (2.11), where that is allowed.
         if crate::shared_store::top_of_row(id).is_some_and(|k| !self.store.can_rename_folder_top(k)) { return; }
         // 锁定: keeps its name (a page with children, its folder's too)
-        if self.refuse_locked(id, cx) || self.refuse_locked(&self.note_or(id), cx) { self.row_menu = None; return cx.notify() }
+        if crate::lock_ui::refuse(&self.store, id, self.window, cx) || crate::lock_ui::refuse(&self.store, &self.note_or(id), self.window, cx) { self.row_menu = None; return cx.notify() }
         let Some(title) = self.entries.iter().find(|e| e.id == id).map(|e| e.title.trim().to_string()) else { return };
         let field = cx.new(|cx| {
             let mut f = TextField::new(crate::model::UNTITLED, cx);
@@ -2542,7 +2541,7 @@ impl Workspace {
         let record_more = self.more_btn_bounds.clone();
         let doc_open = self.doc_menu;
         // 锁定: the lock by the title, a click unlocking it (lock_ui.rs)
-        let lock = self.render_lock_button(cx);
+        let lock = self.current.as_deref().and_then(|id| crate::lock_ui::lock_button(id, &self.store, self.window));
         div()
             .id("top-bar").relative()
             // A phone: a tap on the bar puts the keyboard away, as a drag down the page does.
@@ -2709,7 +2708,40 @@ impl Workspace {
                 }
             }
             Ask::RemoveUnused(root, files) => self.confirm = Some(Confirm::RemoveUnused(root.clone(), files.clone())),
+            Ask::SetLocked { id, on } => self.set_locked(id, *on, window, cx),
         }
+    }
+
+    /// The open page is locked, itself or by a folder it is in.
+    pub(crate) fn current_locked(&self) -> bool { self.current.as_deref().is_some_and(|id| self.store.lock_of(id).is_some()) }
+
+    /// 锁定 / 解锁 `id`. The open page's edits are written first: what is locked is what is on disk.
+    pub(crate) fn set_locked(&mut self, id: &str, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.row_menu = None;
+        self.doc_menu = false;
+        self.doc_sub = None;
+        self.phone.drop_held();
+        let later = id.to_string();
+        if on && self.current.is_some() && !self.save_before(cx, move |w, window, cx| w.set_locked(&later, on, window, cx)) { return }
+        match self.store.set_locked(id, on) {
+            Ok(()) => {
+                if let Some(e) = self.entries.edit().iter_mut().find(|e| e.id == id) { e.meta.locked = on; }
+                self.follow_lock(cx);
+                crate::platform::haptic(crate::platform::Haptic::Selection);
+                self.show_toast(if on { crate::l10n::tr("已锁定", "Locked") } else { crate::l10n::tr("已解锁", "Unlocked") }, cx);
+            }
+            Err(e) => self.show_toast_kind(ToastKind::Error, &crate::lock_ui::message(&e).unwrap_or_else(|| crate::l10n::diagnostic(&e.to_string())), cx),
+        }
+        let _ = window;
+        cx.notify();
+    }
+
+    /// The open page as its lock says: read-only while locked (its board in view mode, its table
+    /// taking no edits), as its mode says once unlocked.
+    pub(crate) fn follow_lock(&mut self, cx: &mut Context<Self>) {
+        let locked = self.current_locked();
+        let reading = self.current.as_deref().and_then(|id| self.entries.iter().find(|e| e.id == id)).is_some_and(|e| e.meta.reading || e.meta.html());
+        if let Some(ed) = &self.editor && ed.read(cx).locked != locked { ed.update(cx, |e, cx| e.set_locked(locked, reading, cx)); }
     }
 
     pub fn open_doc_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -20,7 +20,7 @@ impl Workspace {
         // An HTML page is only read (#438).
         if !reading && self.entries.iter().any(|e| e.id == id && e.meta.html()) { self.show_toast_kind(ToastKind::Info, crate::l10n::tr("HTML 文件只能阅读", "HTML files are read-only"), cx); return }
         // 锁定: read-only until unlocked (lock_ui.rs)
-        if !reading && self.refuse_locked(&id, cx) { return }
+        if !reading && crate::lock_ui::refuse(&self.store, &id, self.window, cx) { return }
         if self.reading() == reading {
             return;
         }

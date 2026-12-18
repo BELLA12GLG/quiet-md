@@ -372,6 +372,7 @@ pub(crate) fn init_app(cx: &mut App) {
     settings::check_fonts(cx);
     cx.observe_global::<font_downloads::Changed>(app::settings::font_changed).detach();
     cx.observe_global::<crate::prefs::Changed>(app::settings::prefs_changed).detach();
+    shell::set_asker(|h, ask, cx| if let Some(h) = h.downcast::<app::Workspace>() { let _ = h.update(cx, |w, window, cx| w.ask(&ask, window, cx)); });
 }
 
 #[cfg(target_family = "wasm")]

@@ -488,7 +488,7 @@ impl Workspace {
 
     pub(crate) fn ask_batch_delete(&mut self, cx: &mut Context<Self>) {
         let ids = self.checked();
-        if ids.iter().any(|id| self.refuse_locked_delete(id, cx)) { self.row_menu = None; return cx.notify() }
+        if ids.iter().any(|id| crate::lock_ui::refuse_delete(&self.store, id, self.window, cx)) { self.row_menu = None; return cx.notify() }
         if !ids.is_empty() {
             self.confirm = Some(Confirm::Delete { ids, batch: true });
             self.row_menu = None;
@@ -968,7 +968,7 @@ impl Workspace {
                     .on_click(cx.listener(move |w, _, _, cx| w.toggle_folder_pin(&folder_pin, cx))),
             ))
             // 锁定 / 解锁 (lock_ui.rs): a page with children, as its folder
-            .child(self.lock_row("rm-lock", &m.id, cx).on_hover(set_sub(false)))
+            .child(crate::lock_ui::lock_row("rm-lock", &m.id, &self.store, self.window).on_hover(set_sub(false)))
             .child(divider())
             .child(
                 item("rm-download", "export", crate::l10n::text("下载"))

@@ -266,7 +266,7 @@ impl Workspace {
         let cancel = cancel || reorder || tops.as_ref().is_some_and(|(was, now)| was == now);
         // 锁定: a locked page (or one in a locked folder) goes back where it was, and so does one dropped into a locked folder
         let cancel = cancel || (top.is_none() && self.folder_drag.active.as_ref().map(|d| (d.id.clone(), d.parent.clone()))
-            .is_some_and(|(id, parent)| self.refuse_locked(&id, cx) || self.refuse_locked_folder(parent.as_deref(), cx)));
+            .is_some_and(|(id, parent)| crate::lock_ui::refuse(&self.store, &id, self.window, cx) || crate::lock_ui::refuse_folder(&self.store, parent.as_deref(), self.window, cx)));
         let Some(d) = self.folder_drag.active.as_mut() else { return };
         let mut movement = PendingMove { id: d.id.clone(), parent: d.parent.clone(), before, history: 0, joined: false };
         let depth = if cancel { d.original_depth } else { d.depth };
@@ -317,7 +317,7 @@ impl Workspace {
 
     /// Put `id` last in `folder` (a drop on a folder card), saved like a sidebar drop.
     pub(crate) fn move_into_folder(&mut self, id: &str, folder: &str, cx: &mut Context<Self>) {
-        if self.refuse_locked(id, cx) || self.refuse_locked(folder, cx) { return cx.notify() }
+        if crate::lock_ui::refuse(&self.store, id, self.window, cx) || crate::lock_ui::refuse(&self.store, folder, self.window, cx) { return cx.notify() }
         let mut movement = PendingMove { id: id.to_string(), parent: Some(folder.to_string()), before: None, history: 0, joined: false };
         let file_before = self.entries.to_vec();
         self.apply_tree_move(&movement);
@@ -331,7 +331,7 @@ impl Workspace {
     /// saved and undone like a sidebar drop.
     pub(crate) fn reorder_page_item(&mut self, id: &str, before: Option<String>, cx: &mut Context<Self>) {
         let parent = self.entries.iter().find(|e| e.id == id).and_then(|e| e.meta.parent.clone());
-        if self.refuse_locked(id, cx) || self.refuse_locked_folder(parent.as_deref(), cx) { return cx.notify() }
+        if crate::lock_ui::refuse(&self.store, id, self.window, cx) || crate::lock_ui::refuse_folder(&self.store, parent.as_deref(), self.window, cx) { return cx.notify() }
         let mut movement = PendingMove { id: id.to_string(), parent, before, history: 0, joined: false };
         let file_before = self.entries.to_vec();
         self.apply_tree_move(&movement);

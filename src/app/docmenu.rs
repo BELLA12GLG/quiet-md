@@ -325,7 +325,7 @@ impl Workspace {
                         w.close_doc_menu(cx);
                     })).into_any_element(),
                 // 锁定 / 解锁 (lock_ui.rs)
-                Item::Lock => self.lock_row("dm-lock", &id, cx).on_hover(hover_sub(stay)).into_any_element(),
+                Item::Lock => crate::lock_ui::lock_row("dm-lock", &id, &self.store, self.window).on_hover(hover_sub(stay)).into_any_element(),
                 Item::Child => menu_item("dm-child", "plus", crate::l10n::tr("新建子文档", "New child page"), false, false)
                     .on_hover(hover_sub(stay))
                     .on_click(cx.listener(move |w, _, window, cx| { w.close_doc_menu(cx); w.new_child(&child_id, window, cx); })).into_any_element(),
@@ -506,11 +506,11 @@ impl Workspace {
                 .on_click(cx.listener(move |w, _, _, cx| { w.toggle_pin(&pin_id, cx); w.close_doc_menu(cx); })).into_any_element(),
         ];
         // 锁定 / 解锁 (lock_ui.rs); locked through its folder: says so, and unlocks that
-        let (lock_id, locked) = (id.to_string(), self.lock_of(id));
+        let (lock_id, locked) = (id.to_string(), self.store.lock_of(id));
         tiles.push(tile("ds-lock", "lock", if locked.is_some() { crate::l10n::tr("解锁", "Unlock") } else { crate::l10n::tr("锁定", "Lock") }.into(), locked.is_some())
             .on_click(cx.listener(move |w, _, window, cx| {
                 w.close_doc_menu(cx);
-                match w.lock_of(&lock_id) { None => w.set_locked(&lock_id, true, window, cx), Some(crate::store::LockedBy::Own) => w.set_locked(&lock_id, false, window, cx), Some(_) => { w.refuse_locked(&lock_id, cx); } }
+                match w.store.lock_of(&lock_id) { None => w.set_locked(&lock_id, true, window, cx), Some(crate::store::LockedBy::Own) => w.set_locked(&lock_id, false, window, cx), Some(_) => { crate::lock_ui::refuse(&w.store, &lock_id, w.window, cx); } }
             })).into_any_element());
         if !board { tiles.push(tile("ds-find", "text-search", crate::l10n::tr("查找", "Find").into(), false)
             .on_click(cx.listener(|w, _, window, cx| w.find_in_doc(false, window, cx))).into_any_element()); }

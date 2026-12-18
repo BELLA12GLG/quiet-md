@@ -587,7 +587,7 @@ impl Workspace {
         let mut rows: Vec<AnyElement> = vec![];
         rows.push(item("ph-pin", if pinned { "pin-off" } else { "pin" }, if pinned { crate::l10n::text("从“置顶”移除") } else { crate::l10n::text("添加到“置顶”") })
             .on_click(done(|w, id, _, cx| w.toggle_pin(id, cx), &doc)).into_any_element());
-        rows.push(self.lock_row("ph-lock", &e.id, cx).into_any_element());
+        rows.push(crate::lock_ui::lock_row("ph-lock", &e.id, &self.store, self.window).into_any_element());
         rows.push(MenuSeparator::new().into_any_element());
         if !folder {
             rows.push(item("ph-copy", "copy", crate::l10n::text("创建副本")).on_click(done(|w, id, window, cx| w.duplicate_doc(id, window, cx), &doc)).into_any_element());
