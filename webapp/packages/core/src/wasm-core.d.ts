@@ -94,8 +94,6 @@ export function exportMarkdown(bytes: Uint8Array, kind_: string, name: string, a
  */
 export function highlight(code: string, lang: string): string;
 
-export function htmlToDocxml(html: string): string;
-
 export function markdownToDocxml(md: string): string;
 
 /**
@@ -136,10 +134,6 @@ export function tableMeta(): string;
 
 export function tableParseCell(field: string, text: string): string;
 
-export function tableQuery(wire: Uint8Array, table: string, view: string): string;
-
-export function toHtml(bytes: Uint8Array, kind_: string, name: string): string;
-
 export function toMarkdown(bytes: Uint8Array, kind_: string, name: string): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -179,7 +173,6 @@ export interface InitOutput {
     readonly docsession_wordAt: (a: number, b: number, c: number, d: number) => void;
     readonly exportMarkdown: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly highlight: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly htmlToDocxml: (a: number, b: number, c: number) => void;
     readonly markdownToDocxml: (a: number, b: number, c: number) => void;
     readonly openDoc: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly plainText: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
@@ -195,7 +188,6 @@ export interface InitOutput {
     readonly tableFromCsv: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly tableMeta: (a: number) => void;
     readonly tableParseCell: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly tableQuery: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly tablesession_base: (a: number, b: number) => void;
     readonly tablesession_blank: (a: number, b: number, c: number, d: number) => number;
     readonly tablesession_csv: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
@@ -211,7 +203,6 @@ export interface InitOutput {
     readonly tablesession_saved: (a: number) => void;
     readonly tablesession_takeSave: (a: number, b: number) => void;
     readonly tablesession_view: (a: number, b: number, c: number, d: number) => void;
-    readonly toHtml: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly toMarkdown: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly __wbindgen_export: (a: number) => void;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
