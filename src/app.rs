@@ -3041,7 +3041,7 @@ impl Workspace {
                 cx.notify();
             }))
             .on_key_down(cx.listener(|w, ev: &KeyDownEvent, window, cx| {
-                // The theme dropdown: ↑ ↓ preview, ↩ applies, Esc closes it (not 设置).
+                // A ⋯ actions menu in 设置: ↑ ↓, ↩ runs the row, Esc closes it (not 设置).
                 if w.settings.update(cx, |s, cx| s.menu_key(&ev.keystroke.key, cx)) {
                     // ↩ picked a row: its release doesn't click the focused trigger open again
                     crate::design::focus::eat_key_up();

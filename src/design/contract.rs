@@ -51,6 +51,7 @@
 //! - 9fb68633 keyboard menus: ↑↓ skip disabled and wrap, letters  test: menu::tests::arrows_skip_disabled_rows_and_wrap, letters_find_rows; Tab order and dialog traps: focus::tests::tab_wraps_round, from_outside_the_first_or_last
 //! - 4446a173 a focused hover-only button shows; Esc closes a keyboard menu first  shot: Tab onto a sidebar row's …, then Esc
 //! - (modal: a click outside only closes) .................. test: menu_ours::is_modal
+//! - (selects: the keys on the trigger, ↑↓ stop at the ends, ↩'s release doesn't reopen; opened by the pointer the list takes the keys)  test: select_ours::keys, select_ours::pointer; shot: 设置's dropdowns, light and dark
 //!
 //! Dialogs, toasts, tooltips
 //! - cbbcf627 #472 a dialog's scrim takes the pointer ....... test: dialog_ours::scrim_takes_the_pointer
@@ -336,6 +337,167 @@ impl FieldDriver for OurField {
 }
 
 field_contract!(field_ours, super::OurField);
+
+// ---- selects ----
+
+/// A select of `alpha`, `bravo`, `charlie`, `bravo` picked, shut, in a headless window of its own
+/// with a button before it in the tab order, which has the keyboard.
+pub(crate) trait SelectDriver: Sized {
+    fn open(cx: &mut TestAppContext) -> Self;
+    fn key(&mut self, key: &'static str);
+    fn click(&mut self, p: Point<Pixels>);
+    fn trigger(&mut self) -> Bounds<Pixels>;
+    /// Where the row `label` is drawn, while the list is open.
+    fn row(&mut self, label: &str) -> Option<Bounds<Pixels>>;
+    fn is_open(&mut self) -> bool;
+    /// The row lit (the keys' or the pointer's), while open.
+    fn lit(&mut self) -> Option<&'static str>;
+    fn picked(&mut self) -> &'static str;
+    /// The keyboard is on the trigger.
+    fn on_trigger(&mut self) -> bool;
+    /// The keyboard is on the button before it.
+    fn before(&mut self) -> bool;
+}
+
+/// design/FOCUS.md: Tab reaches the trigger, ↩ opens it on the choice; ↑ ↓ light the rows (the
+/// ends stay put), the keyboard staying on the trigger; ↩ picks and closes, and its release doesn't
+/// click the trigger open again; Esc closes without picking.
+fn select_keys<S: SelectDriver>(cx: &mut TestAppContext) {
+    let mut s = S::open(cx);
+    assert!(!s.on_trigger());
+    s.key("tab");
+    assert!(s.on_trigger(), "Tab reaches the trigger");
+    s.key("enter");
+    assert!(s.is_open(), "↩ opens it");
+    assert_eq!(s.lit(), Some("bravo"), "on the choice");
+    s.key("down");
+    s.key("down");
+    assert_eq!(s.lit(), Some("charlie"), "↓ stops at the last");
+    s.key("up");
+    s.key("up");
+    s.key("up");
+    assert_eq!(s.lit(), Some("alpha"), "↑ stops at the first");
+    assert!(s.on_trigger(), "the keyboard stays on the trigger");
+    s.key("enter");
+    assert_eq!((s.is_open(), s.picked()), (false, "alpha"), "↩ picks and closes, and stays closed");
+    assert!(s.on_trigger());
+    s.key("space");
+    assert!(s.is_open(), "space opens it");
+    s.key("down");
+    s.key("escape");
+    assert_eq!((s.is_open(), s.picked()), (false, "alpha"), "Esc closes without picking");
+    assert!(s.on_trigger(), "the keyboard still on the trigger");
+    s.key("space");
+    s.key("down");
+    s.key("space");
+    assert_eq!((s.is_open(), s.picked()), (false, "bravo"), "space picks too");
+}
+
+/// The pointer: a click on the trigger opens it and another closes it; a row clicked is picked;
+/// opened by the pointer the list takes the keys (the trigger shows no ring) and gives the
+/// keyboard back where it was.
+fn select_pointer<S: SelectDriver>(cx: &mut TestAppContext) {
+    let mut s = S::open(cx);
+    let t = s.trigger();
+    s.click(t.center());
+    assert!(s.is_open(), "a click opens it");
+    s.click(t.center());
+    assert!(!s.is_open(), "a click on the trigger closes it");
+    s.click(t.center());
+    let charlie = s.row("charlie").expect("charlie is drawn");
+    s.click(charlie.center());
+    assert_eq!((s.is_open(), s.picked()), (false, "charlie"), "a click picks the row");
+    s.click(t.center());
+    assert!(!s.on_trigger(), "opened by the pointer the trigger doesn't take the keyboard");
+    s.key("up");
+    s.key("enter");
+    assert_eq!((s.is_open(), s.picked()), (false, "bravo"), "the keys work");
+    assert!(s.before(), "the keyboard back where it was");
+    s.click(t.center());
+    s.key("escape");
+    assert!(!s.is_open() && s.before(), "Esc too");
+}
+
+macro_rules! select_contract {
+    ($imp:ident, $driver:ty) => {
+        mod $imp {
+            use super::{TestAppContext, select_keys, select_pointer};
+            #[gpui::test] fn keys(cx: &mut TestAppContext) { select_keys::<$driver>(cx) }
+            #[gpui::test] fn pointer(cx: &mut TestAppContext) { select_pointer::<$driver>(cx) }
+        }
+    };
+}
+
+// ---- our select (`design::Select`) ----
+
+const SELECT: [&str; 3] = ["alpha", "bravo", "charlie"];
+
+struct SelectHost { before: FocusHandle, open: bool, lit: Option<usize>, picked: usize, at: Option<Bounds<Pixels>> }
+impl Render for SelectHost {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let me = cx.entity().downgrade();
+        let at = cx.entity().downgrade();
+        let items = SELECT.iter().map(|l| super::SelectItem::new(format!("opt-{l}"), *l)).collect();
+        let select = super::Select::new("contract-select", SELECT[self.picked], move |e, _, cx| { let _ = me.update(cx, |h, cx| {
+            match e {
+                super::SelectEvent::Open => { h.open = true; h.lit = Some(h.picked) }
+                super::SelectEvent::Close => { h.open = false; h.lit = None }
+                super::SelectEvent::Highlight(i) => h.lit = Some(i),
+                super::SelectEvent::Pick(i) => { h.picked = i; h.open = false; h.lit = None }
+            }
+            cx.notify();
+        }); }).items(items).picked(Some(self.picked)).open(self.open).lit(self.lit);
+        super::focus::root(div().id("select-host").size_full().p(px(40.)).flex().gap(px(12.)).items_start()
+            .child(div().id("before").track_focus(&self.before).w(px(60.)).h(px(32.)))
+            .child(div().relative().child(select).child(canvas(move |b, _, cx| { let _ = at.update(cx, |h, _| h.at = Some(b)); }, |_, _, _, _| {}).absolute().inset_0()))
+            )
+    }
+}
+
+pub(crate) struct OurSelect { cx: VisualTestContext, host: Entity<SelectHost> }
+impl OurSelect {
+    fn settle(&mut self) { self.cx.run_until_parked(); frames(&mut self.cx, 50); }
+    fn read<R>(&mut self, f: impl FnOnce(&SelectHost) -> R) -> R { let host = self.host.clone(); self.cx.update(|_, cx| f(host.read(cx))) }
+}
+impl SelectDriver for OurSelect {
+    fn open(cx: &mut TestAppContext) -> Self {
+        let (host, vcx) = cx.add_window_view(|_, cx| SelectHost { before: cx.focus_handle().tab_stop(true), open: false, lit: None, picked: 1, at: None });
+        let vcx = vcx.clone();
+        vcx.simulate_window_resize(vcx.window_handle(), size(px(800.), px(600.)));
+        let mut s = OurSelect { cx: vcx, host };
+        s.settle();
+        let before = s.read(|h| h.before.clone());
+        s.cx.update(|window, cx| window.focus(&before, cx));
+        s.settle();
+        s
+    }
+    /// Pressed and let go: GPUI clicks a focused control as the key comes up.
+    fn key(&mut self, k: &'static str) {
+        self.cx.simulate_keystrokes(k);
+        self.cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse(k).expect("a key") });
+        self.settle();
+    }
+    fn click(&mut self, p: Point<Pixels>) { self.cx.simulate_click(p, Modifiers::default()); self.settle(); }
+    fn trigger(&mut self) -> Bounds<Pixels> { self.read(|h| h.at).expect("the trigger is drawn") }
+    fn row(&mut self, label: &str) -> Option<Bounds<Pixels>> {
+        // the list hangs `SIDE_OFFSET` under the trigger, its right edge on the trigger's, rows `PAD` in
+        if !self.is_open() { return None }
+        let (t, i) = (self.trigger(), SELECT.iter().position(|l| *l == label)?);
+        let (w, top) = (px(super::menu_w::SM), t.bottom() + px(super::menu::SIDE_OFFSET + super::menu::PAD + i as f32 * super::menu::ROW_H));
+        Some(Bounds::new(point(t.right() - w + px(super::menu::PAD), top), size(w - px(2. * super::menu::PAD), px(super::menu::ROW_H))))
+    }
+    fn is_open(&mut self) -> bool { self.read(|h| h.open) }
+    fn lit(&mut self) -> Option<&'static str> { self.read(|h| h.open.then_some(h.lit).flatten().map(|i| SELECT[i])) }
+    fn picked(&mut self) -> &'static str { self.read(|h| SELECT[h.picked]) }
+    // the window's only tab stops: the button before it and the trigger
+    fn on_trigger(&mut self) -> bool {
+        let host = self.host.clone();
+        self.cx.update(|window, cx| window.focused(cx).is_some_and(|f| f != host.read(cx).before && f.tab_stop))
+    }
+    fn before(&mut self) -> bool { let host = self.host.clone(); self.cx.update(|window, cx| host.read(cx).before.is_focused(window)) }
+}
+
+select_contract!(select_ours, super::OurSelect);
 
 // ---- menus ----
 
