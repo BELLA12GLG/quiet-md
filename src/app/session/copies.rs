@@ -132,7 +132,7 @@ impl Workspace {
             }
             (made, errors, changes, listed)
         });
-        self.batch = None;
+        self.batch.update(cx, |b, _| b.ids = None);
         self.row_menu = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {

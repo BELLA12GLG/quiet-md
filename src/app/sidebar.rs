@@ -98,7 +98,7 @@ impl Workspace {
         let mouse = window.mouse_position();
         let away = !self.sidebar_open || f32::from(mouse.x) > w + 16. || mouse.y < px(0.) || mouse.y > size.height;
         let rest = away && matches!(self.view, View::Doc | View::Folder | View::Default) && self.row_menu.is_none() && self.account_menu.is_none()
-            && self.create.read(cx).open.is_none() && self.rename.is_none() && self.batch.is_none() && self.folder_drag.active.is_none()
+            && self.create.read(cx).open.is_none() && self.rename.is_none() && !self.batch.read(cx).on() && self.folder_drag.active.is_none()
             && self.folder_drag.pins.active.is_none() && !crate::loading::phase(cx).moving();
         crate::web_boot::note_snap(h.finish(), rest, if self.sidebar_open { w } else { 0. }, SNAP_FOOT);
     }
@@ -234,7 +234,7 @@ impl Workspace {
             // No 我的文档 heading: the first folder's heading is the sidebar's first row, right under
             // the window's header where 我的文档's was. 批量操作's 已选 N 项 takes the top.
             let first = pinned.is_empty();
-            let in_batch = self.batch.is_some();
+            let in_batch = self.batch.read(cx).on();
             if in_batch { fixed = fixed.child(div().when(first, |d| d.mt(px(-SECTION_TOP))).child(self.section(1, crate::l10n::text("我的文档"), cx))); }
             list = list.child(self.render_folder_rows(window, cx));
         }
@@ -248,7 +248,7 @@ impl Workspace {
         let footer_btn = |id: &'static str, name: &'static str, tip: &'static str, enabled: bool, on: bool| {
             Button::ghost(id).w(px(36.)).h(px(32.)).icon(if on { format!("{name}-filled") } else { name.to_string() }).selected(on).disabled(!enabled).tip(tip, None)
         };
-        let some = self.batch.as_ref().is_some_and(|b| !b.is_empty());
+        let some = self.batch.read(cx).ids.as_ref().is_some_and(|b| !b.is_empty());
         // The web client and iOS: who is signed in, shadcn's NavUser, 设置 in its menu (`account_row`).
         let nav_user = crate::platform::web_client() || crate::cloud::sync_first();
         // 设置; in 设置 the same row reads 返回 (`settings.rs`), so one spot toggles.
@@ -258,23 +258,23 @@ impl Workspace {
             .flex_col()
             // A phone's drawer has 设置 over who is signed in too: one tap rather than two through the menu
             // (#624). The two are rows of one list, as close as the tree's, down by the screen's end.
-            .when(self.batch.is_none() && cfg!(mobile), |d| {
+            .when(!self.batch.read(cx).on() && cfg!(mobile), |d| {
                 d.child(div().pt(px(6.)).pb(px(footer_pad(f32::from(window.insets().safe_area.bottom)))).px(px(SB_X)).flex().flex_col().gap(px(ROW_GAP))
                     .child(footer_row("ft-settings", "settings-gear", crate::l10n::tr("设置", "Settings"))
                         .on_click(cx.listener(|w, _, _, cx| w.show_view(View::Settings, cx))))
                     .child(self.account_row(cx)))
                     .children(self.account_menu(cx))
             })
-            .when(self.batch.is_none() && !nav_user, |d| {
+            .when(!self.batch.read(cx).on() && !nav_user, |d| {
                 d.child(footer_slot(
                     footer_row("ft-settings", "settings-gear", crate::l10n::tr("设置", "Settings"))
                         .on_click(cx.listener(|w, _, _, cx| w.show_view(View::Settings, cx))),
                 ))
             })
             // The web client: who is signed in (设置 is in their menu), or 登录.
-            .when(self.batch.is_none() && nav_user && !cfg!(mobile), |d| d.child(footer_slot(self.account_row(cx))).children(self.account_menu(cx)))
+            .when(!self.batch.read(cx).on() && nav_user && !cfg!(mobile), |d| d.child(footer_slot(self.account_row(cx))).children(self.account_menu(cx)))
             // 批量操作 toolbar: 创建副本 | 移动到 | 删除, minus the cloud ones.
-            .when(self.batch.is_some(), |d| {
+            .when(self.batch.read(cx).on(), |d| {
                 d.child(
                     div().h(px(46.)).mx(px(SB_X + 6. + 10. - 18.)).flex().items_center().gap(px(4.))
                         .child(footer_btn("bt-copy", "copy", crate::l10n::text("创建副本"), some, false).on_click(cx.listener(|w, _, window, cx| w.batch_copy(window, cx))))
@@ -384,10 +384,10 @@ impl Workspace {
         let folded = self.folded[idx];
         let trigger = |id: &'static str, name: &'static str| Button::ghost(id).sized(ButtonSize::Xs).on_wash().icon(name);
         let row = div().h(px(if idx == 1 { LIBRARY_H } else { SECTION_H })).pl(px(4.)).pt(px(SECTION_TOP)).flex().items_center().group(group.clone());
-        if let (1, Some(sel)) = (idx, self.batch.as_ref()) {
+        if let (1, Some(sel)) = (idx, self.batch.read(cx).ids.as_ref()) {
             let n = sel.len();
             // the tree's rows, in its order: a folder's 正文 is its row, a 本机文件 is not in it
-            let scope: Vec<String> = crate::tree::Tree::new(&self.entries).rows(|_| true).into_iter().filter(|(e, _)| self.in_batch_scope(&e.id)).take(BATCH_LIMIT).map(|(e, _)| e.id.clone()).collect();
+            let scope: Vec<String> = crate::tree::Tree::new(&self.entries).rows(|_| true).into_iter().filter(|(e, _)| self.in_batch_scope(&e.id, cx)).take(BATCH_LIMIT).map(|(e, _)| e.id.clone()).collect();
             let all = n > 0 && n >= scope.len();
             return row
                 .child(
@@ -403,7 +403,7 @@ impl Workspace {
                         .child(checkbox(if all { Check::On } else if n > 0 { Check::Partial } else { Check::Off }, false))
                         .on_click(cx.listener(move |w, _, _, cx| {
                             let ids = if all { vec![] } else { scope.clone() };
-                            w.batch = Some(ids);
+                            w.batch.update(cx, |b, _| b.ids = Some(ids));
                             cx.notify();
                         })),
                 )
@@ -412,7 +412,7 @@ impl Workspace {
                     trigger("batch-exit", "x").ml(px(8.)).mr(px(4.))
                         .tip(crate::l10n::text("退出批量操作"), None)
                         .on_click(cx.listener(|w, _, _, cx| {
-                            w.batch = None;
+                            w.batch.update(cx, |b, _| b.ids = None);
                             w.row_menu = None;
                             cx.notify();
                         })),
@@ -444,50 +444,31 @@ impl Workspace {
         )
     }
 
+    /// A row 批量管理 can check: not a heading, and in the top-level folder it was entered from.
+    pub(crate) fn in_batch_scope(&self, id: &str, cx: &App) -> bool { self.batch.read(cx).in_scope(id, &self.entries) }
+
     /// Check or uncheck a 我的文档 row (entering 批量操作 if needed); false
     /// when the 50-page limit blocks it.
-    /// A row 批量管理 can check: not a heading, and in the top-level folder it was entered from.
-    pub(crate) fn in_batch_scope(&self, id: &str) -> bool {
-        if crate::shared_store::top_of_row(id).is_some() { return false; }
-        if self.batch.is_none() { return true; }
-        self.batch_top.as_ref().is_none_or(|k| self.entries.iter().any(|e| e.id == id && &e.top == k))
-    }
-
-    pub(crate) fn toggle_check(&mut self, id: &str) -> bool {
-        if crate::shared_store::top_of_row(id).is_some() { return false; }
-        if self.batch.is_none() { self.batch_top = None; }
-        let sel = self.batch.get_or_insert_with(Vec::new);
-        if let Some(i) = sel.iter().position(|x| x == id) {
-            sel.remove(i);
-        } else if sel.len() < BATCH_LIMIT {
-            sel.push(id.to_string());
-        } else {
-            return false;
-        }
-        true
-    }
+    pub(crate) fn toggle_check(&mut self, id: &str, cx: &mut Context<Self>) -> bool { self.batch.update(cx, |b, _| b.toggle(id)) }
 
     /// The checked rows, in list order.
-    fn checked(&self) -> Vec<String> {
-        let Some(sel) = &self.batch else { return vec![] };
-        self.entries.iter().filter(|e| sel.contains(&e.id)).map(|e| e.id.clone()).collect()
-    }
+    fn checked(&self, cx: &App) -> Vec<String> { self.batch.read(cx).checked(&self.entries) }
 
     /// 批量创建副本: a "… 副本" of each checked row, folders with everything in them; leaves 批量操作.
     pub(crate) fn batch_copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ids = self.checked();
+        let ids = self.checked(cx);
         if !ids.is_empty() { self.copy_docs(&ids, false, crate::l10n::tr("批量创建副本", "Duplicate selection"), window, cx); }
     }
 
     pub(crate) fn batch_move(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ids = self.checked();
+        let ids = self.checked(cx);
         if !ids.is_empty() {
             self.open_move(ids, window, cx);
         }
     }
 
     pub(crate) fn ask_batch_delete(&mut self, cx: &mut Context<Self>) {
-        let ids = self.checked();
+        let ids = self.checked(cx);
         if ids.iter().any(|id| crate::lock_ui::refuse_delete(&self.store, id, self.window, cx)) { self.row_menu = None; return cx.notify() }
         if !ids.is_empty() {
             self.confirm = Some(Confirm::Delete { ids, batch: true });
@@ -516,13 +497,13 @@ impl Workspace {
                     // In 批量操作 a click checks the row; Shift-click enters it.
                     // A checked row pressed in 批量操作 is dragged with the other checked ones (手动排序);
                     // let go where it was, it is unchecked (`sidebar_click`).
-                    if in_lib && !ev.modifiers.shift && w.batch.as_ref().is_some_and(|b| b.contains(&id)) {
+                    if in_lib && !ev.modifiers.shift && w.batch.read(cx).has(&id) {
                         w.folder_drag.batch_press = true;
                         w.arm_folder_drag(&id, ev.position, cx);
                         return;
                     }
-                    if in_lib && (w.batch.is_some() || ev.modifiers.shift) && w.in_batch_scope(&id) {
-                        w.toggle_check(&id);
+                    if in_lib && (w.batch.read(cx).on() || ev.modifiers.shift) && w.in_batch_scope(&id, cx) {
+                        w.toggle_check(&id, cx);
                         cx.notify();
                         return;
                     }
@@ -537,8 +518,8 @@ impl Workspace {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |w, ev: &MouseDownEvent, window, cx| {
-                    let batch = in_lib && w.batch.is_some();
-                    if batch && !w.batch.as_ref().is_some_and(|b| b.contains(&id2)) && !w.toggle_check(&id2) {
+                    let batch = in_lib && w.batch.read(cx).on();
+                    if batch && !w.batch.read(cx).has(&id2) && !w.toggle_check(&id2, cx) {
                         return;
                     }
                     w.row_menu = Some(RowMenu { id: id2.clone(), pos: crate::design::menu::at_pointer(ev.position), corner: Anchor::TopLeft, sub: false, batch, from: None });
@@ -635,7 +616,7 @@ impl Workspace {
         // A top-level folder's row is a group heading (VS Code's roots of a multi-folder workspace):
         // no folder glyph, its chevron always shown, its name as the sidebar's headings are set.
         let heading = key == "doc" && crate::shared_store::top_of_row(&e.id).is_some();
-        let lib_batch = self.batch.is_some() && key == "doc";
+        let lib_batch = self.batch.read(cx).on() && key == "doc";
         let float = key == "doc" && !lib_batch && self.rename.as_ref().is_none_or(|r| r.id != e.id);
         let menu_open = self.row_menu.as_ref().is_some_and(|m| m.id == e.id && !m.batch && m.from.as_deref().is_some_and(|f| f.starts_with("sidebar:"))) || (folder && self.create.read(cx).open.as_ref().is_some_and(|(p, _, _)| p.as_deref() == Some(e.id.as_str())));
         // Touch: a long press is the row's menu (`phone.rs`), so "…" goes; a folder keeps its "+".
@@ -740,7 +721,8 @@ impl Workspace {
         } else { title };
         let renaming = self.rename.as_ref().is_some_and(|r| r.id == e.id);
         // 批量操作: 我的文档 rows get a checkbox and lose "…"; checked rows are tinted.
-        let batch = self.batch.as_ref().filter(|_| key == "doc" && self.in_batch_scope(&e.id));
+        let batch = self.batch.read(cx).ids.clone().filter(|_| key == "doc" && self.in_batch_scope(&e.id, cx));
+        let batch = batch.as_ref();
         let checked = batch.is_some_and(|b| b.contains(&e.id));
         let blocked = batch.is_some_and(|b| !checked && b.len() >= BATCH_LIMIT);
         // Touch: a long press lifts a 我的文档 row, as a press and a move does with the mouse.
@@ -864,7 +846,7 @@ impl Workspace {
         let divider = MenuSeparator::new;
         if m.batch {
             // Right-click in 批量操作: the batch menu minus 添加快捷方式到, 转移所有权.
-            let n = self.batch.as_ref().map_or(0, |b| b.len());
+            let n = self.batch.read(cx).len();
             let menu = Popover::new("batch-menu")
                 .menu()
                 .w(px(ROW_MENU_W))

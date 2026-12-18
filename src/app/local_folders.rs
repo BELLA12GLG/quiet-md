@@ -354,9 +354,10 @@ impl Workspace {
                 // 批量管理 lives here, one top-level folder at a time: its rows check, the others don't.
                 .child(row("rr-batch", "batch", crate::l10n::text("批量管理")).on_click(cx.listener(move |w, _, _, cx| {
                     w.row_menu = None;
-                    w.batch = Some(vec![]);
                     w.folder_page.view_menu = false;
-                    if page { w.batch_top = None } else { w.batch_top = Some(k3.clone()); w.expanded.insert(top_row.clone()); }
+                    let top = (!page).then(|| k3.clone());
+                    w.batch.update(cx, |b, _| (b.ids, b.top) = (Some(vec![]), top));
+                    if !page { w.expanded.insert(top_row.clone()); }
                     cx.notify();
                 })))
                 // every folder open in it folds, at once; the top-level folder itself stays open

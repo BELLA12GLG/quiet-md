@@ -74,7 +74,7 @@ impl Workspace {
         d.at = at;
         // A top-level folder's row moves among the others only (`project_folder_drop`), never into one; in 批量操作 not at all.
         let top = crate::shared_store::top_of_row(&d.id).is_some();
-        if !d.started && (!top || (self.batch.is_none() && self.store.shown_tops().len() > 1)) && (f32::from(at.x - d.start.x).hypot(f32::from(at.y - d.start.y)) >= 4.) {
+        if !d.started && (!top || (!self.batch.read(cx).on() && self.store.shown_tops().len() > 1)) && (f32::from(at.x - d.start.x).hypot(f32::from(at.y - d.start.y)) >= 4.) {
             self.lift_folder_drag(window, cx);
         }
         self.project_folder_drop();
@@ -298,7 +298,7 @@ impl Workspace {
                 Err(e) => self.show_toast_kind(crate::ui::ToastKind::Error, &e.to_string(), cx),
             }
             self.tops_changed(cx);
-        } else if !cancel && let Some(sel) = self.batch.clone().filter(|b| b.len() > 1 && b.contains(&movement.id)) {
+        } else if !cancel && let Some(sel) = self.batch.read(cx).ids.clone().filter(|b| b.len() > 1 && b.contains(&movement.id)) {
             // the checked rows go together, in the list's order, before the first sibling there not among them
             let before = rows.iter().skip(index).filter(|r| r.entry.meta.parent == movement.parent).map(|r| r.entry.id.clone()).find(|id| !sel.contains(id));
             self.place_docs(&sel, movement.parent.clone(), before, crate::l10n::tr("拖拽移动", "Drag move"), cx);
@@ -710,7 +710,7 @@ impl Workspace {
             let [x, y, w] = s.p;
             container = container.child(div().absolute().left(px(x)).top(px(y)).w(px(w)).h(row_h).rounded(radius).bg(Theme::sidebar_drop_slot().opacity(a.unit())));
         }
-        let batch = self.batch.clone();
+        let batch = self.batch.read(cx).ids.clone();
         // Landing cards last, so a dropped folder sinks over the rows opening under it.
         let mut order: Vec<usize> = (0..rows.len()).filter(|&i| on_screen(drawn[i][1])).collect();
         order.sort_by_key(|&i| fd.fx[&rows[i].entry.id].lift.p > 0.005);
@@ -762,7 +762,7 @@ impl Workspace {
     pub(crate) fn sidebar_click(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.folder_drag.batch_press) {
             self.folder_drag.icon_press = false; self.folder_drag.icon_alt = false;
-            if self.batch.is_some() { self.toggle_check(id); cx.notify(); return }
+            if self.batch.read(cx).on() { self.toggle_check(id, cx); cx.notify(); return }
         }
         let on_icon = std::mem::take(&mut self.folder_drag.icon_press) && self.folder_drag.has_children(id);
         let all = std::mem::take(&mut self.folder_drag.icon_alt);

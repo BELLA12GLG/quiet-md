@@ -93,7 +93,7 @@ impl Workspace {
         let page = match &target {
             Place::Folder(id) => {
                 let shown = self.folder_current.replace(id.clone());
-                let el = if self.phone_pages(window) { self.render_phone_list(window, cx) } else { self.render_folder(window, cx) };
+                let el = if self.phone_pages(window, cx) { self.render_phone_list(window, cx) } else { self.render_folder(window, cx) };
                 self.folder_current = shown;
                 Some(el)
             }

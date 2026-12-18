@@ -149,7 +149,7 @@ impl Workspace {
         // the grid scrolls right up to the header: its 8 above the cards is inside the list (`render_page_grid`),
         // not a band between, where a scrolling row was cut off 8 under the header
         // a phone's 批量管理 keeps the cards its page had (`shows_grid`)
-        let grid = if self.phone(window) { self.shows_grid(window) } else { view == Some(crate::masonry::PageView::Grid) } && !children.is_empty();
+        let grid = if self.phone(window) { self.shows_grid(window, cx) } else { view == Some(crate::masonry::PageView::Grid) } && !children.is_empty();
         let body = if children.is_empty() && crate::cloud::ui::mobile::first_downloading(&self.entries, &id, cx) {
             // its folder still coming down (a first download): the grid's skeleton cards, not 还是空的
             let avail = (self.pane_w(window) - 48.).max(1.);
@@ -184,7 +184,7 @@ impl Workspace {
             .on_mouse_move(self.sort_sub_shut(sub.clone(), cx))
             .keyboard(crate::app::docmenu::on_ws(cx, |w, cx| { w.row_menu = None; cx.notify(); }))
             .when(page, |d| d.child(row("fr-batch", "batch", crate::l10n::text("批量管理"))
-                .on_click(cx.listener(|w, _, _, cx| { w.row_menu = None; w.batch = Some(vec![]); w.batch_top = None; w.folder_page.view_menu = false; cx.notify(); }))))
+                .on_click(cx.listener(|w, _, _, cx| { w.row_menu = None; w.batch.update(cx, |b, _| (b.ids, b.top) = (Some(vec![]), None)); w.folder_page.view_menu = false; cx.notify(); }))))
             .when(create, |d| d
                 .child(row("fr-new-doc", "doc", tr("新建文档", "New document")).on_click(cx.listener(move |w, _, window, cx| { w.row_menu = None; w.new_child(&doc, window, cx); })))
                 .child(row("fr-new-folder", "folder", tr("新建文件夹", "New folder")).on_click(cx.listener(move |w, _, window, cx| { w.row_menu = None; w.new_folder(Some(folder.clone()), window, cx); }))))

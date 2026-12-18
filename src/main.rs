@@ -135,6 +135,7 @@ mod selftest {
     pub fn start(_: &mut gpui::Window, _: &mut gpui::App) {}
 }
 mod sidebar;
+mod sidebar_batch;
 mod sidebar_slide;
 mod local_files;
 mod show_aside;

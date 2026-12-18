@@ -562,11 +562,8 @@ pub struct Workspace {
     pub list_scroll: ScrollHandle,
     /// Last-frame bounds of the row menu's 下载 submenu.
     pub row_sub_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
-    /// 批量操作 mode: the checked docs of 我的文档, in check order.
-    pub batch: Option<Vec<String>>,
-    /// The top-level folder 批量管理 was entered from (its heading's "…"): only its rows check.
-    /// None: every row (a folder page's 批量管理, Shift-click outside any).
-    pub batch_top: Option<String>,
+    /// 批量操作: the rows checked, the sidebar's and the folder page's.
+    pub(crate) batch: Entity<crate::sidebar_batch::Batch>,
     /// The open confirmation dialog.
     pub confirm: Option<Confirm>,
     /// The dialog's focus while it is up, and where focus was before it
@@ -871,8 +868,7 @@ impl Workspace {
             synced_note_generation: 0,
             list_scroll: ScrollHandle::new(),
             row_sub_bounds: Rc::new(Cell::new(None)),
-            batch: None,
-            batch_top: None,
+            batch: cx.new(|_| crate::sidebar_batch::Batch::default()),
             confirm: None,
             confirm_focus: cx.focus_handle(),
             confirm_return: None,
@@ -1546,7 +1542,7 @@ impl Workspace {
         // replaces this, bringing back anything that could not go.
         let all: std::collections::HashSet<String> = all.into_iter().collect();
         self.entries.edit().retain(|e| !all.contains(&e.id));
-        self.batch = None;
+        self.batch.update(cx, |b, _| b.ids = None);
         self.row_menu = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
@@ -2737,7 +2733,7 @@ impl Workspace {
                 .into_any_element(),
             View::Default if crate::cloud::sync_first() => self.cloud_home(window, cx),
             View::Default => self.render_empty(cx),
-            View::Folder if self.phone_pages(window) => self.render_phone_list(window, cx),
+            View::Folder if self.phone_pages(window, cx) => self.render_phone_list(window, cx),
             View::Folder => self.render_folder(window, cx),
             View::Trash => self.render_trash(cx),
             View::Settings => self.settings.clone().into_any_element(),
@@ -2753,7 +2749,7 @@ impl Workspace {
 impl Workspace {
     pub(crate) fn phone(&self, window: &Window) -> bool { theme::compact(f32::from(window.viewport_size().width)) }
 
-    pub(crate) fn phone_pages(&self, window: &Window) -> bool { self.phone(window) && self.batch.is_none() }
+    pub(crate) fn phone_pages(&self, window: &Window, cx: &App) -> bool { self.phone(window) && !self.batch.read(cx).on() }
 
     /// A phone's page was drawn last frame: its cards' long presses are menus first.
     pub(crate) fn phone_paged(&self) -> bool { self.phone.paged }
@@ -2778,7 +2774,7 @@ impl Workspace {
     pub(crate) fn phone_tick(&mut self, window: &mut Window) { self.phone.tick(&mut self.sidebar_open, window) }
 
     /// The window has the list: 批量管理, a rename.
-    fn phone_busy(&self) -> bool { self.batch.is_some() || self.rename.is_some() }
+    fn phone_busy(&self, cx: &App) -> bool { self.batch.read(cx).on() || self.rename.is_some() }
 
     fn phone_actions_of(&self) -> impl Fn(&str) -> &'static [crate::phone::Action] + '_ {
         |id| self.entries.iter().find(|e| e.id == id).map_or(&[][..], crate::phone::actions)
@@ -2797,7 +2793,7 @@ impl Workspace {
 
     /// A row's pan (`Phone::pan`); a full swipe deletes.
     fn phone_pan(&mut self, ev: &ScrollEvent, row: Option<(String, f32)>, drawer: bool, cx: &mut Context<Self>) -> bool {
-        let busy = self.phone_busy();
+        let busy = self.phone_busy(cx);
         let mut phone = std::mem::take(&mut self.phone);
         let pan = phone.pan(ev, row, drawer, busy, self.phone_actions_of());
         self.phone = phone;
@@ -2821,7 +2817,7 @@ impl Workspace {
                 }
                 let taken = ws.update(cx, |w, cx| {
                     if ev.source != ScrollSource::Touch || !w.drawer(window) { return false }
-                    let (width, busy) = (w.sidebar_w(window), w.phone_busy());
+                    let (width, busy) = (w.sidebar_w(window), w.phone_busy(cx));
                     let taken = w.phone.drawer_pan(ev, page, width, &mut w.sidebar_open, busy);
                     if taken { cx.notify(); }
                     taken
@@ -2885,7 +2881,7 @@ impl Workspace {
     /// A long press on a list row: it lifts over its menu; moving on, the finger carries it.
     /// Returns whether the press was a row's.
     fn phone_hold(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) -> bool {
-        if self.batch.is_some() { return false }
+        if self.batch.read(cx).on() { return false }
         let Some(id) = self.phone.row_at(at) else { return false };
         let Some(e) = self.entries.iter().find(|e| e.id == id).cloned() else { return false };
         self.close_swipe(cx);
@@ -3099,7 +3095,7 @@ impl Workspace {
     pub(crate) fn scroll_to_top(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.view {
             crate::shell::View::Doc => if let Some(e) = self.editor.clone() { e.update(cx, |e, cx| { e.list.scroll_to(ListOffset { item_ix: 0, offset_in_item: px(0.) }); cx.notify(); }) },
-            crate::shell::View::Folder if self.phone_pages(window) => self.phone.to_top(),
+            crate::shell::View::Folder if self.phone_pages(window, cx) => self.phone.to_top(),
             _ => {}
         }
         cx.notify();
@@ -3528,10 +3524,10 @@ impl Workspace {
                     cx.stop_propagation();
                     return;
                 }
-                if ev.keystroke.key != "escape" || w.batch.is_none() || w.search_open || w.rename.is_some() {
+                if ev.keystroke.key != "escape" || !w.batch.read(cx).on() || w.search_open || w.rename.is_some() {
                     return;
                 }
-                w.batch = None;
+                w.batch.update(cx, |b, _| b.ids = None);
                 cx.stop_propagation();
                 cx.notify();
             }))

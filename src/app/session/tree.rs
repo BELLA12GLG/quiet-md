@@ -170,7 +170,7 @@ impl Workspace {
     /// What the 移动到 dialog asks; the keys go back to the window, not the page: ⌘Z right away
     /// undoes the move (`capture_file_history`).
     fn move_ask(&mut self, ask: &crate::move_dialog::MoveAsk, window: &mut Window, cx: &mut Context<Self>) {
-        if let crate::move_dialog::MoveAsk::Move { ids, target } = ask { self.batch = None; self.move_docs(ids, target.clone(), cx); }
+        if let crate::move_dialog::MoveAsk::Move { ids, target } = ask { self.batch.update(cx, |b, _| b.ids = None); self.move_docs(ids, target.clone(), cx); }
         self.close_move(window, cx);
     }
 
@@ -248,7 +248,7 @@ impl Workspace {
                 .description(crate::l10n::tr("在文件夹页的「显示」里选「手动排序」后可以拖动", "Choose Manual order in a folder's View menu to drag them")), cx);
             return;
         }
-        let Some(sel) = self.batch.clone() else { return };
+        let Some(sel) = self.batch.read(cx).ids.clone() else { return };
         let tree = Tree::new(&self.entries);
         let ids = tree.outermost(&sel);
         let rows: Vec<(String, Option<String>)> = tree.rows(|_| true).into_iter().map(|(e, _)| (e.id.clone(), e.meta.parent.clone())).collect();
