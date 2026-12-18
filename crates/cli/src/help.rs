@@ -307,6 +307,8 @@ quiet table add DOC[#REF] --set Field=Value … | --rows JSON|-
 quiet table update DOC[#REF] ROW --set Field=Value … | --rows JSON|-
 quiet table update DOC --where COND… --set Field=Value …
 quiet table delete DOC[#REF] ROW… | --where COND…
+quiet table comment DOC[#REF] ROW TEXT [--field F]       评论 on a row, or on its cell
+quiet table comments DOC[#REF] [--status open|solved|all]
 quiet table duplicate DOC[#REF] ROW… | --where COND…     each copy right below its row
 quiet table move DOC[#REF] ROW… --before ROW | --after ROW | --to N|start|end
 quiet table import DOC (--csv FILE|- | --rows JSON|-) [--create-fields]

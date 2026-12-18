@@ -13,7 +13,8 @@ pub mod formula { pub use crate::table::formula::{check, compile, deps, function
 pub mod ops { pub use crate::table::ops::{Dirty, Doc, Op}; }
 pub mod query { pub use crate::table::query::{Row, ViewResult, ops_for, passes, run, stat, stats_for}; }
 pub mod sample { pub use crate::table::sample::demo; }
-pub mod sqlite { pub use crate::table::sqlite::{all_text, create, is_table_file, load, load_marked, replace_text, rewrite_notes, save, stamp}; }
+pub mod sqlite { pub use crate::table::sqlite::{all_text, create, is_table_file, load, load_comments, load_marked, put_comment, remove_comment, replace_text, rewrite_notes, save, set_comments, stamp}; }
+pub mod row_comments { pub use crate::table::row_comments::{RowThread, merge3, next_position, of_record, open_counts, quote}; }
 pub mod wire { pub use crate::table::wire::{decode, encode}; }
 
 use crate::table::{self as tb, query::{Group, Row as QRow, ViewResult}};

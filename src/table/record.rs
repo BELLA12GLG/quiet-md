@@ -8,6 +8,8 @@
 use super::style::*;
 use super::*;
 use crate::ui::{ui_text};
+use crate::comment_card::{self, ThreadCard, ThreadCardEvent};
+use fdl_core::table::row_comments::{self, RowThread};
 
 /// The「icon + name」column.
 const LABEL_W: f32 = 160.;
@@ -25,6 +27,11 @@ pub(crate) struct RecordUi {
     /// The view's hidden fields are listed too.
     show_hidden: bool,
     _subs: Vec<Subscription>,
+    /// 评论: the record's threads as cards (`comment_card`), made again when the record or its threads change,
+    /// and the box a new one is typed in.
+    cards: Vec<Entity<ThreadCard>>,
+    comment: Option<Entity<TextField>>,
+    _card_subs: Vec<Subscription>,
 }
 
 pub(crate) fn open(v: &mut TableView, rec: RecId, window: &mut Window, cx: &mut Context<TableView>) {
@@ -48,6 +55,91 @@ pub(crate) fn open(v: &mut TableView, rec: RecId, window: &mut Window, cx: &mut 
     // the record's fields: a note open in the panel gives way (a 笔记 cell opens its note after this)
     notes::close(v, cx);
     v.expanded = Some(rec);
+    cards(v, rec, window, cx);
+    cx.notify();
+}
+
+/// 评论 in a row's menu: its 记录详情, the comment box focused.
+pub(crate) fn comment(v: &mut TableView, rec: RecId, window: &mut Window, cx: &mut Context<TableView>) {
+    open(v, rec, window, cx);
+    if v.expanded != Some(rec) { return }
+    if let Some(c) = &v.record.comment { window.focus(&c.focus_handle(cx), cx); }
+    // the cards and the box are at the panel's end
+    crate::design::scroll::handle("tb-rec-body").scroll_to_bottom();
+    cx.notify();
+}
+
+/// 记录详情's 评论 for record `rec`: a card per thread, the box made the first time.
+fn cards(v: &mut TableView, rec: RecId, window: &mut Window, cx: &mut Context<TableView>) {
+    v.record.cards.clear();
+    v.record._card_subs.clear();
+    if !v.state.read(cx).commentable() { return }
+    if v.record.comment.is_none() {
+        let input = cx.new(|cx| { let mut t = TextField::new(label("输入评论"), cx); t.size = text_sm(); t.wrap = true; t.shift_newline = true; t.max_len = Some(20000); t });
+        v.record._subs.push(cx.subscribe_in(&input, window, |v, input, ev: &TextFieldEvent, window, cx| match ev {
+            TextFieldEvent::Submit => start(v, input.clone(), window, cx),
+            _ => cx.notify(),
+        }));
+        v.record.comment = Some(input);
+    }
+    let made: Vec<(RowThread, String)> = {
+        let st = v.state.read(cx);
+        let Some(t) = st.doc.base.table(v.table) else { return };
+        row_comments::of_record(&st.comments, t.id, rec).into_iter().map(|c| (c.clone(), card_quote(t, c))).collect()
+    };
+    for (c, quote) in made {
+        let e = cx.new(|cx| ThreadCard::new(c.thread.clone(), quote, window, cx));
+        v.record._card_subs.push(cx.subscribe_in(&e, window, move |v, e, ev: &ThreadCardEvent, window, cx| on_card(v, &c, e, ev, window, cx)));
+        v.record.cards.push(e);
+    }
+}
+
+/// A card's head on the record's own page: the field for a cell's thread (its name then, for a gone
+/// field's: the thread's quote keeps it), nothing for the record's.
+fn card_quote(t: &Table, c: &RowThread) -> String {
+    match (c.field, c.field_in(t)) {
+        (_, Some(f)) => t.field(f).map(|f| f.name.clone()).unwrap_or_default(),
+        (Some(_), None) => c.thread.quote.clone(),
+        (None, None) => String::new(),
+    }
+}
+
+/// 发送 in the comment box: a new thread on the shown record.
+fn start(v: &mut TableView, input: Entity<TextField>, window: &mut Window, cx: &mut Context<TableView>) {
+    let text = input.read(cx).text.trim().to_string();
+    let Some(rec) = v.expanded else { return };
+    if text.is_empty() { return }
+    let (tid, state) = (v.table, v.state.clone());
+    let c = {
+        let st = state.read(cx);
+        let Some(t) = st.doc.base.table(tid) else { return };
+        RowThread::start(tid, rec, None, row_comments::quote(&st.doc.base, t, rec, None), &comment_card::me(), fdl_core::model::RichText::plain(text), row_comments::next_position(&st.comments))
+    };
+    let id = c.thread.id.clone();
+    match state.update(cx, |s, cx| s.put_comment(&id, Some(c), cx)) {
+        Ok(()) => { input.update(cx, |f, cx| f.set_text("", cx)); cards(v, rec, window, cx); }
+        Err(e) => { log::error!("行评论写入失败: {e:#}"); cx.emit(TableEvent::Toast("无法保存评论")); }
+    }
+    cx.notify();
+}
+
+/// What was done on a card, made so in the file.
+fn on_card(v: &mut TableView, c: &RowThread, e: &Entity<ThreadCard>, ev: &ThreadCardEvent, window: &mut Window, cx: &mut Context<TableView>) {
+    let me = comment_card::me();
+    let mut t = e.read(cx).thread().clone();
+    let gone = match ev {
+        ThreadCardEvent::Reply(text) => { t.add_reply(&me, fdl_core::model::RichText::plain(text.clone())); false }
+        ThreadCardEvent::Solve(on) => { t.solve(on.then_some(me.as_str())); false }
+        ThreadCardEvent::React(r, emoji) => { t.react(r, &me, emoji); false }
+        ThreadCardEvent::Delete(r) => t.delete_reply(r),
+    };
+    let id = c.thread.id.clone();
+    let kept = (!gone).then(|| RowThread { thread: t.clone(), ..c.clone() });
+    match v.state.clone().update(cx, |s, cx| s.put_comment(&id, kept, cx)) {
+        Ok(()) if gone => { if let Some(rec) = v.expanded { cards(v, rec, window, cx); } }
+        Ok(()) => e.update(cx, |card, cx| card.set_thread(t, cx)),
+        Err(err) => { log::error!("行评论写入失败: {err:#}"); cx.emit(TableEvent::Toast("无法保存评论")); }
+    }
     cx.notify();
 }
 
@@ -227,6 +319,7 @@ pub(crate) fn render(v: &TableView, base: &Base, t: &Table, view: &View, r: &Rec
                 // hung from the button, as its menus are
                 v.hang_popup("tb-rec-add", crate::design::Align::Start, |v, pos| menus::add_field(v, None, pos, window, cx));
             })))))
+        .when(ui.comment.is_some() && v.state.read(cx).commentable(), |d| d.child(comments_section(ui)))
         .child(div().px(px(24.)).pt(px(16.)).pb(px(24.)).text_size(px(12.)).line_height(px(18.)).text_color(Theme::text_placeholder())
             .child(format!("{} {}", label("创建于"), field::format_date(r.created, DateFmt::Dash, true)))
             .child(format!("{} {}", label("最后更新于"), field::format_date(r.modified, DateFmt::Dash, true))));
@@ -268,6 +361,17 @@ pub(crate) fn render(v: &TableView, base: &Base, t: &Table, view: &View, r: &Rec
         .child(notes::grip(v, cx))
         .children(menu)
         .into_any_element()
+}
+
+/// 记录详情's 评论: the record's threads, then the box for a new one (as the column's 全文评论).
+fn comments_section(ui: &RecordUi) -> Div {
+    div().px(px(16.)).pt(px(16.)).flex().flex_col().gap(px(8.))
+        .child(crate::design::Separator::new())
+        .child(div().pt(px(8.)).px(px(8.)).flex().items_center().gap(px(6.)).text_color(Theme::text_caption())
+            .child(crate::design::icon("comment", 15., Theme::icon()))
+            .child(if ui.cards.is_empty() { label("评论") } else { format!("{} ({})", label("评论"), ui.cards.len()) }))
+        .children(ui.cards.iter().map(|c| div().w_full().child(c.clone())))
+        .children(ui.comment.clone().map(|i| div().w_full().px(px(8.)).py(px(6.)).rounded(px(crate::design::geo().tool_r)).border_1().border_color(crate::design::color::input()).child(i)))
 }
 
 /// A value in 记录详情: `cell::value_view`, flush left.

@@ -450,3 +450,29 @@ fn table_commands_have_help() {
     let h = ok(&lib, &["help", "table"]);
     for want in ["--where", "--view", "--stats", "--as csv|md", "table field add", "table field change", "table view set", "table new", "table import", "--create-fields", "table update DOC --where"] { assert!(h.contains(want), "help table lacks {want}"); }
 }
+
+#[test]
+fn rows_take_comments_kept_in_the_file() {
+    let lib = books();
+    let file = lib.join("书单.sqlite");
+    let id = json(&lib, &["table", "书单"])["rows"][0]["_id"].as_str().unwrap().to_string();
+    // a dry run writes nothing
+    ok(&lib, &["table", "comment", "书单", &id, "先读这本", "--dry-run"]);
+    assert!(sqlite::load_comments(&file).unwrap().is_empty());
+    let c = json(&lib, &["table", "comment", "书单", &id, "先读这本", "--author", "韩梅梅"]);
+    assert_eq!((c["added"]["quote"].as_str(), c["added"]["anchor"].as_str(), c["added"]["row"].as_str()), (Some("三体"), Some("row"), Some(id.as_str())));
+    let cell = json(&lib, &["table", "comment", "书单", &id, "页数不对", "--field", "页数"]);
+    assert_eq!((cell["added"]["quote"].as_str(), cell["added"]["field"].as_str()), (Some("三体 · 页数"), Some("页数")));
+    let saved = sqlite::load_comments(&file).unwrap();
+    assert_eq!(saved.len(), 2);
+    assert!(saved[0].position < saved[1].position);
+    // the table's own rows are untouched, and the threads are listed with their rows
+    assert_eq!(col(&json(&lib, &["table", "书单"]), "书名").len(), 6);
+    let l = json(&lib, &["table", "comments", "书单"]);
+    assert_eq!(l["comments"].as_array().unwrap().iter().map(|c| c["replies"][0]["text"].as_str().unwrap()).collect::<Vec<_>>(), ["先读这本", "页数不对"]);
+    // a deleted row's threads stay, as 原文已删除
+    ok(&lib, &["table", "delete", "书单", &id]);
+    assert_eq!(json(&lib, &["table", "comments", "书单"])["comments"][0]["anchor"], "deleted");
+    fails(&lib, &["table", "comment", "书单", "r9999", "x"], "not_found", 3);
+    fails(&lib, &["table", "comment", "书单", "r1"], "usage", 2);
+}

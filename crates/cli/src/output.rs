@@ -229,6 +229,7 @@ pub fn text(op: &str, v: &Value) -> String {
         "table_add" | "table_duplicate" => o += &format!("added {}\n", refs(&v["added"])),
         "table_move" => o += &format!("{} {}\n", if v["changed"] == true { "moved" } else { "already there:" }, refs(&v["moved"])),
         "table_field_duplicate" => o += &format!("added field {} ({})\n", s(v, "added"), s(v, "type")),
+        "table_comment" => o += &format!("commented {} on {}\n", s(&v["added"], "id"), s(&v["added"], "quote")),
         "table_update" if list(v, "updated").count() == 0 => o += "updated no rows: none matched\n",
         "table_update" => o += &format!("updated {}\n", refs(&v["updated"])),
         "table_delete" => o += &format!("deleted {} row(s){}\n", s(v, "deleted"), if list(v, "rows").count() > 0 { format!(": {}", list(v, "rows").filter_map(Value::as_str).collect::<Vec<_>>().join(", ")) } else { String::new() }),

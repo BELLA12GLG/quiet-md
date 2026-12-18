@@ -41,15 +41,34 @@ pub(crate) fn thread_json(doc: &Document, t: &Thread, anchored: &std::collection
     let mut v = json!({
         "id": t.id, "status": if t.solved.is_some() { "solved" } else { "open" }, "anchor": anchor,
         "quote": t.quote, "refs": refs, "anchors": anchors, "author": t.author(), "at": comments::iso(t.at()),
-        "replies": t.replies.iter().map(|r| {
-            let mut x = json!({ "id": r.id, "author": r.author, "at": comments::iso(r.at), "text": md(&r.text) });
-            if let Some(e) = r.edited { x["edited"] = json!(comments::iso(e)); }
-            let re = comments::reactions_of(r);
-            if !re.is_empty() { x["reactions"] = json!(re.into_iter().map(|(e, who)| json!({ "emoji": e, "by": who })).collect::<Vec<_>>()); }
-            x
-        }).collect::<Vec<_>>(),
+        "replies": replies_json(t),
     });
     if let Some(s) = &t.solved { v["solved_by"] = json!(s.by); v["solved_at"] = json!(comments::iso(s.at)); }
+    v
+}
+
+/// A thread's replies as JSON.
+fn replies_json(t: &Thread) -> Vec<Value> {
+    t.replies.iter().map(|r| {
+        let mut x = json!({ "id": r.id, "author": r.author, "at": comments::iso(r.at), "text": md(&r.text) });
+        if let Some(e) = r.edited { x["edited"] = json!(comments::iso(e)); }
+        let re = comments::reactions_of(r);
+        if !re.is_empty() { x["reactions"] = json!(re.into_iter().map(|(e, who)| json!({ "emoji": e, "by": who })).collect::<Vec<_>>()); }
+        x
+    }).collect()
+}
+
+/// A 数据库 record's thread as JSON: its row (`r12`), the cell's field when on one, and `deleted`
+/// when the record is gone.
+pub(crate) fn row_thread_json(t: &fdl_core::api::table::Table, c: &fdl_core::api::table::row_comments::RowThread) -> Value {
+    let th = &c.thread;
+    let gone = t.record(c.rec).is_none();
+    let mut v = json!({
+        "id": th.id, "status": if th.solved.is_some() { "solved" } else { "open" }, "anchor": if gone { "deleted" } else if c.field_in(t).is_some() { "cell" } else { "row" },
+        "table": t.name, "row": format!("r{}", c.rec), "quote": th.quote, "author": th.author(), "at": comments::iso(th.at()), "replies": replies_json(th),
+    });
+    if let Some(f) = c.field_in(t).and_then(|f| t.field(f)) { v["field"] = json!(f.name); }
+    if let Some(s) = &th.solved { v["solved_by"] = json!(s.by); v["solved_at"] = json!(comments::iso(s.at)); }
     v
 }
 

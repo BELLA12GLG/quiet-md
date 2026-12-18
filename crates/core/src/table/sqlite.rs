@@ -80,6 +80,55 @@ pub fn save(path: &Path, base: &Base, dirty: &Dirty) -> Result<()> {
     Ok(())
 }
 
+/// `_comments`: the records' 评论 (`row_comments`), each thread its JSON (`Thread::to_json`).
+const COMMENTS: &str = "CREATE TABLE IF NOT EXISTS _comments (id TEXT PRIMARY KEY, table_id INTEGER, rec_id INTEGER, field_id INTEGER, position INTEGER, thread TEXT)";
+
+/// The file's record threads (none in a file without `_comments`); a row that doesn't read is skipped.
+pub fn load_comments(path: &Path) -> Result<Vec<super::row_comments::RowThread>> {
+    let conn = open(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    if !tables(&conn)?.iter().any(|n| n == "_comments") { return Ok(vec![]) }
+    let mut st = conn.prepare("SELECT table_id, rec_id, field_id, position, thread FROM _comments ORDER BY position, id")?;
+    let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<i64>>(2)?, r.get::<_, i64>(3)?, r.get::<_, String>(4)?)))?;
+    Ok(rows.filter_map(|r| r.ok()).filter_map(|(t, rec, f, position, json)| {
+        let thread = crate::model::Thread::from_json(&serde_json::from_str(&json).ok()?)?;
+        Some(super::row_comments::RowThread { table: t as u64, rec: rec as u64, field: f.map(|f| f as u64), position, thread })
+    }).collect())
+}
+
+/// Write one record thread (a new one, or one replied to, solved…), leaving the rest of the file as it is.
+pub fn put_comment(path: &Path, c: &super::row_comments::RowThread) -> Result<()> {
+    let conn = open(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    conn.execute_batch(COMMENTS)?;
+    conn.execute("INSERT OR REPLACE INTO _comments VALUES (?, ?, ?, ?, ?, ?)",
+        params![c.thread.id, c.table as i64, c.rec as i64, c.field.map(|f| f as i64), c.position, c.thread.to_json().to_string()])?;
+    wrote(path);
+    Ok(())
+}
+
+/// Delete record thread `id`.
+pub fn remove_comment(path: &Path, id: &str) -> Result<()> {
+    let conn = open(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    if !tables(&conn)?.iter().any(|n| n == "_comments") { return Ok(()) }
+    conn.execute("DELETE FROM _comments WHERE id = ?", params![id])?;
+    wrote(path);
+    Ok(())
+}
+
+/// The file's threads replaced by `all` (a merge's result), in one transaction.
+pub fn set_comments(path: &Path, all: &[super::row_comments::RowThread]) -> Result<()> {
+    let mut conn = open(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    tx.execute_batch(COMMENTS)?;
+    tx.execute("DELETE FROM _comments", [])?;
+    {
+        let mut ins = tx.prepare("INSERT OR REPLACE INTO _comments VALUES (?, ?, ?, ?, ?, ?)")?;
+        for c in all { ins.execute(params![c.thread.id, c.table as i64, c.rec as i64, c.field.map(|f| f as i64), c.position, c.thread.to_json().to_string()])?; }
+    }
+    tx.commit()?;
+    wrote(path);
+    Ok(())
+}
+
 /// Something that changes whenever the file does, to notice another
 /// program's edits: its size, its time, and the header's change counter and
 /// schema cookie (which move with every commit, where the time may not).
@@ -745,6 +794,37 @@ fn read(f: &mut Field, v: ValueRef, ids: &mut IdGen) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn record_comments_live_in_the_file_and_survive_a_save() {
+        use super::super::row_comments::RowThread;
+        let dir = Tmp::new("comments");
+        let path = dir.file("t.sqlite");
+        let mut base = super::super::sample::demo(0);
+        create(&path, &base).unwrap();
+        assert!(load_comments(&path).unwrap().is_empty());
+        let t = base.tables[0].id;
+        let rec = base.tables[0].records[0].id;
+        let f = base.tables[0].fields[1].id;
+        let a = RowThread::start(t, rec, None, "第一行".into(), "韩梅梅", crate::model::RichText::plain("整行"), 0);
+        let mut b = RowThread::start(t, rec, Some(f), "第一行 · 字段".into(), "李雷", crate::model::RichText::plain("这一格"), 1);
+        put_comment(&path, &a).unwrap();
+        put_comment(&path, &b).unwrap();
+        b.thread.add_reply("韩梅梅", crate::model::RichText::plain("好"));
+        put_comment(&path, &b).unwrap();
+        // a save of the data leaves them be
+        let mut dirty = Dirty::default();
+        dirty.schema.insert(t);
+        dirty.meta = true;
+        base.tables[0].name = "改名".into();
+        save(&path, &base, &dirty).unwrap();
+        let got = load_comments(&path).unwrap();
+        assert_eq!(got, vec![a.clone(), b]);
+        remove_comment(&path, &a.thread.id).unwrap();
+        assert_eq!(load_comments(&path).unwrap().len(), 1);
+        // still ours, to an old reader too
+        assert!(is_table_file(&path));
+    }
+
     use super::*;
     use crate::table::ops::{BaseOp, Doc, Op};
     use crate::table_model::order;

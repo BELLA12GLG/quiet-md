@@ -62,6 +62,9 @@ pub struct BaseState {
     pub read_only: bool,
     /// 文件夹表: the rows are the pages of a folder (`path`), not a file's (`folder.rs`).
     pub folder: Option<FolderSource>,
+    /// The records' 评论, kept in the file's `_comments` (`row_comments`): read with the file, each
+    /// change written at once (not with the data's save).
+    pub comments: Vec<row_comments::RowThread>,
 }
 
 /// A folder table's source: where each row and column came from, what was asked of the library.
@@ -99,7 +102,7 @@ impl BaseState {
         let s = cx.new(|cx| {
             // a version kept under .quiet/history is history: look, don't touch
             let read_only = path.components().any(|c| c.as_os_str() == ".quiet") && path.components().any(|c| c.as_os_str() == "history");
-            let mut s = BaseState { doc: Doc::default(), path: path.clone(), error: None, stamp: None, save: None, read_only, folder: None };
+            let mut s = BaseState { doc: Doc::default(), path: path.clone(), error: None, stamp: None, save: None, read_only, folder: None, comments: vec![] };
             s.read();
             cx.on_release(|s: &mut BaseState, _| s.write()).detach();
             s
@@ -120,7 +123,7 @@ impl BaseState {
         let store = cx.try_global::<crate::shared_store::SharedStore>().cloned();
         let s = cx.new(|cx| {
             let src = FolderSource { map: Default::default(), name: name.to_string(), asked: HashSet::new(), views: views.unwrap_or_default(), cache: Default::default(), loading: None, store };
-            let mut s = BaseState { doc: Doc::default(), path: dir.clone(), error: None, stamp: None, save: None, read_only: false, folder: Some(src) };
+            let mut s = BaseState { doc: Doc::default(), path: dir.clone(), error: None, stamp: None, save: None, read_only: false, folder: Some(src), comments: vec![] };
             s.read_folder(cx);
             cx.on_release(|s: &mut BaseState, _| s.write()).detach();
             s
@@ -242,7 +245,11 @@ impl BaseState {
         if !sqlite::available() { self.doc.replace(sample::demo(field::now())); return; }
         match sqlite::load_marked(&self.path) {
             // what the file lacks (sort keys of a format 1 file, rows added elsewhere) is written now
-            Ok((base, dirty)) => { self.doc.replace(base); self.doc.dirty = dirty; self.error = None; self.stamp = sqlite::stamp(&self.path); self.write(); }
+            Ok((base, dirty)) => {
+                self.doc.replace(base); self.doc.dirty = dirty; self.error = None; self.stamp = sqlite::stamp(&self.path);
+                self.comments = sqlite::load_comments(&self.path).unwrap_or_else(|e| { log::error!("读取行评论失败 {}: {e:#}", self.path.display()); vec![] });
+                self.write();
+            }
             Err(e) => self.error = Some(format!("{}：{e}", crate::l10n::label("无法读取数据库")).into()),
         }
     }
@@ -317,6 +324,20 @@ impl BaseState {
         if !sqlite::available() || self.path.as_os_str().is_empty() || !self.doc.dirty.is_clean() || self.folder.is_some() { return; }
         let now = sqlite::stamp(&self.path);
         if now.is_some() && now != self.stamp { self.read(); cx.notify(); }
+    }
+
+    /// Whether records here can take 评论: a 数据库 file of ours, not a folder table or a version.
+    pub fn commentable(&self) -> bool { self.folder.is_none() && !self.read_only && sqlite::available() && !self.path.as_os_str().is_empty() && self.error.is_none() }
+
+    /// Thread `c` (new or changed) kept, in the file at once; `None`: it is deleted.
+    pub fn put_comment(&mut self, id: &str, c: Option<row_comments::RowThread>, cx: &mut Context<Self>) -> anyhow::Result<()> {
+        match &c { Some(c) => sqlite::put_comment(&self.path, c)?, None => sqlite::remove_comment(&self.path, id)? }
+        // our own write: not another program's for `refresh` to read back
+        if self.doc.dirty.is_clean() { self.stamp = sqlite::stamp(&self.path); }
+        self.comments.retain(|x| x.thread.id != id);
+        if let Some(c) = c { self.comments.push(c); }
+        cx.notify();
+        Ok(())
     }
 
     /// The file moved (its page was renamed): later writes follow it.

@@ -16,6 +16,7 @@ mod fuzz_tests;
 pub mod obsidian_base;
 pub mod ops;
 pub mod query;
+pub mod row_comments;
 pub mod sample;
 /// Where SQLite runs: a 数据表 file's calls from the panel or the web client's page (`serve.rs`).
 #[cfg(any(not(target_family = "wasm"), feature = "web-sqlite"))]

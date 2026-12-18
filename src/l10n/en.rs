@@ -412,6 +412,7 @@ pub(crate) fn localize(text: &str, english: bool) -> &str {
         "请输入代码块名称" => "Enter code block name",
         "输入图片描述" => "Enter image caption",
         "输入评论" => "Add a comment",
+        "无法保存评论" => "Couldn’t save the comment",
         "编辑回复" => "Edit reply",
         "回复" => "Reply",
         "新编号为" => "Start at",

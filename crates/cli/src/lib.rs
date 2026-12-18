@@ -162,7 +162,7 @@ fn cells(a: &Args) -> R<Option<Value>> {
 const WRITES: &[&str] = &["insert", "replace", "remove", "move", "set", "create", "mkdir", "rename", "mv", "trash", "pin", "unpin", "lock", "unlock", "duplicate", "template_new", "template_save", "restore", "untrash", "import", "table_add", "table_update", "table_delete",
     "table_field_add", "table_field_change", "table_field_delete", "table_view_add", "table_view_set", "table_view_rename", "table_view_delete", "table_new", "table_rename", "table_remove", "table_import", "board_add", "board_remove", "guide_import",
     "trash_purge", "settings", "props", "convert", "replace_text", "tidy_spacing", "table_duplicate", "table_move", "table_field_duplicate", "board_act", "board_set", "version_save", "version_label", "version_delete", "version_copy", "assets_clean",
-    "comment_add", "comment_reply", "comment_edit", "comment_react", "comment_solve", "comment_reopen", "comment_delete"];
+    "comment_add", "table_comment", "comment_reply", "comment_edit", "comment_react", "comment_solve", "comment_reopen", "comment_delete"];
 
 /// `--where` (repeatable), `--any`, `--view`: which rows of a 数据表.
 fn rows_where(v: &mut Value, a: &Args) {
@@ -255,7 +255,7 @@ fn to_calls(cmd: &str, a: &mut Args, input: &mut Input) -> R<(Vec<(String, Value
     let mut v = json!({});
     // `table add …`, `board rm …`: the subcommand is part of the command.
     let sub = match (cmd, a.pos.first().map(String::as_str)) {
-        ("table", Some(s @ ("add" | "update" | "delete" | "rm" | "duplicate" | "copy" | "move" | "field" | "view" | "new" | "rename" | "remove" | "import"))) | ("board", Some(s @ ("add" | "rm" | "remove" | "set" | "duplicate" | "front" | "back" | "forward" | "backward" | "group" | "ungroup" | "align" | "distribute" | "flip" | "lock" | "unlock"))) | ("template", Some(s @ "save")) => { let s = s.to_string(); a.pos.remove(0); Some(s) }
+        ("table", Some(s @ ("add" | "update" | "delete" | "rm" | "duplicate" | "copy" | "move" | "comment" | "comments" | "field" | "view" | "new" | "rename" | "remove" | "import"))) | ("board", Some(s @ ("add" | "rm" | "remove" | "set" | "duplicate" | "front" | "back" | "forward" | "backward" | "group" | "ungroup" | "align" | "distribute" | "flip" | "lock" | "unlock"))) | ("template", Some(s @ "save")) => { let s = s.to_string(); a.pos.remove(0); Some(s) }
         _ => None,
     };
     if cmd == "table" && let Some(s @ ("field" | "view" | "new" | "rename" | "remove" | "import")) = sub.as_deref() {
@@ -421,6 +421,20 @@ fn to_calls(cmd: &str, a: &mut Args, input: &mut Input) -> R<(Vec<(String, Value
                 _ => return Err(fail("usage", "table update needs ROW --set Field=Value, --where COND --set Field=Value, or --rows JSON|- with an _id on each")),
             }
             "table_update"
+        }
+        // `table comment DOC ROW TEXT [--field F]`, `table comments DOC [--status …]`.
+        ("table", Some("comment")) => {
+            with_doc(&mut v, false)?; put(&mut v, "table", a.get("table"));
+            v["row"] = json!(a.nth(1, "a row id (r12)")?);
+            put(&mut v, "text", match input.value(a, "text")? { Some(t) => Some(t), None => (a.pos.len() > 2).then(|| a.pos[2..].join(" ")) });
+            if v.get("text").is_none() { return Err(fail("usage", "table comment needs the comment's text")); }
+            put(&mut v, "field", a.get("field")); put(&mut v, "author", a.get("author"));
+            "table_comment"
+        }
+        ("table", Some("comments")) => {
+            with_doc(&mut v, false)?; put(&mut v, "table", a.get("table"));
+            put(&mut v, "status", a.get("status").or(a.has("all").then_some("all")).or(a.has("solved").then_some("solved")));
+            "table_comments"
         }
         ("table", Some(s @ ("duplicate" | "copy" | "move"))) => {
             let s = s.to_string();

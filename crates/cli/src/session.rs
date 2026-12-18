@@ -592,6 +592,8 @@ impl Session {
             "guide_import" => self.guide_import(a),
             "table_add" => self.table_add(a),
             "table_update" => self.table_update(a),
+            "table_comment" => self.table_comment(a),
+            "table_comments" => self.table_comments(a),
             "table_delete" => self.table_delete(a),
             "table_duplicate" => self.table_duplicate(a),
             "board_act" => self.board_act(a),

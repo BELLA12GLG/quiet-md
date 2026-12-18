@@ -297,6 +297,7 @@ pub(super) const STRINGS: &[super::Row] = &[
     ("媒体", ["媒體", "メディア", "미디어", "Médias", "Multimedia", "الوسائط", "Medya", "Phương tiện"]),
     ("表格与画板", ["表格與畫板", "表とボード", "표와 보드", "Tableaux et tableaux blancs", "Tablas y pizarras", "الجداول واللوحات", "Tablolar ve panolar", "Bảng và bảng vẽ"]),
     ("输入评论", ["輸入評論", "コメントを入力", "댓글 입력", "Ajouter un commentaire", "Añadir un comentario", "أضف تعليقًا", "Yorum ekle", "Thêm bình luận"]),
+    ("无法保存评论", ["無法儲存評論", "コメントを保存できません", "댓글을 저장할 수 없습니다", "Impossible d’enregistrer le commentaire", "No se pudo guardar el comentario", "تعذّر حفظ التعليق", "Yorum kaydedilemedi", "Không thể lưu bình luận"]),
     ("编辑回复", ["編輯回覆", "返信を編集", "답글 편집", "Modifier la réponse", "Editar respuesta", "تعديل الرد", "Yanıtı düzenle", "Sửa trả lời"]),
     ("评论的原文已删除", ["評論的原文已刪除", "コメント先のテキストが削除されました", "댓글을 단 텍스트가 삭제되었습니다", "Le texte commenté a été supprimé", "Se eliminó el texto comentado", "تم حذف النص المعلَّق عليه", "Yorum yapılan metin silindi", "Đoạn văn được bình luận đã bị xóa"]),
     ("评论仍保留，在文件夹「…」菜单的「查看评论」里。", ["評論仍保留，在資料夾「…」選單的「查看評論」裡。", "コメントは残っています。フォルダの「…」メニューの「コメント」にあります。", "댓글은 남아 있으며, 폴더의 「…」 메뉴 「댓글」에서 볼 수 있습니다.", "Le commentaire est conservé, sous Commentaires dans le menu … du dossier.", "El comentario se conserva, en Comentarios del menú … de la carpeta.", "التعليق محفوظ، تحت التعليقات في قائمة … الخاصة بالمجلد.", "Yorum duruyor; klasörün … menüsündeki Yorumlar'da.", "Bình luận vẫn được giữ, trong mục Bình luận của menu … của thư mục."]),

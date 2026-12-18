@@ -13,12 +13,12 @@ use std::path::PathBuf;
 
 use fdl_core::api::doc::model::BlockKind;
 use fdl_core::api::table::query::{self, Row};
-use fdl_core::api::table::{Base, Cond, DateRef, Field, FieldId, FieldType, Filter, FilterOp, RecId, SortBy, Stat, Table, TableId, TableRef, Value as Cell, View, ViewKind, csv, field, ops, sqlite};
+use fdl_core::api::table::{Base, Cond, DateRef, Field, FieldId, FieldType, Filter, FilterOp, RecId, SortBy, Stat, Table, TableId, TableRef, Value as Cell, View, ViewKind, csv, field, ops, row_comments, sqlite};
 use serde_json::{Value, json};
 
 use crate::blocks;
 use crate::fail::{R, fail};
-use crate::session::{Session, arg, flag, num};
+use crate::session::{Session, arg, flag, need, num};
 
 pub(crate) struct OpenTable {
     pub(crate) src: String,
@@ -26,10 +26,12 @@ pub(crate) struct OpenTable {
     stamp: Option<u64>,
     pub(crate) doc: ops::Doc,
     pub(crate) log: Vec<String>,
+    /// 评论 started this run on its records (`_comments`), written with it.
+    pub(crate) threads: Vec<row_comments::RowThread>,
 }
 
 impl OpenTable {
-    pub(crate) fn dirty(&self) -> bool { !self.doc.dirty.is_clean() }
+    pub(crate) fn dirty(&self) -> bool { !self.doc.dirty.is_clean() || !self.threads.is_empty() }
 }
 
 pub(crate) fn row_id(s: &str) -> R<RecId> {
@@ -420,7 +422,7 @@ impl Session {
             None => {
                 let stamp = sqlite::stamp(&path);
                 let base = sqlite::load(&path).map_err(|e| fail("io", format!("{}: {e:#}", tref.src)))?;
-                self.tables.push(OpenTable { src: tref.src.clone(), path, stamp, doc: ops::Doc::new(base), log: vec![] });
+                self.tables.push(OpenTable { src: tref.src.clone(), path, stamp, doc: ops::Doc::new(base), log: vec![], threads: vec![] });
                 self.tables.len() - 1
             }
         };
@@ -606,6 +608,40 @@ impl Session {
         Ok(json!({ "src": t.src, "deleted": ids.len(), "rows": labels }))
     }
 
+    /// `table comment DOC ROW TEXT [--field F]`: a new 评论 on a record, or on its cell in `field`.
+    pub(crate) fn table_comment(&mut self, a: &Value) -> R<Value> {
+        let (k, tid) = self.open_table(a)?;
+        let id = row_id(need(a, "row")?)?;
+        if self.tab(k, tid).record(id).is_none() { return Err(fail("not_found", format!("no row r{id}")).hint("`quiet table DOC` lists the rows")); }
+        let text = blocks::inline_text(need(a, "text")?, false);
+        if text.is_empty() { return Err(fail("bad_args", "an empty comment")); }
+        let field = match arg(a, "field") { Some(f) => Some(field_of(self.tab(k, tid), f)?.id), None => None };
+        let path = self.tables[k].path.clone();
+        let mut all = sqlite::load_comments(&path).map_err(|e| fail("io", format!("{}: {e:#}", self.tables[k].src)))?;
+        all.extend(self.tables[k].threads.iter().cloned());
+        let quote = row_comments::quote(&self.tables[k].doc.base, self.tab(k, tid), id, field);
+        let c = row_comments::RowThread::start(tid, id, field, quote, &crate::comments::author(a), text, row_comments::next_position(&all));
+        let v = crate::comments::row_thread_json(self.tab(k, tid), &c);
+        let t = &mut self.tables[k];
+        t.log.push(format!("评论 {}", v["quote"].as_str().unwrap_or_default()));
+        t.threads.push(c);
+        Ok(json!({ "src": t.src, "added": v }))
+    }
+
+    /// `table comments DOC [--status open|solved|all]`: the threads on a 数据库's records.
+    pub(crate) fn table_comments(&mut self, a: &Value) -> R<Value> {
+        let status = arg(a, "status").unwrap_or("open");
+        if !matches!(status, "open" | "solved" | "all") { return Err(fail("bad_args", format!("status {status:?}: open, solved or all"))); }
+        let (k, tid) = self.open_table(a)?;
+        let t = &self.tables[k];
+        let all = sqlite::load_comments(&t.path).map_err(|e| fail("io", format!("{}: {e:#}", t.src)))?;
+        let tab = self.tab(k, tid);
+        let list: Vec<Value> = all.iter().chain(&t.threads).filter(|c| c.table == tid)
+            .filter(|c| match status { "solved" => c.thread.solved.is_some(), "all" => true, _ => c.thread.solved.is_none() })
+            .map(|c| crate::comments::row_thread_json(tab, c)).collect();
+        Ok(json!({ "src": t.src, "table": tab.name, "comments": list }))
+    }
+
     /// The row ids `rows` names, every one there.
     fn rows_named(&self, k: usize, tid: TableId, a: &Value) -> R<Vec<RecId>> {
         let ids: Vec<RecId> = match a.get("rows") {
@@ -667,7 +703,8 @@ impl Session {
     pub(crate) fn save_tables(&mut self) -> R<Vec<Value>> {
         let mut out = vec![];
         for t in self.tables.iter_mut().filter(|t| t.dirty()) {
-            sqlite::save(&t.path, &t.doc.base, &t.doc.dirty).map_err(|e| fail("io", format!("{}: {e:#}", t.src)))?;
+            if !t.doc.dirty.is_clean() { sqlite::save(&t.path, &t.doc.base, &t.doc.dirty).map_err(|e| fail("io", format!("{}: {e:#}", t.src)))?; }
+            for c in std::mem::take(&mut t.threads) { sqlite::put_comment(&t.path, &c).map_err(|e| fail("io", format!("{}: {e:#}", t.src)))?; }
             t.doc.dirty = Default::default();
             t.stamp = sqlite::stamp(&t.path);
             out.push(json!({ "path": t.src, "action": "saved", "changes": std::mem::take(&mut t.log) }));

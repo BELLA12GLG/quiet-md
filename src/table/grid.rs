@@ -456,6 +456,8 @@ pub(crate) fn render(v: &TableView, base: &Base, t: &Table, view: &View, window:
     let manual = view.opts.sorts.is_empty() && view.opts.groups.is_empty();
     let all_sel = !v.result.records.is_empty() && v.rows_sel.len() == v.result.records.len();
     let today = field::today();
+    // 评论: the open threads on each record, shown at its start
+    let marks = fdl_core::table::row_comments::open_counts(&v.state.read(cx).comments, t.id);
     let hits: HashSet<CellId> = v.find.as_ref().map(|f| f.hits.iter().copied().collect()).unwrap_or_default();
     let hit_now = v.find.as_ref().and_then(|f| f.hits.get(f.at).copied());
     let _ = window;
@@ -682,6 +684,7 @@ pub(crate) fn render(v: &TableView, base: &Base, t: &Table, view: &View, window:
                 let pos = rec_pos(*i).unwrap_or(0);
                 let number = place.unwrap_or(pos) + 1;
                 let checked = v.rows_sel.contains(&rid);
+                let mark = marks.get(&rid).copied();
                 let tint = query::row_color(base, t, r, view, today);
                 let dragging = matches!(&v.drag, Some(Drag::RowMove { ids, moved: true, .. }) if ids.contains(&rid));
                 let gutter = div().id(("tb-gutter", rid as usize)).relative().flex_none().w(px(GUTTER_W)).h_full().flex().items_center().justify_center()
@@ -701,8 +704,11 @@ pub(crate) fn render(v: &TableView, base: &Base, t: &Table, view: &View, window:
                             v.drag = Some(Drag::RowMove { ids, to: pos, y0: y, y, off, moved: false });
                         }))))
                     // its number at rest, across the whole start; hovered, the handle, the checkbox and 展开 (a ticked one keeps its box)
-                    .when(!checked, |d| d.child(div().absolute().left_0().right_0().top_0().bottom_0().flex().items_center().justify_center().group_hover("tb-row", |s| s.invisible())
+                    // with 评论, the number keeps to the checkbox's slot and the count takes 展开's
+                    .when(!checked, |d| d.child(div().absolute().when(mark.is_none(), |d| d.left_0().right_0()).when(mark.is_some(), |d| d.left(px(CHECK_X - 4.)).w(px(NUM_W + 8.))).top_0().bottom_0().flex().items_center().justify_center().group_hover("tb-row", |s| s.invisible())
                         .text_size(px(12.)).text_color(Theme::text_caption()).child(format!("{number}"))))
+                    .when_some(mark, |d, n| d.child(div().absolute().left(px(EXPAND_X)).right_0().top_0().bottom_0().flex().items_center().justify_center().group_hover("tb-row", |s| s.invisible())
+                        .child(comment_mark(n))))
                     .child(div().id(("tb-check", rid as usize)).absolute().left(px(CHECK_X)).top_0().bottom_0().w(px(NUM_W)).flex().items_center().justify_center().cursor_control()
                         .when(!checked, |d| d.invisible().group_hover("tb-row", |s| s.visible())).child(checkbox(checked))
                         .on_mouse_down(MouseButton::Left, cx.listener(move |v, ev: &MouseDownEvent, window, cx| { cx.stop_propagation(); v.tick_row(rid, ev.modifiers.shift, window, cx); })))
@@ -1165,6 +1171,14 @@ fn relaid(cols: &Cols, d: usize, n: usize) -> Cols {
 /// A dragged column's cell (or head), over the rest at `left`: edged on both sides, a little see-through.
 fn ghost_col(cell: AnyElement, left: f32, bg: Hsla) -> AnyElement {
     div().absolute().top_0().h_full().left(px(left)).bg(bg).opacity(0.92).border_l_1().border_color(line()).child(cell).into_any_element()
+}
+
+/// A record's 评论 at its start: how many open threads, on the comments' tint (as a commented
+/// cell's or word's), 展开 in its place under the pointer.
+fn comment_mark(n: usize) -> Div {
+    div().h(px(14.)).min_w(px(14.)).px(px(3.)).rounded(px(4.)).flex().items_center().justify_center()
+        .bg(crate::theme::Theme::comment_bg()).text_size(px(10.)).font_weight(FontWeight::MEDIUM).text_color(crate::theme::Theme::comment_line())
+        .child(if n > 99 { "99+".to_string() } else { n.to_string() })
 }
 
 /// Where a row's checkbox sits in its controls (and the header's, above them).

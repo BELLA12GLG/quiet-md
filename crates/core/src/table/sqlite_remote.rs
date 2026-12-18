@@ -108,3 +108,10 @@ pub fn rewrite_notes(path: &Path, f: impl Fn(&str) -> Option<String>) -> Result<
 pub fn replace_text(path: &Path, from: &str, to: &str) -> Result<usize> {
     local!(local::replace_text(path, from, to));
     Ok(count(call("replace", path, &[("from", from), ("to", to)], &[])?)) }
+
+/// Records' 评论: SQLite in wasm (`web-sqlite`) keeps them as the desktop does; the agent panel's
+/// server doesn't serve them yet: none shown, none written.
+pub fn load_comments(path: &Path) -> Result<Vec<super::row_comments::RowThread>> { local!(local::load_comments(path)); let _ = path; Ok(vec![]) }
+pub fn put_comment(path: &Path, c: &super::row_comments::RowThread) -> Result<()> { local!(local::put_comment(path, c)); let _ = (path, c); anyhow::bail!("网页版还不能评论数据库的行") }
+pub fn remove_comment(path: &Path, id: &str) -> Result<()> { local!(local::remove_comment(path, id)); let _ = (path, id); anyhow::bail!("网页版还不能评论数据库的行") }
+pub fn set_comments(path: &Path, all: &[super::row_comments::RowThread]) -> Result<()> { local!(local::set_comments(path, all)); let _ = (path, all); anyhow::bail!("网页版还不能评论数据库的行") }
