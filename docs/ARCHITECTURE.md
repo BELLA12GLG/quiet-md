@@ -37,8 +37,8 @@ Code is arranged in layers, and a module uses only the layers below it (and its 
 
 | Layer | Modules |
 |---|---|
-| Core: foundations | `time`, `lang`, `paths`, `vfs`, `disk` (atomic writes, files still only in iCloud), `app_dirs` (Quiet's own folders, `local_data_dir`), `device` (this computer), `journal`, `hash`, `order_key`, `file_ids`, `provenance`, `emoji`, `natural`, `highlight` (code blocks' tokens)… |
-| Core: entities | `model` (the document, its 评论 threads too), `doc_kind` (what a file holds, by its name), `feishu_link` (what a folder and its pages keep of their 飞书 connection), `table_model` (a 数据表's data), `board_model` (a 画板's), `object_model` (the objects sync and history store), `library_paths` (where things are in a library folder), `comments`, `props`, `block_ref`, `app_url`… |
+| Core: foundations | `time`, `lang`, `paths`, `vfs`, `disk` (atomic writes, files still only in iCloud), `app_dirs` (Quiet's own folders, `local_data_dir`), `proxy` (the route out: the environment's, Settings' or the system's proxy), `device` (this computer), `journal`, `hash`, `order_key`, `file_ids`, `provenance`, `emoji`, `natural`, `highlight` (code blocks' tokens)… |
+| Core: entities | `model` (the document, its 评论 threads too), `doc_kind` (what a file holds, by its name), `feishu_link` (what a folder and its pages keep of their 飞书 connection), `table_model` (a 数据表's data), `board_model` (a 画板's), `object_model` (the objects sync and history store), `library_paths` (where things are in a library folder), `app_settings` (this computer's 应用级设置: where they're kept, which library a run opens, `Settings`, `FolderLook`, `PageWidth`; below the store, which re-exports them, so the preferences, shortcuts and themes don't reach it), `comments`, `props`, `block_ref`, `app_url`… |
 | Core: the board engine | `board` |
 | Core: formats, bytes ⇄ model | `markdown`, `docxml`, `comment_sidecar`, `whiteboard`, `paste`, `diff`, `merge` (three-way merge of documents)… |
 | Core: engines, side by side | `editor` (with `editor::find`), `table` |
