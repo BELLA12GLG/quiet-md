@@ -12,8 +12,15 @@ use fdl_core::versions::Version;
 use gpui::{prelude::FluentBuilder, *};
 use std::collections::{HashMap, HashSet};
 use crate::history::{BANNER_H, CLOUD, DRAWER_W, HistoryView, Preview, Row, UNDO, VersionRename, cloud_commit, cloud_row, day_key, day_label, delta_text, hhmm, merged, same_save, spaced, writers_named};
+
 #[cfg(not(target_family = "wasm"))]
 use crate::history::here;
+
+/// Whether a top-level folder's menus offer 版本历史 (`history_folder`): the desktop, for a folder that
+/// syncs (its history is the cloud's until the folder keeps its own, history-and-sync.md §5).
+pub(crate) fn folder_history_offered(key: &str, cx: &App) -> bool {
+    UNDO && cx.has_global::<crate::cloud::Cloud>() && crate::cloud::Cloud::folder(key, cx).is_some()
+}
 
 impl Workspace {
     /// A top-level folder's 版本历史 (never offered on the web).

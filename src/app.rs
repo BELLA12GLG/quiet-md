@@ -1888,6 +1888,21 @@ impl Workspace {
 
     /// The windows (but one being updated now) whose page is `id`'s file, with their editors: a note
     /// open in a 数据库's 记录详情 is one document with them, as two windows on one page are (#488).
+    /// What the views ask of the windows they are in (`editor::HOST`, `table::notes::HOST`).
+    pub(crate) fn host_views() {
+        let _ = crate::editor::HOST.set(crate::editor::Host {
+            open_link: |handle, url, cx| {
+                let Some(h) = handle.downcast::<Workspace>() else { return };
+                let _ = h.update(cx, |ws, window, cx| if url.to_ascii_lowercase().starts_with(&format!("{}:", fdl_core::app_url::SCHEME)) { ws.open_link(&url, window, cx) } else { ws.open_relative(&url, crate::shell::OpenIn::Here, window, cx) });
+            },
+            current: |handle, cx| handle.downcast::<Workspace>()?.read(cx).ok()?.current.clone(),
+        });
+        let _ = crate::table::notes::HOST.set(crate::table::notes::Host {
+            showing: |id, cx| Self::showing(id, cx).into_iter().map(|(_, e)| e).collect(),
+            mirror: Self::mirror_note,
+        });
+    }
+
     pub(crate) fn showing(id: &str, cx: &mut App) -> Vec<(Entity<Self>, Entity<Editor>)> {
         cx.windows().into_iter().filter_map(|h| h.downcast::<Workspace>()).filter_map(|h| h.update(cx, |ws, _, cx| {
             let ed = ws.editor.clone().filter(|_| ws.preview.is_none() && ws.current.as_deref().is_some_and(|c| ws.store.same_file(c, id)))?;

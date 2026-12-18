@@ -303,6 +303,8 @@ fn start(existed: bool, scripted: bool, background: bool, opening: impl FnOnce()
     app::set_menus(cx);
     update::init(cx);
     cloud::on_ask(app::cloud::answer);
+    external_link::on_follow(app::external_link::follow);
+    app::Workspace::host_views();
     cloud::init(cx);
     usage::init(cx);
     crash::init(cx);
