@@ -8,7 +8,7 @@ import { CUSTOM_GRID, anyColorYet, applyColor, colorPresets, customColor, lastCo
 import { isMac } from "../keymap";
 import { Button } from "@quiet/ui";
 import { ALIGNS, HUES, mdOk, SLASH_BASIC, SLASH_GROUPS, TURN_INTO, type Action } from "./actions";
-import { kindIcon, markBg, textColor } from "../blocks";
+import { markBg, textColor } from "../blocks";
 import { registry } from "../registry";
 
 const TEXTUAL = new Set(["text", "heading", "bullet", "ordered", "todo"]);
@@ -343,5 +343,3 @@ export function LinkField({ api, anchor, initial, onClose }: { api: EditorApi; a
     </Popover>
   );
 }
-
-export function handleIcon(b: RenderBlock) { return kindIcon(b.kind) }

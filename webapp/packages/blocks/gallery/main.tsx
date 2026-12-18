@@ -9,7 +9,7 @@ import type { BlockHost, BlocksOp, BlocksSession } from "../src/host";
 import { install } from "../src/index";
 import { setHighlighter } from "../src/code/highlight";
 import { mockBackend } from "./backend";
-import { CommentsDemo } from "../src/comments/demo";
+import { CommentsDemo } from "./comments-demo";
 import { withExtras } from "./extras";
 import allBlocks from "../../../../crates/core/tests/fixtures/all-blocks.xml?raw";
 import extra from "./extra.xml?raw";

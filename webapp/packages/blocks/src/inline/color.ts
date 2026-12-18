@@ -81,16 +81,3 @@ function subscribe(l: () => void) {
 /** True in the dark look; redraws when it changes. */
 export const useDark = () => useSyncExternalStore(subscribe, isDark, () => false);
 
-/** A token's light-look value (a probe under `[data-theme=light]`, which the token file defines). */
-const lightCache = new Map<string, RGB | null>();
-export function lightToken(name: string): RGB | null {
-  if (lightCache.has(name)) return lightCache.get(name)!;
-  const probe = document.createElement("span");
-  probe.dataset.theme = "light";
-  probe.style.display = "none";
-  document.body.appendChild(probe);
-  const v = hexRgb(getComputedStyle(probe).getPropertyValue(name));
-  probe.remove();
-  lightCache.set(name, v);
-  return v;
-}

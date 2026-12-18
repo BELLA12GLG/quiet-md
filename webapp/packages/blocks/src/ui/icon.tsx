@@ -12,4 +12,3 @@ export function Icon({ name, size = 16, className }: { name: string; size?: numb
   const html = svg.replace(/view-box=/g, "viewBox=").replace(/<svg\b/, `<svg width="${size}" height="${size}"`).replace(/(stroke|fill)="(#000|#000000|black|#212121|#1f2225)"/gi, '$1="currentColor"');
   return <span className={"qb-icon " + (className ?? "")} style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: html }} />;
 }
-export const iconNames = () => [...svgs.keys()];

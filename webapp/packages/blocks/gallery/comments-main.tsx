@@ -1,11 +1,11 @@
 // 评论's own gallery page (comments.html): all-blocks.xml in the real engine, the page and the pane
-// side by side (src/comments/demo.tsx). ?theme=dark. The main gallery shows it at ?panel=comments.
+// side by side (comments-demo.tsx). ?theme=dark. The main gallery shows it at ?panel=comments.
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { loadEngine } from "@quiet/core/engine";
 import type { BlockId, Change, Op } from "@quiet/core";
 import type { BlockHost, BlocksOp, BlocksSession } from "../src/host";
-import { CommentsDemo } from "../src/comments/demo";
+import { CommentsDemo } from "./comments-demo";
 import { mockBackend } from "./backend";
 import { withExtras } from "./extras";
 import allBlocks from "../../../../crates/core/tests/fixtures/all-blocks.xml?raw";

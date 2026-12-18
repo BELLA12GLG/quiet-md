@@ -3,13 +3,13 @@
 // with each card level with its words, 全文评论 at the page's end. A phone: the sheet at the bottom.
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import type { BlockId, RenderBlock, Selection } from "@quiet/core";
-import type { BlockHost } from "../host";
-import { tr } from "../host";
-import { Button } from "../ui/index";
-import { Icon } from "../ui/icon";
-import { CommentButton } from "./button";
-import { CommentsPanel, PageComments, UnfoldTab, useOpenCount } from "./panel";
-import { blockLabel, commentAt, commentMarkClass, draftRange, readComments, setCommentState, useCommentState } from "./state";
+import type { BlockHost } from "../src/host";
+import { tr } from "../src/host";
+import { Button } from "../src/ui/index";
+import { Icon } from "../src/ui/icon";
+import { CommentButton } from "../src/comments/button";
+import { CommentsPanel, PageComments, UnfoldTab, useOpenCount } from "../src/comments/panel";
+import { blockLabel, commentAt, commentMarkClass, draftRange, readComments, setCommentState, useCommentState } from "../src/comments/state";
 
 export function CommentsDemo({ editor }: { editor: BlockHost }) {
   const st = useCommentState(editor);

@@ -278,12 +278,6 @@ function Diagram({ d, note, below, avail, editor, onClick }: { d: Drawn | null; 
   );
 }
 
-/** 显示行号 is the block menu's (L2) switch on the desktop; this flips it. */
-export const toggleLines = (editor: BlockHost, id: number) => {
-  const k = editor.session.block(id).kind as CodeKind;
-  return editor.exec({ op: "setBlock", block: id, kind: { ...k, lines: !k.lines } });
-};
-
 export function register(r: Registry) {
   r.registerBlock("code", CodeBlock);
   r.registerHighlighter?.(highlight);

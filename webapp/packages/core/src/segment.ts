@@ -32,12 +32,6 @@ export function prevWord(text: string, offset: number, locale?: string): number 
   return at;
 }
 
-/** Where ⌥→ lands: the end of the next word after `offset`. */
-export function nextWord(text: string, offset: number, locale?: string): number {
-  for (const w of words(text, locale)) if (w.end > offset && w.word) return w.end;
-  return text.length;
-}
-
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** The grapheme before `offset` starts here (← and ⌫ take an emoji or a ZWJ sequence whole). */

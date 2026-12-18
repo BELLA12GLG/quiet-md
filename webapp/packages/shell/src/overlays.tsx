@@ -11,7 +11,7 @@ import { useCtx } from "./ctx";
 import { useShell } from "./store";
 import { Glyph } from "./glyph";
 import { move } from "./actions";
-import { counts, diff, lines, textOf, type Op } from "./text";
+import { diff, textOf, type Op } from "./text";
 import { rootOf } from "./routes";
 import { when } from "./search";
 
@@ -144,7 +144,8 @@ export function InfoDialog({ path, close }: { path: Path | null; close(): void }
   const s = useShell(c.store);
   const e = s.entry(path);
   // docinfo.rs open_doc_info: the page saved first (the desktop flushes), then the engine's count (doc_stats, the
-  // title in it) and size (the file with its pictures and attachments); a backend without it, counted here
+  // title in it) and size (the file with its pictures and attachments); a backend without it, the engine's
+  // count all the same (DocSession.stats, doc_stats::word_count) and the file's own size
   const [stat, setStat] = useState<{ words: number; chars: number; size: number; created?: number } | null>(null);
   useEffect(() => {
     if (!path || !c.engine) { setStat(null); return; }
@@ -158,8 +159,9 @@ export function InfoDialog({ path, close }: { path: Path | null; close(): void }
       }
       const d = c.docs.get(path);
       const o = await c.backend.open(path);
-      const text = (d ? lines(d.session) : textOf(c.engine!, o.bytes, o.kind).lines).map((l) => l.text).join("\n");
-      if (live) setStat({ ...counts(text), size: o.bytes.length });
+      const session = d ? d.session : c.engine!.open(o.bytes, o.kind, "");
+      try { const st = session.stats?.(); if (live) setStat(st ? { words: st.words, chars: st.chars, size: o.bytes.length } : null); }
+      finally { if (!d) session.dispose(); }
     })().catch(() => live && setStat(null));
     return () => { live = false; };
   }, [path, c]);

@@ -36,8 +36,6 @@ export function glyphOf(ty: FieldType) {
   }
 }
 
-export const isNumeric = (f: Field) => ["number", "currency", "auto_number", "progress"].includes(f.ty) || (f.ty === "formula" && false);
-
 export function optionOf(f: Field, id: Id) { return f.opts.options?.find(o => o.id === id) }
 
 /** 评分: the field's stars, picked ones lit (click sets, the same star again clears). */
@@ -109,7 +107,3 @@ export function CellContent({ field, cell, wrap, onToggle, onRate, onOpenLink }:
   }
 }
 
-/** Whether the field's cells sit on the right (numbers). */
-export function rightAligned(f: Field, meta: { numeric: boolean } | undefined) {
-  return !!meta?.numeric && f.ty !== "rating" && f.ty !== "progress";
-}

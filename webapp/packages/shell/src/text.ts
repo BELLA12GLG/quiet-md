@@ -28,13 +28,6 @@ export function textOf(engine: Engine, bytes: Uint8Array, kind: "xml" | "md"): {
   finally { s.dispose(); }
 }
 
-/** 总字数 the way the desktop counts: each CJK character a word, other runs of letters and digits one each. */
-export function counts(text: string) {
-  const cjk = text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0;
-  const latin = text.replace(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu, " ").match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)*/gu)?.length ?? 0;
-  return { words: cjk + latin, chars: [...text.replace(/\s/g, "")].length };
-}
-
 export type Op = { t: "same" | "add" | "del"; text: string };
 /** A line diff (LCS), old → new. */
 export function diff(a: string[], b: string[]): Op[] {
