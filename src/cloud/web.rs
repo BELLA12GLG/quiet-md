@@ -185,11 +185,6 @@ const CLOUD_ROOT: &str = "/Cloud";
 /// Folders only in this browser (crates/web-sync `LOCAL`): kept, never synced.
 const LOCAL_ROOT: &str = "/Local";
 
-/// The page is the web client (web/cloud.html sets `QUIET_CLOUD`), not the site's demo.
-pub fn active() -> bool {
-    web_sys::window().and_then(|w| Reflect::get(&w, &"QUIET_CLOUD".into()).ok()).is_some_and(|v| v.is_truthy())
-}
-
 fn get(o: &JsValue, k: &str) -> JsValue { Reflect::get(o, &k.into()).unwrap_or(JsValue::UNDEFINED) }
 fn set(o: &Object, k: &str, v: &JsValue) { let _ = Reflect::set(o, &k.into(), v); }
 fn json<T: serde::de::DeserializeOwned>(v: &JsValue) -> Option<T> { v.as_string().and_then(|s| serde_json::from_str(&s).ok()) }

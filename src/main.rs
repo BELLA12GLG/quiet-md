@@ -121,6 +121,8 @@ mod search;
 mod comments_page;
 mod assets_page;
 mod phone;
+mod platform;
+mod curl;
 mod phone_nav;
 mod siyuan;
 #[cfg(not(target_family = "wasm"))]
@@ -323,7 +325,7 @@ fn start(existed: bool, scripted: bool, background: bool, opening: impl FnOnce()
     app::local_folders::follow_folder_list(cx);
     // In an agent's panel: what the page asks for and what the host is told (agent_panel.rs).
     #[cfg(target_family = "wasm")]
-    if agent_panel::embedded() { agent_panel::start(cx); }
+    if platform::embedded() { agent_panel::start(cx); }
 }
 
 /// Fonts, keys, preferences and theme: the same for the desktop and the web build.
@@ -382,6 +384,8 @@ fn main() {
     // `--self-test`: runs the built-in release checks in launches of its own.
     if let Some(code) = selftest::command() { std::process::exit(code) }
     logging::init();
+    // A structured record of a panic too (and the handlers for crashes that are not panics).
+    crash::install();
     hotpatch::start();
     // the design system's 组件库 panel alone: no library, no main window (src/gallery)
     if gallery::wanted() { return gallery::run(); }

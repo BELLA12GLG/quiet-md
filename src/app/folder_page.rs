@@ -253,7 +253,7 @@ impl Workspace {
         let pick = |id: SharedString, label: SharedString, on: bool, spec: Option<SortSpec>| {
             let f = folder.clone();
             MenuItem::new(id).label(label).checked(on).on_click(cx.listener(move |w, _, _, cx| {
-                crate::phone::haptic(crate::phone::Haptic::Selection);
+                crate::platform::haptic(crate::platform::Haptic::Selection);
                 w.set_folder_sort(&f, spec, cx);
             })).into_any_element()
         };
