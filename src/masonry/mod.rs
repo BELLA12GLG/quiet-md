@@ -23,7 +23,7 @@ pub(crate) mod viewer;
 
 pub(crate) use scan::Pic;
 use crate::design::self;
-use crate::sidebar_drag::Spring;
+use crate::design::motion::Spring;
 use crate::store::Entry;
 use gpui::*;
 use layout::Layout;

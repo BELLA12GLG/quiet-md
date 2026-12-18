@@ -245,9 +245,9 @@ fn menu_bar(markdown: bool) -> Vec<Menu> {
                 match crate::l10n::lang() { L::Zh => "显示", L::ZhTw => "顯示", L::En => "View", L::Ja => "表示", L::Ko => "보기", L::Fr => "Présentation", L::Es => "Visualización", L::Ar => "عرض", L::Tr => "Görüntü", L::Vi => "Xem" }.into()
             },
             items: vec![
-                MenuItem::action(tr("放大", "Zoom In"), crate::zoom::ZoomInText),
-                MenuItem::action(tr("缩小", "Zoom Out"), crate::zoom::ZoomOutText),
-                MenuItem::action(tr("实际大小", "Actual Size"), crate::zoom::ResetTextZoom),
+                MenuItem::action(tr("放大", "Zoom In"), crate::shell::ZoomInText),
+                MenuItem::action(tr("缩小", "Zoom Out"), crate::shell::ZoomOutText),
+                MenuItem::action(tr("实际大小", "Actual Size"), crate::shell::ResetTextZoom),
                 MenuItem::separator(),
                 MenuItem::action(tr("切换深色 / 浅色", "Toggle Dark Mode"), ToggleDarkMode),
                 MenuItem::separator(),
@@ -2996,9 +2996,9 @@ impl Workspace {
             .on_action(cx.listener(|w, _: &OpenSettings, _, cx| w.show_view(View::Settings, cx)))
             .on_action(cx.listener(|w, _: &OpenAbout, _, cx| w.open_settings(crate::settings::Page::About, cx)))
             .on_action(cx.listener(|w, _: &CheckForUpdates, _, cx| { w.open_settings(crate::settings::Page::About, cx); crate::update::check(true, cx); }))
-            .on_action(cx.listener(|w, _: &crate::nav_history::GoBack, window, cx| w.go(crate::nav_history::Dir::Back, window, cx)))
-            .on_action(cx.listener(|w, _: &crate::nav_history::GoForward, window, cx| w.go(crate::nav_history::Dir::Forward, window, cx)))
-            .on_action(cx.listener(|w, _: &crate::nav_history::GoUp, window, cx| w.go_up(window, cx)))
+            .on_action(cx.listener(|w, _: &crate::shell::GoBack, window, cx| w.go(crate::nav_history::Dir::Back, window, cx)))
+            .on_action(cx.listener(|w, _: &crate::shell::GoForward, window, cx| w.go(crate::nav_history::Dir::Forward, window, cx)))
+            .on_action(cx.listener(|w, _: &crate::shell::GoUp, window, cx| w.go_up(window, cx)))
             .on_action(cx.listener(|w, _: &NewDoc, window, cx| w.new_doc(window, cx)))
             .on_action(cx.listener(|w, _: &ImportDoc, window, cx| w.open_import(window, cx)))
             .on_action(cx.listener(|w, _: &OpenFile, window, cx| w.open_file_dialog(window, cx)))
@@ -3022,15 +3022,15 @@ impl Workspace {
                 let replace = !w.reading();
                 w.find_in_doc(replace, window, cx)
             }))
-            .on_action(cx.listener(|w, _: &crate::modes::EditMode, window, cx| w.set_mode(false, window, cx)))
-            .on_action(cx.listener(|w, _: &crate::modes::ReadMode, window, cx| w.set_mode(true, window, cx)))
+            .on_action(cx.listener(|w, _: &crate::shell::EditMode, window, cx| w.set_mode(false, window, cx)))
+            .on_action(cx.listener(|w, _: &crate::shell::ReadMode, window, cx| w.set_mode(true, window, cx)))
             .on_action(cx.listener(|w, _: &crate::typewriter::ToggleTypewriter, _, cx| w.set_typewriter(!crate::prefs::typewriter(), true, cx)))
             .on_action(cx.listener(|w, _: &crate::editor::vim::ToggleVim, _, cx| w.toggle_vim(cx)))
-            .on_action(cx.listener(|w, _: &crate::zoom::ZoomInText, _, cx| w.zoom_text(Some(true), cx)))
-            .on_action(cx.listener(|w, _: &crate::zoom::ZoomOutText, _, cx| w.zoom_text(Some(false), cx)))
-            .on_action(cx.listener(|w, _: &crate::zoom::ResetTextZoom, _, cx| w.zoom_text(None, cx)))
+            .on_action(cx.listener(|w, _: &crate::shell::ZoomInText, _, cx| w.zoom_text(Some(true), cx)))
+            .on_action(cx.listener(|w, _: &crate::shell::ZoomOutText, _, cx| w.zoom_text(Some(false), cx)))
+            .on_action(cx.listener(|w, _: &crate::shell::ResetTextZoom, _, cx| w.zoom_text(None, cx)))
             .on_action(cx.listener(|w, _: &crate::typewriter::ToggleParagraphFocus, _, cx| w.set_paragraph_focus(!crate::prefs::paragraph_focus(), true, cx)))
-            .on_action(cx.listener(|w, _: &crate::modes::ToggleShortcuts, _, cx| {
+            .on_action(cx.listener(|w, _: &crate::shell::ToggleShortcuts, _, cx| {
                 w.shortcuts = !w.shortcuts;
                 cx.notify();
             }))

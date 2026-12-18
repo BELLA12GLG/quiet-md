@@ -4,7 +4,7 @@ use fdl_core::vfs::PathExt as _;
 use crate::app::Workspace; use crate::shell::RowMenu;
 use crate::design::Pointer;
 use crate::l10n::display_title;
-use crate::sidebar_drag::Spring;
+use crate::design::motion::Spring;
 use crate::store::Entry;
 use crate::theme::{self, Theme, craft, ca};
 use crate::ui::{TipExt, icon, ui_text};

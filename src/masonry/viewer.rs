@@ -5,7 +5,7 @@
 //! (`editor::image`, its actions and their bindings), and so is the dark glass of its controls.
 
 use super::Pic;
-use crate::sidebar_drag::Fade;
+use crate::design::motion::Fade;
 use gpui::*;
 use std::rc::Rc;
 use web_time::Instant;

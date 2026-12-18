@@ -5,13 +5,13 @@
 //! elements cannot, so back plate, papers and the frosted front are paths in
 //! two canvases (papers below, glass above), with the labels as ordinary
 //! elements between and over them. Every motion is a spring
-//! (`sidebar_drag::{Fade, Spring}`): hover lifts the papers out one after
+//! (`design::motion::{Fade, Spring}`): hover lifts the papers out one after
 //! another while the front leans back; a dragged card turns into a paper,
 //! the folder opens its mouth under it, and a drop slides it in behind the
 //! glass while the folder dips.
 use fdl_core::vfs::PathExt as _;
  
-use crate::sidebar_drag::{Fade, Spring};
+use crate::design::motion::{Fade, Spring};
 use crate::store::Entry;
 use crate::theme::{self, Theme, craft, ca};
 use gpui::*;

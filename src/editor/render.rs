@@ -1620,7 +1620,7 @@ impl Editor {
         while self.zoom_acc.abs() >= 1. {
             let up = self.zoom_acc > 0.;
             self.zoom_acc -= self.zoom_acc.signum();
-            if up { window.dispatch_action(Box::new(crate::zoom::ZoomInText), cx) } else { window.dispatch_action(Box::new(crate::zoom::ZoomOutText), cx) }
+            if up { window.dispatch_action(Box::new(crate::shell::ZoomInText), cx) } else { window.dispatch_action(Box::new(crate::shell::ZoomOutText), cx) }
         }
     }
 

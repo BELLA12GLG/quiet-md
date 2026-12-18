@@ -352,7 +352,7 @@ pub(crate) fn import_csv(store: &mut crate::store::Store, path: &Path, parent: O
     let text = String::from_utf8_lossy(&bytes);
     let text = text.trim_start_matches('\u{feff}');
     let name = path.file_stem().and_then(|s| s.to_str()).filter(|s| !s.trim().is_empty()).unwrap_or(crate::l10n::text("未命名数据库"));
-    let mut base = crate::table::Base::default();
+    let mut base = fdl_core::table::Base::default();
     let t = crate::table::csv::import(&mut base, name, text);
     base.tables.push(t);
     // The web build has no 数据表 (no SQLite) but in an agent's panel, whose server has.

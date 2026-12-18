@@ -5,7 +5,7 @@ use crate::app::Workspace;
 use crate::design::{self, color, shadow};
 use crate::folder_page::{PageSort, SortDir};
 use crate::l10n::tr;
-use crate::sidebar_drag::Spring;
+use crate::design::motion::Spring;
 use crate::store::Entry;
 use gpui::{prelude::FluentBuilder, *};
 use std::cell::Cell;
