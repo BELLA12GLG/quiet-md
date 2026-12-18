@@ -1,10 +1,11 @@
 {
- "violations": 2,
- "largest_cycle_app": 11,
+ "violations": 0,
+ "largest_cycle_app": 1,
  "largest_cycle_core": 1,
  "shell_used_by": 0,
- "uses_up": [
-  "app/editor → app/board",
-  "app/editor → app/table"
- ]
+ "workspace_outside_shell": 0,
+ "workspace_impls": 54,
+ "workspace_impl_files": 40,
+ "workspace_impls_in_features": 15,
+ "uses_up": []
 }

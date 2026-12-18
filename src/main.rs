@@ -36,6 +36,7 @@ mod big_alloc;
 mod render;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod window_control;
+mod bidi;
 mod board;
 #[cfg(unix)]
 #[global_allocator]
@@ -135,12 +136,13 @@ mod siyuan;
 mod selftest;
 #[cfg(target_family = "wasm")]
 mod selftest {
-    pub fn active() -> bool { false }
     pub fn start(_: &mut gpui::Window, _: &mut gpui::App) {}
 }
 mod sidebar;
+mod sidebar_batch;
 mod sidebar_slide;
 mod local_files;
+mod show_aside;
 mod loading;
 mod local_folders;
 mod folder_zip;
@@ -180,6 +182,7 @@ mod ios_auth;
 mod ios_apple;
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(not(target_family = "wasm"))]
 mod gallery;
 mod home_shortcuts;
 mod shortcuts;
@@ -191,15 +194,23 @@ mod editor_theme;
 mod editor_ui;
 mod theme;
 mod transfer;
+mod export;
+mod import_apps;
+mod move_dialog;
 mod trash;
 mod tree;
 mod entries;
 mod tree_writes;
 mod ui;
 mod update;
+mod page_order;
+mod pictures;
+mod urls;
 mod usage;
 #[cfg(target_family = "wasm")]
 mod web;
+#[cfg(target_family = "wasm")]
+mod web_boot;
 #[cfg(target_family = "wasm")]
 mod web_parts;
 #[cfg(target_family = "wasm")]
@@ -305,9 +316,12 @@ fn start(existed: bool, scripted: bool, background: bool, opening: impl FnOnce()
     // The web build has no global shortcut to register; a scripted run takes ⌘⇧N but registers none.
     if !cfg!(target_family = "wasm") { app::quick_note::install(cx, !scripted); }
     app::set_menus(cx);
+    app::update::host();
     update::init(cx);
     cloud::on_ask(app::cloud::answer);
-    external_link::on_follow(app::external_link::follow);
+    #[cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))]
+    let _ = cloud::SYNCED.set(mirror_settings::synced);
+    external_link::on_follow(app::local_files::follow);
     app::Workspace::host_views();
     cloud::init(cx);
     usage::init(cx);
@@ -365,6 +379,8 @@ pub(crate) fn init_app(cx: &mut App) {
     emoji_style::init(cx);
     settings::check_fonts(cx);
     cx.observe_global::<font_downloads::Changed>(app::settings::font_changed).detach();
+    cx.observe_global::<crate::prefs::Changed>(app::settings::prefs_changed).detach();
+    shell::set_asker(|h, ask, cx| if let Some(h) = h.downcast::<app::Workspace>() { let _ = h.update(cx, |w, window, cx| w.ask(&ask, window, cx)); });
 }
 
 #[cfg(target_family = "wasm")]
@@ -489,6 +505,7 @@ fn main() {
         // Windows and Linux): the window opens without the keyboard and the app is not activated.
         if local_files::came_behind() { local_files::open_behind() }
         // Before `start`: whether there is a tray decides whether a login start opens a window.
+        let _ = tray::HANDLE.set(app::tray::handle);
         tray::init(cx);
         start(existed, scripted, background, move || opening.join().unwrap_or_else(|e| std::panic::resume_unwind(e)), incoming, cx);
         cx.on_window_closed(move |cx, _| {
@@ -514,6 +531,7 @@ fn main() {
 }
 
 /// This system's GPUI application.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn platform_application() -> Application {
     #[cfg(target_os = "android")]
     return gpui_android::application();

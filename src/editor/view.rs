@@ -1845,7 +1845,7 @@ impl Editor {
         let rtl = self.core.text_of(s.head.block).is_some_and(|t| {
             let o = s.head.offset.min(t.text.len());
             let start = t.text[..o].rfind('\n').map_or(0, |i| i + 1);
-            crate::rich_text::bidi::rtl_line(t.text[start..].split('\n').next().unwrap_or(""))
+            crate::bidi::rtl_line(t.text[start..].split('\n').next().unwrap_or(""))
         });
         let right = right != rtl;
         if !extend && !s.is_collapsed() {

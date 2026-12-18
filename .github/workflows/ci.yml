@@ -5,7 +5,8 @@ name: CI
 # run on pull requests, every night and on workflow_dispatch (run it before a release).
 on:
   push:
-    branches: [main]
+    # check/*: a branch pushed there gets the quick job alone, to lint the other systems before it goes to main.
+    branches: [main, 'check/**']
     # Docs-only pushes skip CI. Pull requests run all required check jobs,
     # but skip expensive compilation and packaging if only docs/site files changed.
     paths-ignore:
@@ -52,8 +53,8 @@ jobs:
           # Type-checks the cfg(windows) code without a Windows runner; it never links.
           - name: Windows cfg clippy
             target: x86_64-pc-windows-gnu
-          # The website's demo builds the app for wasm32 (web/README.md). No -D warnings: code the web build
-          # leaves unused would warn; clippy.toml's panicking std calls are denied in source for wasm32.
+          # The website's demo builds the app for wasm32 (web/README.md); what only the desktop uses is cfg'd
+          # out of it, and clippy.toml's panicking std calls are denied in source for wasm32.
           # Then the web app's engine (crates/web-core), the page's build and the library Worker's (with
           # SQLite, whose C needs the toolchain's llvm-ar), both with -D warnings.
           - name: Web wasm32 clippy
@@ -97,7 +98,7 @@ jobs:
           CFLAGS_x86_64_pc_windows_gnu: -D_WIN32_WINNT=0x0A00
         run: |
           if [ "${{ matrix.target }}" = wasm32-unknown-unknown ]; then
-            cargo clippy --locked --target wasm32-unknown-unknown --bin quiet_md
+            cargo clippy --locked --target wasm32-unknown-unknown --bin quiet_md -- -D warnings
             export AR_wasm32_unknown_unknown="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/llvm-ar"
             cargo clippy --locked --target wasm32-unknown-unknown -p quiet_web_core -- -D warnings
             cargo clippy --locked --target wasm32-unknown-unknown -p quiet_web_core --features library -- -D warnings

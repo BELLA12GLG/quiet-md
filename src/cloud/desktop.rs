@@ -77,7 +77,7 @@ fn apply(e: Event, cx: &mut App) {
             let synced = matches!(rt.states.get(&key), Some(SyncState::Synced { .. }));
             if settled { recount(&key, cx) }
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
-            if synced { crate::mirror_settings::synced(&key, cx) }
+            if synced && let Some(f) = super::SYNCED.get() { f(&key, cx) }
             #[cfg(any(target_os = "ios", target_os = "android"))]
             let _ = synced;
         }
