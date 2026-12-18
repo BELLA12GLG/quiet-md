@@ -69,6 +69,12 @@ pub struct Tooltip {
     side: TipSide,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// A bubble was drawn (the behaviour contracts' tooltip driver, `design::contract`).
+    pub(crate) static TIP_DRAWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 thread_local! {
     /// The trigger last pressed (its bounds), whose tooltip stays hidden until the pointer leaves it.
     static TIP_PRESSED: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
@@ -122,6 +128,8 @@ impl Render for Tooltip {
             if keys.is_empty() { return div().child(ui_text(t)) }
             div().flex().items_center().gap(px(TIP_KBD_GAP)).child(ui_text(t)).child(div().flex().gap(px(4.)).children(keys.into_iter().map(cap)))
         };
+        #[cfg(test)]
+        TIP_DRAWN.set(true);
         let bubble = div()
             .pl(px(g.tip_px))
             // `has-data-[slot=kbd]:pr-1.5`

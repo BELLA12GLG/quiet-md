@@ -19,6 +19,8 @@ pub mod button;
 pub mod calendar;
 pub mod card;
 pub mod control;
+#[cfg(test)]
+mod contract;
 pub mod dialog;
 pub mod field;
 pub mod focus;
