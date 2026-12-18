@@ -3285,7 +3285,7 @@ pub(crate) fn local_image_path(line: &str) -> Option<PathBuf> {
 /// (`file:///C:/…` on Windows). None for a URL, `data:` or a relative path.
 pub(crate) fn local_file(src: &str) -> Option<PathBuf> {
     // `file://…?lastModify=…` (Obsidian, Typora): the file without the query.
-    if let Some(p) = crate::markdown::file_url(src) { return p.fs_is_absolute().then_some(p) }
+    if let Some(p) = fdl_core::paths::file_url(src) { return p.fs_is_absolute().then_some(p) }
     let p = Path::new(src);
     (p.fs_is_absolute() && !src.contains("://")).then(|| p.to_path_buf())
 }

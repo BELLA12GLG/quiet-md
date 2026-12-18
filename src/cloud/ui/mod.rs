@@ -492,7 +492,7 @@ impl Workspace {
                 // A connection link copied before choosing this is offered straight away (not on a phone: iOS asks
                 // 允许粘贴 for any read the person didn't start with 粘贴; the link goes in the field there).
                 if !cfg!(mobile) && crate::cloud::selfhost_entries() && Cloud::status(cx).server.is_none() && let Some(t) = cx.read_from_clipboard().and_then(|c| c.text())
-                    && fdl_core::remote::cloud::local::Connection::parse(t.trim()).is_some() { Cloud::offer(t.trim(), cx) }
+                    && fdl_core::app_url::Connection::parse(t.trim()).is_some() { Cloud::offer(t.trim(), cx) }
             }
             Act::ShowConnect => { own::open(own::Input::Connect, cx); cx.notify() }
             Act::ShowDomain => { own::open(own::Input::Domain, cx); cx.notify() }
@@ -522,7 +522,7 @@ impl Workspace {
             Act::Reconnect(base) => Cloud::reconnect(&base, cx),
             #[cfg(not(target_family = "wasm"))]
             Act::SaveLink(link) => {
-                let base = fdl_core::remote::cloud::local::Connection::parse(&link).map(|c| c.base).unwrap_or_default();
+                let base = fdl_core::app_url::Connection::parse(&link).map(|c| c.base).unwrap_or_default();
                 let text = own::link_file(&link, &base);
                 let name = crate::localized_format!("Quiet 服务器连接链接（{}）.txt", "Quiet server link ({}).txt", own::host(&base));
                 let picked = crate::devtools::take_pick().and_then(|p| p.into_iter().next());

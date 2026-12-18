@@ -253,7 +253,7 @@ fn own_server(col: f32, cx: &mut Context<Workspace>) -> Div {
     let d = div().pt(px(12.)).flex().flex_col().items_center().gap(px(4.));
     match s {
         Some(Setup::Offer { link }) => {
-            let host = fdl_core::remote::cloud::local::Connection::parse(&link).map(|c| super::own::host(&c.base)).unwrap_or_default();
+            let host = fdl_core::app_url::Connection::parse(&link).map(|c| super::own::host(&c.base)).unwrap_or_default();
             d.child(note(crate::localized_format!("连接到你的服务器 {}？", "Connect to your server {}?", host), color::foreground()))
                 .child(div().flex().gap(px(8.))
                     .child(small("sign-in-own-connect", tr("连接", "Connect")).font_weight(FontWeight::SEMIBOLD).on_click(cx.listener(move |_, _, _, cx| { haptic(Haptic::Light); Cloud::connect(&link, cx); cx.notify(); })))

@@ -108,7 +108,7 @@ impl Store {
         // A picture the web client hasn't read yet (`vfs::lazy`): copied without reading it, under
         // a name of its own unless that one is free (its bytes can't be compared).
         if crate::vfs::lazy(from) {
-            let dir = Self::assets_in(&self.top_dir);
+            let dir = crate::library_paths::assets_in(&self.top_dir);
             crate::vfs::create_dir_all(&dir).ok()?;
             let name = from.file_name()?.to_string_lossy().into_owned();
             let mut to = dir.join(&name);
@@ -121,7 +121,7 @@ impl Store {
             return Some(to);
         }
         let bytes = crate::vfs::read(from).ok()?;
-        let dir = Self::assets_in(&self.top_dir);
+        let dir = crate::library_paths::assets_in(&self.top_dir);
         crate::vfs::create_dir_all(&dir).ok()?;
         let name = from.file_name()?.to_string_lossy().into_owned();
         let mut to = dir.join(&name);
@@ -152,7 +152,7 @@ impl Store {
         }
         // Nested top-level folders (one inside the other) share their files: where it would go
         // can be where it already is (the outer one's view of the inner one), or inside itself.
-        let (here, there) = (crate::top_folders::plain(self.abs(parent_rel(&m.rel)).fs_canonicalize().unwrap_or_default()), crate::top_folders::plain(to.abs(&parent.and_then(|p| to.index.get(p)).map(|p| p.rel.clone()).unwrap_or_default()).fs_canonicalize().unwrap_or_default()));
+        let (here, there) = (crate::paths::plain(self.abs(parent_rel(&m.rel)).fs_canonicalize().unwrap_or_default()), crate::paths::plain(to.abs(&parent.and_then(|p| to.index.get(p)).map(|p| p.rel.clone()).unwrap_or_default()).fs_canonicalize().unwrap_or_default()));
         anyhow::ensure!(here != there || here.as_os_str().is_empty(), "已在这个文件夹里");
         anyhow::ensure!(m.folder.is_none() || !there.starts_with(here.join(base_name(&m.rel))), "不能移动到自身或后代文件夹中");
         self.clear_moving();
@@ -462,7 +462,7 @@ mod tests {
         let stay = a.create_from(&doc("留下")).unwrap();
         let f = a.create_folder("项目", None).unwrap();
         let g = a.create_folder("子", Some(&f)).unwrap();
-        let pic = Store::assets_in(a.top_dir()).join("pic.png");
+        let pic = crate::library_paths::assets_in(a.top_dir()).join("pic.png");
         crate::vfs::create_dir_all(pic.parent().unwrap()).unwrap();
         crate::vfs::write(&pic, b"png").unwrap();
         let mut d1 = doc("甲");

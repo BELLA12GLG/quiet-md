@@ -176,7 +176,7 @@ pub(crate) fn thumb_blocks(blocks: &[crate::model::Block], budget: &mut usize, d
                 let mut kind = b.kind.clone();
                 // The file and missing dimensions found once per cached thumbnail, not each frame:
                 // finding the file asks the disk (`moved_asset`), which a frame must not wait on.
-                let path = crate::store::image_path_in(&card_root(), src);
+                let path = fdl_core::library_paths::image_path_in(&card_root(), src);
                 let dimensions = path.as_deref().and_then(crate::editor::image::shown_dims);
                 let (iw, ih) = dimensions.map(|(w, h)| (w.max(1) as f32, h.max(1) as f32)).unwrap_or((690., 460.));
                 let w = width.unwrap_or_else(|| height.map(|h| h * iw / ih).unwrap_or(iw)).max(1.);
@@ -195,7 +195,7 @@ pub(crate) fn thumb_blocks(blocks: &[crate::model::Block], budget: &mut usize, d
                 let root = card_root();
                 let mut board = (**bd).clone();
                 for f in board.files.values_mut() {
-                    if let Some(p) = f.path.as_deref().and_then(|s| crate::store::image_path_in(&root, s)) { f.path = Some(p.to_string_lossy().into_owned()); }
+                    if let Some(p) = f.path.as_deref().and_then(|s| fdl_core::library_paths::image_path_in(&root, s)) { f.path = Some(p.to_string_lossy().into_owned()); }
                 }
                 BlockKind::Board(std::sync::Arc::new(board))
             }

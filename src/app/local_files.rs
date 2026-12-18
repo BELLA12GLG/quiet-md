@@ -161,9 +161,9 @@ impl Workspace {
             }
             None => {
                 let (name, anchor) = url.split_once('#').unwrap_or((url, ""));
-                let name = crate::markdown::percent_decode(name);
+                let name = fdl_core::paths::percent_decode(name);
                 let Some(dir) = source.parent() else { return };
-                (if name.is_empty() { source.clone() } else { dir.join(&name) }, crate::markdown::percent_decode(anchor))
+                (if name.is_empty() { source.clone() } else { dir.join(&name) }, fdl_core::paths::percent_decode(anchor))
             }
         };
         self.open_local_path(&path, &anchor, how, window, cx);
@@ -202,7 +202,7 @@ impl Incoming {
         // `deliver` hands over what a copy sent (often nothing) on each pass: only news wakes it.
         if urls.is_empty() { return }
         let (links, files): (Vec<String>, Vec<String>) = urls.into_iter().partition(|u| is_link(u) || crate::home_shortcuts::is_shortcut(u));
-        let paths = files.iter().filter_map(|u| u.strip_prefix("file://")).map(|p| PathBuf::from(crate::markdown::percent_decode(p.trim_end_matches('/'))));
+        let paths = files.iter().filter_map(|u| u.strip_prefix("file://")).map(|p| PathBuf::from(fdl_core::paths::percent_decode(p.trim_end_matches('/'))));
         let mut q = self.0.borrow_mut();
         let paths: Vec<PathBuf> = paths.filter(|p| is_markdown_path(p) || p.fs_is_dir()).collect();
         if !paths.is_empty() || !links.is_empty() { BEHIND.set(paths.is_empty() && links.iter().all(|l| fdl_core::app_url::background(l))); }

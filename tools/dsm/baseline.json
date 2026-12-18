@@ -1,7 +1,7 @@
 {
- "violations": 152,
+ "violations": 129,
  "largest_cycle_app": 89,
- "largest_cycle_core": 34,
+ "largest_cycle_core": 9,
  "shell_used_by": 61,
  "uses_up": [
   "app/agent_connect → app/app",
@@ -132,29 +132,6 @@
   "app/ui → app/editor",
   "app/web → app/assets",
   "app/web_state → app/app",
-  "app/web_state → app/settings",
-  "core/app_url → core/remote",
-  "core/clip_html → core/data_images",
-  "core/clip_html → core/store",
-  "core/clip_html → core/table",
-  "core/markdown → core/store",
-  "core/markdown → core/table",
-  "core/objects → core/git_export",
-  "core/objects → core/history_ops",
-  "core/objects → core/remote",
-  "core/objects → core/sync_base",
-  "core/siyuan → core/store",
-  "core/siyuan → core/table",
-  "core/store → core/merge",
-  "core/store → core/remote",
-  "core/store → core/sync_base",
-  "core/table → core/writers",
-  "core/vfs → core/objects",
-  "core/vfs → core/top_folders",
-  "core/vfs → core/writers",
-  "core/whiteboard → core/store",
-  "core/zip_export → core/shown",
-  "core/zip_export → core/store",
-  "core/zip_export → core/table"
+  "app/web_state → app/settings"
  ]
 }

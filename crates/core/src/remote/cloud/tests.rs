@@ -119,7 +119,7 @@ fn big_files_are_chunked() {
 #[derive(Default)]
 struct Trees(std::cell::RefCell<BTreeMap<String, Vec<u8>>>);
 impl Trees {
-    fn fetch(&self, s: &str) -> crate::remote::Result<Vec<Item>> { object::decode_tree(self.0.borrow().get(s).ok_or(Error::NotFound(s.into()))?) }
+    fn fetch(&self, s: &str) -> crate::remote::Result<Vec<Item>> { Ok(object::decode_tree(self.0.borrow().get(s).ok_or(Error::NotFound(s.into()))?)?) }
     fn build(&self, base: Option<&str>, edits: &[(&str, Option<&str>)]) -> String {
         let f = |s: &str| self.fetch(s);
         let mut n = Node::open(base, &f).unwrap();

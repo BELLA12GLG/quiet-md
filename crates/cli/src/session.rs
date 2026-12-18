@@ -151,7 +151,7 @@ fn folders_named<'a>(list: &'a [Entry], s: &str) -> Vec<&'a Entry> {
 /// made anew, and copies a crash left stay for the app to restore and report.
 pub(crate) fn open_top(e: &TopFolderEntry) -> anyhow::Result<Store> {
     anyhow::ensure!(e.path.is_dir(), "the folder is not there");
-    anyhow::ensure!(!Store::flat_at(&e.path), "it still has the old layout: open it in Quiet once");
+    anyhow::ensure!(!fdl_core::library_paths::flat_at(&e.path), "it still has the old layout: open it in Quiet once");
     Store::open_for_tools_as(e.path.clone(), &e.key)
 }
 
@@ -177,10 +177,10 @@ impl Session {
                 // began and never wrote into (an earlier version stopped at its
                 // first-launch pages): the app opens it, so does the CLI. A plain
                 // folder is no library, and the CLI never makes one of it.
-                if !Store::is_library(&dir) && !dir.join(fdl_core::store::INTERNAL).is_dir() {
+                if !Store::is_library(&dir) && !dir.join(fdl_core::library_paths::INTERNAL).is_dir() {
                     return Err(fail("no_library", format!("{} is not a Quiet library", dir.display())).hint("pass a folder Quiet has open, or leave out --library to use every folder it has open"));
                 }
-                if Store::flat_at(&dir) {
+                if fdl_core::library_paths::flat_at(&dir) {
                     return Err(fail("old_library", "this library still has the old layout").hint("open it in Quiet once to move it to real folders"));
                 }
                 TopFolders::open_with(vec![TopFolderEntry { key: "library".into(), path: dir, bookmark: None, added: 0 }], true, open_top)
@@ -576,7 +576,7 @@ impl Session {
             "trash_purge" => self.trash_purge(a),
             "settings" => self.settings(a),
             "version_save" | "version_label" | "version_delete" | "version_copy" => self.version_op(op, a),
-            "assets" => { let l = self.unused_assets()?; Ok(json!({ "unused": l.iter().map(|(k, n, size)| json!({ "path": self.full_path(k, &format!("{}/{n}", fdl_core::store::ASSETS)), "name": n, "size": size })).collect::<Vec<_>>() })) }
+            "assets" => { let l = self.unused_assets()?; Ok(json!({ "unused": l.iter().map(|(k, n, size)| json!({ "path": self.full_path(k, &format!("{}/{n}", fdl_core::library_paths::ASSETS)), "name": n, "size": size })).collect::<Vec<_>>() })) }
             "assets_clean" => self.assets_clean(a),
             "info" => self.doc_info(a),
             "props" => self.props(a),
@@ -807,7 +807,7 @@ impl Session {
         }
         let text = match as_ {
             // The body only: the title is the document's name, not a line of it.
-            "md" | "markdown" => blocks::wiki_back(&fdl_core::markdown::clipboard(None, &chosen, &self.top_dir(&d.top)), &names),
+            "md" | "markdown" => blocks::wiki_back(&fdl_core::markdown::clipboard(None, &chosen, &self.top_dir(&d.top), Some(fdl_core::table::block_markdown)), &names),
             "text" => chosen.iter().map(sub_text).collect::<Vec<_>>().join("\n"),
             "xml" => {
                 if picked.is_some() { return Err(fail("bad_args", "--as xml reads whole documents only")); }
@@ -860,7 +860,7 @@ impl Session {
     /// `top`: the top-level folder the document is in, whose assets take the pictures.
     fn link(&mut self, list: &mut [Block], markdown: bool, top: &str) -> R<()> {
         let dir = self.top_dir(top);
-        let assets = Store::assets_in(&dir);
+        let assets = fdl_core::library_paths::assets_in(&dir);
         let mut err = None;
         blocks::each_block(list, &mut |b| {
             let BlockKind::Image { src, .. } = &mut b.kind else { return };
@@ -1067,7 +1067,7 @@ impl Session {
             (None, None) => { let (top, f) = self.landing(folder.as_deref())?; let base = self.folder_rel(f.as_deref()); (top, base) }
         };
         let ext = match kind { "md" => "md", "board" => "excalidraw", "table" => "sqlite", _ => "xml" };
-        let path = self.full_path(&top, &join(&base, &format!("{}.{ext}", fdl_core::store::file_name_for(&title))));
+        let path = self.full_path(&top, &join(&base, &format!("{}.{ext}", fdl_core::library_paths::file_name_for(&title))));
         let folder = Some(base).filter(|b| !b.is_empty());
         if kind == "table" {
             // Columns from a CSV (its first row names them), or just their names.
@@ -1094,7 +1094,7 @@ impl Session {
     fn mkdir(&mut self, a: &Value) -> R<Value> {
         let name = need(a, "name")?.trim().to_string();
         let (top, f) = self.landing(arg(a, "folder"))?;
-        let path = self.full_path(&top, &join(&self.folder_rel(f.as_deref()), &fdl_core::store::file_name_for(&name)));
+        let path = self.full_path(&top, &join(&self.folder_rel(f.as_deref()), &fdl_core::library_paths::file_name_for(&name)));
         self.pending.push(Pending::Mkdir { top, name, folder: f });
         Ok(json!({ "path": path, "mkdir": true }))
     }
@@ -1164,7 +1164,7 @@ impl Session {
         // Each top-level folder's assets against its own documents.
         let tops: Vec<String> = self.tops.folders.iter().filter(|r| r.store.is_some()).map(|r| r.key.clone()).collect();
         for top in tops {
-            let assets = self.full_path(&top, fdl_core::store::ASSETS);
+            let assets = self.full_path(&top, fdl_core::library_paths::ASSETS);
             match Store::unused_assets_at(self.top_dir(&top), live.remove(&top).unwrap_or_default(), vec![]) {
                 Ok(list) => for (name, size) in list { issues.push(json!({ "path": format!("{assets}/{name}"), "code": "unused_asset", "message": format!("not used by any document ({size} bytes)") })); },
                 Err(e) => issues.push(json!({ "path": assets, "code": "assets_unchecked", "message": format!("{e:#}") })),
@@ -1386,7 +1386,7 @@ impl Session {
                     let still = Store::unused_assets_at(self.top_dir(&top), live, vec![]).map_err(crate::fail::Fail::from)?;
                     let names: Vec<String> = names.into_iter().filter(|n| still.iter().any(|(s, _)| s == n)).collect();
                     let moved = Store::remove_unused_assets(&self.top_dir(&top), &names);
-                    report.push(json!({ "path": self.full_path(&top, fdl_core::store::ASSETS), "action": format!("moved {moved} unused file(s) out") }));
+                    report.push(json!({ "path": self.full_path(&top, fdl_core::library_paths::ASSETS), "action": format!("moved {moved} unused file(s) out") }));
                 }
                 Pending::Props { id, width, reading, refs, outline, info } => {
                     let path = self.entry_by_id(&id).map(|e| self.label(e)).unwrap_or_default();
@@ -1459,7 +1459,7 @@ impl Session {
             },
             Pending::Props { id, .. } => json!({ "path": rel(id), "action": "would save settings" }),
             Pending::Convert { id, markdown } => json!({ "path": rel(id), "action": if *markdown { "would convert to Markdown" } else { "would convert to a Quiet document" } }),
-            Pending::CleanAssets { top, names } => json!({ "path": self.full_path(top, fdl_core::store::ASSETS), "action": format!("would move {} unused file(s) out", names.len()), "changes": names }),
+            Pending::CleanAssets { top, names } => json!({ "path": self.full_path(top, fdl_core::library_paths::ASSETS), "action": format!("would move {} unused file(s) out", names.len()), "changes": names }),
         })
     }
 }
@@ -1500,7 +1500,7 @@ fn sub_chars(b: &Block) -> usize { sub_text(b).chars().count() }
 
 /// What a save would change, as Markdown lines added and removed.
 pub(crate) fn diff(old: &Document, new: &Document, top: &Path) -> Vec<String> {
-    let md = |d: &Document| fdl_core::markdown::clipboard(Some(&d.title.text), &d.blocks, top);
+    let md = |d: &Document| fdl_core::markdown::clipboard(Some(&d.title.text), &d.blocks, top, Some(fdl_core::table::block_markdown));
     diff_lines(&fdl_core::diff::diff(&md(old), &md(new), true))
 }
 

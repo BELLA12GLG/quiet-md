@@ -394,7 +394,7 @@ fn a_server_of_ones_own_pairs_and_syncs_with_a_token() {
     // A computer connected with the same key sees it.
     let desk_dir = temp("own-desk");
     let desk = Home::at(&desk_dir, OWN);
-    local::connect_in(&desk, cloud.clone(), &local::Connection::parse(&format!("{OWN}/pair#{KEY}")).unwrap(), "macos").unwrap();
+    local::connect_in(&desk, cloud.clone(), &fdl_core::app_url::Connection::parse(&format!("{OWN}/pair#{KEY}")).unwrap(), "macos").unwrap();
     let run = Run { home: &desk, http: cloud.clone(), token: desk.token().unwrap(), user: desk.load().user.unwrap().id, device: Device { id: "mac".into(), name: "Mac".into() }, stop: None, app: local::app_header("test") };
     let dest = temp("own-desk-files");
     local::download_to(&run, &lib.id, None, &dest).unwrap();

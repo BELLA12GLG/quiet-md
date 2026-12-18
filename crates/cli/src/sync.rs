@@ -8,7 +8,8 @@ use std::path::Path;
 use fdl_core::remote::Error;
 use fdl_core::remote::cloud::api::{FileVersion, Library};
 use fdl_core::remote::cloud::deploy::{self, Options, Step, Storage};
-use fdl_core::remote::cloud::local::{self, Api, Connection, Home, Link, Run};
+use fdl_core::app_url::Connection;
+use fdl_core::remote::cloud::local::{self, Api, Home, Link, Run};
 use fdl_core::remote::cloud::{api, signin};
 use fdl_core::remote::cloud::status::{AccountState, CloudStatus, FolderSync, OwnServer, Phase, Reason, SyncState};
 use fdl_core::top_folders::{TopFolderEntry, TopFolders};
@@ -253,7 +254,7 @@ pub fn sync(a: &Args, out: &mut String) -> R<()> {
     let sub = a.pos.first().map(String::as_str).unwrap_or("status");
     let arg = |i: usize, what: &str| a.pos.get(i).map(String::as_str).ok_or_else(|| fail("usage", format!("missing {what}")).hint("`quiet help sync` shows how to call it"));
     match sub {
-        "login" if home.self_hosted() => Err(fail("own_server", format!("this computer syncs with your own server, {}", local::host(&home.base)))
+        "login" if home.self_hosted() => Err(fail("own_server", format!("this computer syncs with your own server, {}", fdl_core::app_url::host(&home.base)))
             .hint("`quiet sync server official` goes back to Quiet's service")),
         "deploy" => {
             let token = cf_token(a)?;
@@ -281,7 +282,7 @@ pub fn sync(a: &Args, out: &mut String) -> R<()> {
                 (Some(addr), Some(k)) => format!("{addr} {k}"),
                 (Some(l), None) => l.to_string(),
             };
-            let c = Connection::parse(&text).ok_or_else(|| match Connection::address_only(&text) {
+            let c = Connection::parse(&text).ok_or_else(|| match local::address_only(&text) {
                 Some(b) => fail("key_missing", format!("{b} is the server's address; connecting also takes its key")).hint(format!("`quiet sync pair` on a connected device gives a link with one; with none connected, `quiet sync recover {b}` makes a new key with the Cloudflare account it runs on")),
                 None => fail("bad_args", "that isn't a connection link").hint("paste the whole link, https://…/pair#…, or the address and the key"),
             })?;
@@ -289,12 +290,12 @@ pub fn sync(a: &Args, out: &mut String) -> R<()> {
                 Error::Auth(m) => fail("bad_key", m).hint("the key may have been replaced, or the code used or run out: `quiet sync pair` on a connected device gives a new one"),
                 e => err(e),
             })?;
-            *out += &if json_out { format!("{}\n", json!({ "server": home.base })) } else { format!("connected to {}; this computer syncs with it from now on (`quiet sync on FOLDER`)\n", local::host(&home.base).replace('_', ":")) };
+            *out += &if json_out { format!("{}\n", json!({ "server": home.base })) } else { format!("connected to {}; this computer syncs with it from now on (`quiet sync on FOLDER`)\n", fdl_core::app_url::host(&home.base).replace('_', ":")) };
             Ok(())
         }
         // A new key made with the Cloudflare account the server runs on (the link lost, no device connected), then connected.
         "recover" => {
-            let base = local::server_base(arg(1, "the server's address")?).ok_or_else(|| fail("bad_args", "that isn't a server address"))?;
+            let base = fdl_core::app_url::server_base(arg(1, "the server's address")?).ok_or_else(|| fail("bad_args", "that isn't a server address"))?;
             let kept = Home::for_base(&base).cloudflare_token();
             let token = match kept { Some(t) if !a.has("wrangler") && !a.has("token-stdin") => t, _ => cf_token(a)? };
             let cf = local::http_for(deploy::API, None);
@@ -306,7 +307,7 @@ pub fn sync(a: &Args, out: &mut String) -> R<()> {
                 .map_err(|e| { let h = format!("the new key is made; connect with `quiet sync connect {}` (keep the link to yourself)", c.link()); err(e).hint(h) })?;
             let _ = home.set_cloudflare_token(&token);
             *out += &if json_out { format!("{}\n", json!({ "server": home.base, "link": c.link() })) } else {
-                format!("A new key is made and this computer syncs with {} again.\nThe old key and links no longer connect anything; devices already connected stay connected.\nThe new link (keep it; it connects any device):\n{}\n", local::host(&home.base).replace('_', ":"), c.link())
+                format!("A new key is made and this computer syncs with {} again.\nThe old key and links no longer connect anything; devices already connected stay connected.\nThe new link (keep it; it connects any device):\n{}\n", fdl_core::app_url::host(&home.base).replace('_', ":"), c.link())
             };
             Ok(())
         }
@@ -319,7 +320,7 @@ pub fn sync(a: &Args, out: &mut String) -> R<()> {
                     *out += &format!("this computer syncs with Quiet's service again ({})\n", local::official_base());
                 }
                 Some(addr) => {
-                    let base = local::server_base(addr).ok_or_else(|| fail("bad_args", format!("{addr:?} isn't a server address")))?;
+                    let base = fdl_core::app_url::server_base(addr).ok_or_else(|| fail("bad_args", format!("{addr:?} isn't a server address")))?;
                     if Home::for_base(&base).token().is_none() { return Err(fail("not_connected", format!("this computer hasn't connected to {base}")).hint("`quiet sync connect LINK` connects with its link")) }
                     local::select(&data, Some(&base)).map_err(err)?;
                     *out += &format!("this computer syncs with {base} again\n");
@@ -416,7 +417,7 @@ pub fn sync(a: &Args, out: &mut String) -> R<()> {
         "status" => {
             let s = status(&home);
             if json_out { *out += &format!("{}\n", serde_json::to_string(&s).unwrap()); return Ok(()) }
-            let own = s.server.as_ref().map(|v| local::host(&v.base).replace('_', ":"));
+            let own = s.server.as_ref().map(|v| fdl_core::app_url::host(&v.base).replace('_', ":"));
             *out += &match &s.account {
                 AccountState::SignedIn { .. } if let Some(h) = &own => format!("connected to your server {h}{}\n", s.usage.map(|u| format!(", {} of {} used", size(u.current + u.history), size(u.quota))).unwrap_or_default()),
                 AccountState::SignedOut | AccountState::SigningIn | AccountState::Expired { .. } if let Some(h) = &own => format!("not connected to your server {h} (`quiet sync connect LINK`, or `quiet sync server official`)\n"),

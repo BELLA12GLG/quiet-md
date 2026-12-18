@@ -528,7 +528,7 @@ fn data_uri(src: &str) -> Option<String> {
             .then(|| src.to_string());
     }
     let remote = src.starts_with("http://") || src.starts_with("https://");
-    let read = |p: PathBuf| crate::store::read_bounded(&p, 20 * 1024 * 1024).ok();
+    let read = |p: PathBuf| fdl_core::vfs::read_bounded(&p, 20 * 1024 * 1024).ok();
     // In the library, as written; else where the page finds it (#751: another top folder, a picture a
     // .md links outside its vault, a path written on another computer), a picture's bytes alone.
     let (bytes, inside) = if remote {

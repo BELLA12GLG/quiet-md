@@ -551,7 +551,7 @@ impl QuietCloud {
     }
 
     pub fn commit_obj(&self, sha: &str) -> Result<Commit> {
-        if !self.sealed() { return Commit::decode(&self.meta(sha, Kind::Commit)?) }
+        if !self.sealed() { return Ok(Commit::decode(&self.meta(sha, Kind::Commit)?)?) }
         let c = self.sealed_commit(sha)?;
         Ok(Commit { v: c.v, tree: c.tree, parent: c.parent, device: c.device, device_name: c.device_name, time: c.time, message: c.message, enc: super::e2ee::keys::ENC.into(), format: c.format, app: c.app, migrated_from: c.migrated_from.into_iter().collect() })
     }

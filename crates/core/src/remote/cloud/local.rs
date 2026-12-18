@@ -12,6 +12,7 @@
 
 use super::api::{self, FileVersion, Libraries, Library, Log, Me, NewLibrary, SignedIn, User};
 use super::conflict;
+use crate::app_url::{Connection, host, server_base};
 use super::status::{Phase, Reason, SyncState};
 use super::{QuietCloud, Session, now};
 use super::super::engine::{self, Dir, First, Folder, Local, Options, Outcome, State};
@@ -135,49 +136,15 @@ pub fn is_official(base: &str) -> bool { base == official_base() || base == DEFA
 
 // ------------------------------------------------------------ a server of one's own
 
-/// How to reach a self-hosted server: its address and the key or a one-time pairing code
-/// (cloud-self-host.md §2.3). Read from the link the server and the app hand out,
-/// `https://<server>/pair#<secret>`; from `quietmd://open?view=sync&connect=<that link>` (a QR code
-/// a phone scanned); or from the address and the secret pasted side by side.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Connection { pub base: String, pub secret: String }
-
-impl std::fmt::Debug for Connection {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "Connection({}, …)", self.base) }
-}
-
-impl Connection {
-    pub fn parse(s: &str) -> Option<Connection> {
-        let s = s.trim();
-        if let Some(rest) = s.strip_prefix("quietmd://").or_else(|| s.strip_prefix("QUIETMD://")) {
-            let q = rest.split_once('?')?.1;
-            let v = q.split('&').find_map(|p| p.strip_prefix("connect="))?;
-            return Connection::parse(&unquery(v)?);
-        }
-        let (addr, secret) = match s.split_once('#') {
-            Some((a, k)) => (a.trim(), k.trim()),
-            None => { let mut w = s.split_whitespace(); let a = w.next()?; let k = w.next()?; if w.next().is_some() { return None } (a, k) }
-        };
-        let base = server_base(addr)?;
-        let ok = (16..=200).contains(&secret.len()) && secret.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_.~".contains(&c));
-        ok.then(|| Connection { base, secret: secret.into() })
-    }
-
-    /// A server's address pasted alone (`https://quiet-sync.x.workers.dev`, a domain, `…/pair` with
-    /// its `#…` lost), with no key: what to do next is said, not 「这不是链接」. None for anything with
-    /// a key ([`Connection::parse`]), with spaces, Quiet's own service, or no dot in its name.
-    pub fn address_only(s: &str) -> Option<String> {
-        let s = s.trim();
-        if s.is_empty() || s.contains(char::is_whitespace) || Connection::parse(s).is_some() || s.contains('#') && !s.ends_with('#') { return None }
-        let base = server_base(s)?;
-        let name = host(&base);
-        (name.contains('.') || name.starts_with("localhost")).then_some(base).filter(|b| !is_official(b))
-    }
-
-    /// The link that carries it, to show or put in a QR code.
-    pub fn link(&self) -> String { format!("{}/pair#{}", self.base, self.secret) }
-    /// The same as a `quietmd://` link: a phone's camera offers to open it in Quiet.
-    pub fn app_link(&self) -> String { format!("quietmd://open?view=sync&connect={}", query(&self.link()).replace('/', "%2F")) }
+/// A server's address pasted alone (`https://quiet-sync.x.workers.dev`, a domain, `…/pair` with
+/// its `#…` lost), with no key: what to do next is said, not 「这不是链接」. None for anything with
+/// a key ([`Connection::parse`]), with spaces, Quiet's own service, or no dot in its name.
+pub fn address_only(s: &str) -> Option<String> {
+    let s = s.trim();
+    if s.is_empty() || s.contains(char::is_whitespace) || Connection::parse(s).is_some() || s.contains('#') && !s.ends_with('#') { return None }
+    let base = server_base(s)?;
+    let name = host(&base);
+    (name.contains('.') || name.starts_with("localhost")).then_some(base).filter(|b| !is_official(b))
 }
 
 /// The QR code of `text`, rows of dark modules, with no quiet zone (the one showing it adds its own margin).
@@ -203,38 +170,6 @@ pub fn qr_text(text: &str) -> String {
     out
 }
 
-/// `https://host[:port]` of an address someone pasted (`/pair` or other paths dropped); `http://`
-/// only for this computer (a local `wrangler dev`).
-pub fn server_base(addr: &str) -> Option<String> {
-    let addr = addr.trim().trim_end_matches('/');
-    let (scheme, rest) = match addr.split_once("://") { Some((s, r)) => (s.to_ascii_lowercase(), r), None => ("https".into(), addr) };
-    let host = rest.split(['/', '?', '#']).next()?.to_ascii_lowercase();
-    let name = host.rsplit_once(':').map_or(host.as_str(), |(h, p)| if p.bytes().all(|c| c.is_ascii_digit()) { h } else { host.as_str() });
-    if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || b"-.[]:".contains(&c)) { return None }
-    let local = matches!(name, "localhost" | "127.0.0.1" | "[::1]");
-    match scheme.as_str() { "https" => Some(format!("https://{host}")), "http" if local => Some(format!("http://{host}")), _ => None }
-}
-
-/// `%xx` (and `+`) undone.
-fn unquery(s: &str) -> Option<String> {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        match b[i] {
-            b'%' => { out.push(u8::from_str_radix(s.get(i + 1..i + 3)?, 16).ok()?); i += 3 }
-            b'+' => { out.push(b' '); i += 1 }
-            c => { out.push(c); i += 1 }
-        }
-    }
-    String::from_utf8(out).ok()
-}
-
-/// `api.quiet.md` from `https://api.quiet.md`, a name for a folder.
-pub fn host(base: &str) -> String {
-    let h = base.split_once("://").map_or(base, |(_, r)| r);
-    h.split('/').next().unwrap_or(h).replace(':', "_")
-}
 
 /// The website beside the service: `app.quiet.md` for `api.quiet.md`, `staging.app…` for `staging.api…`.
 pub fn web_base(base: &str) -> String {
@@ -829,10 +764,6 @@ impl Api {
 /// The account's calls (QuietCloud does a library's).
 pub struct Api { pub http: Arc<dyn Http + Send + Sync>, pub base: String, pub token: Option<String>, pub app: String }
 
-/// `s` for a query string.
-pub fn query(s: &str) -> String {
-    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
-}
 
 impl Api {
     fn call<T: serde::de::DeserializeOwned>(&self, method: &str, path: &str, body: Option<serde_json::Value>) -> Result<T> {
@@ -1655,12 +1586,12 @@ fn borrowed(root: &Path, folder: &dyn Folder) -> Result<BTreeMap<String, PathBuf
     let mut h = std::collections::hash_map::DefaultHasher::new();
     for f in folder.list()? { std::hash::Hash::hash(&(&f.path, f.size, f.modified), &mut h) }
     for d in &outer {
-        let dir = crate::store::Store::assets_in(d);
+        let dir = crate::library_paths::assets_in(d);
         for f in Dir(dir).list().unwrap_or_default() { std::hash::Hash::hash(&(&f.path, f.size, f.modified), &mut h) }
     }
     let print = std::hash::Hasher::finish(&h);
     if let Some((_, _, b)) = LAST.lock().unwrap().iter().find(|(p, v, _)| p == root && *v == print) { return Ok(b.clone()) }
-    let assets = crate::store::Store::assets_in(root);
+    let assets = crate::library_paths::assets_in(root);
     let base = crate::paths::portable_in(&assets, root).unwrap_or_else(|| ".assets".into());
     let found: BTreeMap<String, PathBuf> = crate::store::Store::borrowed_assets_at(root).map_err(|e| Error::Local(format!("{e:#}")))?
         .into_iter().map(|(n, from)| (format!("{base}/{n}"), from)).collect();
@@ -1805,7 +1736,7 @@ pub fn alike(path: &Path, own: &[&engine::Local], tree: &[Entry]) -> bool {
     let larger = own.len().max(theirs.len());
     if larger == 0 { return false }
     let same = own.iter().filter(|f| theirs.get(f.path.as_str()).is_some_and(|e| e.size == f.size
-        && (f.size > 32 << 20 || crate::vfs::read(path.join(&f.path)).is_ok_and(|b| crate::sync_base::blob_sha(&b) == e.sha)))).count();
+        && (f.size > 32 << 20 || crate::vfs::read(path.join(&f.path)).is_ok_and(|b| crate::hash::blob_sha(&b) == e.sha)))).count();
     same * 5 >= larger * 3 && same >= larger.min(3)
 }
 

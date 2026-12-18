@@ -202,7 +202,7 @@ pub fn link_mentions(list: &mut [Block], convert: bool, find: &dyn Fn(&str) -> O
             let seg = &b.text.text[r];
             let target = m.link.as_deref().and_then(|l| match l.strip_prefix("quiet-wiki:") {
                 Some(w) => Some((w.split('|').next().unwrap_or(w).trim().to_string(), true)),
-                None if !l.contains("://") && !l.starts_with(['#', '?']) && !l.starts_with("mailto:") => Some((fdl_core::markdown::percent_decode(l.trim_start_matches("./")), false)),
+                None if !l.contains("://") && !l.starts_with(['#', '?']) && !l.starts_with("mailto:") => Some((fdl_core::paths::percent_decode(l.trim_start_matches("./")), false)),
                 None => None,
             });
             let Some((t, wiki)) = target else { last = None; out.push(seg, m.clone()); continue };

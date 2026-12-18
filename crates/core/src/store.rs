@@ -19,7 +19,8 @@ use web_time::UNIX_EPOCH;
 mod file_history;
 pub use file_history::{FileState, FileDelta, FileChanges};
 mod layout;
-pub use layout::{file_name_for, file_link};
+pub use layout::file_link;
+use crate::library_paths::{ASSETS, INTERNAL, export_path_in, file_name_for, image_path_in, in_assets};
 mod shape;
 pub use shape::FolderShape;
 use layout::{parent_rel, base_name, stem_of, join_rel};
@@ -736,12 +737,8 @@ impl MarkdownLoad {
 
 /// `load` of a document still in iCloud.
 pub const NOT_DOWNLOADED: &str = "这篇文档还在从 iCloud 下载，请稍后再打开";
-/// The hidden folder holding the library's own data.
-pub const INTERNAL: &str = ".quiet";
 /// `.quiet/comments/<device id>/<document id>.json` (comments.md 3).
 pub const COMMENTS: &str = "comments";
-/// The hidden folder holding pasted and inserted images and attachments.
-pub const ASSETS: &str = ".assets";
 
 mod folders;
 mod subdocs;
@@ -883,8 +880,6 @@ pub struct OutsideMerge {
     pub by: String,
 }
 
-/// The library this run uses once first launch has picked it.
-static ROOT: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
 /// The web build in an agent's panel: where its server shows Quiet's preferences (read only).
 #[cfg(target_family = "wasm")]
 static WEB_SETTINGS: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
@@ -984,7 +979,7 @@ fn write_atomic_fill(path: &std::path::Path, sync_dir: bool, flush: Flush, fill:
 /// (`a\_b.png`), DocxXML escapes (`&amp;` for `&`), and none of it is the name
 /// on disk. Deliberately loose — a name that only appears in prose keeps its
 /// file, which costs nothing and loses nothing. Lossy where
-/// `markdown::percent_decode` gives up: one `%C4%E3` that is not UTF-8 (a
+/// `crate::paths::percent_decode` gives up: one `%C4%E3` that is not UTF-8 (a
 /// GBK link) must not leave the rest of the page undecoded.
 fn decoded(text: &str) -> String {
     let unescaped = text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
@@ -1164,67 +1159,12 @@ fn save_json<T: Serialize>(path: &std::path::Path, v: &T) -> Result<()> {
 /// Image path for an image block source (only local files are displayed).
 pub fn image_path(src: &str) -> Option<PathBuf> { image_path_in(&Store::active_dir(), src) }
 
-pub fn image_path_in(root: &Path, src: &str) -> Option<PathBuf> {
-    // `file://` decoded, without the `?lastModify=…` Obsidian adds (`markdown::file_url`).
-    let p = crate::markdown::file_url(src).unwrap_or_else(|| PathBuf::from(src));
-    if p.fs_is_absolute() {
-        return Some(moved_asset(root, &p).unwrap_or(p));
-    }
-    // Another system's absolute path: the same file in this library's images folder.
-    if crate::paths::is_absolute_anywhere(src) { return in_assets(root, src) }
-    // Relative to the library (`.assets/…`, either separator); not a URI or a cloud token.
-    (!src.is_empty() && !src.contains(':') && src.contains(['/', '\\'])).then(|| crate::paths::resolve(src, root))
-}
-
-/// Pages from before docs/FORMAT.md's path rule keep images and attachments by
-/// absolute path (pasted ones too), so one that is gone may just have moved with the library: `assets/` became
-/// `.assets/` in the move to real folders (#213), or the library itself was
-/// moved. The same file in this library's images folder, when it is there.
-fn moved_asset(root: &Path, p: &Path) -> Option<PathBuf> {
-    if p.fs_exists() { return None; }
-    in_assets(root, &p.to_string_lossy())
-}
-
-/// The file an absolute path `written` names (this system's or another's: either
-/// separator) as it is in the library at `root`'s images folder, when it is there:
-/// the part after its last `assets` / `.assets` folder.
-fn in_assets(root: &Path, written: &str) -> Option<PathBuf> {
-    let parts: Vec<&str> = crate::paths::parts(written).collect();
-    let dir = Store::assets_in(root);
-    // The last folder so named that leads to a file; a file may be named `assets` itself.
-    (0..parts.len()).rev().filter(|&i| matches!(parts[i], "assets" | ".assets")).find_map(|i| {
-        let rest = &parts[i + 1..];
-        if rest.is_empty() || rest.contains(&"..") { return None; }
-        // On the web a picture not shown yet is still in OPFS (`vfs::lazy`): there all the same.
-        Some(rest.iter().fold(dir.clone(), |p, s| p.join(s))).filter(|q| q.fs_exists() || crate::vfs::lazy(q))
-    })
-}
-
 /// Export only files belonging to this library, including after symlink resolution.
 pub fn export_path(src: &str) -> Option<PathBuf> {
     export_path_in(&Store::active_dir(), src)
 }
 
-pub fn export_path_in(root: &std::path::Path, src: &str) -> Option<PathBuf> {
-    let root = root.fs_canonicalize().ok()?;
-    let url = crate::markdown::file_url(src);
-    let raw = url.as_deref().unwrap_or(std::path::Path::new(src));
-    let path = if raw.fs_is_absolute() { moved_asset(&root, raw).unwrap_or_else(|| raw.to_path_buf()) } else { root.join(raw) }.fs_canonicalize().ok()?;
-    (path.starts_with(root) && path.fs_is_file()).then_some(path)
-}
 
-pub const EXPORT_FILE_LIMIT: u64 = 256 * 1024 * 1024;
-
-/// Bound the actual read as well as metadata: files can grow after inspection.
-pub fn read_bounded(path: &std::path::Path, limit: u64) -> Result<Vec<u8>> {
-    use std::io::Read;
-    let file = crate::vfs::File::open(path)?;
-    anyhow::ensure!(file.metadata()?.len() <= limit, "文件超过导出大小限制");
-    let mut bytes = Vec::new();
-    file.take(limit + 1).read_to_end(&mut bytes)?;
-    anyhow::ensure!(bytes.len() as u64 <= limit, "文件超过导出大小限制");
-    Ok(bytes)
-}
 
 /// A short stable name for a library folder, for data kept about it elsewhere:
 /// a lone `Store`'s (tests, `QUIET_MD_HOME`). A top-level folder's is its key in
@@ -1268,7 +1208,7 @@ const OUTSIDE: &str = "回收站中的这项内容指向文档库以外，未恢
 /// Whether `id` (read from an index or a 回收站 record another copy wrote) can name a
 /// file: a UUID, or one plain file name (no separator, no `.`, no device name).
 fn safe_entry_id(id: &str) -> bool {
-    (id.len() == 36 && uuid::Uuid::try_parse(id).is_ok()) || (!id.is_empty() && !id.contains('.') && layout::file_name_for(id) == id)
+    (id.len() == 36 && uuid::Uuid::try_parse(id).is_ok()) || (!id.is_empty() && !id.contains('.') && file_name_for(id) == id)
 }
 
 /// The 回收站 records whose ids are `safe_entry_id`.
@@ -1320,8 +1260,7 @@ impl Store {
     /// and its 数据表 and 画板 files resolve against. Before any is chosen,
     /// the library builds before top-level folders used (`legacy_dir`).
     pub fn active_dir() -> PathBuf {
-        if let Some(p) = ROOT.read().unwrap().clone() { return p }
-        Self::legacy_dir()
+        crate::library_paths::active().unwrap_or_else(Self::legacy_dir)
     }
 
     /// The web build's `settings_dir`, in place of the one beside its library (an agent's panel).
@@ -1330,8 +1269,7 @@ impl Store {
 
     /// Make `root` the one `active_dir` names: the top-level folder of the document in front.
     pub fn set_active_dir(root: &Path) {
-        let mut r = ROOT.write().unwrap();
-        if r.as_deref() != Some(root) { *r = Some(root.to_path_buf()); }
+        crate::library_paths::set_active(root)
     }
 
     /// The one library of builds before top-level folders: `QUIET_MD_HOME`, else the
@@ -1375,7 +1313,7 @@ impl Store {
     /// them beside their library, as before. The first run after top-level folders copies
     /// them from the library that held them; that copy stays for older builds.
     pub fn settings_dir() -> PathBuf {
-        let legacy = || { let root = Self::legacy_dir(); if Self::flat_at(&root) { root } else { root.join(INTERNAL) } };
+        let legacy = || { let root = Self::legacy_dir(); if crate::library_paths::flat_at(&root) { root } else { root.join(INTERNAL) } };
         #[cfg(target_family = "wasm")]
         if let Some(d) = WEB_SETTINGS.read().unwrap().clone() { return d }
         if std::env::var_os("QUIET_MD_HOME").is_some() || cfg!(target_family = "wasm") {
@@ -1408,7 +1346,7 @@ impl Store {
     /// `.quiet/preferences.json` (where builds before top-level folders kept it) says.
     /// FORMAT 5: the `look.` fields of `_root` in the devices' files.
     pub fn look_at(root: &Path) -> FolderLook {
-        let internal = if Self::flat_at(root) { root.to_path_buf() } else { root.join(INTERNAL) };
+        let internal = if crate::library_paths::flat_at(root) { root.to_path_buf() } else { root.join(INTERNAL) };
         if Self::format_at(root) >= 5 {
             let o = meta::load(root, &device().id, &mut vec![]).root_object("look.");
             if o.as_object().is_some_and(|o| !o.is_empty()) { return serde_json::from_value(o).unwrap_or_default(); }
@@ -1423,7 +1361,7 @@ impl Store {
     }
 
     pub fn save_look_at(root: &Path, look: &FolderLook) -> Result<()> {
-        let internal = if Self::flat_at(root) { root.to_path_buf() } else { root.join(INTERNAL) };
+        let internal = if crate::library_paths::flat_at(root) { root.to_path_buf() } else { root.join(INTERNAL) };
         if Self::format_at(root) >= 5 {
             // Each field on its own: a theme picked here and a font picked there both stay.
             // Compared with what the devices' files hold, not with `look_at`'s fallbacks: the
@@ -1448,19 +1386,13 @@ impl Store {
     }
 
     /// Top-level folder `root`'s themes folder.
-    pub fn themes_dir_of(root: &Path) -> PathBuf { if Self::flat_at(root) { root.join("themes") } else { root.join(INTERNAL).join("themes") } }
+    pub fn themes_dir_of(root: &Path) -> PathBuf { if crate::library_paths::flat_at(root) { root.join("themes") } else { root.join(INTERNAL).join("themes") } }
 
     /// The 应用级 part of `Settings` (sidebar width, folder page view, windows),
     /// from `settings_dir`.
     pub fn app_settings() -> Settings { reread(&Self::settings_dir().join("settings.json")).unwrap_or_default() }
 
     pub fn save_app_settings(s: &Settings) -> Result<()> { save_json(&Self::settings_dir().join("settings.json"), s) }
-
-    /// Whether `root` is (still) in the old layout.
-    pub fn flat_at(root: &Path) -> bool { !root.join(INTERNAL).join("format.json").fs_is_file() && migrate::legacy(root) }
-
-    /// Where images and attachments are in library `root`.
-    pub fn assets_in(root: &Path) -> PathBuf { root.join(if Self::flat_at(root) { "assets" } else { ASSETS }) }
 
     /// What the library's files are, without reading them: changes when a
     /// document or folder is added, removed or renamed (by hand, or a model
@@ -1516,7 +1448,7 @@ impl Store {
             anyhow::ensure!(crate::table::sqlite::available(), "{} is a 数据库, not readable here", path.display());
             crate::table::sqlite::all_text(path)
         }
-        let flat = Self::flat_at(&root);
+        let flat = crate::library_paths::flat_at(&root);
         let internal = if flat { root.clone() } else { root.join(INTERNAL) };
         let docs = if flat { root.join("docs") } else { root.clone() };
         let (mut pages, mut dirs): (Vec<PathBuf>, Vec<PathBuf>) = (vec![], vec![]);
@@ -1538,7 +1470,7 @@ impl Store {
             else if !p.parent().is_some_and(|d| d.fs_is_dir()) { anyhow::bail!("{} cannot be reached", p.display()) }
         }
 
-        let listed = match crate::vfs::read_dir(Self::assets_in(&root)) {
+        let listed = match crate::vfs::read_dir(crate::library_paths::assets_in(&root)) {
             Ok(rd) => rd,
             // A library that never took an image has no asset folder: nothing to list.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
@@ -1625,16 +1557,16 @@ impl Store {
     /// None for a folder no library holds, or one in the old layout.
     pub fn borrowed_assets_at(root: &Path) -> Result<Vec<(String, PathBuf)>> {
         let library = |d: &Path| d.join(INTERNAL).join("format.json").fs_is_file();
-        if Self::flat_at(root) { return Ok(vec![]) }
-        let outer: Vec<PathBuf> = root.ancestors().skip(1).filter(|d| library(d) && !Self::flat_at(d)).map(Path::to_path_buf).collect();
+        if crate::library_paths::flat_at(root) { return Ok(vec![]) }
+        let outer: Vec<PathBuf> = root.ancestors().skip(1).filter(|d| library(d) && !crate::library_paths::flat_at(d)).map(Path::to_path_buf).collect();
         if outer.is_empty() { return Ok(vec![]) }
-        let mine = Self::assets_in(root);
+        let mine = crate::library_paths::assets_in(root);
         // What the outer libraries hold that this one doesn't, innermost first: a name (or an
         // attachment's `files/<id>/<name>`) and where it is.
         let mut offered: Vec<(String, PathBuf)> = vec![];
         let mut seen = std::collections::HashSet::new();
         for lib in &outer {
-            let dir = Self::assets_in(lib);
+            let dir = crate::library_paths::assets_in(lib);
             let Ok(rd) = crate::vfs::read_dir(&dir) else { continue };
             for e in rd.flatten() {
                 let Some(name) = e.file_name().to_str().map(str::to_string) else { continue };
@@ -1685,8 +1617,8 @@ impl Store {
     /// prefix or a vanished file is skipped, not a failure.
     pub fn remove_unused_assets(root: &Path, names: &[String]) -> usize {
         use crate::time::{civil, days_from_civil};
-        let from = Self::assets_in(root);
-        let internal = if Self::flat_at(root) { root.to_path_buf() } else { root.join(INTERNAL) };
+        let from = crate::library_paths::assets_in(root);
+        let internal = if crate::library_paths::flat_at(root) { root.to_path_buf() } else { root.join(INTERNAL) };
         let gone = internal.join("removed-assets");
         let (y, m, d, ..) = civil(now());
         let today = days_from_civil(y, m, d);
@@ -1730,7 +1662,7 @@ impl Store {
 
     /// Whether `dir` holds a library, of this layout or an older one.
     pub fn is_library(dir: &Path) -> bool {
-        dir.join(INTERNAL).join("format.json").fs_is_file() || migrate::legacy(dir)
+        dir.join(INTERNAL).join("format.json").fs_is_file() || crate::library_paths::legacy(dir)
     }
 
     /// The pointer to a library outside Documents; per user, never synced.
@@ -1752,13 +1684,13 @@ impl Store {
             crate::vfs::create_dir_all(file.parent().unwrap())?;
             write_atomic(&file, &serde_json::to_vec_pretty(&Location { path: root.clone() })?)?;
         }
-        *ROOT.write().unwrap() = Some(root);
+        crate::library_paths::set_active(&root);
         Ok(())
     }
 
     /// Where pasted / inserted images are copied to (`.assets/`).
     pub fn assets_dir() -> PathBuf {
-        let d = Self::assets_in(&Self::active_dir());
+        let d = crate::library_paths::assets_in(&Self::active_dir());
         let _ = crate::vfs::create_dir_all(&d);
         d
     }
@@ -1832,7 +1764,7 @@ impl Store {
     /// Note who writes this library's files (`writers`), from its first write on.
     fn noting(&self) -> Option<PathBuf> {
         if self.flat { return None }
-        if !crate::writers::watching(&self.top_dir) { crate::writers::watch(&self.top_dir, &self.library_id()); }
+        if !crate::journal::watching(&self.top_dir) { crate::journal::watch(&self.top_dir, &self.library_id()); }
         if !crate::objects::asked(&self.top_dir) { crate::objects::enable(&self.top_dir, self.objects_setup()); }
         Some(self.top_dir.clone())
     }
@@ -1932,7 +1864,7 @@ impl Store {
         let mut warnings = vec![];
         let internal = root.join(INTERNAL);
         let marker = internal.join("format.json");
-        let flat = Self::flat_at(&root);
+        let flat = crate::library_paths::flat_at(&root);
         if flat {
             let format = reread::<FormatMarker>(&root.join("format.json")).map_or(0, |m| m.format);
             anyhow::ensure!(format <= FORMAT, "这个文档库由更新版本的 Quiet 创建，请升级后再打开");
@@ -1946,7 +1878,7 @@ impl Store {
                 Some(m) if m.format > FORMAT => anyhow::bail!("这个文档库由更新版本的 Quiet 创建，请升级后再打开"),
                 // Moved to the new layout; what was left of the old one is set aside.
                 Some(m) => {
-                    if migrate::legacy(&root) { migrate::finish(&root, &mut warnings); }
+                    if crate::library_paths::legacy(&root) { migrate::finish(&root, &mut warnings); }
                     if m.id.is_empty() { let _ = write_atomic(&marker, &serde_json::to_vec_pretty(&FormatMarker { format: m.format, id: uuid::Uuid::new_v4().to_string() })?); }
                     if m.format < Self::newest() && sync_of(&root) == SyncService::Local && let Err(e) = Self::upgrade_meta(&root, &me, &mut warnings) { warnings.push(format!("无法升级文档索引：{e}")); }
                 }
@@ -1956,7 +1888,7 @@ impl Store {
                     write_atomic(&marker, &serde_json::to_vec_pretty(&FormatMarker { format, id: uuid::Uuid::new_v4().to_string() })?)?;
                     // A vault already in git keeps Quiet's local files out of it; once, so the person's edits stay.
                     let ignore = internal.join(".gitignore");
-                    if !ignore.fs_exists() { let _ = write_atomic(&ignore, crate::remote::engine::quiet_gitignore().as_bytes()); }
+                    if !ignore.fs_exists() { let _ = write_atomic(&ignore, crate::library_paths::quiet_gitignore().as_bytes()); }
                 }
             }
         }
@@ -2385,7 +2317,7 @@ impl Store {
     /// (`.assets/<uuid>.png`); the original name is the caller's to keep in `name=`.
     pub fn import_attachment(&self, src: &Path) -> Result<String> {
         anyhow::ensure!(src.fs_is_file(), "找不到要导入的文件：{}", src.display());
-        let dir = Self::assets_in(&self.top_dir);
+        let dir = crate::library_paths::assets_in(&self.top_dir);
         let ext = src.extension().and_then(|e| e.to_str()).filter(|e| !e.is_empty() && e.len() <= 16 && e.chars().all(|c| c.is_ascii_alphanumeric()));
         let name = match ext { Some(e) => format!("{}.{e}", uuid::Uuid::new_v4()), None => uuid::Uuid::new_v4().to_string() };
         crate::vfs::create_dir_all(&dir)?;
@@ -2746,7 +2678,7 @@ impl Store {
         let tops = std::cell::OnceCell::new();
         let tops = || tops.get_or_init(|| self.library_tops(id));
         let assets = std::cell::OnceCell::new();
-        let assets = || assets.get_or_init(|| tops().iter().map(|t| Self::assets_in(t)).collect::<Vec<PathBuf>>());
+        let assets = || assets.get_or_init(|| tops().iter().map(|t| crate::library_paths::assets_in(t)).collect::<Vec<PathBuf>>());
         let here = |src: &str| -> Option<PathBuf> {
             if src.is_empty() || src.contains("://") || src.starts_with("data:") { return None }
             if !crate::paths::is_absolute_anywhere(src) {
@@ -2816,7 +2748,7 @@ impl Store {
         let attach = dir.and_then(|d| d.ancestors().find(|v| v.starts_with(&self.top_dir) && v.join(".obsidian").fs_is_dir())).map(crate::markdown::Attach::of);
         let out = crate::markdown::write_file_with(doc, front, &crate::markdown::Options {
             library_dir: Some(&self.top_dir), base: base.as_deref(), name: name.as_deref(), copied: copied.get(id), original: disk,
-            wiki: wiki.as_ref().map(|(d, v)| (d.as_path(), Some(v.as_path()))), dir, mentions, attach: attach.as_ref(), ..Default::default()
+            wiki: wiki.as_ref().map(|(d, v)| (d.as_path(), Some(v.as_path()))), dir, mentions, attach: attach.as_ref(), tables: Some(crate::table::block_markdown), ..Default::default()
         });
         let bom = if disk.is_some_and(|d| d.starts_with('\u{feff}')) { "\u{feff}" } else { "" };
         (format!("{bom}{}", out.text), out.files)
@@ -3930,9 +3862,9 @@ impl Store {
         if !regions.is_empty() {
             let rel = self.index.get(id).map(|m| m.rel.clone()).unwrap_or_default();
             let written = crate::vfs::read(self.path(id)).unwrap_or_default();
-            let mut c = crate::remote::cloud::conflict::from_found(&rel, &written, disk.as_bytes(), &regions, &by, crate::time::now_ms());
+            let mut c = crate::conflict_record::from_found(&rel, &written, disk.as_bytes(), &regions, &by, crate::time::now_ms());
             c.outside = true;
-            if let Err(e) = crate::remote::cloud::conflict::save(&local_data_dir(), &self.key, &c) { self.warnings.push(format!("冲突记录 {rel}：{e}")); }
+            if let Err(e) = crate::conflict_record::save(&local_data_dir(), &self.key, &c) { self.warnings.push(format!("冲突记录 {rel}：{e}")); }
         }
         self.outside.borrow_mut().insert(id.to_string(), OutsideMerge { doc: merged, conflicts: regions.len(), by });
         Ok(Some(meta))
@@ -4155,7 +4087,7 @@ impl Store {
         let file = self.path(&id);
         // The page's own 属性 when it has some; else the front matter it was given.
         let front = match doc.props.as_deref().filter(|y| !crate::props::is_empty(y)) { Some(yaml) => crate::markdown::framed_front(yaml, front), None => front.to_string() };
-        let text = format!("{front}{}", crate::markdown::write_file_with(doc, "", &crate::markdown::Options { library_dir: Some(&self.top_dir), dir: file.parent(), ..Default::default() }).text);
+        let text = format!("{front}{}", crate::markdown::write_file_with(doc, "", &crate::markdown::Options { library_dir: Some(&self.top_dir), dir: file.parent(), tables: Some(crate::table::block_markdown), ..Default::default() }).text);
         if let Err(e) = self.write_file(&self.path(&id), text.as_bytes()).and_then(|_| self.save_index()) { self.index.remove(&id); return Err(e); }
         self.record_file_change(&id, None);
         drop(lock);
@@ -4286,12 +4218,12 @@ impl Store {
     pub fn open_local(&mut self, path: &std::path::Path) -> Result<String> {
         // Windows canonical paths are `\\?\C:\…`: keep the ordinary form, which
         // the Explorer and the title show.
-        let path = crate::top_folders::plain(path.fs_canonicalize()?);
+        let path = crate::paths::plain(path.fs_canonicalize()?);
         anyhow::ensure!(path.fs_is_file(), "文件不存在");
         let _lock = self.begin_write()?;
         // The folder in the same form: a page of its own opened from the Explorer is that page, not
         // a file from outside in a window of its own beside the main one.
-        if let Some(rel) = self.top_dir.fs_canonicalize().ok().map(crate::top_folders::plain).and_then(|r| path.strip_prefix(r).ok().map(|p| p.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")))
+        if let Some(rel) = self.top_dir.fs_canonicalize().ok().map(crate::paths::plain).and_then(|r| path.strip_prefix(r).ok().map(|p| p.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")))
             && let Some((id, _)) = self.index.iter().find(|(_, m)| !m.local() && m.rel == rel) {
             let id = id.clone();
             self.index.get_mut(&id).unwrap().opened = now();
@@ -4785,7 +4717,7 @@ impl Store {
         let mut out: Vec<_> = legacy.into_iter().filter(|v| !done.contains(&format!("{id}/{}", v.name))).collect();
         let names = o.names();
         // The file as it is isn't one of its versions (as the old snapshots never listed it), unless saved as one (保存当前版本).
-        let now = crate::vfs::read(self.path(id)).ok().map(|b| crate::sync_base::blob_sha(&b));
+        let now = crate::vfs::read(self.path(id)).ok().map(|b| crate::hash::blob_sha(&b));
         let saved = o.saved();
         let mut first = true;
         for v in o.versions_of(&rel) {
@@ -4801,7 +4733,7 @@ impl Store {
 
     /// The object store's version `name` of `id` (`<ms>-<commit>.<ext>`): its contents, the file's
     /// id then and its path then. None for an old snapshot's name.
-    fn object_version(&self, id: &str, name: &str) -> Option<Result<(Vec<u8>, crate::remote::Sha, String)>> {
+    fn object_version(&self, id: &str, name: &str) -> Option<Result<(Vec<u8>, crate::hash::Sha, String)>> {
         let commit = object_commit(name)?;
         let r = (|| {
             let (o, rel) = (self.objects().context("本机历史版本已关闭")?, self.rel_of(id).context("找不到文档")?);
@@ -4833,7 +4765,7 @@ impl Store {
         let ext = Path::new(&path).extension().map_or("sqlite".into(), |e| e.to_string_lossy().into_owned());
         let tmp = crate::vfs::temp_dir();
         let base = if cfg!(test) || self.top_dir.starts_with(&tmp) { tmp.join("quiet-md-local") } else { crate::app_dirs::cache().unwrap_or(tmp).join("quiet-md") };
-        let dir = base.join("versions").join(&crate::sync_base::blob_sha(self.top_dir.to_string_lossy().as_bytes())[..16]);
+        let dir = base.join("versions").join(&crate::hash::blob_sha(self.top_dir.to_string_lossy().as_bytes())[..16]);
         if let Ok(rd) = crate::vfs::read_dir(&dir) {
             let day = std::time::Duration::from_secs(86_400);
             for f in rd.flatten() { if f.metadata().ok().and_then(|m| m.modified().ok()).and_then(|m| m.elapsed().ok()).is_some_and(|e| e > day) { let _ = crate::vfs::remove_file(f.path()); } }
@@ -4873,7 +4805,7 @@ impl Store {
         let head = o.head().and_then(|c| o.commit(&c));
         let latest = head.as_ref().and_then(|c| o.item_at(&c.tree, rel)).map(|i| i.sha);
         let recent = head.is_some_and(|c| crate::time::now_ms().saturating_sub(c.time) < crate::versions::MIN_INTERVAL * 1000);
-        if latest.as_deref() == Some(crate::sync_base::blob_sha(previous).as_str()) || (!force && recent) { let _ = o.keep(previous); return }
+        if latest.as_deref() == Some(crate::hash::blob_sha(previous).as_str()) || (!force && recent) { let _ = o.keep(previous); return }
         let _ = o.seal();
         let _ = o.record(&[(rel.to_string(), Some(previous.to_vec()))], &|ps| crate::writers::trailer_for(&self.top_dir, ps), crate::time::now_ms());
         let _ = o.seal();
@@ -4882,7 +4814,7 @@ impl Store {
 
     /// The object store's commit of what was noted for `id` now (保存当前版本, a restore keeping the
     /// present first); None when nothing changed since.
-    fn commit_now(&self, id: &str) -> Result<Option<crate::remote::Sha>> {
+    fn commit_now(&self, id: &str) -> Result<Option<crate::hash::Sha>> {
         let (o, rel) = (self.objects().context("本机历史版本已关闭")?, self.rel_of(id).context("找不到文档")?);
         o.note([rel.as_str()])?;
         let made = o.commit_pending(&|ps| crate::writers::trailer_for(&self.top_dir, ps), crate::time::now_ms())?;
@@ -5982,8 +5914,8 @@ mod tests {
         let mut s = lib.open();
         let base = crate::table::Base::blank_named(0, "Tasks", "Name");
         crate::table::sqlite::create(&lib.0.join("Tasks.sqlite"), &base).unwrap();
-        crate::vfs::create_dir_all(Store::assets_in(&lib.0)).unwrap();
-        crate::table::sqlite::create(&Store::assets_in(&lib.0).join("Private.sqlite"), &base).unwrap();
+        crate::vfs::create_dir_all(crate::library_paths::assets_in(&lib.0)).unwrap();
+        crate::table::sqlite::create(&crate::library_paths::assets_in(&lib.0).join("Private.sqlite"), &base).unwrap();
         let xml = "<title>Project</title>\n<datatable src=\"Tasks.sqlite\" height=\"420\"/>\n<datatable src=\".assets/Private.sqlite\" height=\"420\"/>\n";
         let path = lib.0.join("Project.xml");
         crate::vfs::write(&path, xml).unwrap();
@@ -6557,7 +6489,7 @@ mod tests {
             // A changed picture is written relative to the file's folder, with `/`; a library
             // picture too (beside it for a file outside the library). Never an absolute path.
             if let crate::model::BlockKind::Image { width, .. } = &mut doc.blocks[2].kind { *width = Some(120.); }
-            let asset = Store::assets_in(s.top_dir()).join("pasted.png");
+            let asset = crate::library_paths::assets_in(s.top_dir()).join("pasted.png");
             crate::vfs::create_dir_all(asset.parent().unwrap()).unwrap();
             crate::vfs::write(&asset, b"png").unwrap();
             let mut pasted = crate::model::Block::new(crate::model::BlockKind::Image { src_kind: "src".into(), src: asset.to_string_lossy().into_owned(), width: None, height: None, caption: None, crop: None, share: None }, Default::default());
@@ -6719,7 +6651,7 @@ mod tests {
         let (rel, lib_id) = (s.index[&id].rel.clone(), s.library_id());
         let agent_writes = |from: &str, to: &str| {
             let disk = crate::vfs::read_to_string(&path).unwrap().replace(from, to);
-            crate::writers::unrecorded(|| crate::vfs::write(&path, &disk)).unwrap();
+            crate::journal::unrecorded(|| crate::vfs::write(&path, &disk)).unwrap();
             crate::writers::note(&lib_id, &rel, "Claude Code");
         };
         // another paragraph: merged, no bar
@@ -6876,7 +6808,7 @@ mod tests {
         let lib = Lib::new("attachment-in-place");
         let mut s = lib.open();
         let page = s.create().unwrap().0;
-        let dir = Store::assets_in(&lib.0).join("files").join("0f0e");
+        let dir = crate::library_paths::assets_in(&lib.0).join("files").join("0f0e");
         crate::vfs::create_dir_all(&dir).unwrap();
         let file = dir.join("meeting-notes.md");
         crate::vfs::write(&file, "# Notes\n\nfirst\n").unwrap();
@@ -7265,8 +7197,8 @@ mod tests {
             std::os::unix::fs::symlink(&outside.0, lib.0.join("assets/link")).unwrap();
             assert!(export_path_in(&lib.0, "assets/link/secret").is_none());
         }
-        assert!(read_bounded(&lib.0.join("assets/good"), 3).is_err());
-        assert_eq!(read_bounded(&lib.0.join("assets/good"), 4).unwrap(), b"1234");
+        assert!(crate::vfs::read_bounded(&lib.0.join("assets/good"), 3).is_err());
+        assert_eq!(crate::vfs::read_bounded(&lib.0.join("assets/good"), 4).unwrap(), b"1234");
     }
 
     #[test]
@@ -10085,7 +10017,7 @@ mod tests {
         s.list();
         let by_rel = |rel: &str, s: &Store| s.index.iter().find(|(_, m)| m.rel == rel).map(|(k, _)| k.clone()).unwrap();
         // As pasting leaves them: a picture named by a uuid in `.assets`, one that came from a file, an attachment.
-        let assets = Store::assets_in(&lib.0);
+        let assets = crate::library_paths::assets_in(&lib.0);
         let pasted = assets.join(format!("{}.png", uuid::Uuid::new_v4()));
         let named = assets.join("1a2b3c4d-diagram.png");
         crate::vfs::create_dir_all(&assets).unwrap();
@@ -11038,7 +10970,7 @@ mod tests {
             for (dir, parent) in [(src.0.to_path_buf(), &top), (src.0.join("子"), &sub)] {
                 for e in crate::vfs::read_dir(dir).unwrap().flatten().filter(|e| e.path().fs_is_file()) {
                     let p = e.path();
-                    let text = String::from_utf8_lossy(&read_bounded(&p, 1 << 24).unwrap()).into_owned();
+                    let text = String::from_utf8_lossy(&crate::vfs::read_bounded(&p, 1 << 24).unwrap()).into_owned();
                     let stem = p.file_stem().unwrap().to_string_lossy().into_owned();
                     let d = crate::markdown::parse_file(&text, &stem, p.parent());
                     s.create_markdown_in(&d, crate::markdown::front_matter(&text).0, Some(parent)).unwrap();
@@ -11051,7 +10983,7 @@ mod tests {
 
     /// 检查未使用资源 (#237): an asset file named `name`.
     fn asset(lib: &Lib, name: &str) -> PathBuf {
-        let dir = Store::assets_in(&lib.0);
+        let dir = crate::library_paths::assets_in(&lib.0);
         crate::vfs::create_dir_all(&dir).unwrap();
         crate::vfs::write(dir.join(name), b"png").unwrap();
         dir.join(name)
@@ -11123,7 +11055,7 @@ mod tests {
         // A name that leaves the folder is not followed.
         let names = vec!["../outside.png".to_string(), "spare.png".to_string()];
         assert_eq!(Store::remove_unused_assets(&lib.0, &names), 1);
-        let from = Store::assets_in(&lib.0);
+        let from = crate::library_paths::assets_in(&lib.0);
         assert!(!from.join("spare.png").fs_is_file());
         let day = removed(&lib.0.join(".quiet").join("removed-assets"));
         assert!(day.join("spare.png").fs_is_file());
@@ -11141,7 +11073,7 @@ mod tests {
     fn unused_assets_reach_the_attachments() {
         let lib = Lib::new("sweep-files");
         for (id, name) in [("718c66fd", "工作交接清单.pdf"), ("a1", "kept by xml.pdf"), ("b2", "kept by md.pdf"), ("c3", "kept by history.pdf"), ("d4", "open.pdf")] {
-            crate::vfs::create_dir_all(Store::assets_in(&lib.0).join("files").join(id)).unwrap();
+            crate::vfs::create_dir_all(crate::library_paths::assets_in(&lib.0).join("files").join(id)).unwrap();
             asset(&lib, &format!("files/{id}/{name}"));
         }
         page_at(&lib, "note.xml", "<title>N</title>\n<file src=\"D:\\App File\\quiet\\.assets\\files\\a1\\kept by xml.pdf\" name=\"kept by xml.pdf\"/>");
@@ -11150,7 +11082,7 @@ mod tests {
         let live = vec!["/x/.assets/files/d4/open.pdf".to_string()];
         assert_eq!(spare_assets(&lib, live), ["files/718c66fd/工作交接清单.pdf"]);
         assert_eq!(Store::remove_unused_assets(&lib.0, &["files/718c66fd/工作交接清单.pdf".into(), "files/../x.pdf".into(), "files/a1/../../x".into()]), 1);
-        let files = Store::assets_in(&lib.0).join("files");
+        let files = crate::library_paths::assets_in(&lib.0).join("files");
         assert!(!files.join("718c66fd").fs_exists() && files.join("a1/kept by xml.pdf").fs_is_file());
         assert!(removed(&lib.0.join(".quiet/removed-assets")).join("files/718c66fd/工作交接清单.pdf").fs_is_file());
     }
@@ -11172,7 +11104,7 @@ mod tests {
             b
         };
         crate::table::sqlite::create(&lib.0.join("表.sqlite"), &base("in-file.png")).unwrap();
-        crate::table::sqlite::create(&Store::assets_in(&lib.0).join("t.sqlite"), &base("in-embedded.png")).unwrap();
+        crate::table::sqlite::create(&crate::library_paths::assets_in(&lib.0).join("t.sqlite"), &base("in-embedded.png")).unwrap();
         page_at(&lib, "page.xml", "<title>P</title>\n<table src=\".assets/t.sqlite\"/>");
         crate::vfs::create_dir_all(lib.0.join(".quiet/history/x")).unwrap();
         crate::table::sqlite::create(&lib.0.join(".quiet/history/x/1700000000000-0000abcd.sqlite"), &base("in-version.png")).unwrap();
@@ -11394,7 +11326,7 @@ mod tests {
     fn sources_are_written_relative_to_the_library() {
         let lib = Lib::new("portable");
         let mut s = lib.open();
-        let assets = Store::assets_in(&lib.0);
+        let assets = crate::library_paths::assets_in(&lib.0);
         crate::vfs::create_dir_all(crate::paths::resolve("files/u", &assets)).unwrap();
         for f in ["p.png", "c.png", "files/u/说明.pdf"] { crate::vfs::write(crate::paths::resolve(f, &assets), b"x").unwrap(); }
         let outside = crate::vfs::temp_dir().join(format!("qmd-outside-{}.png", uuid::Uuid::new_v4()));
@@ -11428,7 +11360,7 @@ mod tests {
     fn absolute_sources_from_elsewhere_become_relative() {
         let lib = Lib::new("portable-old");
         let mut s = lib.open();
-        let assets = Store::assets_in(&lib.0);
+        let assets = crate::library_paths::assets_in(&lib.0);
         crate::vfs::create_dir_all(crate::paths::resolve("files/u", &assets)).unwrap();
         for f in ["p.png", "c.png", "files/u/说明.pdf"] { crate::vfs::write(crate::paths::resolve(f, &assets), b"x").unwrap(); }
         let id = s.create_from(&doc("页")).unwrap();
@@ -11459,7 +11391,7 @@ mod tests {
     fn a_markdown_notes_old_absolute_pictures_become_relative() {
         let lib = Lib::new("md-absolute");
         let mut s = lib.open();
-        let assets = Store::assets_in(&lib.0);
+        let assets = crate::library_paths::assets_in(&lib.0);
         crate::vfs::create_dir_all(&assets).unwrap();
         for f in ["a.png", "b.png", "c.png"] { crate::vfs::write(assets.join(f), b"x").unwrap(); }
         crate::vfs::create_dir_all(lib.0.join("工作")).unwrap();
@@ -11485,7 +11417,7 @@ mod tests {
     fn no_writer_keeps_a_platform_path() {
         let lib = Lib::new("portable-guard");
         let mut s = lib.open();
-        let assets = Store::assets_in(&lib.0);
+        let assets = crate::library_paths::assets_in(&lib.0);
         crate::vfs::create_dir_all(crate::paths::resolve("files/u", &assets)).unwrap();
         for f in ["p.png", "c.png", "files/u/说明.pdf"] { crate::vfs::write(crate::paths::resolve(f, &assets), b"x").unwrap(); }
         let abs = |f: &str| crate::docxml::esc_attr(&crate::paths::resolve(f, &assets).to_string_lossy());
@@ -11536,7 +11468,7 @@ mod tests {
             // a version is the text as it was where the page then was.
             if p.extension().is_some_and(|e| e == "md") && !p.starts_with(lib.0.join(".quiet").join("history")) {
                 for src in source.captures_iter(&text).map(|c| c.get(1).or(c.get(2)).unwrap().as_str()).filter(|s| !s.contains("://")) {
-                    assert!(crate::paths::resolve(&crate::markdown::percent_decode(src), p.parent().unwrap()).fs_is_file(), "{src} in {}:\n{text}", p.display());
+                    assert!(crate::paths::resolve(&crate::paths::percent_decode(src), p.parent().unwrap()).fs_is_file(), "{src} in {}:\n{text}", p.display());
                     mds += 1;
                 }
             }

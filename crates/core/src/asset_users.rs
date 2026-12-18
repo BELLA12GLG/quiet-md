@@ -88,7 +88,7 @@ pub struct AssetFile { pub name: String, pub path: std::path::PathBuf, pub bytes
 /// What `root`'s asset folder holds, the newest first: its pictures and the attachments in `files/<id>/`;
 /// not the 数据表 kept beside them nor SQLite's or the system's own files. Nothing is written.
 pub fn asset_files(root: &Path) -> Vec<AssetFile> {
-    let dir = crate::store::Store::assets_in(root);
+    let dir = crate::library_paths::assets_in(root);
     let mut out = vec![];
     // by path: the web's entries are its own type, not std's
     let mut take = |name: String, path: std::path::PathBuf| {
@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn a_folder_lists_its_pictures_and_attachments() {
         let root = crate::vfs::TestDir::new("quiet-assets");
-        let assets = crate::store::Store::assets_in(&root);
+        let assets = crate::library_paths::assets_in(&root);
         std::fs::create_dir_all(assets.join("files/abc123")).unwrap();
         for (n, b) in [("a.png", 3), ("t.sqlite", 1), ("t.sqlite-wal", 1), (".DS_Store", 1), ("files/abc123/report.pdf", 5), ("files/abc123/.hidden", 1)] {
             std::fs::write(assets.join(n), vec![0u8; b]).unwrap();

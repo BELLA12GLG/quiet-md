@@ -73,7 +73,7 @@ fn known_group(s: &CloudStatus, on: &OnAct) -> Option<AnyElement> {
 
 /// A link from outside, asked about: 「连接到 <host>？」 and 连接.
 pub fn offer(link: &str, on: &OnAct) -> Option<Notice> {
-    let c = fdl_core::remote::cloud::local::Connection::parse(link)?;
+    let c = fdl_core::app_url::Connection::parse(link)?;
     Some(Notice::new(tr("只连接你自己部署的、或者信任的人给你的服务器。连接后可以选择哪些文件夹和它同步。", "Only connect to a server you deployed yourself or got from someone you trust. Once connected, you choose which folders sync with it."))
         .title(crate::localized_format!("连接到 {}？", "Connect to {}?", host(&c.base)))
         .action(Button::primary("sync-own-offer-connect").sized(ButtonSize::Sm).label(tr("连接", "Connect")).on_click(send(on, Act::ConnectTo(link.to_string()))))
@@ -181,7 +181,7 @@ pub fn setup(s: &CloudStatus, on: &OnAct, inputs: Option<Inputs>) -> Div {
 }
 
 /// What the server is called here: its host (and port, for a local one).
-pub fn host(base: &str) -> String { fdl_core::remote::cloud::local::host(base).replace('_', ":") }
+pub fn host(base: &str) -> String { fdl_core::app_url::host(base).replace('_', ":") }
 
 /// The server connected to: where it is, what it runs, its space, then 添加设备 / 更换密钥 / 升级服务器.
 pub fn server_card(s: &CloudStatus, srv: &OwnServer, on: &OnAct) -> Card {

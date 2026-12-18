@@ -1,4 +1,5 @@
 use super::*;
+use crate::library_files::skipped_dir;
 use crate::remote::FakeRemote;
 use std::cell::RefCell;
 
@@ -1070,7 +1071,7 @@ fn an_agents_files_are_named_in_the_commit() {
     let lib = format!("lib-{}", uuid::Uuid::new_v4().simple());
     a.write(".quiet/format.json", &format!("{{\"format\":6,\"id\":\"{lib}\"}}"));
     a.sync(&r);
-    crate::writers::watch(&a.root, &lib);
+    crate::journal::watch(&a.root, &lib);
     crate::provenance::as_actor(crate::provenance::Actor::new(crate::provenance::ActorKind::Cli, "Claude Code"), || {
         a.write("周报.xml", "1");
         a.write("计划.xml", "1");

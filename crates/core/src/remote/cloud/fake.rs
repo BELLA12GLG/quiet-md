@@ -508,7 +508,7 @@ impl Inner {
         if c.parent != expect { return Err((400, "bad_object", "the commit's parent isn't the expected head".into())) }
         if c.format > api::FORMAT { return Err((426, "upgrade_required", "folder format".into())) }
         let old_tree = c.parent.as_ref().and_then(|p| get(p, Kind::Commit)).and_then(|b| Commit::decode(&b).ok()).map(|p| p.tree);
-        let fetch = |s: &str| -> Result<Vec<Item>> { object::decode_tree(&get(s, Kind::Tree).ok_or_else(|| Error::NotFound(s.into()))?) };
+        let fetch = |s: &str| -> Result<Vec<Item>> { Ok(object::decode_tree(&get(s, Kind::Tree).ok_or_else(|| Error::NotFound(s.into()))?)?) };
         let mut need = vec![];
         if let Err(e) = object::introduced(&c.tree, old_tree.as_deref(), &fetch, &mut need) {
             return Err((409, "missing_objects", e.to_string()));
@@ -553,7 +553,7 @@ impl Inner {
         let tree_of = |c: &Option<Sha>| -> Option<Option<Sha>> {
             match c { None => Some(None), Some(c) => self.get(user, c, Kind::Commit).and_then(|b| Commit::decode(&b).ok()).map(|c| Some(c.tree)) }
         };
-        let fetch = |s: &str| -> Result<Vec<Item>> { object::decode_tree(&self.get(user, s, Kind::Tree).ok_or_else(|| Error::NotFound(s.into()))?) };
+        let fetch = |s: &str| -> Result<Vec<Item>> { Ok(object::decode_tree(&self.get(user, s, Kind::Tree).ok_or_else(|| Error::NotFound(s.into()))?)?) };
         let list = if q.from == to { Some(vec![]) } else {
             match (tree_of(&q.from), tree_of(&to)) {
                 (Some(a), Some(b)) => {

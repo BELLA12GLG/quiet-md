@@ -163,8 +163,8 @@ fn apply(e: Event, cx: &mut App) {
         Event::Connected(base, keep) => {
             rt.switch(&base);
             // a link just made (deployed, or found again with Cloudflare): shown to keep, another device connects with it
-            rt.setup = keep.and_then(|l| local::Connection::parse(&l)).map(|c| Setup::Keep { link: c.link(), app_link: c.app_link() });
-            toast(cx, crate::design::ToastTone::Success, crate::localized_format!("已连接到 {}，现在可以打开文件夹的同步了。", "Connected to {}. You can turn sync on for your folders now.", local::host(&base).replace('_', ":")));
+            rt.setup = keep.and_then(|l| fdl_core::app_url::Connection::parse(&l)).map(|c| Setup::Keep { link: c.link(), app_link: c.app_link() });
+            toast(cx, crate::design::ToastTone::Success, crate::localized_format!("已连接到 {}，现在可以打开文件夹的同步了。", "Connected to {}. You can turn sync on for your folders now.", fdl_core::app_url::host(&base).replace('_', ":")));
         }
         // the keys open: the folders sync (made plaintext), and the cloud's folders get their names
         Event::E2ee(n) => if rt.e2ee.took(n) { rt.sync_now(None); rt.refresh_account(true) },
@@ -1065,9 +1065,9 @@ fn setup_failed(m: impl Into<String>) -> Event { Event::Setup(Some(Setup::Failed
 /// Connects to a server of the person's own with its link (or address and key), pasted or from a
 /// `quietmd://…connect=` link: pairs off the main thread, then syncs with it from now on.
 pub fn connect(text: &str, cx: &mut App) {
-    let Some(c) = local::Connection::parse(text) else {
+    let Some(c) = fdl_core::app_url::Connection::parse(text) else {
         // the server's address alone: what's missing and where to get it, not 「这不是链接」
-        if let Some(base) = local::Connection::address_only(text) {
+        if let Some(base) = fdl_core::remote::cloud::local::address_only(text) {
             let cloudflare = !super::sync_first() && Home::for_base(&base).cloudflare_token().is_some();
             return setup(Some(Setup::Address { base, cloudflare }), cx);
         }
@@ -1154,7 +1154,7 @@ pub fn pair_device(cx: &mut App) {
     let Some(token) = rt.token.clone() else { return };
     runtime::account_action(rt.home.clone(), rt.http.clone(), token, rt.events.clone(), "cloud-pair", move |api| {
         let p = api.pair_code()?;
-        let app_link = local::Connection::parse(&p.link).map(|c| c.app_link()).unwrap_or_else(|| p.link.clone());
+        let app_link = fdl_core::app_url::Connection::parse(&p.link).map(|c| c.app_link()).unwrap_or_else(|| p.link.clone());
         Ok(Some(Event::Setup(Some(Setup::Link { link: p.link, app_link, expires: Some(p.expires), key: false }))))
     });
 }
@@ -1165,7 +1165,7 @@ pub fn rotate_key(cx: &mut App) {
     let Some(token) = rt.token.clone() else { return };
     runtime::account_action(rt.home.clone(), rt.http.clone(), token, rt.events.clone(), "cloud-rotate-key", move |api| {
         let k = api.rotate_key()?;
-        let app_link = local::Connection::parse(&k.link).map(|c| c.app_link()).unwrap_or_else(|| k.link.clone());
+        let app_link = fdl_core::app_url::Connection::parse(&k.link).map(|c| c.app_link()).unwrap_or_else(|| k.link.clone());
         Ok(Some(Event::Setup(Some(Setup::Link { link: k.link, app_link, expires: None, key: true }))))
     });
 }

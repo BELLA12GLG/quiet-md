@@ -432,7 +432,7 @@ pub fn net_waiting() -> bool { NET.lock().unwrap_or_else(|e| e.into_inner()).1.i
 pub fn log(s: &str) { crate::logging::write(s) }
 
 /// [`Runtime::remember_seen`]'s file: per service, in the app's data.
-fn seen_file(home: &Home) -> PathBuf { home.data.join("cloud").join(format!("seen-{}.json", local::host(&home.base))) }
+fn seen_file(home: &Home) -> PathBuf { home.data.join("cloud").join(format!("seen-{}.json", fdl_core::app_url::host(&home.base))) }
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Seen {

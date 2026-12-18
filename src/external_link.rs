@@ -37,7 +37,7 @@ pub(crate) fn local_path(url: &str) -> Option<PathBuf> {
         // `file:///Users/…`, `file://localhost/…`; `file:///C:/…` on Windows; `file://server/share` a share
         let rest = rest.strip_prefix("localhost").unwrap_or(rest);
         let rest = rest.split(['?', '#']).next().unwrap_or("");
-        let path = fdl_core::markdown::percent_decode(rest);
+        let path = fdl_core::paths::percent_decode(rest);
         if path.is_empty() { return None }
         if !path.starts_with('/') { return Some(PathBuf::from(format!("//{path}"))) }
         if windows_drive(&path[1..]) { return Some(PathBuf::from(&path[1..])) }

@@ -9,14 +9,14 @@ use std::path::{Path, PathBuf};
 use fdl_core::app_url::Target;
 use fdl_core::top_folders::{AddError, RenameError, TopFolders, TopFolder};
 use fdl_core::shown::Survey;
-use fdl_core::store::INTERNAL;
+use fdl_core::library_paths::INTERNAL;
 use serde_json::{Value, json};
 
 use crate::fail::{R, fail};
 use crate::session::{Session, arg};
 use crate::{Args, blocks};
 
-fn canonical(p: &Path) -> PathBuf { fdl_core::top_folders::plain(p.canonicalize().unwrap_or_else(|_| p.to_path_buf())) }
+fn canonical(p: &Path) -> PathBuf { fdl_core::paths::plain(p.canonicalize().unwrap_or_else(|_| p.to_path_buf())) }
 
 /// The top-level folders as the app keeps them, opened as the CLI opens them (nothing
 /// migrated, a missing folder listed as such); fails for a run with a fixed list.
@@ -103,7 +103,7 @@ pub fn folders(a: &Args, out: &mut String) -> R<()> {
             let mut tops = top_folders(true)?;
             let r = one(&tops, spec)?;
             if a.has("dry-run") {
-                let to = r.2.with_file_name(fdl_core::store::file_name_for(name.trim()));
+                let to = r.2.with_file_name(fdl_core::library_paths::file_name_for(name.trim()));
                 *out += &if json_out { format!("{}\n", json!({ "key": r.0, "path": to, "renamed": false, "dry_run": true })) } else { format!("would rename {} to {} (dry run: nothing written)\n", r.1, to.display()) };
                 return Ok(());
             }

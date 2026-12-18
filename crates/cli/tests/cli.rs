@@ -474,7 +474,7 @@ fn pictures_from_outside_are_copied_in_at_commit() {
     let md = format!("![a chart]({})", png.display());
     // A dry run copies nothing; a script may not reach outside the library.
     ok(&lib, &["insert", "Plan", "--md", &md, "--dry-run"]);
-    let assets = Store::assets_in(&lib);
+    let assets = fdl_core::library_paths::assets_in(&lib);
     let count = || std::fs::read_dir(&assets).map(|d| d.count()).unwrap_or(0);
     assert_eq!(count(), 0);
     let o = script(&lib, &format!("lib.doc('Plan').append({md:?})"), &[]);

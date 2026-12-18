@@ -271,7 +271,7 @@ impl Session {
             Some(p) => {
                 if self.sandbox { return Err(fail("sandbox", "a script cannot bring in a picture").hint("set the cover with `quiet props DOC --cover FILE` from the shell")); }
                 let dir = self.top_dir(&it.top);
-                let assets = fdl_core::store::Store::assets_in(&dir);
+                let assets = fdl_core::library_paths::assets_in(&dir);
                 let path = std::path::absolute(p).map_err(|e| fail("bad_args", format!("{p}: {e}")))?;
                 let (from, to) = crate::library::picture_copy(&dir, &assets, &path.to_string_lossy(), self.assets.len()).ok_or_else(|| fail("bad_args", format!("{p} is no picture (jpeg, png, gif, webp or bmp) outside the library")))?;
                 self.assets.push((from, to.clone()));
@@ -457,7 +457,7 @@ impl Session {
                 let mut subs: Vec<&fdl_core::store::Entry> = folder.as_deref().map(|f| self.entries.iter().filter(|e| e.top == it.top && e.meta.parent.as_deref() == Some(f) && e.id != it.id).collect()).unwrap_or_default();
                 subs.sort_by(|a, b| (a.meta.place(), &a.id).cmp(&(b.meta.place(), &b.id)));
                 let subs: Vec<String> = subs.iter().map(|e| e.title.clone()).collect();
-                let missing = fdl_core::markdown::export_to(&doc, &to, &subs, all, &root).map_err(io)?;
+                let missing = fdl_core::markdown::export_to(&doc, &to, &subs, all, &root, Some(fdl_core::table::block_markdown)).map_err(io)?;
                 v["format"] = json!("md");
                 v["all"] = json!(all);
                 v["missing"] = json!(missing);

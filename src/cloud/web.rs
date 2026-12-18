@@ -1209,10 +1209,10 @@ pub fn use_server(_base: Option<&str>, _cx: &mut App) { set_setup(None) }
 /// worker pairs (across origins, nothing through quiet.md), then the page starts over on it, at
 /// Settings › Sync, where its folders come down.
 pub fn connect(text: &str, _cx: &mut App) {
-    use fdl_core::remote::cloud::local::Connection;
+    use fdl_core::app_url::Connection;
     let Some(c) = Connection::parse(text) else {
         // the server's address alone: what's missing and where to get it
-        if let Some(base) = Connection::address_only(text) { return set_setup(Some(Setup::Address { base, cloudflare: false })) }
+        if let Some(base) = fdl_core::remote::cloud::local::address_only(text) { return set_setup(Some(Setup::Address { base, cloudflare: false })) }
         return own_failed(super::ui::own::not_a_link());
     };
     if PAGE.with(|p| p.borrow().user.is_some()) {
@@ -1270,7 +1270,7 @@ pub fn rotate_key(_cx: &mut App) {
 }
 
 /// The `quietmd://` link a phone's camera opens Quiet with.
-fn app_link(link: &str) -> String { fdl_core::remote::cloud::local::Connection::parse(link).map(|c| c.app_link()).unwrap_or_else(|| link.to_string()) }
+fn app_link(link: &str) -> String { fdl_core::app_url::Connection::parse(link).map(|c| c.app_link()).unwrap_or_else(|| link.to_string()) }
 
 fn toast_failed(title: &str, e: String) { MAKE_FAILED.with(|f| *f.borrow_mut() = Some((title.to_string(), e))) }
 

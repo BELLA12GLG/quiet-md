@@ -153,7 +153,7 @@ pub enum Setup {
     /// clipboard when it comes back to the front, or it is pasted). `china`: this computer seems to be in
     /// mainland China, where workers.dev can't be reached, so a domain of one's own is asked for.
     Token { china: bool, #[serde(default, skip_serializing_if = "Option::is_none")] recover: Option<String> },
-    /// A server's address pasted alone, no key with it ([`super::local::Connection::address_only`]): what is
+    /// A server's address pasted alone, no key with it ([`super::local::address_only`]): what is
     /// missing and where to get it — 添加设备 on a device that's connected, else a new key made with the
     /// Cloudflare account it runs on (at once when this device kept that account's token: `cloudflare`).
     Address { base: String, #[serde(default)] cloudflare: bool },

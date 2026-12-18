@@ -57,7 +57,7 @@ impl Workspace {
         let path = save_path(&format!("{}.md", file_name(&doc)), cx);
         cx.spawn_in(window, async move |this, cx| {
             let Some(path) = path.await else { return };
-            let written = crate::markdown::export_to(&doc, &path, &subs, all, &crate::store::Store::active_dir());
+            let written = crate::markdown::export_to(&doc, &path, &subs, all, &crate::store::Store::active_dir(), Some(fdl_core::table::block_markdown));
             let missing = *written.as_ref().unwrap_or(&0);
             if written.is_err() {
                 let _ = this.update(cx, |w, cx| w.show_toast_kind(ToastKind::Error, crate::l10n::text("导出失败，请重试"), cx));

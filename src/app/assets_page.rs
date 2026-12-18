@@ -115,7 +115,7 @@ impl Workspace {
             }
         }
         let n_unused = match &p.unused { Some(Ok(u)) => p.files.iter().filter(|it| u.contains(&it.file.name)).count(), _ => 0 };
-        let dir = crate::store::Store::assets_in(&p.root);
+        let dir = fdl_core::library_paths::assets_in(&p.root);
         let foot = div().flex_none().px(px(24.)).py(px(12.)).border_t_1().border_color(color::border()).flex().items_center().gap(px(8.))
             .child(div().flex_1().text_size(px(12.)).text_color(color::muted_foreground())
                 .child(tr("文件保存在这个文件夹的 .assets 里，跟着文件夹走。", "The files are kept in this folder's .assets and travel with it.")))

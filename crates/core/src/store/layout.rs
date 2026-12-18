@@ -4,37 +4,6 @@
 
 use super::*;
 
-/// Characters no file name may hold on macOS or Windows, and what stands in for them.
-const ILLEGAL: [(char, char); 9] = [('/', '／'), ('\\', '＼'), (':', '：'), ('*', '＊'), ('?', '？'), ('"', '＂'), ('<', '＜'), ('>', '＞'), ('|', '｜')];
-/// Longest name kept, in bytes, before the ` (2)` suffix and the extension.
-const NAME_BYTES: usize = 120;
-
-/// A title as a file or folder name (no extension): illegal characters become
-/// their full-width forms, control characters spaces; no leading `.`, no
-/// trailing dot or space (Windows drops them), Windows device names get a
-/// `_`, and at most 120 bytes. Empty: `model::untitled()`.
-pub fn file_name_for(title: &str) -> String {
-    let mut s: String = title.chars().map(|c| match ILLEGAL.iter().find(|(a, _)| *a == c) {
-        Some((_, b)) => *b,
-        None if c.is_control() => ' ',
-        None => c,
-    }).collect();
-    s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let s = s.trim_start_matches(['.', ' ']).trim_end_matches(['.', ' ']);
-    let mut s = if s.is_empty() { crate::model::untitled().to_string() } else { s.to_string() };
-    if s.len() > NAME_BYTES {
-        let mut end = NAME_BYTES;
-        while !s.is_char_boundary(end) { end -= 1; }
-        s.truncate(end);
-        s = s.trim_end_matches(['.', ' ']).to_string();
-    }
-    let stem = s.split('.').next().unwrap_or("").to_ascii_uppercase();
-    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit() && stem.as_bytes()[3] != b'0');
-    if reserved { s.insert(stem.len(), '_'); }
-    s
-}
-
 /// Whether `stem` is `base`, or `base` numbered because the name was taken:
 /// `base (2)`, `base (3)` … as made now, or `base 2` as older versions did.
 pub(super) fn name_fits(stem: &str, base: &str) -> bool {
@@ -73,7 +42,7 @@ pub fn file_link(url: &str) -> bool {
 /// leaves the library. `None`: not a file link, or the folder itself.
 pub fn link_path(from: &str, href: &str) -> Option<String> {
     if !file_link(href) { return None; }
-    let path = crate::markdown::percent_decode(href.split(['#', '?']).next().unwrap_or(""));
+    let path = crate::paths::percent_decode(href.split(['#', '?']).next().unwrap_or(""));
     let mut parts: Vec<&str> = from.split('/').filter(|s| !s.is_empty()).collect();
     for p in path.split('/') {
         match p {

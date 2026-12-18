@@ -181,14 +181,14 @@ impl Drop for NoCloudDownloads {
 /// A Markdown file as a new Markdown document inside `parent`; `root`: the
 /// folder being imported, where `![[picture.png]]` embeds are also looked up.
 pub(crate) fn import_markdown(store: &mut crate::store::Store, path: &Path, root: Option<&Path>, parent: Option<&str>) -> anyhow::Result<String> {
-    let (doc, front) = read_markdown(path, root, &crate::store::Store::assets_in(store.top_dir()))?;
+    let (doc, front) = read_markdown(path, root, &fdl_core::library_paths::assets_in(store.top_dir()))?;
     store.create_markdown_in(&doc, &front, parent)
 }
 
 /// `import_markdown`'s document and front matter, its pictures copied into
 /// `assets` (the importing library's: not whichever is in front meanwhile).
 fn read_markdown(path: &Path, root: Option<&Path>, assets: &Path) -> anyhow::Result<(Document, String)> {
-    let bytes = crate::store::read_bounded(path, IMPORT_FILE_LIMIT)?;
+    let bytes = fdl_core::vfs::read_bounded(path, IMPORT_FILE_LIMIT)?;
     let text = String::from_utf8_lossy(&bytes);
     let text = text.trim_start_matches('\u{feff}');
     // Markdown 思源 exported: its attribute lists, references, tags and embeds become plain Markdown.
@@ -239,7 +239,7 @@ pub(crate) fn tree(store: &mut crate::store::Store, t: &Scanned, root: &Path, pa
     for sub in &t.dirs { tree(store, sub, root, Some(&id), failed); }
     for p in &t.docs {
         let made = if crate::local_files::is_markdown_path(p) {
-            let read = { let _local = NoCloudDownloads::new(); read_markdown(p, Some(root), &crate::store::Store::assets_in(store.top_dir())) };
+            let read = { let _local = NoCloudDownloads::new(); read_markdown(p, Some(root), &fdl_core::library_paths::assets_in(store.top_dir())) };
             read.and_then(|(doc, front)| store.create_markdown_in(&doc, &front, Some(&id)))
         } else { store.import_into(p, Some(&id)) };
         match made { Ok(doc) => keep_times(store, &doc, p), Err(_) => *failed += 1 }
@@ -252,7 +252,7 @@ pub(crate) fn import_file(store: &mut crate::store::Store, p: &Path, parent: Opt
     let ext = p.extension().and_then(|s| s.to_str()).unwrap_or_default().to_ascii_lowercase();
     let id = match ext.as_str() {
         _ if crate::local_files::is_markdown_path(p) => import_markdown(store, p, None, parent),
-        e if MARKDOWN_EXTS.contains(&e) => markdown_document(p, &crate::store::Store::assets_in(store.top_dir())).map_err(anyhow::Error::from).and_then(|doc| store.create_from_in(&doc, parent)),
+        e if MARKDOWN_EXTS.contains(&e) => markdown_document(p, &fdl_core::library_paths::assets_in(store.top_dir())).map_err(anyhow::Error::from).and_then(|doc| store.create_from_in(&doc, parent)),
         "xml" => store.import_into(p, parent),
         "csv" | "tsv" => import_csv(store, p, parent),
         _ => Err(anyhow::anyhow!("文件格式不支持")),
@@ -269,7 +269,7 @@ pub(crate) fn keep_times(store: &mut crate::store::Store, id: &str, src: &Path) 
     let front = if store.is_markdown(id) { crate::markdown::front_matter_times(&store.front_matter_of(id)) } else { (None, None) };
     // A page 思源 exported keeps its times in its own attribute list, which the import took out.
     let front = match front {
-        (None, None) if crate::local_files::is_markdown_path(src) => crate::store::read_bounded(src, IMPORT_FILE_LIMIT).map(|b| fdl_core::siyuan::markdown_times(&String::from_utf8_lossy(&b))).unwrap_or_default(),
+        (None, None) if crate::local_files::is_markdown_path(src) => fdl_core::vfs::read_bounded(src, IMPORT_FILE_LIMIT).map(|b| fdl_core::siyuan::markdown_times(&String::from_utf8_lossy(&b))).unwrap_or_default(),
         f => f,
     };
     let Some((made, changed)) = times(fdl_core::vfs::file_times(src), front) else { return };
@@ -348,7 +348,7 @@ pub(crate) fn is_csv_path(p: &Path) -> bool { p.extension().is_some_and(|x| x.eq
 /// A CSV or TSV file as a new 数据库 file named after it: the first row
 /// names the columns, each column's type is guessed from its cells.
 pub(crate) fn import_csv(store: &mut crate::store::Store, path: &Path, parent: Option<&str>) -> anyhow::Result<String> {
-    let bytes = crate::store::read_bounded(path, IMPORT_FILE_LIMIT)?;
+    let bytes = fdl_core::vfs::read_bounded(path, IMPORT_FILE_LIMIT)?;
     let text = String::from_utf8_lossy(&bytes);
     let text = text.trim_start_matches('\u{feff}');
     let name = path.file_stem().and_then(|s| s.to_str()).filter(|s| !s.trim().is_empty()).unwrap_or(crate::l10n::text("未命名数据库"));
@@ -401,9 +401,9 @@ fn resolve_images(blocks: &mut [Block], base: &Path) {
         if src.starts_with("http://") || src.starts_with("https://") || src.starts_with("data:") {
             continue;
         }
-        let path = match crate::markdown::file_url(src) {
+        let path = match fdl_core::paths::file_url(src) {
             Some(p) => p,
-            None => crate::markdown::found_source(src, |s| base.join(percent_decode(s))),
+            None => fdl_core::paths::found_source(src, |s| base.join(percent_decode(s))),
         };
         *src = path.to_string_lossy().to_string();
     }
@@ -483,7 +483,7 @@ mod tests {
             assert_eq!(text.matches(&format!("{up}.assets/")).count(), names.len(), "{text}");
             assert!(!text.contains('\\') && !text.contains(&*tmp.to_string_lossy()) && !text.contains("file:") && !text.contains("pics"), "{text}");
             let doc = store.load(id).unwrap();
-            let assets = crate::store::Store::assets_in(&tmp.join("library"));
+            let assets = fdl_core::library_paths::assets_in(&tmp.join("library"));
             let pics: Vec<std::path::PathBuf> = doc.blocks.iter().filter_map(|b| match &b.kind { BlockKind::Image { src, .. } => Some(src.into()), _ => None }).collect();
             assert_eq!(pics.len(), names.len(), "{text}");
             assert!(pics.iter().all(|p| p.starts_with(&assets) && p.is_file()), "{pics:?}");
@@ -520,7 +520,7 @@ mod tests {
         assert_eq!(failed, 0);
         let e = store.list().iter().find(|e| e.title == "Embeds").cloned().unwrap();
         let text = std::fs::read_to_string(store.file_path(&e.id).unwrap()).unwrap();
-        let assets = crate::store::Store::assets_in(&tmp.join("library"));
+        let assets = fdl_core::library_paths::assets_in(&tmp.join("library"));
         let doc = store.load(&e.id).unwrap();
         let pics: Vec<(std::path::PathBuf, Option<f32>)> = doc.blocks.iter().filter_map(|b| match &b.kind {
             BlockKind::Image { src, width, .. } => Some((std::path::PathBuf::from(src), *width)),
@@ -822,7 +822,7 @@ mod tests {
     fn pictures_copied_in_keep_their_change_time() {
         let (tmp, from, _store) = places("pictures");
         // Into this library's assets, never the real library's (nor the global one in front).
-        let assets = crate::store::Store::assets_in(&tmp.join("library"));
+        let assets = fdl_core::library_paths::assets_in(&tmp.join("library"));
         let pic = from.join("photo.png");
         image::RgbImage::new(2, 2).save(&pic).unwrap();
         fdl_core::vfs::set_modified(&pic, THEN).unwrap();
@@ -866,7 +866,7 @@ mod tests {
         for (k, text) in ["# Heading\n\n## Two #\n\nC# and F#; issue #12 and #34.\n", "A [link](http://x/#a#b), {curly}, {: not an attribute list}, ((parens)).\n\n- [ ] task\n\n```\n{: id=\"20240101120000-aaaaaaa\"}\n#code#\n```\n", "Text#with#hashes and ![pic](assets/none.png)\n"].iter().enumerate() {
             let path = from.join(format!("{k}.md"));
             aged(&path, text, THEN);
-            let (doc, _) = super::read_markdown(&path, None, &crate::store::Store::assets_in(&tmp.join("library"))).unwrap();
+            let (doc, _) = super::read_markdown(&path, None, &fdl_core::library_paths::assets_in(&tmp.join("library"))).unwrap();
             let plain = crate::markdown::parse_file(text, &k.to_string(), Some(&from));
             assert_eq!(crate::docxml::serialize(&doc), crate::docxml::serialize(&plain), "{text}");
         }

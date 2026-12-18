@@ -218,7 +218,7 @@ fn both_changing_much_offline_leaves_a_record_not_a_copy() {
 /// The file's versions in the folder's history, as text.
 fn history(root: &Path, path: &str) -> Vec<String> {
     let d = crate::store::device();
-    let o = crate::objects::Objects::at(root, &root.join(crate::store::INTERNAL), &d.id, &d.label());
+    let o = crate::objects::Objects::at(root, &root.join(crate::library_paths::INTERNAL), &d.id, &d.label());
     o.versions_of(path).into_iter().filter_map(|v| o.blob(v.sha.as_deref()?, Some(path))).map(|b| String::from_utf8_lossy(&b).into_owned()).collect()
 }
 
@@ -469,7 +469,7 @@ fn names_and_addresses() {
     assert_eq!(host("http://127.0.0.1:8787/"), "127.0.0.1_8787");
     assert_eq!(web_base("https://api.quiet.md"), "https://app.quiet.md");
     assert_eq!(web_base("https://staging.api.quiet.md"), "https://staging.app.quiet.md");
-    assert_eq!(query("周 a/b?c"), "%E5%91%A8%20a/b%3Fc");
+    assert_eq!(crate::app_url::query("周 a/b?c"), "%E5%91%A8%20a/b%3Fc");
 }
 
 /// After an edit the head is taken to be where it was: one request when it
@@ -784,10 +784,10 @@ fn connection_links_are_read_every_way_they_come() {
     assert!(!format!("{want:?}").contains(key));
     // A server's address alone is told apart from something that isn't a link at all (what's next is said, not 「这不是链接」).
     for (s, base) in [("https://quiet-sync.han.workers.dev", "https://quiet-sync.han.workers.dev"), (" quiet-sync.han.workers.dev/ ", "https://quiet-sync.han.workers.dev"), ("https://sync.example.com/pair", "https://sync.example.com"), ("https://sync.example.com/pair#", "https://sync.example.com")] {
-        assert_eq!(Connection::address_only(s).as_deref(), Some(base), "{s}");
+        assert_eq!(address_only(s).as_deref(), Some(base), "{s}");
     }
     for not in ["", "hello", "a b.example", "https://api.quiet.md", "https://x.example/pair#short", &want.link(), "javascript:alert(1)"] {
-        assert_eq!(Connection::address_only(not), None, "{not}");
+        assert_eq!(address_only(not), None, "{not}");
     }
 }
 
@@ -1449,7 +1449,7 @@ fn folders_alike_by_most_of_their_files() {
     for i in 0..10 { f.write(&format!("{i}.md"), format!("n{i}").as_bytes()).unwrap() }
     let own = f.list().unwrap();
     let own: Vec<&Local> = own.iter().collect();
-    let entry = |i: usize, s: &str| Entry { path: format!("{i}.md"), sha: crate::sync_base::blob_sha(s.as_bytes()), size: s.len() as u64 };
+    let entry = |i: usize, s: &str| Entry { path: format!("{i}.md"), sha: crate::hash::blob_sha(s.as_bytes()), size: s.len() as u64 };
     let tree = |same: usize, extra: usize| (0..same).map(|i| entry(i, &format!("n{i}"))).chain((same..10).map(|i| entry(i, "zz"))).chain((10..10 + extra).map(|i| entry(i, "e"))).collect::<Vec<_>>();
     assert!(alike(&t, &own, &tree(6, 0)));
     assert!(!alike(&t, &own, &tree(5, 0)));

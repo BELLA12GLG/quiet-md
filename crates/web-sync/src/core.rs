@@ -100,7 +100,7 @@ pub fn server_base(data: &Path, origin: &str) -> String { local::selected(data).
 /// (`<data>/cloud/<host>/session`, in OPFS) and syncs with it from now on. The worker starts over
 /// on it. `http` reaches the server across origins; nothing goes through quiet.md.
 pub fn connect(data: &Path, http: Arc<dyn Http + Send + Sync>, link: &str) -> Result<String> {
-    let c = local::Connection::parse(link).ok_or_else(|| Error::Other("not a connection link".into()))?;
+    let c = fdl_core::app_url::Connection::parse(link).ok_or_else(|| Error::Other("not a connection link".into()))?;
     local::connect_in(&Home::at(data, &c.base), http, &c, "web")?;
     local::select(data, Some(&c.base))?;
     Ok(c.base)
@@ -339,7 +339,7 @@ impl Worker {
         }
         // The person's files only: a library's own records (`.quiet/`: the devices' metadata, pins
         // and order) mean nothing in a list or a zip, and come back from the cloud with a sign-in.
-        out.retain(|p| !p.components().any(|c| c.as_os_str() == fdl_core::store::INTERNAL));
+        out.retain(|p| !p.components().any(|c| c.as_os_str() == fdl_core::library_paths::INTERNAL));
         out.sort();
         out
     }
