@@ -3,7 +3,8 @@
 //! edit a reply, solve, reopen, delete. Each goes through `editor::Core`, as
 //! the app's buttons do; a Markdown page's go to its sidecar at commit.
 
-use fdl_core::api::doc::comments::{self, Thread};
+use fdl_core::api::doc::model::Thread;
+use fdl_core::api::doc::comments;
 use fdl_core::api::session::editor::core::{Pos, Selection};
 use fdl_core::api::doc::model::{Block, Document, RichText};
 use serde_json::{Value, json};

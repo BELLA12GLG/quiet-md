@@ -127,7 +127,7 @@ pub fn display_name(path: &str) -> String {
         Some((pre, rest)) if in_assets && pre.len() >= 6 && pre.chars().all(|c| c.is_ascii_hexdigit()) && !rest.is_empty() => rest,
         _ => name,
     };
-    match fdl_core::shown::kind_of_name(name) { Some(_) if !in_assets => name.rsplit_once('.').map_or(name, |(s, _)| s).to_string(), _ => name.to_string() }
+    match fdl_core::doc_kind::kind_of_name(name) { Some(_) if !in_assets => name.rsplit_once('.').map_or(name, |(s, _)| s).to_string(), _ => name.to_string() }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

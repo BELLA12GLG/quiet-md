@@ -201,7 +201,7 @@ mod web_state;
 #[cfg(target_family = "wasm")]
 mod web_panel;
 
-use fdl_core::{docxml, lang, markdown, model, palette, paste, store, time, whiteboard};
+use fdl_core::{device, doc_kind, docxml, lang, markdown, model, palette, paste, store, time, whiteboard};
 
 use gpui::*;
 
@@ -414,7 +414,7 @@ fn main() {
     store::set_ubiquity_probe(import_sources::ubiquitous);
     // Other devices' conflict notes name this one "iPhone" / "iPad", not "iOS 15df".
     #[cfg(target_os = "ios")]
-    if let Some(m) = ios_auth::device_model() { store::set_device_name(&m) }
+    if let Some(m) = ios_auth::device_model() { device::set_device_name(&m) }
     let root = store::Store::legacy_dir();
     let fixed = std::env::var_os("QUIET_MD_HOME").is_some();
     logging::write(&format!("library {}", root.display()));

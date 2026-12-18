@@ -113,7 +113,7 @@ mod bind {
             console_panics();
             vfs::set_loader(load);
             keep_keys();
-            let data = fdl_core::api::library::store::local_data_dir();
+            let data = fdl_core::api::util::app_dirs::local_data_dir();
             let base = super::core::server_base(&data, origin);
             let base = base.as_str();
             // Noted from here on: this browser's id, made once, goes into OPFS with the rest (and
@@ -142,7 +142,7 @@ mod bind {
         pub fn connect(&self, link: &str) -> String {
             if self.had_account() { return json!({ "error": { "kind": "signed_in", "message": "sign out first" } }).to_string() }
             // Listed on the server (已连接的设备) by this browser's name, as in its commits.
-            fdl_core::api::library::store::set_device_name(&self.w.device.name);
+            fdl_core::api::util::device::set_device_name(&self.w.device.name);
             match super::core::connect(&self.w.home.data, Arc::new(Xhr { device: String::new() }), link) { Ok(base) => json!({ "base": base }).to_string(), Err(e) => err(&e).to_string() }
         }
 
@@ -157,7 +157,7 @@ mod bind {
         /// Where this browser's device id is kept (`fdl_core::api::library::store::device`): what signing out
         /// leaves, so this browser stays one device in the folders' metadata, as a computer does.
         #[wasm_bindgen(getter)]
-        pub fn device_file(&self) -> String { fdl_core::api::library::store::local_data_dir().join("device.json").to_string_lossy().into_owned() }
+        pub fn device_file(&self) -> String { fdl_core::api::util::app_dirs::local_data_dir().join("device.json").to_string_lossy().into_owned() }
 
         /// `{user, usage, libraries, opened}` or `{error}`.
         pub fn boot(&mut self) -> String {

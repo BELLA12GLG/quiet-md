@@ -6,7 +6,8 @@
 use std::path::Path;
 
 use fdl_core::api::sync::remote::Error;
-use fdl_core::api::sync::remote::cloud::api::{FileVersion, Library};
+use fdl_core::api::sync::object_model::FileVersion;
+use fdl_core::api::sync::remote::cloud::api::Library;
 use fdl_core::api::sync::remote::cloud::deploy::{self, Options, Step, Storage};
 use fdl_core::api::util::app_url::Connection;
 use fdl_core::api::sync::remote::cloud::local::{self, Api, Home, Link, Run};

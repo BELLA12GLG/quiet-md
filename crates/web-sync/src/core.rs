@@ -12,7 +12,8 @@
 //! keeps a conflict record where they changed the same blocks.
 
 use fdl_core::api::sync::merge_file::{self, FileMerge, Kind};
-use fdl_core::api::sync::remote::cloud::api::{self, FileVersion, Library, Usage, User};
+use fdl_core::api::sync::object_model::FileVersion;
+use fdl_core::api::sync::remote::cloud::api::{self, Library, Usage, User};
 use fdl_core::api::sync::remote::cloud::conflict;
 use fdl_core::api::sync::remote::cloud::local::{self, Api, Device, Done, Home, Link, Run};
 use fdl_core::api::sync::remote::cloud::status::{Phase, SyncState};
@@ -108,7 +109,7 @@ pub fn connect(data: &Path, http: Arc<dyn Http + Send + Sync>, link: &str) -> Re
 
 impl Worker {
     /// The worker for the service at `base` (the page's own origin), its state in `data`
-    /// (the app data folder in memory, `fdl_core::api::library::store::local_data_dir()`), folders in `root`.
+    /// (the app data folder in memory, `fdl_core::api::util::app_dirs::local_data_dir()`), folders in `root`.
     pub fn new(data: &Path, root: &Path, base: &str, http: Arc<dyn Http + Send + Sync>, device_name: &str) -> Result<Worker> {
         let home = Home::at(data, base);
         let id = home.device()?.id;

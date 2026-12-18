@@ -128,7 +128,7 @@ impl Mirror {
         mounts.push(mount("/quiet-settings".into(), settings, false, MountKind::Settings));
         let (mut keys, mut owners) = (vec![], vec![]);
         for (k, p) in tops {
-            let mut mine = vec![k.clone(), fdl_core::api::library::store::library_key(p)];
+            let mut mine = vec![k.clone(), fdl_core::api::util::app_dirs::library_key(p)];
             let id = fs::read(p.join(fdl_core::api::library::library_paths::INTERNAL).join("format.json")).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).and_then(|v| v["id"].as_str().map(str::to_string));
             mine.extend(id.filter(|s| !s.is_empty()));
             keys.extend(mine.iter().cloned());

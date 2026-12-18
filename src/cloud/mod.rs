@@ -45,7 +45,8 @@ impl Provider {
     pub fn id(self) -> &'static str { match self { Provider::Google => "google", Provider::Apple => "apple", Provider::Email => "email" } }
 }
 
-use fdl_core::remote::cloud::api::{FileVersion, Library, Usage};
+use fdl_core::object_model::FileVersion;
+use fdl_core::remote::cloud::api::{Library, Usage};
 use fdl_core::remote::cloud::conflict::Conflict;
 use fdl_core::remote::cloud::status::*;
 use gpui::{App, AppContext as _, BorrowAppContext as _, Global, Task};

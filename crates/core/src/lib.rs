@@ -18,11 +18,14 @@ pub mod comments;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub mod control;
 pub mod data_images;
+pub mod device;
 pub mod diagram;
 pub mod diff;
+pub mod disk;
 pub mod doc_stats;
 pub mod drop_later;
 pub mod docxml;
+pub mod doc_kind;
 pub mod editor;
 pub mod emoji;
 pub mod file_ids;
@@ -43,6 +46,7 @@ pub mod merge;
 pub mod merge_file;
 pub mod conflict_record;
 pub mod library_files;
+pub mod links;
 #[cfg(not(target_family = "wasm"))]
 pub mod mirror;
 pub mod objects;

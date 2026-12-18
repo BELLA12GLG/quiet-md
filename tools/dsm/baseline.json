@@ -1,7 +1,7 @@
 {
  "violations": 73,
  "largest_cycle_app": 58,
- "largest_cycle_core": 9,
+ "largest_cycle_core": 1,
  "shell_used_by": 23,
  "uses_up": [
   "app/agent_connect → app/app",
