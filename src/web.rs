@@ -200,7 +200,7 @@ pub fn main() {
 fn cloud_main() {
     // 偏好设置 and the window as this browser last had them, before anything reads them.
     crate::web_state::restore();
-    crate::cloud::web::on_away(crate::web_state::save_now);
+    crate::cloud::web::on_away(crate::app::web_state::save_now);
     wasm_bindgen_futures::spawn_local(async {
         // A first visit opens on the guides: their words are under way meanwhile.
         let guides = guides();
@@ -403,7 +403,7 @@ fn run(fonts: Vec<Cow<'static, [u8]>>) {
             if DRAWN.load(std::sync::atomic::Ordering::Relaxed) { skeleton_off() }
             if ARRIVED.swap(false, std::sync::atomic::Ordering::Relaxed) | crate::web_panel::CHANGED.swap(false, std::sync::atomic::Ordering::Relaxed) { cx.update(|cx| cx.refresh_windows()) }
             save_tick();
-            if crate::platform::web_client() { cx.update(crate::cloud::web::pump); cx.update(snap_tick); cx.update(crate::web_state::tick); }
+            if crate::platform::web_client() { cx.update(crate::cloud::web::pump); cx.update(snap_tick); cx.update(crate::app::web_state::tick); }
         }).detach();
         // italics and the rest of the monospace family: after the first frame
         cx.spawn(async |cx| {

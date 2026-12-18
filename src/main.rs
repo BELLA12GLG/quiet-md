@@ -324,13 +324,13 @@ fn start(existed: bool, scripted: bool, background: bool, opening: impl FnOnce()
         let _ = ws.update(cx, |w, _, cx| { w.confirm = Some(app::Confirm::Migrate(r)); cx.notify(); });
     }
     if let Some((at, err)) = failed && let Some(ws) = cx.windows().into_iter().find_map(|w| w.downcast::<app::Workspace>()) {
-        let _ = ws.update(cx, |w, _, cx| { w.confirm = Some(local_folders::library_failed(at, &err)); cx.notify(); });
+        let _ = ws.update(cx, |w, _, cx| { w.confirm = Some(app::local_folders::library_failed(at, &err)); cx.notify(); });
     }
     incoming.deliver(cx);
     app::local_folders::follow_folder_list(cx);
     // In an agent's panel: what the page asks for and what the host is told (agent_panel.rs).
     #[cfg(target_family = "wasm")]
-    if platform::embedded() { agent_panel::start(cx); }
+    if platform::embedded() { app::agent_panel::start(cx); }
 }
 
 /// Fonts, keys, preferences and theme: the same for the desktop and the web build.

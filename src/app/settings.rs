@@ -1,7 +1,7 @@
 //! The window's side of `settings` (its `impl Workspace`): moved here from src/settings.rs,
 //! which keeps the feature's own types and logic.
 use crate::settings::{DOC_CUSTOM, DOC_SIZE_GEN, GAP_CUSTOM, LINE_CUSTOM};
-use crate::design::rows::{NARROW};
+use crate::design::rows::NARROW;
 use crate::l10n::{Lang, lang, tr, label, diagnostic};
 use crate::prefs::{typewriter, paragraph_focus, browsers, Preferences, load, prefs, save};
 use crate::{app::Workspace, shell::View, theme::{self, Theme}, themes, ui};
@@ -923,7 +923,7 @@ impl Workspace {
             Page::Privacy => self.privacy_page(cx),
             Page::Shortcuts => self.shortcut_settings(cx),
             Page::Sync => self.sync_page(cx),
-            Page::Agents => crate::agent_connect::page(cx),
+            Page::Agents => crate::app::agent_connect::page(cx),
             Page::Changelog => self.changelog_page(cx),
             Page::About => self.about_page(cx),
         };

@@ -584,7 +584,7 @@ mod tests {
             // `open_folder`'s 正文 turn and its wait for a save
             ("app/folders.rs", 2),
             // the web's page as it was left, at load
-            ("web_state.rs", 2),
+            ("app/web_state.rs", 2),
             // a phone's: one page, no tabs (a card held over a folder, 返回, the folder list)
             ("app/folder_card.rs", 1), ("app/phone_nav.rs", 1), ("app/cloud/ui/mobile.rs", 1), ("cloud/web.rs", 1),
             ("selftest.rs", 1),
