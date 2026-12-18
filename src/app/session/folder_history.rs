@@ -1,12 +1,10 @@
-//! The window's side of `history_folder` (its `impl Workspace`): moved here from src/history_folder.rs,
-//! which keeps the feature's own types and logic.
-use crate::app::{Workspace, Confirm}; use crate::design::HEADER_H;
-use crate::design::{Button, ButtonSize, Popover, menu as dmenu};
-use crate::history::{Folder, FolderChange, HistoryView, DRAWER_W, change_file_row, change_row, day_key, day_label, hhmm, here, writers_named};
-use crate::theme::Theme;
+//! A top-level folder's 版本历史 from the library session's side: its changes read from the cloud,
+//! a change picked, a file opened at it, undone, or the folder restored or exported as Git.
+use crate::app::Workspace;
+use crate::history::{Folder, FolderChange, HistoryView, here, writers_named};
 use crate::ui::ToastKind;
 use fdl_core::history_ops as ops;
-use gpui::{prelude::FluentBuilder, *};
+use gpui::*;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use crate::history_folder::{LIMIT, mine};
@@ -55,7 +53,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn select_folder_change(&mut self, commit: &str, cx: &mut Context<Self>) {
+    pub(crate) fn select_folder_change(&mut self, commit: &str, cx: &mut Context<Self>) {
         let Some(h) = self.history.as_mut() else { return };
         let Some(f) = h.folder.as_mut() else { return };
         f.selected = if f.selected.as_deref() == Some(commit) { None } else { Some(commit.to_string()) };
@@ -65,7 +63,7 @@ impl Workspace {
     }
 
     /// A file of the change clicked: that page, with its 版本历史 open at the change.
-    fn open_change_file(&mut self, rel: &str, commit: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_change_file(&mut self, rel: &str, commit: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(root) = self.history.as_ref().and_then(|h| h.folder.as_ref()).map(|f| f.root.clone()) else { return };
         let full = root.join(rel);
         let Some(id) = self.entries.iter().find(|e| self.store.file_path(&e.id).as_deref() == Some(full.as_path())).map(|e| e.id.clone()) else {
@@ -148,7 +146,7 @@ impl Workspace {
     }
 
     /// 导出为 Git 仓库: the folder's history as a Git repository in a folder picked (named after the folder there).
-    fn export_folder_git(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn export_folder_git(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((past, name)) = self.history.as_ref().and_then(|h| Some((h.past.clone()?, h.folder.as_ref()?.name.clone()))) else { return };
         let picked = crate::devtools::take_pick();
         let prompt = picked.is_none().then(|| cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some(crate::l10n::tr("导出到这里", "Export Here").into()), extensions: None }));
@@ -168,80 +166,4 @@ impl Workspace {
         }).detach();
     }
 
-    pub(crate) fn render_folder_history(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let h = self.history.as_ref()?;
-        let f = h.folder.as_ref()?;
-        let ready = h.past.is_some() && !f.busy;
-        let mut rows: Vec<AnyElement> = vec![];
-        let mut day = None;
-        for (i, c) in f.changes.iter().enumerate() {
-            let key = day_key(c.ms / 1000);
-            if day != Some(key) {
-                day = Some(key);
-                rows.push(div().flex_none().h(px(30.)).px(px(13.)).flex().items_end().pb(px(4.))
-                    .text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(Theme::text_caption()).child(day_label(c.ms / 1000)).into_any_element());
-            }
-            let on = f.selected.as_deref() == Some(c.commit.as_str());
-            let what = match c.files.as_slice() {
-                [one] => one.rsplit('/').next().unwrap_or(one).trim_end_matches(".xml").to_string(),
-                many => crate::localized_format!("改了 {} 个文件", "Changed {} files", many.len()).to_string(),
-            };
-            let commit = c.commit.clone();
-            rows.push(change_row(("folder-history-row", i), hhmm(c.ms / 1000), c.who.clone(), what, on)
-                .on_click(cx.listener(move |w: &mut Workspace, _, _, cx| w.select_folder_change(&commit, cx))).into_any_element());
-            // the change selected: its files, each opening that page at this change
-            if on && !c.files.is_empty() {
-                for (j, file) in c.files.iter().enumerate() {
-                    let (rel, commit) = (file.clone(), c.commit.clone());
-                    rows.push(change_file_row(("folder-history-file", i * 1000 + j), file)
-                        .on_click(cx.listener(move |w: &mut Workspace, _, window, cx| w.open_change_file(&rel, &commit, window, cx))).into_any_element());
-                }
-            }
-        }
-        let header = div().flex_none().pt(px(14.)).pb(px(8.)).px(px(14.)).flex().items_center().gap(px(8.))
-            .child(div().flex_1().min_w_0().flex().flex_col()
-                .child(div().text_size(px(15.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).child(crate::l10n::tr("版本历史", "Version history")))
-                .child(div().text_size(px(12.)).line_height(px(18.)).text_color(Theme::text_caption()).overflow_hidden().whitespace_nowrap().text_ellipsis().child(f.name.clone())))
-            .child(Button::ghost("history-close").sized(ButtonSize::Xs).icon("x").on_click(cx.listener(|w, _, _, cx| w.close_history(cx))));
-        let list = if rows.is_empty() {
-            div().flex_1().flex().items_center().justify_center().px(px(28.)).pb(px(40.)).text_size(px(12.)).text_color(Theme::text_caption())
-                .child(if f.read { crate::l10n::tr("还没有历史版本", "No versions yet") } else { crate::l10n::tr("正在打开…", "Opening…") }).into_any_element()
-        } else {
-            crate::design::scroll::make_room(div().id("history-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&h.list_scroll).flex().flex_col().pb(px(6.)), "history-list", dmenu::PAD)
-                .children(rows).child(crate::design::scroll::bar_corners("history-list", &h.list_scroll, 0., crate::design::scroll::WINDOW_R)).into_any_element()
-        };
-        let selected = f.changes.iter().find(|c| Some(&c.commit) == f.selected.as_ref());
-        let round = selected.is_some_and(|c| c.round.is_some());
-        let footer = div().flex_none().border_t_1().border_color(Theme::line_divider()).p(px(12.)).flex().items_center().gap(px(4.))
-            .when(selected.is_none(), |d| d.child(Button::outline("history-export-git").sized(ButtonSize::Tool).disabled(!ready).label(crate::l10n::tr("导出为 Git 仓库", "Export as Git repository"))
-                .on_click(cx.listener(|w, _, window, cx| w.export_folder_git(window, cx)))))
-            .when(selected.is_some(), |d| d
-                .child(Button::outline("history-undo").sized(ButtonSize::Tool).disabled(!ready)
-                    .label(if round { crate::l10n::tr("撤回这一轮", "Undo this round") } else { crate::l10n::tr("撤回这次改动", "Undo this change") })
-                    .on_click(cx.listener(move |w, _, window, cx| w.undo_folder_change(round, false, window, cx))))
-                .child(div().flex_1())
-                .child(Button::outline("history-restore-folder").sized(ButtonSize::Tool).disabled(!ready).label(crate::l10n::tr("恢复到此版本", "Restore this version"))
-                    .on_click(cx.listener(|w, _, _, cx| { w.confirm = Some(Confirm::RestoreFolder); cx.notify() }))));
-        Some(
-            Popover::new("history-drawer").absolute().top(px(HEADER_H + 8. + f32::from(window.insets().safe_area.top))).right(px(8.))
-                .bottom(px(8. + f32::from(window.insets().safe_area.bottom))).w(px(DRAWER_W))
-                .flex().flex_col().overflow_hidden()
-                .child(header)
-                // A round edited again since is no failure: a notice (amber dot) with 仍然撤回; anything else, red.
-                .children(h.error.clone().map(|e| div().flex_none().mx(px(14.)).mb(px(6.)).child(if h.blocked.is_some() {
-                    crate::design::Notice::new(crate::l10n::tr("之后对这几段的修改会丢掉，历史里还能找回", "Later edits to these blocks are dropped; they stay in the history")).title(e).plain()
-                        .action(Button::outline("history-undo-anyway").sized(ButtonSize::Tool).label(crate::l10n::tr("仍然撤回", "Undo anyway"))
-                            .on_click(cx.listener(|w, _, window, cx| {
-                            let Some((round, _)) = w.history.as_mut().and_then(|h| h.blocked.take()) else { return };
-                            w.undo_folder_change(round, true, window, cx)
-                        })))
-                        .into_any_element()
-                } else {
-                    div().text_size(px(12.)).line_height(px(18.)).text_color(Theme::danger()).child(e).into_any_element()
-                })))
-                .child(list)
-                .child(footer)
-                .into_any_element(),
-        )
-    }
 }

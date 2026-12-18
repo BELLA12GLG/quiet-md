@@ -6,6 +6,8 @@ mod entries;
 mod file_history;
 mod folder_tables;
 mod import;
+#[cfg(not(target_family = "wasm"))]
+mod folder_history;
 mod search;
 mod trash;
 mod tree;

@@ -46,9 +46,7 @@ pub(crate) mod tabs;
 pub(crate) mod folder_page;
 pub(crate) mod folder_card;
 pub(crate) mod docmenu;
-#[cfg(not(target_family = "wasm"))]
-pub(crate) mod history_folder;
-pub(crate) mod history;
+pub(crate) mod versions;
 pub(crate) mod restore;
 pub(crate) mod confirm;
 pub(crate) mod masonry;
