@@ -430,7 +430,7 @@ impl Workspace {
         let entries = self.level_entries(Some(&fid));
         // A top-level folder's page puts its pinned pages first, wherever in it they live, in the
         // drawer's 置顶 order (#645: they showed only in the drawer).
-        let entries: Rc<Vec<Entry>> = if self.at_root(&crate::phone_nav::Place::Folder(fid.clone())) {
+        let entries: Rc<Vec<Entry>> = if crate::phone_nav::at_root(&crate::phone_nav::Place::Folder(fid.clone())) {
             let pins: Vec<Entry> = fdl_core::pins::sorted(self.entries.iter()).into_iter()
                 .filter(|e| e.id != fid && (e.meta.parent.as_deref() == Some(fid.as_str()) || self.ancestors(&e.id).iter().any(|a| a.id == fid))).cloned().collect();
             if pins.is_empty() { entries } else {
@@ -501,13 +501,13 @@ impl Workspace {
         column = column.child(rows).child(div().h(px(fill)).flex_none());
         // A top-level folder's page is the root: the drawer's button where 「‹」 would be.
         let lead = match self.back_button(cx) {
-            Some(back) if !self.at_root(&crate::phone_nav::Place::Folder(fid.clone())) => back,
+            Some(back) if !crate::phone_nav::at_root(&crate::phone_nav::Place::Folder(fid.clone())) => back,
             _ => crate::design::Button::ghost("open-sidebar").icon(crate::sidebar::toggle_glyph(false))
                 .on_click(cx.listener(|w, _, window, cx| w.slide_drawer(true, window, cx))).into_any_element(),
         };
         let trail = self.phone_bar_buttons(&fid, cx);
         // A top-level folder's page: a pan right anywhere under the bar pulls the drawer out.
-        let pull = self.at_root(&crate::phone_nav::Place::Folder(fid.clone())).then(|| self.drawer_gesture(true, cx));
+        let pull = crate::phone_nav::at_root(&crate::phone_nav::Place::Folder(fid.clone())).then(|| self.drawer_gesture(true, cx));
         let parent = Some(fid);
         let fab = div().id("phone-new").absolute().right(px(20.)).bottom(px(bottom.max(12.) + 12.)).size(px(FAB)).rounded_full()
             .bg(color::primary()).shadow(crate::design::shadow::popover()).flex().items_center().justify_center().active(|s| s.opacity(0.7))

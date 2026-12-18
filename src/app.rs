@@ -36,7 +36,6 @@ pub(crate) mod devtools {
 pub(crate) mod android;
 pub(crate) mod settings;
 pub(crate) mod cloud;
-pub(crate) mod phone_nav;
 pub(crate) mod phone;
 pub(crate) mod reminders;
 pub(crate) mod tray;
