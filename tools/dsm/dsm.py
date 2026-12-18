@@ -60,7 +60,9 @@ EXCEPTIONS = {
         'by design. The table is the layer above; the embed is the exception.',
 }
 # Numbers that must stay under a ceiling, whatever the baseline.
-CEILINGS = {'propagation_cost': 20}
+# Fail at or above, whatever the baseline: the propagation cost; `impl Workspace` outside the window's
+# own files and a `过渡` left behind, held at none.
+CEILINGS = {'propagation_cost': 20, 'workspace_impls_in_features': 1, 'transitional': 1}
 
 def test_only(root):
     """Files that are `#[cfg(test)] mod x;` of their parent: tests, not the architecture."""

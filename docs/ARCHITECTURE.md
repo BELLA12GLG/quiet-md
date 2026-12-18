@@ -58,20 +58,29 @@ Each feature owns its state and talks to the shell only that way. Where it must 
 
 ### The shell and the features
 
-The window is `Workspace` (`app.rs`). `impl Workspace` is written only in the shell's own files, listed in `tools/dsm/dsm.py` as `SHELL_FILES` and `src/app/session/`; `--check` counts a block anywhere else (`workspace_impls_in_features`, held at none) and any module outside the shell that names `app::Workspace` (`workspace_outside_shell`). The shell does what only the window can:
+The window is `Workspace` (`app.rs`). `impl Workspace` is written only in the shell's own files, listed in `tools/dsm/dsm.py` as `SHELL_FILES` and `src/app/session/`; `--check` counts a block anywhere else (`workspace_impls_in_features`, a ceiling at none that no baseline lifts) and any module outside the shell that names `app::Workspace` (`workspace_outside_shell`). The shell does what only the window can:
 
-- putting the window together and laying it out: the sidebar sliding in and out (`app/sidebar_slide.rs`), the panes and tabs (`app/tabs.rs`, swapping each tab's state in and out), the open page and its header (`app/page.rs`), keyboard regions and focus (`app/regions.rs`, `app/focus.rs`), zoom, 置顶, reopening where it was (`app/restore.rs`), its confirmation dialog (`app/confirm.rs`), the quick-note windows (`app/quick_note.rs`), following preferences and switching to 设置 (`app/settings.rs`), what only the window does with a page's versions (`app/versions.rs`);
+- putting the window together and laying it out: the sidebar sliding in and out (`app/sidebar_slide.rs`), the panes and tabs (`app/tabs.rs`, swapping each tab's state in and out), the open page and its header (`app/page.rs`), keyboard regions and focus (`app/regions.rs`, `app/focus.rs`), zoom, 置顶, reopening where it was (`app/restore.rs`), its confirmation dialog (`app/confirm.rs`), the quick-note windows (`app/quick_note.rs`), a phone's folder pages (`app/phone.rs`: the rows and cards it is given, what its buttons and gestures ask; the gestures, the drawer and the drawing are `phone`'s and `phone_nav`'s), following preferences and switching to 设置 (`app/settings.rs`), what only the window does with a page's versions (`app/versions.rs`);
 - the library session (`app/session.rs`, `src/app/session/`): the rows every window shares (`Entries`) and the changes the window makes to the library itself, made and followed in one place: making, moving, renaming and deleting pages and folders and their 撤销, bringing files in, adding and removing top-level folders, writing the open page first (`Ask::WhenSaved`);
 - answering what the features ask.
+
+The library session is part of the shell, not an entity of its own: it is the window's hold on the library it has open, and every change it makes moves the window too (the rows, the open page, its tabs, 撤销). As an entity, each feature's request would go through the window and on to it, twice for the same thing, and it would gain nothing in the layering, as the shell is already above every feature.
 
 A feature (the sidebar's tree, a folder's page, search, the trash, 版本历史, the document menu, 设置's pages, cloud sync's interface…) is a top-level module of its own, in one of two shapes:
 
 - **an entity** holding its state (`sidebar_tree::Sidebar`, `folder_page::FolderPage`, `search::SearchDialog`, `trash::TrashPage`, `history::Versions`, `settings::view::SettingsView`, `sidebar_batch::Batch`…), which the window keeps, draws and reads through `read` / `update`, and which asks it through an event (`shell::Ask`, or its own, such as `SearchAsk`);
 - **functions** that draw from a snapshot the window reads when drawing, their rows asking through the feature's own `Act` (`docmenu::{Shown, Act, menu, sheet}`, `folder_tops::{Menu, Act, menu}`, `history::{drawer, Act}`, `sidebar_tree::{row_menu, footer}`); the shell answers in one method (`doc_act`, `tops_act`, `history_act`…). What the window shows of the library, such as the rows, is handed in as a parameter when drawn (`&Entries`), never held by the feature.
 
+The conventions for asking:
+
+- `Act` is a feature's own enum of what its rows and buttons ask, one variant per thing the window does, carrying the ids it needs (never a `Workspace` or a callback). The feature takes `OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>` and wires each control with a small `ask(to, Act::…)`; the shell builds `to` from its own weak handle and answers in one `*_act` method, closing the menu where the original did.
+- `shell::Ask` is the window's shared vocabulary, for what more than one feature asks (open a page, show a toast, change the library through `Ask::WhenSaved`); an entity emits it as an event (`EventEmitter<Ask>`), a function sends it with `shell::ask`.
+- A snapshot (`docmenu::Shown`, `folder_tops::Menu`) is plain data the window reads when drawing, rebuilt each frame; a part only something above the feature can draw (cloud sync's rows in a folder's menu) is handed in as built elements.
+- A hook is a `fn` pointer or a small struct of them, set once at the start, for what a feature reads from above (`history::CloudReads`, `prefs::Looks`); without one (in tests) the feature behaves as if that part weren't there.
+
 A feature drawn by a function and not answered by an `Act` (a menu row, a toast's button) asks through `shell::ask` (`shell::Ask`); a change it makes to the library goes through `Ask::WhenSaved`, which runs it once the open page is written and follows what it returns (`shell::Changed`: the rows listed again, the page it made opened, its files kept for 撤销).
 
-A refactor may leave the code in between for a while; such a place says so with `// 过渡: …` and what it waits for. `--check` counts them (`transitional`) and holds them at none, so none is left behind.
+A refactor may leave the code in between for a while; such a place says so with `// 过渡: …` and what it waits for. `--check` counts them (`transitional`) and fails on one, whatever the baseline: a step that needs one stays on its branch until it is gone.
 
 ### Where new code goes
 
