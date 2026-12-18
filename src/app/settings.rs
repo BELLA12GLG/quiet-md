@@ -199,6 +199,7 @@ impl Workspace {
             nav: std::rc::Rc::new(move |_, cx| nav_ws.update(cx, |w, cx| w.tabs.corner.get().then(|| w.header_navigation(cx))).ok().flatten()),
             track,
             cloud: std::rc::Rc::new(move |act, window, cx| { let _ = me.update(cx, |w, cx| w.cloud_act(act, window, cx)); }),
+            sync_sections: std::rc::Rc::new(|_| vec![]),
         };
         let view = cx.new(|cx| SettingsView::new(store, focus, host, window, cx));
         let sub = cx.subscribe_in(&view, window, Self::settings_ask);

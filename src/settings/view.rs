@@ -52,6 +52,8 @@ pub(crate) struct Host {
     pub track: Rc<dyn Fn(&'static str) -> AnyElement>,
     /// 同步's buttons and menus (`cloud::ui::Act`).
     pub cloud: crate::cloud::ui::OnAct,
+    /// Sections other features add below 同步's own, on its home only (a service's own sync).
+    pub sync_sections: Rc<dyn Fn(&mut App) -> Vec<AnyElement>>,
 }
 
 pub(crate) struct SettingsView {

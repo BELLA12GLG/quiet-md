@@ -26,7 +26,8 @@ impl SettingsView {
         let own = Cloud::status(cx);
         let wants = crate::cloud::ui::own::choosing(own) || own.server.as_ref().is_some_and(|_| !matches!(own.account, AccountState::SignedIn { .. }));
         let inputs = wants.then(|| super::own_server::inputs(cx));
-        page(Cloud::status(cx), Cloud::view(cx), &on, local, inputs).into_any_element()
+        let more = if Cloud::view(cx).sub.is_none() { (self.host.sync_sections)(cx) } else { vec![] };
+        page(Cloud::status(cx), Cloud::view(cx), &on, local, inputs).children(more).into_any_element()
     }
 
     /// 网络代理 typed: kept, and used from the next request on, once empty or an address.
