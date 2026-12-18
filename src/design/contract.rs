@@ -65,7 +65,8 @@
 //! - d39df8c2 tooltips stay dark in both looks ............. shot: a tooltip, light and dark
 //!
 //! Scrollbars (`design::scroll`)
-//! - 6ca9e962 a press on the track jumps there .............. test: scroll_ours::track_press_jumps
+//! - 6ca9e962 a press on the track jumps there, then follows  test: scroll_ours::track_press_jumps, track_press_then_follows
+//! - (the thumb held follows from where it was taken; the wheel over the bar scrolls)  test: scroll_ours::thumb_follows, wheel_over_the_bar
 //! - 7d300222 a shown bar stays shown under a resting pointer  test: scroll::tests::fade_holds_at_full
 //! - 03469597 a cached view's thumb redraws; solid over pictures  harness: scroll.txt; shot: the first-run page's thumb
 //! - 86f6c1bf horizontal thumbs are capsules; hover and held tones  shot: a wide data table's thumb idle, hovered, held
@@ -1144,6 +1145,12 @@ pub(crate) trait ScrollDriver: Sized {
     fn move_to(&mut self, p: Point<Pixels>);
     /// The button down at `p`, not moved, not let go.
     fn down(&mut self, p: Point<Pixels>);
+    /// Moved to `p` with the button held.
+    fn drag_to(&mut self, p: Point<Pixels>);
+    /// The button up at `p`.
+    fn up(&mut self, p: Point<Pixels>);
+    /// The wheel turned `dy` down over `p`.
+    fn wheel(&mut self, p: Point<Pixels>, dy: f32);
     /// How far the box is scrolled (0 at the top, growing down).
     fn scrolled(&mut self) -> f32;
 }
@@ -1159,11 +1166,61 @@ fn scrollbar_track_press_jumps<S: ScrollDriver>(cx: &mut TestAppContext) {
     assert!(s.scrolled() > 200., "the press itself scrolls towards the end: {}", s.scrolled());
 }
 
+/// The thumb follows the pointer that holds it, from where it was taken (30 rows of 24 in a box 160
+/// tall: the thumb about 35 of its 158), back to the top and no further; let go, the pointer moves alone.
+fn scrollbar_thumb_follows<S: ScrollDriver>(cx: &mut TestAppContext) {
+    let mut s = S::open(cx);
+    let a = s.area();
+    let p = point(a.right() - px(5.), a.top() + px(10.));
+    s.move_to(p);
+    s.down(p);
+    assert_eq!(s.scrolled(), 0., "a press on the thumb doesn't move it");
+    s.drag_to(p + point(px(0.), px(40.)));
+    let down = s.scrolled();
+    // the content moves as far beyond the thumb as the content is longer than the track
+    assert!(down > 150. && down < 220., "held, the thumb follows: {down}");
+    s.drag_to(p - point(px(0.), px(30.)));
+    assert_eq!(s.scrolled(), 0., "back past the top: at the top");
+    s.drag_to(p + point(px(0.), px(20.)));
+    s.up(p + point(px(0.), px(20.)));
+    let at = s.scrolled();
+    s.move_to(p + point(px(0.), px(80.)));
+    assert_eq!(s.scrolled(), at, "let go, the pointer moves alone");
+}
+
+/// After a press on the track the thumb, centred under the pointer, follows it until the button
+/// goes up (6ca9e962: the press, then the pointer, as one gesture).
+fn scrollbar_track_press_then_follows<S: ScrollDriver>(cx: &mut TestAppContext) {
+    let mut s = S::open(cx);
+    let a = s.area();
+    let p = point(a.right() - px(5.), a.bottom() - px(12.));
+    s.move_to(p);
+    s.down(p);
+    let end = s.scrolled();
+    s.drag_to(point(p.x, a.top() + px(80.)));
+    let mid = s.scrolled();
+    assert!(mid < end - 100. && mid > 100., "it follows the pointer up: {end} → {mid}");
+    s.up(point(p.x, a.top() + px(80.)));
+}
+
+/// The wheel over the bar scrolls the box: the bar takes presses, not the wheel.
+fn scrollbar_wheel_over_the_bar<S: ScrollDriver>(cx: &mut TestAppContext) {
+    let mut s = S::open(cx);
+    let a = s.area();
+    let p = point(a.right() - px(5.), a.top() + px(80.));
+    s.move_to(p);
+    s.wheel(p, 60.);
+    assert!(s.scrolled() > 30., "the wheel over the bar scrolls: {}", s.scrolled());
+}
+
 macro_rules! scroll_contract {
     ($imp:ident, $driver:ty) => {
         mod $imp {
             use super::TestAppContext;
             #[gpui::test] fn track_press_jumps(cx: &mut TestAppContext) { super::scrollbar_track_press_jumps::<$driver>(cx) }
+            #[gpui::test] fn thumb_follows(cx: &mut TestAppContext) { super::scrollbar_thumb_follows::<$driver>(cx) }
+            #[gpui::test] fn track_press_then_follows(cx: &mut TestAppContext) { super::scrollbar_track_press_then_follows::<$driver>(cx) }
+            #[gpui::test] fn wheel_over_the_bar(cx: &mut TestAppContext) { super::scrollbar_wheel_over_the_bar::<$driver>(cx) }
         }
     };
 }
@@ -1205,6 +1262,15 @@ impl ScrollDriver for OurScroll {
     fn move_to(&mut self, p: Point<Pixels>) { self.cx.simulate_mouse_move(p, None, Modifiers::default()); self.frame(); self.frame(); }
     fn down(&mut self, p: Point<Pixels>) {
         self.cx.simulate_event(MouseDownEvent { position: p, button: MouseButton::Left, modifiers: Modifiers::default(), click_count: 1, first_mouse: false });
+        self.frame();
+    }
+    fn drag_to(&mut self, p: Point<Pixels>) { self.cx.simulate_mouse_move(p, Some(MouseButton::Left), Modifiers::default()); self.frame(); }
+    fn up(&mut self, p: Point<Pixels>) {
+        self.cx.simulate_event(MouseUpEvent { position: p, button: MouseButton::Left, modifiers: Modifiers::default(), click_count: 1 });
+        self.frame();
+    }
+    fn wheel(&mut self, p: Point<Pixels>, dy: f32) {
+        self.cx.simulate_event(ScrollEvent { position: p, delta: ScrollDelta::Pixels(point(px(0.), px(-dy))), ..Default::default() });
         self.frame();
     }
     fn scrolled(&mut self) -> f32 { -f32::from(self.handle.offset().y) }
