@@ -302,7 +302,7 @@ fn to_calls(cmd: &str, a: &mut Args, input: &mut Input) -> R<(Vec<(String, Value
             v["doc"] = json!(a.nth(0, "a document")?);
             v["split"] = json!(true);
             put(&mut v, "text", text(1, input)?);
-            for k in ["quote", "occurrence", "author", "at"] { put(&mut v, k, a.get(k)); }
+            for k in ["quote", "occurrence", "author", "at", "cell", "cells"] { put(&mut v, k, a.get(k)); }
             put(&mut v, "rev", a.get("expect-rev"));
             if a.has("page") { v["page"] = json!(true); }
             "comment_add"

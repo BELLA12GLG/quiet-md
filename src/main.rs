@@ -121,6 +121,7 @@ mod page_keys;
 mod printing;
 mod reduce_motion;
 mod search;
+mod comment_card;
 mod comments_page;
 mod assets_page;
 mod phone;

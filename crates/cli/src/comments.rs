@@ -6,6 +6,7 @@
 use fdl_core::api::doc::model::Thread;
 use fdl_core::api::doc::comments;
 use fdl_core::api::session::editor::core::{Pos, Selection};
+use fdl_core::api::session::editor::table_ops::{CellSel, CellSelKind};
 use fdl_core::api::doc::model::{Block, Document, RichText};
 use serde_json::{Value, json};
 
@@ -30,10 +31,16 @@ pub(crate) fn thread_json(doc: &Document, t: &Thread, anchored: &std::collection
     let spans: Vec<comments::Span> = comments::spans(doc).into_iter().filter(|s| s.id == t.id).collect();
     let mut refs: Vec<String> = vec![];
     for s in &spans { if let Some(p) = blocks::pin_of(doc, s.block) && !refs.contains(&p) { refs.push(p) } }
-    let anchor = if t.whole { "page" } else if !anchored.contains(&t.id) { "deleted" } else if spans.iter().all(|s| s.range.is_none()) { "block" } else { "text" };
+    let anchor = if t.whole { "page" } else if !anchored.contains(&t.id) { "deleted" } else if spans.iter().all(|s| s.cell.is_some()) { "cell" } else if spans.iter().all(|s| s.range.is_none()) { "block" } else { "text" };
+    // each anchor: its block's ref, what it is on, and a cell's row and column (from 1)
+    let anchors: Vec<Value> = spans.iter().map(|s| {
+        let mut x = json!({ "ref": blocks::pin_of(doc, s.block), "kind": if s.cell.is_some() { "cell" } else if s.range.is_some() { "text" } else { "block" } });
+        if let Some((r, c)) = s.cell { x["cell"] = json!([r + 1, c + 1]); }
+        x
+    }).collect();
     let mut v = json!({
         "id": t.id, "status": if t.solved.is_some() { "solved" } else { "open" }, "anchor": anchor,
-        "quote": t.quote, "refs": refs, "author": t.author(), "at": comments::iso(t.at()),
+        "quote": t.quote, "refs": refs, "anchors": anchors, "author": t.author(), "at": comments::iso(t.at()),
         "replies": t.replies.iter().map(|r| {
             let mut x = json!({ "id": r.id, "author": r.author, "at": comments::iso(r.at), "text": md(&r.text) });
             if let Some(e) = r.edited { x["edited"] = json!(comments::iso(e)); }
@@ -44,6 +51,20 @@ pub(crate) fn thread_json(doc: &Document, t: &Thread, anchored: &std::collection
     });
     if let Some(s) = &t.solved { v["solved_by"] = json!(s.by); v["solved_at"] = json!(comments::iso(s.at)); }
     v
+}
+
+/// `--cell R,C` or `--cells R1,C1:R2,C2`: rows and columns from 1.
+fn cell_span(s: &str) -> R<((usize, usize), (usize, usize))> {
+    let one = |p: &str| -> Option<(usize, usize)> {
+        let (r, c) = p.trim().split_once(',')?;
+        let (r, c) = (r.trim().parse::<usize>().ok()?, c.trim().parse::<usize>().ok()?);
+        (r >= 1 && c >= 1).then_some((r, c))
+    };
+    let bad = || fail("bad_args", format!("--cell {s:?}: ROW,COL or ROW,COL:ROW,COL, counting from 1"));
+    match s.split_once(':') {
+        Some((a, b)) => Ok((one(a).ok_or_else(bad)?, one(b).ok_or_else(bad)?)),
+        None => { let x = one(s).ok_or_else(bad)?; Ok((x, x)) }
+    }
 }
 
 fn wanted(t: &Thread, status: &str) -> bool {
@@ -87,10 +108,19 @@ impl Session {
         let at = match arg(a, "at") { Some(r) => Some(blocks::resolve(&self.docs[i].doc, r)?), None => None };
         if !page && at.is_none() { return Err(fail("usage", "a comment needs a block (DOC#REF) or --page").hint("refs come from `quiet outline DOC` or `quiet blocks DOC`")); }
         let quote = arg(a, "quote").map(str::to_string);
+        let cells = match arg(a, "cells").or_else(|| arg(a, "cell")) { Some(c) => Some(cell_span(c)?), None => None };
+        if cells.is_some() && (quote.is_some() || page) { return Err(fail("usage", "--cell is a comment on cells: leave out --quote and --page")); }
         let id = self.edit(i, |core| {
             if page { return Ok(core.add_page_comment(&who, text)) }
             let b = at.unwrap();
             let block = core.block(b).ok_or_else(|| fail("not_found", "no such block"))?.clone();
+            if let Some(((r1, c1), (r2, c2))) = cells {
+                let fdl_core::api::doc::model::BlockKind::Table(t) = &block.kind else { return Err(fail("bad_args", format!("--cell needs a table; that is a {} block", blocks::kind_name(&block.kind)))) };
+                let (nr, nc) = (t.rows.len(), t.ncols());
+                if r1.max(r2) > nr || c1.max(c2) > nc { return Err(fail("not_found", format!("that table has {nr} rows and {nc} columns"))); }
+                core.select_cells(CellSel { table: b, anchor: (r1 - 1, c1 - 1), head: (r2 - 1, c2 - 1), kind: CellSelKind::Range });
+                return core.add_comment(&who, text).ok_or_else(|| fail("bad_args", "nothing there to comment on"));
+            }
             match &quote {
                 Some(q) => {
                     if !comments::marks_text(&block.kind) { return Err(fail("bad_args", format!("a {} block takes comments as a whole: leave out --quote", blocks::kind_name(&block.kind)))); }
@@ -104,7 +134,7 @@ impl Session {
                     core.block_sel = None;
                     core.sel = Selection { anchor: Pos::new(b, k), head: Pos::new(b, k + q.len()) };
                 }
-                None if comments::marks_text(&block.kind) && !block.text.is_empty() => {
+                None if comments::marks_text(&block.kind) && !comments::whole_block(&block.kind) && !block.text.is_empty() => {
                     core.block_sel = None;
                     core.sel = Selection { anchor: Pos::new(b, 0), head: Pos::new(b, block.text.len()) };
                 }

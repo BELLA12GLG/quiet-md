@@ -173,6 +173,48 @@ impl Sidecar {
     pub fn is_empty(&self) -> bool { self.threads.is_empty() }
 }
 
+// ------------------------------------------------------------ one thread on its own (comments-anywhere.md)
+
+/// A thread kept outside a document's text, as a 数据库 row's (`_comments.thread`) or a board file's: what
+/// `to_json` writes and `from_json` reads, field for field what `<comment>` holds, a reply's words as DocxXML
+/// inline content so links and mentions keep.
+impl Thread {
+    pub fn to_json(&self) -> serde_json::Value {
+        let mut v = serde_json::json!({
+            "id": self.id, "quote": self.quote,
+            "replies": self.replies.iter().map(|r| {
+                let mut x = serde_json::json!({ "id": r.id, "author": r.author, "at": r.at, "text": crate::docxml::inline_xml(&r.text) });
+                if let Some(e) = r.edited { x["edited"] = e.into(); }
+                if !r.reactions.is_empty() { x["reactions"] = r.reactions.iter().map(|(e, w)| serde_json::json!([e, w])).collect::<Vec<_>>().into(); }
+                x
+            }).collect::<Vec<_>>(),
+        });
+        if self.whole { v["whole"] = true.into(); }
+        if let Some(s) = &self.solved { v["solved"] = serde_json::json!({ "by": s.by, "at": s.at }); }
+        v
+    }
+
+    /// None for what isn't a thread: no usable id, or no reply.
+    pub fn from_json(v: &serde_json::Value) -> Option<Thread> {
+        let s = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+        let id = s(v, "id").filter(|i| crate::comments::valid_id(i))?;
+        let replies: Vec<Reply> = v.get("replies")?.as_array()?.iter().filter_map(|r| Some(Reply {
+            id: s(r, "id").filter(|i| crate::comments::valid_id(i)).unwrap_or_else(|| crate::model::new_id('r')),
+            author: s(r, "author").unwrap_or_default(),
+            at: r.get("at").and_then(|x| x.as_u64()).unwrap_or(0),
+            edited: r.get("edited").and_then(|x| x.as_u64()),
+            text: crate::docxml::parse_inline(&s(r, "text")?),
+            reactions: r.get("reactions").and_then(|x| x.as_array()).map(|l| l.iter().filter_map(|p| {
+                let (e, w) = (p.get(0)?.as_str()?, p.get(1)?.as_str()?);
+                crate::comments::valid_reaction(e).then(|| (e.to_string(), w.to_string()))
+            }).collect()).unwrap_or_default(),
+        })).collect();
+        if replies.is_empty() { return None }
+        let solved = v.get("solved").and_then(|x| Some(Solved { by: s(x, "by")?, at: x.get("at")?.as_u64()? }));
+        Some(Thread { id, quote: s(v, "quote").unwrap_or_default(), whole: v.get("whole").and_then(|x| x.as_bool()).unwrap_or(false), solved, replies })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -235,5 +277,28 @@ mod tests {
         let old = json.replace(r#","reactions":[[["👍","Claude"]],20]"#, "");
         assert!(!old.contains("reactions"));
         assert_eq!(serde_json::from_str::<Sidecar>(&old).unwrap().threads().0[0].replies.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod thread_json_tests {
+    use crate::model::Thread;
+    use crate::model::RichText;
+
+    #[test]
+    fn a_thread_round_trips_through_json_and_takes_the_hosts_edits() {
+        let mut t = Thread { id: crate::model::new_id('c'), quote: "第 3 行".into(), whole: true, solved: None, replies: vec![crate::model::Reply::new("韩梅梅", RichText::plain("超了"))] };
+        let r = t.add_reply("李雷", RichText::plain("加了备用机"));
+        assert!(t.react(&r, "韩梅梅", "👍"));
+        assert!(!t.react(&r, "韩梅梅", "x"));
+        assert!(t.edit_reply(&r, RichText::plain("加了两台备用机")));
+        t.solve(Some("韩梅梅"));
+        let back = Thread::from_json(&t.to_json()).unwrap();
+        assert_eq!(back, t);
+        assert!(Thread::from_json(&serde_json::json!({ "id": "x y", "replies": [] })).is_none());
+        let mut u = back.clone();
+        assert!(!u.delete_reply(&r));
+        let first = u.replies[0].id.clone();
+        assert!(u.delete_reply(&first));
     }
 }

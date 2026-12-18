@@ -129,6 +129,7 @@ quiet guide import [--in FOLDER] [--lang zh|en]   Quiet's 开始指南 as a new 
 
 quiet comments [DOC] [--in FOLDER] [--status open|solved|all]   评论: a page's, or every page's in FOLDER (none: the library); open ones by default
 quiet comment DOC#REF TEXT [--quote PHRASE [--occurrence N]] [--author NAME]   a comment on a block, or on PHRASE in it
+quiet comment DOC#REF TEXT --cell R,C | --cells R1,C1:R2,C2   on whole cells of the table REF (from 1); `quiet comments` gives each anchor's cell
 quiet comment DOC --page TEXT [--author NAME]   全文评论: on the whole page
 quiet comment reply DOC ID TEXT [--author NAME] | quiet comment edit DOC ID --reply RID TEXT
 quiet comment solve DOC ID [--author NAME] | quiet comment reopen DOC ID | quiet comment delete DOC ID [--reply RID]

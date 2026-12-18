@@ -484,8 +484,8 @@ fn parse_block_inner(e: &Element, out: &mut Vec<Block>) {
                 _ => None,
             });
             let text = match code_el {
-                Some(c) => code_text(&c.children),
-                None => code_text(&e.children),
+                Some(c) => code_rich(&c.children),
+                None => code_rich(&e.children),
             };
             Block::new(
                 BlockKind::Code {
@@ -496,7 +496,7 @@ fn parse_block_inner(e: &Element, out: &mut Vec<Block>) {
                     raw: e.attr("md-raw") == Some("true"),
                     lines: e.attr("line-numbers") != Some("false"),
                 },
-                RichText::plain(text),
+                text,
             )
         }
         "img" => {
@@ -750,6 +750,7 @@ fn parse_table(e: &Element) -> Table {
                     valign: td.attr("vertical-align").filter(|v| matches!(*v, "top" | "center" | "middle" | "bottom")).map(str::to_string),
                     colspan: colspan as u32,
                     rowspan: rowspan as u32,
+                    comments: ids_attr(td),
                 };
                 c += colspan;
             }
@@ -923,6 +924,26 @@ fn code_text(nodes: &[Node]) -> String {
         }
     }
     s
+}
+
+/// Code's text, with the 评论 of `<span comment-ids>` around parts of it (its only marks).
+fn code_rich(nodes: &[Node]) -> RichText {
+    fn walk(nodes: &[Node], ids: &[String], out: &mut RichText) {
+        for n in nodes {
+            match n {
+                Node::Text(t) => out.push(t, Marks { comments: ids.to_vec(), ..Marks::default() }),
+                Node::El(e) if e.name == "br" => out.push("\n", Marks { comments: ids.to_vec(), ..Marks::default() }),
+                Node::El(e) => {
+                    let mut inner = ids.to_vec();
+                    if e.name == "span" { ids_attr(e).iter().for_each(|id| crate::comments::add_id(&mut inner, id)) }
+                    walk(&e.children, &inner, out)
+                }
+            }
+        }
+    }
+    let mut out = RichText::default();
+    walk(nodes, &[], &mut out);
+    out
 }
 
 fn inline_text(nodes: &[Node]) -> RichText {
@@ -1178,7 +1199,10 @@ fn write_block(b: &Block, s: &mut String, depth: usize) {
             s.push_str(fo);
             s.push_str(&cm_attr(b));
             s.push_str("><code>");
-            s.push_str(&esc(&b.text.text));
+            for (r, m) in b.text.spans() {
+                let part = esc(&b.text.text[r]);
+                if m.comments.is_empty() { s.push_str(&part) } else { s.push_str(&format!("<span comment-ids=\"{}\">{part}</span>", esc_attr(&m.comments.join(" ")))) }
+            }
             s.push_str("</code></pre>\n");
         }
         BlockKind::Quote => {
@@ -1354,6 +1378,9 @@ fn write_table(t: &Table, s: &mut String, depth: usize, extra: &str) {
                 }
                 if cell.rowspan > 1 {
                     s.push_str(&format!(" rowspan=\"{}\"", cell.rowspan));
+                }
+                if !cell.comments.is_empty() {
+                    s.push_str(&format!(" comment-ids=\"{}\"", esc_attr(&cell.comments.join(" "))));
                 }
                 s.push('>');
                 let mut inner = String::new();

@@ -299,6 +299,14 @@ impl RichText {
         })
     }
 
+    /// The text with every mark but 评论 taken off (what code keeps, comments-anywhere.md).
+    pub fn comments_only(&self) -> RichText {
+        let mut out = RichText::default();
+        if self.runs.iter().all(|r| r.marks.comments.is_empty()) { return RichText::plain(self.plain_text()) }
+        for (r, m) in self.spans() { out.push(&self.slice(r).plain_text(), Marks { comments: m.comments.clone(), ..Marks::default() }) }
+        out
+    }
+
     pub fn marks_at(&self, offset: usize) -> Marks {
         // Marks that typing at `offset` should inherit: the run ending at or
         // containing offset (prefer the left side, like most editors).
@@ -421,6 +429,8 @@ pub struct TableCell {
     pub valign: Option<String>,
     pub colspan: u32,
     pub rowspan: u32,
+    /// 评论 on the whole cell (docs/design/comments-anywhere.md): thread ids, sorted.
+    pub comments: Vec<String>,
 }
 
 impl TableCell {
@@ -431,12 +441,13 @@ impl TableCell {
             valign: None,
             colspan: 1,
             rowspan: 1,
+            comments: vec![],
         }
     }
 
     /// A grid slot hidden under a merged cell (spans 0 × 0, no content).
     pub fn covered() -> Self {
-        TableCell { blocks: vec![], bg: None, valign: None, colspan: 0, rowspan: 0 }
+        TableCell { blocks: vec![], bg: None, valign: None, colspan: 0, rowspan: 0, comments: vec![] }
     }
 
     pub fn is_covered(&self) -> bool {
@@ -717,8 +728,10 @@ impl Table {
             return;
         }
         let mut blocks = vec![];
+        let mut comments: Vec<String> = vec![];
         for &(row, col) in &cells {
             let cell = std::mem::replace(&mut self.rows[row][col], TableCell::covered());
+            comments.extend(cell.comments.iter().cloned());
             let empty = cell.blocks.iter().all(|b| b.text.is_empty() && b.children.is_empty() && b.kind.has_text());
             if !empty {
                 blocks.extend(cell.blocks);
@@ -732,6 +745,9 @@ impl Table {
             blocks.push(Block::text(""));
         }
         origin.blocks = blocks;
+        comments.sort();
+        comments.dedup();
+        origin.comments = comments;
         origin.rowspan = (r.bottom - r.top + 1) as u32;
         origin.colspan = (r.right - r.left + 1) as u32;
     }

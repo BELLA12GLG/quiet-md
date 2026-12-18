@@ -46,7 +46,7 @@ Code is arranged in layers, and a module uses only the layers below it (and its 
 | Core: sync and history | `remote`, `sync_base`, `history_ops`, `git_export`, `mirror`… |
 | Core: the door | `api`: what the CLI and the web build use, by use case (`api::library`, `doc`, `session`, `table`, `board`, `convert`, `sync`, `render`, `util`). It names each item it lets through, never a whole module of the core, and nothing outside the core reaches past it: `crates/cli/tests/api_only.rs` checks both, for the CLI and `crates/web-sync`. |
 | App: the bottom | `l10n` (the language and its strings), `prefs` (preferences), `shell` (the window's commands and shared words), `platform`, `assets`, `urls` (what a link is and how it opens), `pictures` (decoding images), `clipboard`, `bidi`, `agent_context`, `local_files`… |
-| App: the design system | `design` (with its settings rows, tooltips and interface text), `ui`, `editor_ui`, `theme`, `themes`, `input`, `fonts`, `rich_text`… |
+| App: the design system | `design` (with its settings rows, tooltips and interface text), `ui`, `editor_ui`, `theme`, `themes`, `input`, `fonts`, `rich_text`, `comment_card` (one comment thread as a card, for whatever holds it)… |
 | App: data | `shared_store` (the library the windows share), `page_order` (how pages sort, the same in folder pages and the sidebar) |
 | App: views, from the bottom up | the board, the editor view, the data table and the folder table |
 | App: features, side by side | files (import, export), the sidebar and folders, sync, phone and web, the agent panel |

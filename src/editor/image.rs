@@ -1267,6 +1267,13 @@ impl Editor {
                     })),
             );
             widths.extend([tw::SEPARATOR, tw::BUTTON]);
+            // 评论 on the picture as a whole (comments-anywhere.md)
+            bar = bar.child(
+                btn("itb-comment", "comment")
+                    .tip_above(crate::l10n::text("评论"), Some(crate::shortcuts::hint("editor::AddComment", "⌘ + Option + M")))
+                    .on_mouse_down(MouseButton::Left, act(|e, id, window, cx| { e.core.select_block(id); e.start_comment(window, cx) })),
+            );
+            widths.push(tw::BUTTON);
         }
         // #544: where the file is — 复制图片路径 (the whole path in its tip, a press copies it) and
         // 在访达中显示, two icons (晚茶与夏: the path written out was the widest thing on the bar for

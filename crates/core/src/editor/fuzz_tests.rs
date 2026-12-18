@@ -1058,7 +1058,38 @@ fn board_step(c: &mut Core, rng: &mut Rng) -> String {
 /// 评论: start one on the selection or the page, reply, solve or reopen, delete one or a reply.
 fn comment_step(c: &mut Core, rng: &mut Rng) -> String {
     let ids: Vec<String> = c.doc.comments.iter().map(|t| t.id.clone()).collect();
-    match rng.below(8) {
+    match rng.below(11) {
+        // comments-anywhere.md: cells, a stretch of code, a container
+        8 => {
+            let vis: HashSet<BlockId> = c.block_order(true).into_iter().collect();
+            let ts: Vec<BlockId> = tables(&c.doc).into_iter().filter(|t| vis.contains(t)).collect();
+            if ts.is_empty() { return "comment cells: no table".into() }
+            let table = *rng.pick(&ts);
+            let t = c.table(table).unwrap();
+            let (nr, nc) = (t.rows.len(), t.ncols());
+            let (a, h) = ((rng.below(nr), rng.below(nc)), (rng.below(nr), rng.below(nc)));
+            c.select_cells(CellSel { table, anchor: a, head: h, kind: CellSelKind::Range });
+            format!("comment cells {a:?}..{h:?} -> {:?}", c.add_comment("fuzz", RichText::plain("格")))
+        }
+        9 => {
+            let cs = visible(c, |b| matches!(b.kind, BlockKind::Code { .. }) && !b.text.is_empty());
+            if cs.is_empty() { return "comment code: none".into() }
+            let id = *rng.pick(&cs);
+            let t = &c.block(id).unwrap().text.text;
+            let bounds: Vec<usize> = t.char_indices().map(|(i, _)| i).chain([t.len()]).collect();
+            let (x, y) = (*rng.pick(&bounds), *rng.pick(&bounds));
+            c.block_sel = None;
+            c.cell_sel = None;
+            c.sel = Selection { anchor: Pos::new(id, x), head: Pos::new(id, y) };
+            format!("comment code {x}..{y} -> {:?}", c.add_comment("fuzz", RichText::plain("码")))
+        }
+        10 => {
+            let cs = visible(c, |b| b.kind.is_container());
+            if cs.is_empty() { return "comment container: none".into() }
+            let id = *rng.pick(&cs);
+            c.select_block(id);
+            format!("comment container {id:?} -> {:?}", c.add_comment("fuzz", RichText::plain("块")))
+        }
         0 | 1 => match c.add_comment("fuzz", RichText::plain("评论")) {
             Some(id) => format!("add_comment -> {id}"),
             None => "add_comment (nothing to anchor)".into(),
@@ -1459,7 +1490,7 @@ pub(crate) fn check_blocks(blocks: &[Block], parent: Option<&BlockKind>, ids: &m
                 return Err(format!("{at}: column ratios sum to {sum}"));
             }
         }
-        if matches!(b.kind, BlockKind::Code { .. }) && b.text.runs.iter().any(|r| r.marks != Marks::default()) {
+        if matches!(b.kind, BlockKind::Code { .. }) && b.text.runs.iter().any(|r| Marks { comments: vec![], ..r.marks.clone() } != Marks::default()) {
             return Err(format!("{at}: marks or inline objects in code"));
         }
         if !b.children.is_empty() && !b.kind.nests() && !b.kind.is_container() {
@@ -1537,6 +1568,7 @@ fn check_comments(doc: &crate::model::Document) -> Result<(), String> {
     doc.for_each_block(|b| {
         if !b.comments.is_empty() && matches!(b.kind, BlockKind::Raw { .. }) { bad.get_or_insert(b.id); }
         if !crate::comments::marks_text(&b.kind) && b.text.runs.iter().any(|r| !r.marks.comments.is_empty()) { bad.get_or_insert(b.id); }
+        if let BlockKind::Table(t) = &b.kind && t.rows.iter().flatten().any(|c| c.is_covered() && !c.comments.is_empty()) { bad.get_or_insert(b.id); }
     });
     if let Some(id) = bad { return Err(format!("block {id:?} holds an anchor its kind can't")) }
     Ok(())

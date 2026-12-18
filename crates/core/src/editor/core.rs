@@ -452,29 +452,48 @@ fn keep_outside_history(now: &Document, restored: &mut Document) {
 pub struct RemovedComment {
     pub thread: crate::model::Thread,
     at: usize,
-    anchors: Vec<(BlockId, Option<Range<usize>>, String)>,
+    anchors: Vec<(Target, String)>,
     /// Each undo then redo step's anchors, for a history still `depth` deep.
-    history: Vec<Vec<(BlockId, Option<Range<usize>>, String)>>,
+    history: Vec<Vec<(Target, String)>>,
     depth: (usize, usize),
 }
 
-/// Where thread `id` is anchored in `doc`, as `mark_comment` takes it.
-fn comment_anchors(doc: &Document, id: &str) -> Vec<(BlockId, Option<Range<usize>>, String)> {
+/// What one anchor of a comment is on: a stretch of a block's text (`range`), the whole block, or
+/// (`cell`) one cell of the table `block` (comments-anywhere.md).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Target {
+    pub block: BlockId,
+    pub range: Option<Range<usize>>,
+    pub cell: Option<(usize, usize)>,
+}
+
+impl Target {
+    pub fn text(block: BlockId, r: Range<usize>) -> Target { Target { block, range: Some(r), cell: None } }
+    pub fn block(block: BlockId) -> Target { Target { block, range: None, cell: None } }
+    pub fn cell(block: BlockId, r: usize, c: usize) -> Target { Target { block, range: None, cell: Some((r, c)) } }
+}
+
+/// Where thread `id` is anchored in `doc`, as `mark_comment` takes it (with the words of each text anchor).
+fn comment_anchors(doc: &Document, id: &str) -> Vec<(Target, String)> {
     let mut words: HashMap<BlockId, String> = HashMap::default();
     doc.for_each_block(|b| { words.insert(b.id, b.text.text.clone()); });
     crate::comments::spans(doc).into_iter().filter(|s| s.id == id).map(|s| {
         let w = s.range.as_ref().and_then(|r| words.get(&s.block).and_then(|t| t.get(r.clone()))).unwrap_or_default().to_string();
-        (s.block, s.range, w)
+        (Target { block: s.block, range: s.range, cell: s.cell }, w)
     }).collect()
 }
 
-fn mark_comment(doc: &mut Document, id: &str, anchors: &[(BlockId, Option<Range<usize>>, String)]) {
+fn mark_comment(doc: &mut Document, id: &str, anchors: &[(Target, String)]) {
     doc.for_each_block_mut(|b| {
-        for (bid, r, words) in anchors {
-            if *bid != b.id { continue }
-            match r {
-                None => if crate::comments::whole_block(&b.kind) { crate::comments::add_id(&mut b.comments, id) },
-                Some(r) => {
+        for (t, words) in anchors {
+            if t.block != b.id { continue }
+            match (&t.range, t.cell) {
+                (_, Some((r, c))) => if let BlockKind::Table(tb) = &mut b.kind
+                    && let Some(cell) = tb.rows.get_mut(r).and_then(|row| row.get_mut(c)).filter(|x| !x.is_covered()) {
+                    crate::comments::add_id(&mut cell.comments, id)
+                },
+                (None, None) => if crate::comments::whole_block(&b.kind) { crate::comments::add_id(&mut b.comments, id) },
+                (Some(r), None) => {
                     if !crate::comments::marks_text(&b.kind) || words.is_empty() { continue }
                     let at = if b.text.text.get(r.clone()) == Some(words.as_str()) { Some(r.start) } else {
                         b.text.text.match_indices(words.as_str()).map(|(i, _)| i).min_by_key(|i| i.abs_diff(r.start))
@@ -1269,7 +1288,7 @@ impl Core {
         };
         let middle: Vec<BlockId> = us[si + 1..ei].iter().map(|u| u.id).collect();
         if start_unit.text {
-            let tail = if self.is_code(s.block) { RichText::plain(tail.plain_text()) } else { tail };
+            let tail = if self.is_code(s.block) { tail.comments_only() } else { tail };
             if let Some(t) = self.text_mut(s.block) {
                 let len = t.len();
                 t.replace(s.offset..len, &tail);
@@ -1363,7 +1382,7 @@ impl Core {
             Some(m) => m,
             None => self.text_of(p.block).map(|t| t.marks_at(p.offset)).unwrap_or_default(),
         };
-        let marks = if self.is_code(p.block) || p.block == TITLE { Marks::default() } else { marks };
+        let marks = if p.block == TITLE { Marks::default() } else if self.is_code(p.block) { Marks { comments: marks.comments, ..Marks::default() } } else { marks };
         if let Some(t) = self.text_mut(p.block) {
             t.insert_plain(p.offset, s, marks);
         }
@@ -1375,7 +1394,7 @@ impl Core {
         self.checkpoint(EditKind::Typing);
         let marks = self.text_of(id).map(|t| t.marks_at(range.start)).unwrap_or_default();
         let marks = self.pending_marks.take().unwrap_or(marks);
-        let marks = if self.is_code(id) || id == TITLE { Marks::default() } else { marks };
+        let marks = if id == TITLE { Marks::default() } else if self.is_code(id) { Marks { comments: marks.comments, ..Marks::default() } } else { marks };
         if let Some(t) = self.text_mut(id) {
             let mut ins = RichText::default();
             ins.push(s, marks);
@@ -2382,7 +2401,7 @@ impl Core {
                 let anchors = crate::comments::ids_on(b);
                 let to_code = matches!(k, BlockKind::Code { .. }) && !matches!(b.kind, BlockKind::Code { .. });
                 if let BlockKind::Code { .. } = k {
-                    b.text = RichText::plain(b.text.plain_text());
+                    b.text = b.text.comments_only();
                 }
                 // A folded heading hides its section, a code block its code, any other fold just the
                 // children: drop the fold rather than hide or reveal something else.
@@ -2395,7 +2414,7 @@ impl Core {
                 // subtree stays attached; a code block can't, its children follow it instead.
                 b.kind = k;
                 // 评论 stay on it: a code block's on the whole block, words again once it is text.
-                if to_code || !b.comments.is_empty() { crate::comments::refit(b, &anchors) }
+                if !to_code && !b.comments.is_empty() { crate::comments::refit(b, &anchors) }
                 if !b.kind.nests() {
                     let kids = std::mem::take(&mut b.children);
                     self.insert_all_after(id, kids);
@@ -3082,26 +3101,29 @@ impl Core {
 
     // ---- comments (docs/design/comments.md 2)
 
-    /// What a comment on the selection anchors: ranges of text that take marks,
-    /// and whole blocks (`comments::whole_block`). Selected blocks give all the
-    /// text in them; a caret or text selection in a code block gives the block.
-    pub fn comment_targets(&self) -> Vec<(BlockId, Option<Range<usize>>)> {
+    /// What a comment on the selection anchors: ranges of text, whole blocks
+    /// (`comments::whole_block`) and cells. Selected blocks give all the text in
+    /// them or themselves; selected cells give the cells; a caret in a code block
+    /// gives the block, a stretch of its code that stretch.
+    pub fn comment_targets(&self) -> Vec<Target> {
         let mut out = vec![];
-        let blocks = if self.block_sel.is_some() { self.block_sel_ids() } else if self.cell_sel.is_some() { self.cell_blocks() } else { vec![] };
-        if !blocks.is_empty() {
-            fn walk(b: &Block, out: &mut Vec<(BlockId, Option<Range<usize>>)>) {
-                if crate::comments::whole_block(&b.kind) { out.push((b.id, None)); return }
-                if crate::comments::marks_text(&b.kind) && !b.text.is_empty() { out.push((b.id, Some(0..b.text.len()))) }
+        if self.block_sel.is_none() && let Some((id, r)) = self.cell_range() && let Some(t) = self.table(id) {
+            return t.cells_in(r).into_iter().map(|(row, col)| Target::cell(id, row, col)).collect();
+        }
+        if self.block_sel.is_some() {
+            fn walk(b: &Block, out: &mut Vec<Target>) {
+                if crate::comments::whole_block(&b.kind) { out.push(Target::block(b.id)); return }
+                if crate::comments::marks_text(&b.kind) && !b.text.is_empty() { out.push(Target::text(b.id, 0..b.text.len())) }
                 b.children.iter().for_each(|c| walk(c, out));
             }
-            for id in blocks { if let Some(b) = self.block(id) { walk(b, &mut out) } }
+            for id in self.block_sel_ids() { if let Some(b) = self.block(id) { walk(b, &mut out) } }
             return out;
         }
         let us = self.units();
         for u in &us {
             if !u.text || u.id == TITLE { continue }
             let Some(r) = self.range_in(u.id, &us) else { continue };
-            if self.is_code(u.id) { out.push((u.id, None)) } else if !r.is_empty() { out.push((u.id, Some(r))) }
+            if !r.is_empty() { out.push(Target::text(u.id, r)) } else if self.is_code(u.id) && self.sel.anchor == self.sel.head { out.push(Target::block(u.id)) }
         }
         out
     }
@@ -3114,15 +3136,19 @@ impl Core {
     pub fn add_comment(&mut self, author: &str, text: RichText) -> Option<String> {
         let targets = self.comment_targets();
         if targets.is_empty() { return None }
-        let quote: Vec<String> = targets.iter().filter_map(|(id, r)| {
-            let b = self.block(*id)?;
-            Some(match r { Some(r) => b.text.slice(r.clone()).plain_text(), None => crate::comments::block_label(b) })
+        let quote: Vec<String> = targets.iter().filter_map(|t| {
+            let b = self.block(t.block)?;
+            Some(match (&t.range, t.cell, &b.kind) {
+                (Some(r), _, _) => b.text.slice(r.clone()).plain_text(),
+                (None, Some((r, c)), BlockKind::Table(tb)) => crate::comments::cell_label(tb.rows.get(r)?.get(c)?),
+                _ => crate::comments::block_label(b),
+            })
         }).collect();
         let thread = crate::model::Thread::new(quote.join("\n"), false, author, text);
         let id = thread.id.clone();
-        let anchors: Vec<(BlockId, Option<Range<usize>>, String)> = targets.iter().filter_map(|(b, r)| {
-            let block = self.block(*b)?;
-            Some((*b, r.clone(), r.as_ref().map(|r| block.text.text[r.clone()].to_string()).unwrap_or_default()))
+        let anchors: Vec<(Target, String)> = targets.iter().filter_map(|t| {
+            let block = self.block(t.block)?;
+            Some((t.clone(), t.range.as_ref().map(|r| block.text.text[r.clone()].to_string()).unwrap_or_default()))
         }).collect();
         mark_comment(&mut self.doc, &id, &anchors);
         for snapshot in self.undo.iter_mut().chain(self.redo.iter_mut()) {
@@ -4792,6 +4818,48 @@ mod tests {
         assert!(c.delete_reply(&a, &r));
         assert!(c.restore_comment(kept));
         assert_eq!(xml(&c), before);
+    }
+
+    /// comments-anywhere.md: whole cells (an empty one too), merged together; a stretch of code
+    /// that typing inside keeps; a quote as a whole; and each one's anchor lost when it goes.
+    #[test]
+    fn comments_on_cells_code_and_containers() {
+        let mut c = doc("<title>T</title><table><colgroup><col width=\"100\"/><col width=\"100\"/></colgroup><tbody><tr><td><p>a</p></td><td><p></p></td></tr></tbody></table>\
+            <pre lang=\"rust\"><code>fn main() {}</code></pre><blockquote><p>q</p></blockquote>");
+        let table = c.doc.blocks[0].id;
+        c.select_cells(super::super::table_ops::CellSel { table, anchor: (0, 0), head: (0, 1), kind: super::super::table_ops::CellSelKind::Range });
+        let cells = c.add_comment("eve", RichText::plain("两格")).unwrap();
+        assert!(xml(&c).contains(&format!("<td comment-ids=\"{cells}\"><p>a</p></td><td comment-ids=\"{cells}\"><p></p></td>")), "{}", xml(&c));
+        assert_eq!(crate::comments::spans(&c.doc).iter().filter(|s| s.cell.is_some()).count(), 2);
+        assert_eq!(c.doc.comments[0].quote, "a\n单元格");
+        c.select_cells(super::super::table_ops::CellSel { table, anchor: (0, 0), head: (0, 1), kind: super::super::table_ops::CellSelKind::Range });
+        c.table_merge();
+        assert!(xml(&c).contains(&format!("<td colspan=\"2\" comment-ids=\"{cells}\">")), "{}", xml(&c));
+        // a stretch of code: marks on its words only, which typing inside keeps
+        let code = c.doc.blocks[1].id;
+        c.cell_sel = None;
+        c.sel = Selection { anchor: Pos::new(code, 3), head: Pos::new(code, 7) };
+        let words = c.add_comment("eve", RichText::plain("名字")).unwrap();
+        assert!(xml(&c).contains(&format!("<code>fn <span comment-ids=\"{words}\">main</span>() {{}}</code>")), "{}", xml(&c));
+        c.sel = Selection::caret(Pos::new(code, 5));
+        c.insert_text("X");
+        assert!(xml(&c).contains("<span comment-ids=") && xml(&c).contains(">maXin</span>"), "{}", xml(&c));
+        // a caret alone in code: the whole block
+        c.sel = Selection::caret(Pos::new(code, 0));
+        let whole = c.add_comment("eve", RichText::plain("整段")).unwrap();
+        assert_eq!(c.doc.blocks[1].comments, std::slice::from_ref(&whole));
+        // a quote from its block menu: the quote itself
+        let quote = c.doc.blocks[2].id;
+        c.select_block(quote);
+        let q = c.add_comment("eve", RichText::plain("引用")).unwrap();
+        assert_eq!(c.doc.blocks[2].comments, std::slice::from_ref(&q));
+        // read back as written
+        let x = xml(&c);
+        assert_eq!(crate::docxml::serialize(&crate::docxml::parse(&x).unwrap()), x);
+        // a row deleted: its cells' thread keeps, 原文已删除
+        c.select_cells(super::super::table_ops::CellSel { table, anchor: (0, 0), head: (0, 1), kind: super::super::table_ops::CellSelKind::Rows });
+        c.table_delete_selected();
+        assert!(crate::comments::detached(&c.doc).contains(&cells));
     }
 
     #[test]

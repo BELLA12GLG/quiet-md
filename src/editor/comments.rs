@@ -11,6 +11,7 @@
 
 use super::core::{Pos, Selection};
 use super::view::Editor;
+use super::overlays::Probe;
 use crate::design::{color, Avatar, Button, ButtonSize, MenuItem, Popover};
 use crate::editor_ui::ToastKind;
 use crate::input::{TextField, TextFieldEvent};
@@ -43,7 +44,7 @@ const CARD_H: f32 = 96.;
 /// a thread picked opening in the sheet at the bottom; a phone always uses the sheet.
 pub const COLUMN_MIN_PANE: f32 = 600.;
 /// A line's box to type in, and the room each card keeps for its 回复 line.
-const REPLY_H: f32 = 32.;
+use crate::comment_card::{card, input_box, send_row};
 /// A card's head: its quote, and the tools (icon-xs, 24) beside it.
 const TOOL_H: f32 = 24.;
 /// The @ panel's tallest, scrolling past it.
@@ -165,6 +166,8 @@ pub const REACTIONS: &[&str] = &["👍", "👌", "😊", "🎉", "❤️", "👏
 pub struct Draft {
     pub sel: Selection,
     pub block_sel: Option<super::core::BlockSel>,
+    /// Cells selected (comments-anywhere.md).
+    pub cell_sel: Option<fdl_core::editor::table_ops::CellSel>,
     /// 全文评论: on the page itself.
     pub page: bool,
     /// Its box has had the focus (an empty draft goes when it loses it).
@@ -227,7 +230,7 @@ fn doc_title(id: &str) -> Option<String> {
 }
 
 /// When a reply was written, as 搜索's results say it: 刚刚, N 分钟前, 今天 14:05, 12月6日 14:05, 2025年12月6日.
-pub fn when(ms: u64) -> String { crate::ui::format_visit(ms / 1000) }
+pub use crate::comment_card::when;
 
 /// 设置 › 编辑 › 评论栏 需要时打开: the pane folded until the top bar's 评论 opens it.
 pub fn on_demand() -> bool { crate::prefs::prefs().comment_pane == "demand" }
@@ -244,7 +247,7 @@ impl Editor {
         if self.cm.sel_seen != Some(sel) {
             self.cm.sel_seen = Some(sel);
             if sel.is_collapsed() && !self.core.in_block_mode() {
-                self.cm.active = self.comment_at(sel.head);
+                self.cm.active = self.comment_at(sel.head).or_else(|| self.cell_comment_at(sel.head.block));
                 // picked from its words: the card goes to them
                 self.cm.pin_off = None;
             }
@@ -263,6 +266,34 @@ impl Editor {
         if self.cm.active.as_ref().is_some_and(|a| !self.core.doc.comments.iter().any(|t| &t.id == a)) { self.cm.active = None; }
         if self.cm.menu.as_ref().is_some_and(|(a, _)| !self.core.doc.comments.iter().any(|t| &t.id == a)) { self.cm.menu = None; }
         if self.cm.hover.as_ref().is_some_and(|a| !self.cm.live.contains(a)) { self.cm.hover = None; }
+    }
+
+    /// The open thread on the cell holding block `id` (comments-anywhere.md), the newest first.
+    pub(super) fn cell_comment_at(&self, id: BlockId) -> Option<String> {
+        let (table, r, c) = self.core.cell_of(id)?;
+        let BlockKind::Table(t) = &self.core.block(table)?.kind else { return None };
+        let (r, c) = t.origin(r, c);
+        t.rows.get(r)?.get(c)?.comments.iter().rev().find(|id| self.cm.live.contains(*id)).cloned()
+    }
+
+    /// Cell `(r, c)` of table `table` holds an open (or the selected) thread: Some(lit), lit while
+    /// its thread is picked or pointed at, or a new one is being written on it.
+    pub(super) fn cell_commented(&self, table: BlockId, r: usize, c: usize, ids: &[String]) -> Option<bool> {
+        let drafting = self.cm.draft.as_ref().and_then(|d| d.cell_sel).filter(|s| s.table == table)
+            .and_then(|s| self.core.table(table).map(|t| t.expand(s.raw(t)).contains(r, c))).unwrap_or(false);
+        let lit = ids.iter().any(|c| self.cm.active.as_ref() == Some(c) || self.cm.hover.as_ref() == Some(c));
+        if drafting { return Some(self.cm.active.is_none()) }
+        (lit || ids.iter().any(|c| self.cm.live.contains(c))).then_some(lit)
+    }
+
+    /// Window bounds of cell `(r, c)` of table `table` (a merged cell whole), from last frame's layout.
+    pub(super) fn cell_rect(&self, table: BlockId, r: usize, c: usize) -> Option<Bounds<Pixels>> {
+        let t = self.core.table(table)?;
+        let cell = t.rows.get(r)?.get(c)?;
+        let (r2, c2) = (r + cell.rowspan.max(1) as usize - 1, c + cell.colspan.max(1) as usize - 1);
+        let (l, rr) = (self.probed(Probe::Bar(table, true, c))?, self.probed(Probe::Bar(table, true, c2))?);
+        let (tp, bt) = (self.probed(Probe::Bar(table, false, r))?, self.probed(Probe::Bar(table, false, r2))?);
+        Some(Bounds::from_corners(point(l.left(), tp.top()), point(rr.right(), bt.bottom())))
     }
 
     /// The open thread on the character at `p` (or just before it), the innermost (shortest) first.
@@ -290,7 +321,7 @@ impl Editor {
         if let Some(b) = self.core.block(id) && !matches!(b.kind, BlockKind::Code { .. }) && b.comments.iter().any(|c| self.cm.live.contains(c)) && !text.is_empty() {
             return vec![(0..text.len(), lit(&b.comments) || self.draft_on_block(id))];
         }
-        let draft = self.cm.draft.as_ref().filter(|d| !d.page && d.block_sel.is_none()).and_then(|d| self.core_range_of(d.sel, id));
+        let draft = self.cm.draft.as_ref().filter(|d| !d.page && d.block_sel.is_none() && d.cell_sel.is_none()).and_then(|d| self.core_range_of(d.sel, id));
         for (r, m) in text.spans() {
             if m.comments.is_empty() || !m.comments.iter().any(|c| self.cm.live.contains(c)) { continue }
             let on = lit(&m.comments);
@@ -387,13 +418,13 @@ impl Editor {
     /// 评论 (⌘⌥M, the toolbar, the menus): a card for a new comment on what is selected.
     pub fn start_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.preview { self.read_only_toast(cx); return }
-        let block_sel = self.core.block_sel;
+        let (block_sel, cell_sel) = (self.core.block_sel, self.core.cell_sel);
         if self.core.comment_targets().is_empty() {
             self.toast_with(crate::design::Toast::new(ToastKind::Info, tr("先选中文字或块", "Select some text or a block first")), cx);
             return;
         }
         self.menu = None;
-        self.cm.draft = Some(Draft { sel: self.core.sel, block_sel, page: false, focused: false });
+        self.cm.draft = Some(Draft { sel: self.core.sel, block_sel, cell_sel, page: false, focused: false });
         self.open_draft(window, cx);
     }
 
@@ -457,18 +488,19 @@ impl Editor {
         let id = if d.page {
             Some(self.core.add_page_comment(&who, self.rich(&text)))
         } else {
-            let (sel, bs) = (self.core.sel, self.core.block_sel);
+            let (sel, bs, cs) = (self.core.sel, self.core.block_sel, self.core.cell_sel);
             self.core.sel = clamp(&self.core, d.sel).unwrap_or(sel);
             self.core.block_sel = d.block_sel.filter(|b| self.core.block(b.anchor).is_some() && self.core.block(b.head).is_some());
+            self.core.cell_sel = d.cell_sel.filter(|c| d.block_sel.is_none() && self.core.table(c.table).is_some_and(|t| c.anchor.0.max(c.head.0) < t.rows.len() && c.anchor.1.max(c.head.1) < t.ncols()));
             let id = self.core.add_comment(&who, self.rich(&text));
-            if id.is_none() { (self.core.sel, self.core.block_sel) = (sel, bs); }
+            if id.is_none() { (self.core.sel, self.core.block_sel, self.core.cell_sel) = (sel, bs, cs); }
             id
         };
         self.new_field_reset(cx);
         match id {
             Some(id) => {
                 // The commented text stays put: the caret goes to its end, so typing on doesn't replace it.
-                if self.core.block_sel.is_none() { let (_, e) = self.core.ordered(); self.core.sel = Selection::caret(e); }
+                if self.core.block_sel.is_none() && self.core.cell_sel.is_none() { let (_, e) = self.core.ordered(); self.core.sel = Selection::caret(e); }
                 self.cm.active = Some(id);
                 self.cm.sel_seen = Some(self.core.sel);
                 self.comments_saved(window, cx);
@@ -585,9 +617,10 @@ impl Editor {
     /// Where a thread's card wants its top (page coordinates), from last frame's layout.
     fn anchor_y(&self, t: &Thread) -> Option<f32> {
         let s = self.cm.spans.iter().find(|s| s.id == t.id)?;
-        Some(match &s.range {
-            Some(r) => self.rel(self.point_of(Pos::new(s.block, r.start))?.0).y.as_f32(),
-            None => self.rel(self.block_rect(s.block)?.origin).y.as_f32(),
+        Some(match (&s.range, s.cell) {
+            (Some(r), _) => self.rel(self.point_of(Pos::new(s.block, r.start))?.0).y.as_f32(),
+            (None, Some((r, c))) => self.rel(self.cell_rect(s.block, r, c).or_else(|| self.block_rect(s.block))?.origin).y.as_f32(),
+            (None, None) => self.rel(self.block_rect(s.block)?.origin).y.as_f32(),
         })
     }
 
@@ -599,6 +632,10 @@ impl Editor {
 
     fn draft_y(&self, d: &Draft) -> Option<f32> {
         let p = if pos_le(&self.core, d.sel.anchor, d.sel.head) { d.sel.anchor } else { d.sel.head };
+        if let Some(s) = d.cell_sel && let Some(t) = self.core.table(s.table) {
+            let g = t.expand(s.raw(t));
+            return self.cell_rect(s.table, g.top, g.left).map(|r| self.rel(r.origin).y.as_f32());
+        }
         match d.block_sel { Some(b) => self.block_rect(b.anchor.min(b.head)).map(|r| self.rel(r.origin).y.as_f32()), None => self.point_of(p).map(|(q, _)| self.rel(q).y.as_f32()) }
     }
 
@@ -787,17 +824,33 @@ impl Editor {
             .into_any_element()
     }
 
-    /// A bar beside each code block commented as a whole, in the right margin (other blocks have their text marked).
+    /// A bar beside each code block or container commented as a whole, in the right margin; a ring
+    /// around a picture, file, board or 数据库 block (other blocks have their text marked).
     fn block_bars(&self) -> Vec<AnyElement> {
         let x = self.layout.ml + self.layout.content + 10.;
         let mut out = vec![];
         let mut seen = HashSet::new();
-        for s in self.cm.spans.iter().filter(|s| s.range.is_none()) {
+        let media = |k: &BlockKind| matches!(k, BlockKind::Image { .. } | BlockKind::File(_) | BlockKind::Board(_) | BlockKind::DataTable(_));
+        let ring = |id: BlockId, k: &BlockKind, active: bool| -> Option<AnyElement> {
+            let r = if matches!(k, BlockKind::Image { .. }) { self.probed(Probe::Image(id)).or_else(|| self.block_rect(id)) } else { self.block_rect(id) }?;
+            let o = self.rel(r.origin);
+            Some(div().absolute().left(o.x - px(3.)).top(o.y - px(3.)).w(r.size.width + px(6.)).h(r.size.height + px(6.)).rounded(px(crate::design::R - 4.))
+                .border_2().border_color(if active { crate::editor_theme::Theme::comment_line() } else { crate::editor_theme::Theme::comment_bg_active() }).into_any_element())
+        };
+        // a new comment being written on a picture (or file, board, 数据库): ringed already
+        if self.cm.draft.as_ref().is_some_and(|d| d.block_sel.is_some()) {
+            for u in self.core.units() {
+                if let Some(b) = self.core.block(u.id) && media(&b.kind) && self.draft_on_block(u.id) && seen.insert(u.id) && let Some(el) = ring(u.id, &b.kind, true) { out.push(el) }
+            }
+        }
+        for s in self.cm.spans.iter().filter(|s| s.range.is_none() && s.cell.is_none()) {
             if !seen.insert(s.block) { continue }
             let Some(b) = self.core.block(s.block) else { continue };
             if self.core.text_of(s.block).is_some_and(|t| !t.is_empty()) && !matches!(b.kind, BlockKind::Code { .. }) { continue }
             let Some(active) = self.block_commented(s.block) else { continue };
             let active = active || b.comments.iter().any(|c| self.cm.hover.as_ref() == Some(c));
+            // pictures, files, boards and 数据库 blocks: a ring around them (comments-anywhere.md)
+            if media(&b.kind) { out.extend(ring(s.block, &b.kind, active)); continue }
             let Some(r) = self.block_rect(s.block) else { continue };
             let o = self.rel(r.origin);
             out.push(div().absolute().left(px(x)).top(o.y).w(px(3.)).h(r.size.height).rounded(px(1.5))
@@ -949,6 +1002,9 @@ impl Editor {
     }
 
     fn draft_quote(&self, d: &Draft) -> String {
+        if let Some(s) = d.cell_sel && let Some(t) = self.core.table(s.table) {
+            return t.cells_in(t.expand(s.raw(t))).into_iter().map(|(r, c)| comments::cell_label(&t.rows[r][c])).collect::<Vec<_>>().join(" ");
+        }
         if let Some(b) = d.block_sel {
             return self.core.block(b.anchor).map(comments::block_label).unwrap_or_default();
         }
@@ -1567,33 +1623,9 @@ fn watch(keep: &Rc<Cell<Option<Bounds<Pixels>>>>, open: bool, me: EntityId) -> i
 /// A card of the pane: flat with an edge; picked, lifted to the popover's edge and drop (its quote's
 /// bar taking the comment colour ties it to its words). No coloured bar along the top: a straight
 /// band under round corners ends in points.
-fn card(id: impl Into<ElementId>, active: bool) -> Stateful<Div> {
-    let r = crate::design::R - 4.;
-    div().id(id).relative().flex().flex_col().gap(px(10.)).px(px(12.)).pt(px(8.)).pb(px(12.)).rounded(px(r))
-        .text_color(color::foreground()).cursor_default()
-        // the edge stays when picked, unseen, for the card to keep its height; the bar lies over it,
-        // flush with the card's outer edge and corners
-        .border_1().map(|d| if active { d.bg(color::popover()).border_color(gpui::transparent_black()).shadow(crate::design::shadow::picked()) } else { d.bg(color::card()).border_color(color::border()) })
-}
-
 /// The 评论 column's ground: the page's own (maintainer 2026-12-10: no grey, no rule, no edge);
 /// its cards are told apart by their 1px edge, the picked one by its lift.
 pub fn pane_ground() -> Hsla { color::background() }
-
-/// The box a comment or reply is typed in: a line high, growing with what is typed.
-fn input_box(id: &'static str, f: &Entity<TextField>, focused: bool, cx: &App) -> impl IntoElement {
-    let b = div().id(id).min_h(px(REPLY_H)).px(px(10.)).py(px(4.)).flex().items_center().rounded(px(crate::design::R - 6.)).bg(color::field()).border_1()
-                // 飞书: typing, the edge takes the emphasis colour; ours is every field's focus ring (design::field)
-        .map(|d| if focused { d.border_color(color::ring()).shadow(vec![crate::design::shadow::ring(color::focus_ring(), 3.)]) } else { d.border_color(color::input()) });
-    crate::input::text_in(f, b, cx)
-}
-
-/// 取消 and 发送 (or 确认), at the right under a box.
-fn send_row(id: &'static str, cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static, send: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static, label: &'static str) -> impl IntoElement {
-    div().flex().justify_end().gap(px(8.))
-        .child(Button::outline(SharedString::from(format!("{id}-cancel"))).sized(ButtonSize::Sm).label(tr("取消", "Cancel")).on_click(move |e, w, cx| { cx.stop_propagation(); cancel(e, w, cx) }))
-        .child(Button::primary(SharedString::from(format!("{id}-send"))).sized(ButtonSize::Sm).label(label).on_click(move |e, w, cx| { cx.stop_propagation(); send(e, w, cx) }))
-}
 
 /// A small tool of the pane (a card's, a reply's, the column's): the design system's ghost icon-xs
 /// `Button` (24 square, `muted` under the pointer and while its menu is open), its glyph in

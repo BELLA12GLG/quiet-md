@@ -825,3 +825,33 @@ pub fn toolbars(g: &mut Gallery, _w: &mut Window, cx: &mut Cx) -> Div {
             .child(block_handle(916, None, HANDLE_NARROW_W, false))));
     two(live, still)
 }
+
+/// 评论卡: a thread kept outside a page's text (a 数据库 row's), live: what you do on it is applied
+/// as a host does (`fdl_core::model::Thread`'s own methods).
+pub fn thread_card(g: &mut Gallery, w: &mut Window, cx: &mut Cx) -> Div {
+    use crate::comment_card::{ThreadCard, ThreadCardEvent};
+    use fdl_core::model::{Reply, Thread};
+    use fdl_core::model::RichText;
+    let card = g.thread.get_or_insert_with(|| {
+        let at = fdl_core::time::now_ms();
+        let reply = |who: &str, text: &str, ago: u64| Reply { at: at - ago * 60_000, ..Reply::new(who, RichText::plain(text)) };
+        let t = Thread { id: "cgallery00001".into(), quote: String::new(), whole: true, solved: None, replies: vec![reply("韩梅梅", "这本的出版年份写错了，应该是 1993", 42), reply("李雷", "改好了", 5)] };
+        let e = cx.new(|cx| ThreadCard::new(t, "《活着》 · 出版年份", w, cx));
+        cx.subscribe(&e, |g: &mut Gallery, e, ev: &ThreadCardEvent, cx| {
+            let me = crate::comment_card::me();
+            let mut t = e.read(cx).thread().clone();
+            let gone = match ev {
+                ThreadCardEvent::Reply(text) => { t.add_reply(&me, RichText::plain(text.clone())); false }
+                ThreadCardEvent::Solve(on) => { t.solve(on.then_some(me.as_str())); false }
+                ThreadCardEvent::React(r, emoji) => { t.react(r, &me, emoji); false }
+                ThreadCardEvent::Delete(r) => t.delete_reply(r),
+            };
+            if gone { g.thread = None; g.say("讨论串已删除", cx); } else { e.update(cx, |c, cx| c.set_thread(t, cx)); }
+            cx.notify();
+        }).detach();
+        e
+    }).clone();
+    div().flex().flex_col().gap(px(16.))
+        .child(div().text_size(px(text_sm())).text_color(color::muted_foreground()).child("数据库行详情页底部、单独画板文件用的讨论串；文档评论栏的卡片也由同一组部件画出。"))
+        .child(div().w(px(320.)).child(card))
+}

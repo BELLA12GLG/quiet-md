@@ -1313,3 +1313,28 @@ fn file_links_list_read_and_edit_through() {
     assert!(text.contains("先跑全部测试") && text.contains("推之前跑 check.sh"), "{text}");
     assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
 }
+
+/// comments-anywhere.md: a comment on whole cells, on a stretch of code, on a quote as a whole.
+#[test]
+fn comments_on_cells_code_and_containers() {
+    let lib = library(&[("Sheet", "| a | b |\n|---|---|\n| 1 | 2 |\n| 3 |  |\n\n```rust\nfn main() {}\n```\n\n> quoted")]);
+    let blocks = json(&lib, &["blocks", "Sheet"]);
+    let refs = |kind: &str| -> String { blocks["blocks"].as_array().unwrap().iter().find(|b| b["kind"] == kind).map(|b| at(&b["ref"])).unwrap() };
+    let (table, code, quote) = (refs("table"), refs("code"), refs("quote"));
+    let one = json(&lib, &["comment", &format!("Sheet{table}"), "空格子", "--cell", "3,2"]);
+    assert_eq!(one["added"]["anchor"], "cell");
+    assert_eq!(one["added"]["anchors"][0]["cell"], serde_json::json!([3, 2]));
+    let two = json(&lib, &["comment", &format!("Sheet{table}"), "两格", "--cells", "1,1:2,1"]);
+    assert_eq!(two["added"]["anchors"].as_array().unwrap().len(), 2);
+    assert!(!quiet(&lib, &["comment", &format!("Sheet{table}"), "x", "--cell", "9,1"]).status.success());
+    let c = json(&lib, &["comment", &format!("Sheet{code}"), "函数名", "--quote", "main"]);
+    assert_eq!((c["added"]["anchor"].as_str(), c["added"]["quote"].as_str()), (Some("text"), Some("main")));
+    let whole = json(&lib, &["comment", &format!("Sheet{code}"), "整段代码"]);
+    assert_eq!(whole["added"]["anchor"], "block");
+    let q = json(&lib, &["comment", &format!("Sheet{quote}"), "整个引用"]);
+    assert_eq!(q["added"]["anchor"], "block");
+    let list = ok(&lib, &["comments", "Sheet"]);
+    assert!(list.contains("单元格 3,2") && list.contains("单元格 1,1 2,1"), "{list}");
+    let xml = std::fs::read_to_string(std::fs::read_dir(&*lib).unwrap().filter_map(Result::ok).map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "xml")).unwrap()).unwrap();
+    assert!(xml.contains("<td comment-ids=") && xml.contains("<code>fn <span comment-ids=") && xml.contains("<blockquote comment-ids="), "{xml}");
+}

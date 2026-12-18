@@ -847,6 +847,9 @@ impl R<'_> {
                     .when_some(carried, |d, (cols, off)| d.map(|d| if cols { d.left(off) } else { d.top(off) }).bg(bg.unwrap_or_else(Theme::bg_body)))
                     // 自动换行 off: one row a line, cut with an ellipsis; the cell being typed in wraps, so all of it can be edited
                     .child(self.blocks(&cell.blocks, Env { width: w - if crate::prefs::feishu() { 17. } else { 21. }, nowrap, ..env }, cx))
+                    // 评论 on the whole cell (comments-anywhere.md): tinted as commented words are
+                    .when_some(ed.cell_commented(id, r, c, &cell.comments), |d, lit| d.child(div().absolute().inset_0()
+                        .bg(if lit { crate::editor_theme::Theme::comment_bg_active() } else { crate::editor_theme::Theme::comment_bg() })))
                     .when(selected && !danger, |d| d.child(div().absolute().inset_0().bg(Theme::selection())))
                     .when_some(filling.filter(|g| g.contains(r, c)), |d, g| d.child(div().absolute().inset_0().border_dashed().border_color(Theme::primary())
                         .when(r == g.top, |d| d.border_t_2()).when(r + rs - 1 == g.bottom, |d| d.border_b_2())

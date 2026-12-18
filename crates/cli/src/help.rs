@@ -252,6 +252,7 @@ or deleted when its words are gone — 原文已删除), the words (quote), the 
   quiet comments 周报
   quiet comments --in 项目 --status all --json"),
     (&["comment"], "quiet comment DOC#REF TEXT [--quote PHRASE [--occurrence N]] [--author NAME]
+quiet comment DOC#REF TEXT --cell R,C | --cells R1,C1:R2,C2   REF a table; from 1
 quiet comment DOC --page TEXT
 quiet comment reply DOC ID TEXT | edit DOC ID --reply RID TEXT
 quiet comment react DOC ID EMOJI [--reply RID]
@@ -259,7 +260,10 @@ quiet comment solve|reopen DOC ID | delete DOC ID [--reply RID]
 
 A new 评论 on a block: on PHRASE in its words (the Nth time it is there), on
 all of them, or on the block itself when it has none (an image, a code block, a
-画板); --page: on the whole page (全文评论). TEXT may use Markdown inline
+画板, a quote or callout as a whole; in code, --quote takes a stretch of it);
+--cell / --cells: on whole cells of the table REF, the rows and columns
+counted from 1 (a merged cell counts as its top-left); --page: on the whole
+page (全文评论). TEXT may use Markdown inline
 (links, **bold**). The author is --author, else $QUIET_AUTHOR, else your
 account's name: an agent writes its own name. `reply` answers a thread,
 `edit` changes a reply, `react` gives an emoji on a reply (the first without
@@ -267,6 +271,7 @@ account's name: an agent writes its own name. `reply` answers a thread,
 `delete` removes a reply (the first: the whole thread) or the thread.
 
   quiet comment 周报#风险 '这里需要数据支持' --quote 进度落后
+  quiet comment 周报#预算表 '这个数对不上' --cell 3,2
   quiet comment reply 周报 c3k9x2m1q8z0a '已补充' --author Claude
   quiet comment react 周报 c3k9x2m1q8z0a 👍
   quiet comment solve 周报 c3k9x2m1q8z0a"),

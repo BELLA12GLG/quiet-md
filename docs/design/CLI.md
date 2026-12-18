@@ -174,6 +174,7 @@
 | 评论 | 看一篇的评论（评论栏、显示已解决） | `quiet comments DOC [--status open\|solved\|all]` | 有 |
 | 评论 | 所有评论、文件夹的评论 | `quiet comments [--in F] [--status …]` | 有 |
 | 评论 | 选中文字 › 评论（⌘⌥M）、块菜单 › 评论 | `quiet comment DOC#REF TEXT [--quote P [--occurrence N]]` | 有（CLI 一次只能选一个块里的文字，跨块的选区要在应用里） |
+| 评论 | 选中单元格 › 评论、图片工具条 › 评论 | `quiet comment DOC#REF TEXT --cell R,C` / `--cells R1,C1:R2,C2`；代码里的一段用 `--quote` | 有 |
 | 评论 | 全文评论 | `quiet comment DOC --page TEXT` | 有 |
 | 评论 | 回复、编辑、删除回复、解决、重新打开、删除评论 | `quiet comment reply\|edit\|solve\|reopen\|delete DOC ID …` | 有 |
 | 评论 | 设置 › 通用 › 你的资料 › 昵称 | `--author NAME`、`QUIET_AUTHOR` | 部分（CLI 不读应用的署名设置，默认用系统账户名） |
@@ -238,6 +239,7 @@
 ```
 quiet comments [DOC] [--in FOLDER] [--status open|solved|all] [--all] [--solved]
 quiet comment DOC#REF TEXT [--quote PHRASE [--occurrence N]] [--author NAME]
+quiet comment DOC#REF TEXT --cell R,C | --cells R1,C1:R2,C2   (REF a table; rows and columns from 1)
 quiet comment DOC --page TEXT [--author NAME]
 quiet comment reply DOC ID TEXT [--author NAME]
 quiet comment edit DOC ID --reply RID TEXT

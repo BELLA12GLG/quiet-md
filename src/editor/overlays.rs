@@ -1820,6 +1820,7 @@ fn table_toolbar_widths(md: bool, whole: bool) -> Vec<f32> {
     v.extend([w::DROPDOWN, w::SEPARATOR, w::DROPDOWN, w::SEPARATOR]);
     v.extend([w::TOGGLE; 6]);
     if !md { v.push(w::SPLIT) }
+    v.extend([w::SEPARATOR, w::BUTTON]);
     if whole { v.extend([w::SEPARATOR, w::BUTTON]) }
     v
 }
@@ -2052,7 +2053,18 @@ impl Editor {
                         }),
                     ),
             )
-            .when(!md, |d| d.child(self.color_split("ttb-color", matches!(dropdown, Some(Menu::Color)), cx)));
+            .when(!md, |d| d.child(self.color_split("ttb-color", matches!(dropdown, Some(Menu::Color)), cx)))
+            .child(sep())
+            .child(
+                // 评论 on the selected cells as a whole (comments-anywhere.md)
+                Button::ghost("ttb-comment").sized(ButtonSize::Sm).editor_icon("comment")
+                    .tip_above(crate::l10n::text("评论"), Some(crate::shortcuts::hint("editor::AddComment", "⌘ + Option + M")))
+                    .on_mouse_down(MouseButton::Left, cx.listener(|e, _, window, cx| {
+                        cx.stop_propagation();
+                        e.menu = None;
+                        e.start_comment(window, cx);
+                    })),
+            );
         if whole {
             let label = if s.kind == CellSelKind::Cols { crate::l10n::text("删除列") } else { crate::l10n::text("删除行") };
             bar = bar.child(sep()).child(

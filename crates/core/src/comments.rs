@@ -15,7 +15,7 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Reply, Thread};
+use crate::model::{Reply, RichText, Solved, Thread};
 use crate::model::{Block, BlockId, BlockKind, Document};
 
 /// A name to sign comments with when none is set: the account's (`USER`, `USERNAME`).
@@ -89,11 +89,13 @@ pub fn parse_iso(s: &str) -> Option<u64> {
     u64::try_from(t * 1000 + ms).ok()
 }
 
-/// Blocks a comment anchors as a whole (`Block::comments`): those without
-/// text a mark could go on. A code block's text takes no marks.
+/// Blocks a comment from the block menu anchors as a whole (`Block::comments`): those without
+/// text a mark could go on, code (its words take marks too, a stretch of it selected), and
+/// containers (comments-anywhere.md).
 pub fn whole_block(kind: &BlockKind) -> bool {
     matches!(kind, BlockKind::Code { .. } | BlockKind::Image { .. } | BlockKind::File(_) | BlockKind::Board(_)
-        | BlockKind::DataTable(_) | BlockKind::Table(_) | BlockKind::Divider | BlockKind::Countdown(_))
+        | BlockKind::DataTable(_) | BlockKind::Table(_) | BlockKind::Divider | BlockKind::Countdown(_)
+        | BlockKind::Grid | BlockKind::Column { .. } | BlockKind::Quote | BlockKind::Callout { .. })
 }
 
 /// After a block changed kind: anchors `ids` (what it had, as marks or on the
@@ -102,12 +104,15 @@ pub fn whole_block(kind: &BlockKind) -> bool {
 pub fn refit(b: &mut Block, ids: &[String]) {
     if ids.is_empty() { return }
     let n = b.text.len();
-    if marks_text(&b.kind) && n > 0 {
+    if marks_text(&b.kind) && !whole_block(&b.kind) && n > 0 {
         b.comments.clear();
         b.text.update_marks(0..n, |m| ids.iter().for_each(|id| add_id(&mut m.comments, id)));
     } else {
-        if b.text.runs.iter().any(|r| !r.marks.comments.is_empty()) { b.text.update_marks(0..n, |m| m.comments.clear()) }
-        ids.iter().for_each(|id| add_id(&mut b.comments, id));
+        // code keeps the words it had marked; the rest goes on the block
+        let marked: HashSet<&str> = if marks_text(&b.kind) { b.text.runs.iter().flat_map(|r| r.marks.comments.iter().map(String::as_str)).collect() } else { HashSet::new() };
+        let whole: Vec<String> = ids.iter().filter(|id| !marked.contains(id.as_str())).cloned().collect();
+        if !marks_text(&b.kind) && b.text.runs.iter().any(|r| !r.marks.comments.is_empty()) { b.text.update_marks(0..n, |m| m.comments.clear()) }
+        whole.iter().for_each(|id| add_id(&mut b.comments, id));
     }
 }
 
@@ -118,8 +123,20 @@ pub fn ids_on(b: &Block) -> Vec<String> {
     v
 }
 
-/// Blocks whose text takes comment marks.
-pub fn marks_text(kind: &BlockKind) -> bool { kind.has_text() && !matches!(kind, BlockKind::Code { .. }) }
+/// Blocks whose text takes comment marks: all with text, code too (its only marks).
+pub fn marks_text(kind: &BlockKind) -> bool { kind.has_text() }
+
+/// A table's visible cells with anchors: (row, column, ids).
+pub fn cell_anchors(t: &crate::model::Table) -> impl Iterator<Item = (usize, usize, &Vec<String>)> {
+    t.cells().filter(|(_, _, c)| !c.comments.is_empty()).map(|(r, c, cell)| (r, c, &cell.comments))
+}
+
+/// What a cell reads as in a quote: its text's first line, else 单元格.
+pub fn cell_label(cell: &crate::model::TableCell) -> String {
+    let s: String = cell.blocks.iter().map(|b| b.text.plain_text()).collect::<Vec<_>>().join(" ");
+    let s: String = s.lines().next().unwrap_or("").trim().chars().take(80).collect();
+    if s.is_empty() { "单元格".into() } else { s }
+}
 
 /// Puts `id` in a sorted id list.
 pub fn add_id(ids: &mut Vec<String>, id: &str) {
@@ -127,12 +144,13 @@ pub fn add_id(ids: &mut Vec<String>, id: &str) {
 }
 
 /// Where a thread is anchored: a range of one block's text, or (`range` None)
-/// the whole block.
+/// the whole block, or (`cell` Some) one cell of the table `block`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Span {
     pub id: String,
     pub block: BlockId,
     pub range: Option<Range<usize>>,
+    pub cell: Option<(usize, usize)>,
 }
 
 /// Every anchor in the document, in document order (a thread over two blocks
@@ -140,18 +158,21 @@ pub struct Span {
 pub fn spans(doc: &Document) -> Vec<Span> {
     let mut out = vec![];
     doc.for_each_block(|b| {
-        for id in &b.comments { out.push(Span { id: id.clone(), block: b.id, range: None }) }
+        for id in &b.comments { out.push(Span { id: id.clone(), block: b.id, range: None, cell: None }) }
+        if let BlockKind::Table(t) = &b.kind {
+            for (r, c, ids) in cell_anchors(t) { ids.iter().for_each(|id| out.push(Span { id: id.clone(), block: b.id, range: None, cell: Some((r, c)) })) }
+        }
         let mut open: Vec<(String, Range<usize>)> = vec![];
         for (r, m) in b.text.spans() {
             // Close what this run doesn't continue, extend what it does.
             for (id, range) in std::mem::take(&mut open) {
-                if m.comments.contains(&id) { open.push((id, range.start..r.end)) } else { out.push(Span { id, block: b.id, range: Some(range) }) }
+                if m.comments.contains(&id) { open.push((id, range.start..r.end)) } else { out.push(Span { id, block: b.id, range: Some(range), cell: None }) }
             }
             for id in &m.comments {
                 if !open.iter().any(|(o, _)| o == id) { open.push((id.clone(), r.clone())) }
             }
         }
-        out.extend(open.into_iter().map(|(id, range)| Span { id, block: b.id, range: Some(range) }));
+        out.extend(open.into_iter().map(|(id, range)| Span { id, block: b.id, range: Some(range), cell: None }));
     });
     out
 }
@@ -162,6 +183,7 @@ pub fn anchored(doc: &Document) -> HashSet<String> {
     doc.for_each_block(|b| {
         out.extend(b.comments.iter().cloned());
         for r in &b.text.runs { out.extend(r.marks.comments.iter().cloned()) }
+        if let BlockKind::Table(t) = &b.kind { t.rows.iter().flatten().for_each(|c| out.extend(c.comments.iter().cloned())) }
     });
     out
 }
@@ -173,9 +195,10 @@ pub fn anchor_texts(doc: &Document) -> HashMap<String, String> {
     let mut out: HashMap<String, String> = HashMap::new();
     for s in spans(doc) {
         let Some(b) = by_block.get(&s.block) else { continue };
-        let part = match &s.range {
-            Some(r) => b.text.slice(r.clone()).plain_text(),
-            None => block_label(b),
+        let part = match (&s.range, s.cell, &b.kind) {
+            (Some(r), _, _) => b.text.slice(r.clone()).plain_text(),
+            (None, Some((r, c)), BlockKind::Table(t)) => t.rows.get(r).and_then(|row| row.get(c)).map(cell_label).unwrap_or_default(),
+            _ => block_label(b),
         };
         let e = out.entry(s.id).or_default();
         if !e.is_empty() { e.push('\n') }
@@ -211,6 +234,8 @@ pub fn block_label(b: &Block) -> String {
         BlockKind::Table(_) => "表格".into(),
         BlockKind::Divider => "分割线".into(),
         BlockKind::Countdown(_) => "倒计时".into(),
+        // a quote, callout, grid or column: its first words inside (飞书's card shows what the box says)
+        _ if b.text.is_empty() && !b.children.is_empty() => b.children.iter().map(block_label).find(|t| !t.is_empty()).unwrap_or_default(),
         _ => short(&b.text.plain_text()),
     }
 }
@@ -249,6 +274,7 @@ pub fn strip_blocks(blocks: &mut [Block], drop: &dyn Fn(&str) -> bool) {
 
 fn strip_block(b: &mut Block, drop: &dyn Fn(&str) -> bool) {
     b.comments.retain(|id| !drop(id));
+    if let BlockKind::Table(t) = &mut b.kind { t.rows.iter_mut().flatten().for_each(|c| c.comments.retain(|id| !drop(id))) }
     if b.text.runs.iter().any(|r| r.marks.comments.iter().any(|id| drop(id))) {
         let n = b.text.len();
         b.text.update_marks(0..n, |m| m.comments.retain(|id| !drop(id)));
@@ -279,6 +305,9 @@ pub struct Quote {
     pub block: usize,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub whole_block: bool,
+    /// Cells of the table `exact` fingerprints, as (row, column) (comments-anywhere.md).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cells: Vec<[usize; 2]>,
 }
 
 const CONTEXT: usize = 32;
@@ -356,6 +385,16 @@ pub fn extract(doc: &Document) -> Vec<(String, Quote)> {
                 wholes.push((id.clone(), Quote { exact: fingerprint(b), block: index, whole_block: true, ..Default::default() }));
             }
         }
+        if let BlockKind::Table(t) = &b.kind {
+            for (r, c, ids) in cell_anchors(t) {
+                for id in ids {
+                    match wholes.iter_mut().find(|(w, _)| w == id) {
+                        Some((_, q)) => if !q.cells.is_empty() { q.cells.push([r, c]) },
+                        None => wholes.push((id.clone(), Quote { exact: fingerprint(b), block: index, whole_block: true, cells: vec![[r, c]], ..Default::default() })),
+                    }
+                }
+            }
+        }
         index += 1;
     });
     for s in spans(doc) {
@@ -376,6 +415,7 @@ pub fn extract(doc: &Document) -> Vec<(String, Quote)> {
             suffix: head_chars(&flat.text[r.end..], CONTEXT).to_string(),
             block: flat.unit_at(r.start),
             whole_block: false,
+            cells: vec![],
         }));
     }
     out
@@ -400,11 +440,15 @@ pub fn apply(doc: &mut Document, quotes: &[(String, Quote)]) -> HashSet<String> 
         blocks.push((b.id, if whole_block(&b.kind) { fingerprint(b) } else { String::new() }));
     });
     let mut marks: Vec<(BlockId, Option<Range<usize>>, String)> = vec![];
+    let mut cells: Vec<(BlockId, [usize; 2], String)> = vec![];
     for (id, q) in quotes {
         if q.exact.is_empty() || !valid_id(id) { continue }
         if q.whole_block {
             let best = blocks.iter().enumerate().filter(|(_, (_, fp))| *fp == q.exact).min_by_key(|(i, _)| i.abs_diff(q.block));
-            if let Some((_, (b, _))) = best { marks.push((*b, None, id.clone())); done.insert(id.clone()); }
+            if let Some((_, (b, _))) = best {
+                if q.cells.is_empty() { marks.push((*b, None, id.clone())) } else { q.cells.iter().for_each(|rc| cells.push((*b, *rc, id.clone()))) }
+                done.insert(id.clone());
+            }
             continue;
         }
         let mut best: Option<(i64, usize)> = None;
@@ -424,6 +468,12 @@ pub fn apply(doc: &mut Document, quotes: &[(String, Quote)]) -> HashSet<String> 
             match r {
                 None => add_id(&mut b.comments, id),
                 Some(r) => b.text.update_marks(r.clone(), |m| add_id(&mut m.comments, id)),
+            }
+        }
+        if let BlockKind::Table(t) = &mut b.kind {
+            for (bid, [r, c], id) in &cells {
+                if *bid != b.id { continue }
+                if let Some(cell) = t.rows.get_mut(*r).and_then(|row| row.get_mut(*c)).filter(|x| !x.is_covered()) { add_id(&mut cell.comments, id) }
             }
         }
     });
@@ -492,6 +542,45 @@ fn merge_thread(b: Option<&Thread>, o: Thread, t: Thread) -> Thread {
         solved: pick(b.map(|b| &b.solved), &o.solved, &t.solved),
         replies,
         id: o.id,
+    }
+}
+
+// one thread on its own (comments-anywhere.md): what a 数据库 row's or a board file's host does to it
+impl Thread {
+    /// A reply from `author`; its id.
+    pub fn add_reply(&mut self, author: &str, text: RichText) -> String {
+        let r = Reply::new(author, text);
+        let id = r.id.clone();
+        self.replies.push(r);
+        id
+    }
+
+    /// Reply `rid`'s words changed (false: no such reply).
+    pub fn edit_reply(&mut self, rid: &str, text: RichText) -> bool {
+        let Some(r) = self.replies.iter_mut().find(|r| r.id == rid) else { return false };
+        if r.text != text { r.text = text; r.edited = Some(crate::time::now_ms()); }
+        true
+    }
+
+    /// Takes reply `rid` out; true when it was the first, which is the comment itself: then the whole
+    /// thread is to go, as 飞书's 删除 on the first reply does.
+    pub fn delete_reply(&mut self, rid: &str) -> bool {
+        let first = self.replies.first().is_some_and(|r| r.id == rid);
+        self.replies.retain(|r| r.id != rid);
+        first || self.replies.is_empty()
+    }
+
+    /// 解决 by `by`, or (None) open again.
+    pub fn solve(&mut self, by: Option<&str>) {
+        self.solved = by.map(|by| Solved { by: by.to_string(), at: crate::time::now_ms() });
+    }
+
+    /// `who`'s `emoji` on reply `rid` given, or taken back (false: no such reply, or not an emoji).
+    pub fn react(&mut self, rid: &str, who: &str, emoji: &str) -> bool {
+        if !valid_reaction(emoji) { return false }
+        let Some(r) = self.replies.iter_mut().find(|r| r.id == rid) else { return false };
+        r.toggle_reaction(who, emoji);
+        true
     }
 }
 

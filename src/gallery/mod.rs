@@ -54,7 +54,7 @@ pub(crate) type K = (&'static str, usize);
 
 /// The pages: name, what is on it, how to draw it.
 type Page = fn(&mut Gallery, &mut Window, &mut Context<Gallery>) -> Div;
-const PAGES: [(&str, &str, Page); 16] = [
+const PAGES: [(&str, &str, Page); 17] = [
     ("按钮", "Button：六种变体、五种尺寸、图标按钮、工具按钮", pages::buttons),
     ("输入", "Field、Select、Textarea、Label", pages::fields),
     ("选择控件", "Checkbox、Radio、Switch、Segmented、Swatch、Slider", pages::toggles),
@@ -67,6 +67,7 @@ const PAGES: [(&str, &str, Page); 16] = [
     ("工具栏", "视图工具栏、勾选操作条、表内搜索", pages::bars),
     ("表格", "表头、行、勾选、选区、填色、分组、添加记录、统计", pages::grid),
     ("记录详情", "展开一条记录", pages::record),
+    ("评论卡", "ThreadCard：文档之外的讨论串（数据库的行、画板文件），回复、解决、删除、👍", pages::thread_card),
     ("单元格编辑器", "日期、关联、编辑选项", pages::editors),
     ("编辑器工具条", "Toggle、ButtonGroup、Toolbar；选中文字工具条、块手柄；Agent 面板底部的已附给 Claude", pages::toolbars),
     ("同步", "云同步：设置 › 同步的各状态、文件夹行、侧栏标记、冲突提示条；Progress、Avatar、Spinner、StatusDot、Notice", sync::sync),
@@ -104,6 +105,8 @@ pub struct Gallery {
     pub(crate) anchor: (usize, usize),
     /// Rows a list holds (filter conditions, sort lines, form options, grid records…).
     pub(crate) rows: HashMap<&'static str, Vec<usize>>,
+    /// 评论卡's live instance, made when its page first shows.
+    pub(crate) thread: Option<Entity<crate::comment_card::ThreadCard>>,
 }
 
 impl Gallery {
@@ -123,7 +126,7 @@ impl Gallery {
         let pick = [(("seg", 0), 0), (("seg", 1), 1), (("sw-c", 0), 2), (("type", 0), 1), (("type", 1), 1), (("opt", 0), 1), (("op", 0), 2), (("day", 0), 12), (("month", 0), 10),
             (("es", 0), 0), (("pk", 0), 2), (("rec", 0), 1), (("pf-f", 0), 2), (("pf-f", 1), 3), (("pf-o", 1), 1), (("ps-f", 1), 1), (("ps-s", 0), 1), (("fld", 0), 2), (("mode", 0), 0), (("sld", 0), 6)].into_iter().collect();
         let rows = [("filter", vec![0, 1]), ("sort", vec![0, 1]), ("opts", vec![9, 0]), ("chips", vec![0, 1, 2]), ("grid", vec![0, 1, 2, 3])].into_iter().collect();
-        Gallery { focus: cx.focus_handle(), page: 0, pair: false, clicks: 0, toast: None, on, pick, open: None, dialog: None, inputs, cell: (1, 0), anchor: (1, 1), rows }
+        Gallery { focus: cx.focus_handle(), page: 0, pair: false, clicks: 0, toast: None, on, pick, open: None, dialog: None, inputs, cell: (1, 0), anchor: (1, 1), rows, thread: None }
     }
 
     /// Show `msg` at the bottom for a moment (what a click did).

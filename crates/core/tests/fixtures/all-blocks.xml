@@ -65,7 +65,7 @@
   </ul>
   <p>引用二</p>
 </blockquote>
-<pre lang="rust" caption="例" wrap="true"><code>fn main() {
+<pre lang="rust" caption="例" wrap="true"><code>fn <span comment-ids="ccode00000001">main</span>() {
     println!("&lt;hi&gt; &amp; 'q'");
 
 }</code></pre>
@@ -80,7 +80,7 @@
 &lt;summary&gt;更多&lt;/summary&gt;</code></pre>
 <hr/>
 <hr comment-ids="cdivider00001"/>
-<callout emoji="💡" background-color="light-orange" border-color="orange">
+<callout emoji="💡" background-color="light-orange" border-color="orange" comment-ids="ccallout00001">
   <p>提示</p>
   <checkbox done="false">里的待办</checkbox>
 </callout>
@@ -106,7 +106,7 @@
   </thead>
   <tbody>
     <tr><td vertical-align="middle" colspan="2" rowspan="2"><p>合并 </p><ul><li>格内<ul><li>嵌套</li></ul></li></ul></td><td><pre lang="python"><code>a = 1&#10;b = 2</code></pre></td></tr>
-    <tr><td><p>6</p><p>第二段</p></td></tr>
+    <tr><td comment-ids="ccell00000001 ccell00000002"><p>6</p><p>第二段</p></td></tr>
     <tr><td><checkbox done="true">格内待办</checkbox></td><td><p></p></td><td><p>公式 <latex>\frac{1}{2}</latex></p></td></tr>
   </tbody>
 </table>
@@ -160,6 +160,18 @@
   </comment>
   <comment id="cwhole0000001" whole="true">
     <reply id="r000000000007" author="韩梅梅" at="2026-12-06T09:43:00.000Z">全文评论</reply>
+  </comment>
+  <comment id="ccode00000001" quote="main">
+    <reply id="r000000000009" author="韩梅梅" at="2026-12-18T09:00:00.000Z">代码里的一段</reply>
+  </comment>
+  <comment id="ccallout00001" quote="高亮块">
+    <reply id="r000000000010" author="韩梅梅" at="2026-12-18T09:01:00.000Z">整个高亮块</reply>
+  </comment>
+  <comment id="ccell00000001" quote="6 第二段">
+    <reply id="r000000000011" author="韩梅梅" at="2026-12-18T09:02:00.000Z">这个单元格</reply>
+  </comment>
+  <comment id="ccell00000002" quote="6 第二段">
+    <reply id="r000000000012" author="李雷" at="2026-12-18T09:03:00.000Z">同一格的第二条</reply>
   </comment>
   <comment id="cdetached0001" quote="已删除的原文">
     <reply id="r000000000008" author="韩梅梅" at="2026-12-06T09:44:00.000Z">原文没了</reply>

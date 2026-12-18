@@ -182,7 +182,8 @@ pub fn text(op: &str, v: &Value) -> String {
         "replace_text" => o += &format!("replaced {} in {}\n", s(v, "replaced"), s(v, "path")),
         "comments" => {
             let thread = |o: &mut String, t: &Value| {
-                let on = match s(t, "anchor").as_str() { "page" => "全文".to_string(), "deleted" => format!("原文已删除「{}」", one_line(&s(t, "quote"), 40)), _ => format!("{} 「{}」", refs(&t["refs"]), one_line(&s(t, "quote"), 40)) };
+                let on = match s(t, "anchor").as_str() { "page" => "全文".to_string(), "deleted" => format!("原文已删除「{}」", one_line(&s(t, "quote"), 40)), "cell" => format!("{} 单元格 {}「{}」", refs(&t["refs"]), list(t, "anchors").filter_map(|x| x["cell"].as_array().map(|c| c.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(","))).collect::<Vec<_>>().join(" "), one_line(&s(t, "quote"), 40)),
+                    _ => format!("{} 「{}」", refs(&t["refs"]), one_line(&s(t, "quote"), 40)) };
                 *o += &format!("{}  {}  {}\n", s(t, "id"), if s(t, "status") == "solved" { "✓ solved" } else { "open" }, on);
                 for r in list(t, "replies") { *o += &format!("    {}: {}\n", s(r, "author"), one_line(&s(r, "text"), 120)); }
             };

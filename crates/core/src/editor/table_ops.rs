@@ -496,7 +496,7 @@ impl Core {
             });
             for (k, slot) in dst.iter().enumerate() {
                 let from = like(k);
-                let mut cell = TableCell { blocks: from.blocks.iter().map(Block::fresh_ids).collect(), bg: from.bg.clone(), valign: from.valign.clone(), colspan: 1, rowspan: 1 };
+                let mut cell = TableCell { blocks: from.blocks.iter().map(Block::fresh_ids).collect(), bg: from.bg.clone(), valign: from.valign.clone(), colspan: 1, rowspan: 1, comments: vec![] };
                 if let Some(words) = &series && let Some((_, marks)) = styled(from) && let Some(b) = cell.blocks.first_mut() {
                     b.text = RichText::plain(words[k].clone());
                     for r in &mut b.text.runs { r.marks = marks.clone(); }
