@@ -584,7 +584,7 @@ mod tests {
             // the web's page as it was left, at load
             ("app/web_state.rs", 2),
             // a phone's: one page, no tabs (a card held over a folder, 返回, the folder list)
-            ("app/folder_card.rs", 1), ("app/cloud/mod.rs", 1),
+            ("app/session/card_drag.rs", 1), ("app/cloud/mod.rs", 1),
             // a phone's page stack going back (‹, the edge swipe, the system's back)
             ("app/nav_history.rs", 1),
             ("selftest.rs", 1),
