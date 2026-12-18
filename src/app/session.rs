@@ -8,6 +8,7 @@ mod create;
 mod file_history;
 mod folder_tables;
 mod folder_view;
+mod folder_menus;
 mod import;
 #[cfg(not(target_family = "wasm"))]
 mod folder_history;
@@ -18,6 +19,7 @@ mod tree_writes;
 pub(crate) use entries::share_with_all;
 pub(crate) use tree_writes::TreeWrites;
 pub(crate) use folder_view::fetch_card_grids;
+pub(crate) use folder_menus::{row_sort_sub, view_sort_sub};
 
 use crate::app::Workspace;
 use crate::shell::{Changed, Then};

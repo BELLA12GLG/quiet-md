@@ -5,27 +5,15 @@ use crate::l10n::display_title;
 use crate::store::Entry;
 use crate::theme::Theme;
 use crate::trash::{empty_state, list_header_text, row_hover, row_line};
-use crate::design::{MenuItem, MenuSeparator, Popover};
+use crate::design::Popover;
 use crate::design::Pointer;
 use crate::ui::{ROW_RADIUS, icon, ui_text};
 use gpui::{prelude::FluentBuilder, *};
 use std::rc::Rc;
-use crate::folder_page::{SORT_ROW, SORT_SUB, thumb_page_with};
+use crate::folder_page::thumb_page_with;
 use crate::app::session::fetch_card_grids;
-use crate::folder_page::{CHECK_ROOM, COLS, Col, GRID_ROOM, Order, PageSort, SORTS, SortDir, SortSpec, cell_text, entry_icon, sort_col, sort_glyph, weight3};
-
-/// Opens (`true`) or shuts a folder menu's 排序 submenu; true when that changed something.
-pub(crate) type SortSubSet = Rc<dyn Fn(&mut Workspace, bool, &mut App) -> bool>;
-
-/// `SortSubSet` for a row's menu (a folder's, a top-level folder's): its `sub`.
-pub(crate) fn row_sort_sub() -> SortSubSet {
-    Rc::new(|w, on, _| w.row_menu.as_mut().filter(|m| m.sub != on).map(|m| m.sub = on).is_some())
-}
-
-/// `SortSubSet` for the page's 显示 menu.
-pub(crate) fn view_sort_sub() -> SortSubSet {
-    Rc::new(|w, on, cx| { let changed = w.folder_page.read(cx).sort_sub != on; w.folder_page.update(cx, |p, _| p.sort_sub = on); changed })
-}
+pub(crate) use crate::app::session::{row_sort_sub, view_sort_sub};
+use crate::folder_page::{CHECK_ROOM, COLS, Col, GRID_ROOM, Order, PageSort, cell_text, entry_icon, sort_col, sort_glyph, weight3};
 
 impl Workspace {
 
@@ -49,107 +37,6 @@ impl Workspace {
             .child(crate::l10n::label(label))
             .when(sorted, |d| d.child(sort_glyph(dir, 12.)))
             .when_some(on, |d, field| d.on_click(cx.listener(move |w, _, _, cx| w.sort_open_folder(field, cx))))
-    }
-
-    /// A folder menu's 排序 row (文件夹级排序), `label` for its menu; its submenu (`folder_sort_sub`)
-    /// is `open`. Off under 手动排序, which uses no folder's own sort.
-    pub(crate) fn folder_sort_row(&self, id: &'static str, label: &'static str, open: bool, set: SortSubSet, cx: &mut Context<Self>) -> MenuItem {
-        let manual = self.folder_page.read(cx).sort == PageSort::Manual;
-        let (hover, key, click) = (set.clone(), set.clone(), set);
-        // a finger on the greyed row learns why (`open_folder_sort`)
-        MenuItem::new(id).icon("sort-down").label(label).submenu(true).open(open && !manual).disabled(manual && !crate::design::touch())
-            .child(canvas(|b, _, _| SORT_ROW.with(|r| r.set(Some(b))), |_, _, _, _| {}).absolute().inset_0())
-            .on_hover(crate::design::sub_hover(cx.listener(move |w, on: &bool, window, cx| { if *on && !w.phone(window) && hover(w, true, cx) { cx.notify(); } })))
-            .opens(crate::app::docmenu::on_ws(cx, move |w, cx| { key(w, true, cx); cx.notify(); }))
-            // A click opens it too (Radix's sub-trigger), which is all a finger has: a tap leaves no
-            // pointer resting on the row for the hover to open it (a phone's 显示 › 仅此文件夹 never did).
-            // A phone has no room beside the menu: its sheet (`folder_sort_sheet`) in their place.
-            .on_click(cx.listener(move |w, _, window, cx| {
-                if w.phone(window) {
-                    let id = w.row_menu.as_ref().filter(|m| m.from.is_none()).map(|m| m.id.clone()).or_else(|| w.folder_current.clone());
-                    if let Some(id) = id { w.open_folder_sort(&id, cx) }
-                } else if !manual { click(w, true, cx); cx.notify(); }
-            }))
-    }
-
-    /// For the menu holding the 排序 row: the pointer on any other row shuts its submenu (Radix),
-    /// after the grace on the way to it (`design::sub_move`).
-    pub(crate) fn sort_sub_shut(&self, set: SortSubSet, cx: &mut Context<Self>) -> impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static {
-        crate::design::sub_move(cx.listener(move |w, ev: &MouseMoveEvent, _, cx| {
-            if SORT_ROW.with(|r| r.get()).is_some_and(|b| b.contains(&ev.position)) { return }
-            if set(w, false, cx) { cx.notify(); }
-        }))
-    }
-
-    /// The 排序 row's submenu, beside the row, when `open`: 跟随全局, the five automatic orders,
-    /// and 升序 / 降序 once `folder` sorts on its own. Picking the order it has flips it, as the
-    /// global rows do.
-    pub(crate) fn folder_sort_sub(&self, folder: &str, open: bool, set: SortSubSet, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let row = SORT_ROW.with(|r| r.get()).filter(|_| open && self.folder_page.read(cx).sort != PageSort::Manual);
-        let Some(row) = row else { SORT_SUB.with(|s| s.set(None)); return None };
-        let pad = px(crate::design::menu::PAD);
-        let own = self.folder_page.read(cx).own_sort(folder);
-        // the menu's span across, its top a row's padding above this one: the first row levels with it;
-        // lifted as far as it would reach under a phone's home indicator (the window only snaps a menu
-        // back that runs off its edge, not one that stops in the safe area)
-        use crate::design::menu::{PAD, ROW_H, SEP_H};
-        let h = 2. * PAD + if own.is_some() { 8. * ROW_H + 2. * SEP_H } else { 6. * ROW_H + SEP_H };
-        let top = row.top() - px(crate::design::menu::SUB_RISE);
-        let top = top - px((h - crate::design::room(point(row.left(), top), Anchor::TopLeft)).max(0.));
-        let span = Bounds::new(point(row.left() - pad, top), size(row.size.width + pad * 2., px(0.)));
-        let follow = folder.to_string();
-        let mut sub = Popover::new("folder-sort-sub").menu().submenu().w(px(crate::design::menu_w::SM))
-            .keyboard(crate::app::docmenu::on_ws(cx, move |w, cx| { set(w, false, cx); cx.notify(); }))
-            .child(canvas(|b, _, _| SORT_SUB.with(|s| s.set(Some(b))), |_, _, _, _| {}).absolute().inset_0())
-            .child(MenuItem::new("folder-sort-follow").label(crate::l10n::tr("跟随全局", "Follow global")).checked(own.is_none())
-                .on_click(cx.listener(move |w, _, _, cx| w.set_folder_sort(&follow, None, cx))))
-            .child(MenuSeparator::new());
-        for (index, field) in SORTS[1..].iter().copied().enumerate() {
-            let f = folder.to_string();
-            sub = sub.child(MenuItem::new(SharedString::from(format!("folder-sort-{index}"))).label(crate::l10n::label(field.label()))
-                .checked(own.is_some_and(|s| s.field == field))
-                .on_click(cx.listener(move |w, _, _, cx| {
-                    let dir = match w.folder_page.read(cx).own_sort(&f) { Some(s) if s.field == field => s.dir.flip(), _ => field.default_dir() };
-                    w.set_folder_sort(&f, Some(SortSpec { field, dir }), cx);
-                })));
-        }
-        if let Some(spec) = own {
-            sub = sub.child(MenuSeparator::new());
-            for (index, dir) in [SortDir::Asc, SortDir::Desc].into_iter().enumerate() {
-                let f = folder.to_string();
-                sub = sub.child(MenuItem::new(SharedString::from(format!("folder-dir-{index}"))).label(dir.label()).checked(spec.dir == dir)
-                    .on_click(cx.listener(move |w, _, _, cx| w.set_folder_sort(&f, Some(SortSpec { field: spec.field, dir }), cx))));
-            }
-        }
-        Some(deferred(crate::design::beside(span, crate::design::menu::SUB_GAP, false).child(sub)).with_priority(2).into_any_element())
-    }
-
-    /// The sheet `open_folder_sort` brings up: what `folder_sort_sub` lists. A pick shows behind it
-    /// at once and the sheet stays, so the direction can be picked after the order.
-    pub(crate) fn folder_sort_sheet(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let folder = self.folder_page.read(cx).sort_sheet.clone().filter(|_| self.phone(window))?;
-        let own = self.folder_page.read(cx).own_sort(&folder);
-        let pick = |id: SharedString, label: SharedString, on: bool, spec: Option<SortSpec>| {
-            let f = folder.clone();
-            MenuItem::new(id).label(label).checked(on).on_click(cx.listener(move |w, _, _, cx| {
-                crate::platform::haptic(crate::platform::Haptic::Selection);
-                w.set_folder_sort(&f, spec, cx);
-            })).into_any_element()
-        };
-        let mut rows = vec![pick("folder-sort-follow".into(), crate::l10n::tr("跟随全局", "Follow global").into(), own.is_none(), None), MenuSeparator::new().into_any_element()];
-        for (index, field) in SORTS[1..].iter().copied().enumerate() {
-            let on = own.filter(|s| s.field == field);
-            rows.push(pick(format!("folder-sort-{index}").into(), crate::l10n::label(field.label()).into(), on.is_some(), Some(on.unwrap_or(SortSpec { field, dir: field.default_dir() }))));
-        }
-        if let Some(spec) = own {
-            rows.push(MenuSeparator::new().into_any_element());
-            for (index, dir) in [SortDir::Asc, SortDir::Desc].into_iter().enumerate() {
-                rows.push(pick(format!("folder-dir-{index}").into(), dir.label().into(), spec.dir == dir, Some(SortSpec { field: spec.field, dir })));
-            }
-        }
-        let name = self.entries.iter().find(|e| e.id == folder).map(|e| display_title(&e.title).to_string()).unwrap_or_default();
-        let title = crate::localized_format!("「{}」的排序", "Sort “{}”", name);
-        Some(crate::settings::phone_sheet("folder-sort-sheet", title.into(), false, crate::settings::sheet_rows("folder-sort-list", rows), |w, _, cx| { w.folder_page.update(cx, |p, _| p.sort_sheet = None); cx.notify(); }, window, cx))
     }
 
     fn open_row_menu(&mut self, id: &str, key: &str, cx: &mut Context<Self>) {

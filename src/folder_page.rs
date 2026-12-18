@@ -10,6 +10,7 @@ mod text_preview;
 #[path = "folder_header.rs"]
 pub(crate) mod header;
 mod pictures;
+pub(crate) mod menus;
 use crate::l10n::display_title;
 use crate::model::BlockKind;
 use crate::search::doc_icon;
