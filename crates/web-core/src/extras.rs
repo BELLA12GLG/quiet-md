@@ -103,18 +103,12 @@ pub fn html_to_docxml(html: &str) -> String {
 }
 
 /// 数据表: a new base (`table::wire`, what the panel and the Worker pass), one table of one text column.
-pub fn table_blank(name: &str, column: &str) -> Vec<u8> {
-    let base = fdl_core::api::doc::table_model::Base::blank_named(fdl_core::api::util::time::now_ms() as i64, name, column);
-    fdl_core::api::table::wire::encode(&base, &Default::default())
-}
+pub fn table_blank(name: &str, column: &str) -> Vec<u8> { fdl_core::api::table::blank_file(name, column) }
 
-/// 数据表: the records a view shows, in its order, filtered and sorted (`table::query::run`).
+/// 数据表: the records a view shows, in its order, filtered and sorted.
 pub fn table_query(wire: &[u8], table: Option<&str>, view: Option<&str>) -> Result<Value, String> {
-    let (base, _) = fdl_core::api::table::wire::decode(wire).map_err(|e| e.to_string())?;
-    let t = match table { Some(n) => base.table_named(n), None => base.tables.first() }.ok_or("no such table")?;
-    let v = match view { Some(n) => t.views.iter().find(|v| v.name == n), None => t.views.first() }.ok_or("no such view")?;
-    let r = fdl_core::api::table::query::run(&base, t, v);
-    Ok(json!({ "table": t.name, "view": v.name, "records": r.records.iter().map(|&i| t.records[i].id).collect::<Vec<_>>() }))
+    let (table, view, records) = fdl_core::api::table::query_file(wire, table, view).map_err(|e| e.to_string())?;
+    Ok(json!({ "table": table, "view": view, "records": records }))
 }
 
 /// 待确认的改动 of a top-level folder at `root` (its key the cloud library's id): the conflict records
