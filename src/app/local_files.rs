@@ -1,13 +1,15 @@
 //! The window's side of `local_files` (its `impl Workspace`): moved here from src/local_files.rs,
 //! which keeps the feature's own types and logic.
-use crate::local_files::{BEHIND, DELIVERING};
+use crate::local_files::DELIVERING;
+#[cfg(not(target_family = "wasm"))]
+use crate::local_files::{BEHIND, arrived, is_link};
 use fdl_core::vfs::PathExt as _;
 use crate::app::Workspace;
 use crate::l10n::tr;
 use crate::ui::ToastKind;
 use gpui::*;
 use std::path::PathBuf;
-use crate::local_files::{Incoming, Landing, arrived, bring_forward, is_link, is_markdown_path, next_arrival, open_behind, pick};
+use crate::local_files::{Incoming, Landing, bring_forward, is_markdown_path, next_arrival, open_behind, pick};
 
 impl Workspace {
     /// 打开文件…: pick Markdown files and open them in place, each in a tab.
@@ -175,12 +177,14 @@ impl Incoming {
     /// Markdown files, folders and links named on the command line (Windows and Linux
     /// "Open with", and a link the system starts the app with there; the Linux desktop
     /// entry's `%U` hands files over as `file://` links).
+    #[cfg(not(target_family = "wasm"))]
     pub fn from_args() -> Self {
         let me = Self::default();
         me.push_args(std::env::args_os().skip(1).filter_map(|a| a.into_string().ok()).collect());
         me
     }
 
+    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn push_args(&self, args: Vec<String>) {
         let (links, paths): (Vec<String>, Vec<String>) = args.into_iter().partition(|a| is_link(a) || a.starts_with("file://"));
         let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).filter(|p| (is_markdown_path(p) && p.fs_is_file()) || p.fs_is_dir()).collect();
@@ -198,6 +202,7 @@ impl Incoming {
         q.0.iter().filter_map(|p| std::path::absolute(p).ok()?.into_os_string().into_string().ok()).chain(q.1.iter().cloned()).collect()
     }
 
+    #[cfg(not(target_family = "wasm"))]
     pub fn push_urls(&self, urls: Vec<String>) {
         // `deliver` hands over what a copy sent (often nothing) on each pass: only news wakes it.
         if urls.is_empty() { return }

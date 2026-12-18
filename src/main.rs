@@ -132,7 +132,6 @@ mod siyuan;
 mod selftest;
 #[cfg(target_family = "wasm")]
 mod selftest {
-    pub fn active() -> bool { false }
     pub fn start(_: &mut gpui::Window, _: &mut gpui::App) {}
 }
 mod sidebar;
@@ -178,6 +177,7 @@ mod ios_auth;
 mod ios_apple;
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(not(target_family = "wasm"))]
 mod gallery;
 mod home_shortcuts;
 mod shortcuts;
@@ -521,6 +521,7 @@ fn main() {
 }
 
 /// This system's GPUI application.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn platform_application() -> Application {
     #[cfg(target_os = "android")]
     return gpui_android::application();

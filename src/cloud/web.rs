@@ -842,9 +842,7 @@ pub fn refresh_account() {
         let (s, d, x, me) = futures::join!(call("GET", "/v1/sessions", None), call("GET", "/v1/libraries?deleted=1", None), call("GET", "/v1/me/export", None), call("GET", about, None));
         PAGE.with(|p| {
             let mut p = p.borrow_mut();
-            if let Some(srv) = p.server.as_mut() {
-                if let Some(st) = me.as_ref().ok().and_then(|v| serde_json::from_value::<api::Status>(v.clone()).ok()) { srv.info = st.server }
-            }
+            if let Some(srv) = p.server.as_mut() && let Some(st) = me.as_ref().ok().and_then(|v| serde_json::from_value::<api::Status>(v.clone()).ok()) { srv.info = st.server }
             if p.server.is_none() && let Some(me) = me.ok().and_then(|v| serde_json::from_value::<api::Me>(v).ok()) { p.sign_ins = me.sign_ins }
             if let Some(s) = s.ok().and_then(|v| serde_json::from_value::<api::Sessions>(v).ok()) { p.devices = s.sessions }
             if let Some(d) = d.ok().and_then(|v| serde_json::from_value::<api::DeletedLibraries>(v).ok()) { p.deleted = d.libraries }

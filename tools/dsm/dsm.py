@@ -9,6 +9,7 @@ a layer (or across to a sibling feature) is a violation: it makes a cycle. Stand
   python3 tools/dsm/dsm.py --update      writes the baseline from this tree (after lowering them)
   python3 tools/dsm/dsm.py --svg FILE    the matrix as a picture (red: up, blue: down)
   python3 tools/dsm/dsm.py --module NAME who uses NAME (app/settings, core/store…), and what it uses
+  python3 tools/dsm/dsm.py --impls       the files that still hold `impl Workspace` blocks, and how many
 
 A module is a file or folder directly under src/ (app/…) or crates/core/src/ (core/…); a use is a
 `crate::name`, `crate::{name, …}` or `fdl_core::name` outside tests. The root crate re-exports core's
@@ -168,6 +169,11 @@ def measure():
     ws = re.compile(r'\bimpl(?:<[^>]*>)?\s+Workspace\b|\bapp::Workspace\b')
     apps = modules(f'{ROOT}/src', 'app')
     outside = sorted(m for m, paths in apps.items() if layer(m) != SHELL and any(ws.search(strip(open(p, errors='ignore').read())) for p in paths))
+    # Inside the shell too, `impl Workspace` is for the window itself (putting it together, its layout, routing):
+    # a feature holds its own state in an entity of its own and asks the window through events or commands.
+    # The blocks left, counted down to that (docs/ARCHITECTURE.md, Layering).
+    impls = re.compile(r'^\s*impl(?:<[^>]*>)?\s+Workspace\b', re.M)
+    blocks = Counter({os.path.relpath(p, ROOT): len(impls.findall(strip(open(p, errors='ignore').read()))) for ps in apps.values() for p in ps})
     return {
         'modules': len(nodes), 'module_edges': len(edges), 'layer_edges': sum(pairs.values()), 'violations': sum(up.values()),
         'largest_cycle_app': cyc('app/'), 'largest_cycle_core': cyc('core/'),
@@ -175,9 +181,10 @@ def measure():
         'shell_used_by': sum(1 for a, b in edges if layer(b) == SHELL and layer(a) != SHELL),
         'settings_used_by': into['app/settings'], 'app_used_by': into['app/app'],
         'workspace_outside_shell': len(outside),
-    }, pairs, up, edges
+        'workspace_impls': sum(blocks.values()), 'workspace_impl_files': sum(1 for v in blocks.values() if v),
+    }, pairs, up, edges, blocks
 
-RATCHET = ('violations', 'largest_cycle_app', 'largest_cycle_core', 'shell_used_by', 'workspace_outside_shell')
+RATCHET = ('violations', 'largest_cycle_app', 'largest_cycle_core', 'shell_used_by', 'workspace_outside_shell', 'workspace_impls', 'workspace_impl_files')
 
 def svg(pairs, numbers, path):
     names = [n for n in ORDER if any(n in k for k in pairs)]
@@ -198,7 +205,7 @@ def svg(pairs, numbers, path):
     open(path, 'w').write('\n'.join(out))
 
 def main():
-    numbers, pairs, up, edges = measure()
+    numbers, pairs, up, edges, blocks = measure()
     base_path = os.path.join(HERE, 'baseline.json')
     if '--svg' in sys.argv: svg(pairs, numbers, sys.argv[sys.argv.index('--svg') + 1])
     if '--module' in sys.argv:
@@ -206,6 +213,10 @@ def main():
         print(f'{m} ({layer(m)}) is used by:'); [print(f'  {a} ({layer(a)})') for a, b in sorted(edges) if b == m]
         print(f'{m} uses:'); [print(f'  {b} ({layer(b)})') for a, b in sorted(edges) if a == m]
         return
+    if '--impls' in sys.argv:
+        for f, n in sorted(blocks.items()):
+            if n: print(f'{n:3}  {f}')
+        print(f'{numbers["workspace_impls"]} blocks in {numbers["workspace_impl_files"]} files'); return
     print(json.dumps(numbers, ensure_ascii=False))
     ups = sorted(f'{a} → {b}' for a, b in edges - set(EXCEPTIONS) if bad(layer(a), layer(b)))
     if '--update' in sys.argv:

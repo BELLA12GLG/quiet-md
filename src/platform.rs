@@ -180,4 +180,5 @@ pub fn show_file(path: &std::path::Path, save: Option<&str>) { if let Some(show)
 /// Quitting to restart into another version (`update`): what is left of a sync is not waited for, as
 /// the new version takes it up at once (`cloud::runtime::Runtime::quit`).
 pub static RESTARTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(not(target_family = "wasm"))]
 pub fn restarting() -> bool { RESTARTING.load(std::sync::atomic::Ordering::Relaxed) }

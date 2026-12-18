@@ -77,6 +77,7 @@ thread_local! {
 
 /// Whether what the system handed over last asked to stay behind: a launch for it does not
 /// activate the app (`main`), as macOS's `open -g` does not.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn came_behind() -> bool { BEHIND.get() }
 
 /// The next main window opens without taking the keyboard (a launch, or a window reopened, for a
@@ -108,6 +109,7 @@ pub(crate) fn hand_over(urls: Vec<String>) { DELIVERING.with(|d| if let Some(i) 
 /// Wakes `Incoming::deliver` when files or links arrive (from any thread).
 static ARRIVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static WAITER: std::sync::Mutex<Option<std::task::Waker>> = std::sync::Mutex::new(None);
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn arrived() {
     ARRIVED.store(true, std::sync::atomic::Ordering::Release);
     if let Some(w) = WAITER.lock().ok().and_then(|mut w| w.take()) { w.wake(); }

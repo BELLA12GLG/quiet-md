@@ -687,6 +687,7 @@ pub(crate) fn package_name(version: &str, platform: &str) -> String {
 
 /// The release self-test's local server and download folder (`selftest.rs`).
 static REDIRECT: std::sync::OnceLock<(String, PathBuf)> = std::sync::OnceLock::new();
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn redirect(url: String, dir: PathBuf) { let _ = REDIRECT.set((url, dir)); }
 
 fn override_url() -> Option<String> { REDIRECT.get().map(|r| r.0.clone()).or_else(|| std::env::var("QUIET_MD_UPDATE_URL").ok().filter(|u| !u.is_empty())) }

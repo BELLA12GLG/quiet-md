@@ -4,7 +4,9 @@ use crate::app::Workspace;
 use crate::design::{color, Avatar, Button, ButtonSize, Dialog};
 use crate::design::rows::row; use crate::l10n::tr;
 use gpui::*;
-use crate::profile_ui::{AvatarCrop, CIRCLE, VIEW, ZOOM_MAX};
+#[cfg(not(target_family = "wasm"))]
+use crate::profile_ui::AvatarCrop;
+use crate::profile_ui::{CIRCLE, VIEW, ZOOM_MAX};
 
 impl Workspace {
     /// 你的资料's card: 头像 (picked and cut here, or the account's, or the initial) and 昵称.

@@ -990,6 +990,7 @@ thread_local! {
 }
 
 /// Whether `e` has the keyboard.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn typing(e: &Entity<TextField>, window: &Window, cx: &App) -> bool { MIRROR.with(|m| m.get()).is_none() && e.read(cx).is_focused(window) }
 /// The text input `e` in `base` (a `Field` or `Textarea`): clicking the box types in it.
 pub(crate) fn text_in<B: ParentElement + InteractiveElement + Styled>(e: &Entity<TextField>, base: B, cx: &App) -> B {
