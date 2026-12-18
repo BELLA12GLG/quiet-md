@@ -41,7 +41,7 @@
 //! - 736723c2 06755614 1d6f910f a5c6e21a 4a776c2d 24ec027c 7f4e196e  not ours: TextSpec fields for the board, outline, Vim, code blocks, smooth caret, scripts
 //!
 //! Menus (`design::menu`, `Popover::menu`)
-//! - 23949f7d a submenu stays on the way to it (safePolygon)  test: menu_ours::submenu_survives_the_way_to_it, menu::tests::the_way_to_a_submenu_on_the_right/_left; harness: submenu_grace.py, ctx_submenu.py, slash_grace.py
+//! - 23949f7d a submenu stays on the way to it (safePolygon; its speed on the executor's clock)  test: menu_ours::submenu_survives_the_way_to_it, menu::tests::the_way_to_a_submenu_on_the_right/_left; harness: submenu_grace.py, ctx_submenu.py, slash_grace.py
 //! - 04660204 a submenu flips at the window's edge .......... test: menu_ours::submenu_flips
 //! - da34b831 #804 a submenu levels with its row as drawn ... test: menu_ours::submenu_opens_beside_its_row
 //! - 87e5b456 #803 the wheel over a disabled row scrolls .... test: menu_ours::wheel_over_disabled_row
@@ -375,6 +375,8 @@ fn menu_submenu_survives_the_way_to_it<M: MenuDriver>(cx: &mut TestAppContext) {
         let t = i as f32 / 20.;
         let p = point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
         if delta.contains(&p) && !xray.union(&m.row("yankee").unwrap_or(xray)).contains(&p) { over_delta += 1; }
+        // a slow machine (CI's Linux) takes real time between moves: only the test's clock counts
+        std::thread::sleep(std::time::Duration::from_millis(45));
         m.move_to(p);
         m.rest(20);
     }
