@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # from a later one to an earlier one is counted as a violation only where `SIBLINGS` says so.
 LAYERS = [
     ('核心·基础', r'core/(time|lang|paths|app_dirs|emoji|palette|natural|spell|file_ids|vfs|order_key|hash|provenance|xml|drop_later|journal|image_bytes|disk|device|\(root\))$'),
-    ('核心·实体', r'core/(model|props|comments|block_ref|diagram|picture|spacing|table_model|board_model|app_url|changes|library_paths|object_model|doc_kind)$'),
+    ('核心·实体', r'core/(model|props|comments|block_ref|diagram|picture|spacing|table_model|board_model|app_url|changes|library_paths|object_model|doc_kind|feishu_link)$'),
     ('核心·画板引擎', r'core/board$'),
     ('核心·格式读写', r'core/(markdown|docxml|comment_sidecar|diff|merge|paste|html_page|template|guides|proofing|whiteboard|doc_stats)$'),
     ('核心·编辑内核', r'core/editor$'),
