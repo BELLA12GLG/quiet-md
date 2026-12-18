@@ -580,7 +580,7 @@ mod tests {
             // `try_open`'s folder and 正文 turns; a deleted page's folder shown in its place; 退出 a board
             ("app.rs", 4),
             // `open_folder`'s 正文 turn and its wait for a save
-            ("app/folders.rs", 2),
+            ("app/session/folder_nav.rs", 2),
             // the web's page as it was left, at load
             ("app/web_state.rs", 2),
             // a phone's: one page, no tabs (a card held over a folder, 返回, the folder list)

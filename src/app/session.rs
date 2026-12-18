@@ -11,6 +11,7 @@ mod folder_view;
 mod folder_menus;
 mod folder_header;
 mod card_drag;
+mod folder_nav;
 mod folder_cards;
 pub(crate) use card_drag::card_hold;
 mod import;
