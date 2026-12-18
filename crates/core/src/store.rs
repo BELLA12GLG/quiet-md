@@ -20,7 +20,7 @@ use crate::app_dirs::{library_key, local_base};
 use crate::app_dirs::local_data_dir;
 use crate::device::{Device, device};
 use crate::disk::{Flush, hold_dataless, in_cloud, not_written, placeholder_only, reread, unhold, write_atomic, write_atomic_then, write_atomic_with, write_cache};
-#[cfg(not(target_family = "wasm"))]
+#[cfg(unix)]
 use crate::disk::sync_file;
 #[cfg(test)]
 use crate::disk::SYNCED_WRITES;
