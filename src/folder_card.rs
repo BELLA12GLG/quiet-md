@@ -438,6 +438,8 @@ impl FileDrop {
     }
 }
 
+pub(crate) mod drag;
+
 #[cfg(test)]
 mod tests {
     use super::{CardDrag, Spring, aim_reorder, drag_order};

@@ -10,6 +10,7 @@ mod folder_tables;
 mod folder_view;
 mod folder_menus;
 mod folder_header;
+mod card_drag;
 mod import;
 #[cfg(not(target_family = "wasm"))]
 mod folder_history;
