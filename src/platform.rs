@@ -176,3 +176,8 @@ pub fn set_show_file(show: fn(&std::path::Path, Option<&str>)) { let _ = SHOW_FI
 /// `path` shown by the browser, or saved under `save` (its downloads).
 #[cfg(target_family = "wasm")]
 pub fn show_file(path: &std::path::Path, save: Option<&str>) { if let Some(show) = SHOW_FILE.get() { show(path, save) } }
+
+/// Quitting to restart into another version (`update`): what is left of a sync is not waited for, as
+/// the new version takes it up at once (`cloud::runtime::Runtime::quit`).
+pub static RESTARTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn restarting() -> bool { RESTARTING.load(std::sync::atomic::Ordering::Relaxed) }

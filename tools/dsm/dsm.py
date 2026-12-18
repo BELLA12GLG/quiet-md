@@ -34,7 +34,7 @@ LAYERS = [
     ('核心·同步与历史', r'core/(sync_base|file_diff|history_ops|provenance_log|git_export|git_push|remote|control|mirror)$'),
     ('核心·接口', r'core/api$'),
     ('核心·其他', r'core/'),
-    ('桌面·底层', r'app/(l10n|prefs|shell|devtools|platform|reduce_motion|assets|curl|url_session|logging|shortcuts|web_parts|crash|external_link|hotpatch|on_top|profile|zoom|copy_path|nav_history|entries|disk_watch|local_files|printing|siyuan|guides|android)$'),
+    ('桌面·底层', r'app/(l10n|prefs|shell|devtools|platform|reduce_motion|assets|curl|url_session|logging|shortcuts|web_parts|crash|external_link|hotpatch|on_top|profile|zoom|copy_path|nav_history|entries|disk_watch|local_files|printing|siyuan|guides|android|ios_auth|ios_apple)$'),
     ('桌面·设计系统', r'app/(design|ui|editor_ui|rich_text|theme|themes|input|fonts|font_\w+|emoji_style|toast|editor_theme|feishu_theme|thumb_style|regions|focus|highlight)$'),
     ('桌面·数据', r'app/(shared_store)$'),
     ('桌面·编辑器视图', r'app/(editor|clipboard|mermaid|spelling|typewriter|search|comments_page)$'),

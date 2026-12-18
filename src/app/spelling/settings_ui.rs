@@ -4,7 +4,7 @@ use crate::spelling::settings_ui::FIELDS;
 use crate::app::Workspace;
 use crate::design::{Button, ButtonSize, Field, FieldSize};
 use crate::input::{TextField, TextFieldEvent};
-use crate::settings::{group, row, switch}; use crate::l10n::tr; use crate::prefs::prefs;
+use crate::design::rows::{group, row, switch}; use crate::l10n::tr; use crate::prefs::prefs;
 use crate::theme::Theme;
 use gpui::{prelude::FluentBuilder, *};
 use crate::spelling::settings_ui::unavailable;
@@ -97,8 +97,8 @@ impl Workspace {
             crate::localized_format!("学习过的单词不再标出（{} 个），点单词可以移除。", "Words you teach are never marked ({}); click one to remove it.", words.len())
         };
         // on a phone under the words, the field taking what 添加 leaves (`settings::row`)
-        let narrow = crate::settings::narrow();
-        let control = crate::settings::Wide(div().flex_none().flex().items_center().gap(px(8.))
+        let narrow = crate::design::rows::narrow();
+        let control = crate::design::rows::Wide(div().flex_none().flex().items_center().gap(px(8.))
             .child(Field::new("spell-word").sized(FieldSize::Sm).when(narrow, |f| f.flex_1().min_w_0()).when(!narrow, |f| f.w(px(160.))).child(div().flex_1().min_w_0().child(field)))
             .child(Button::outline("spell-add").sized(ButtonSize::Sm).label(tr("添加", "Add")).disabled(!typed).on_click(cx.listener(|w, _, _, cx| w.add_spelling_word(cx)))));
         let head = row(tr("自定义词典", "Custom dictionary"), Some(about.into()), control);

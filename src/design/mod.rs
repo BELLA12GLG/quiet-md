@@ -26,6 +26,7 @@ pub mod field;
 pub mod focus;
 pub mod menu;
 pub mod motion;
+pub mod rows;
 pub mod scroll;
 pub mod status;
 pub mod toast;

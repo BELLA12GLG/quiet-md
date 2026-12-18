@@ -400,7 +400,7 @@ const LATE: &str = "late:";
 /// The guides' pictures, put in as they come in assets-late.bin, then the mark that says the copy is
 /// whole. Gone meanwhile (signed in): nothing.
 async fn guide_pictures(root: PathBuf, name: &'static str) {
-    if !crate::web::late_ready().await { return }
+    if !crate::assets::late_ready().await { return }
     if !root.fs_exists() { return }
     for p in vfs::lazy_under(&root) {
         let Some(rel) = vfs::lazy_url(&p).and_then(|u| u.strip_prefix(LATE).map(str::to_string)) else { continue };
@@ -471,13 +471,18 @@ fn cached_user() -> Option<User> {
     Some(User { id: String::new(), email: u.get("email")?.as_str()?.into(), name: u.get("name")?.as_str().unwrap_or_default().into(), picture: u.get("picture").and_then(|p| p.as_str()).map(Into::into), plan: String::new() })
 }
 
+thread_local! { static AWAY: std::cell::Cell<Option<fn(&mut App)>> = const { std::cell::Cell::new(None) }; }
+/// What else is kept as the tab goes: the window's state (`web_state::save_now`), as the web
+/// client says at its start.
+pub fn on_away(keep: fn(&mut App)) { AWAY.set(Some(keep)) }
+
 pub fn init(cx: &mut App) {
     rebuild(cx);
     // A tab put in the background runs its timers about once a minute, and a closed one not at
     // all: what the editor holds goes to the worker (which isn't held back) as the tab goes.
     let app = cx.to_async();
     let away = Closure::<dyn FnMut()>::new(move || {
-        app.update(|cx| { flush_windows(cx); send_edits(); crate::web_state::save_now(cx); });
+        app.update(|cx| { flush_windows(cx); send_edits(); if let Some(keep) = AWAY.get() { keep(cx) } });
     });
     if let Some(w) = web_sys::window() {
         if let Some(d) = w.document() { let _ = d.add_event_listener_with_callback("visibilitychange", away.as_ref().unchecked_ref()); }
