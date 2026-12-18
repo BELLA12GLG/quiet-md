@@ -50,7 +50,6 @@ pub(crate) mod versions;
 pub(crate) mod restore;
 pub(crate) mod confirm;
 pub(crate) mod masonry;
-pub(crate) mod folder_header;
 pub(crate) mod folders;
 pub(crate) mod nav_history;
 pub(crate) mod page_keys;
