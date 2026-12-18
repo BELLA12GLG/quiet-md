@@ -59,6 +59,7 @@
 //! - 8cff2224 toasts sit below the header, clear of the crumbs  shot: a toast over a page with breadcrumbs
 //! - 6df22320 a pressed trigger's tooltip stays hidden ...... test: tooltip_ours::hides_after_a_press
 //! - (shadcn: no delay, below its trigger 4pt off, flipped) test: tooltip_ours::comes_and_goes_with_the_pointer, sits_below_and_flips
+//! - 0d84cd58 (Base UI: the keyboard's ring shows a trigger's tooltip) test: tooltip_ours::follows_the_ring
 //! - d39df8c2 tooltips stay dark in both looks ............. shot: a tooltip, light and dark
 //!
 //! Scrollbars (`design::scroll`)
@@ -615,6 +616,9 @@ pub(crate) trait TooltipDriver: Sized {
     fn move_to(&mut self, p: Point<Pixels>);
     fn press(&mut self, p: Point<Pixels>);
     fn rest(&mut self, ms: u64);
+    /// Tab (⇧Tab with `back`) from the keyboard: the focus to the next stop (the trigger, then a
+    /// plain stop after it).
+    fn tab(&mut self, back: bool);
     /// The bubble on screen, where it is painted.
     fn bubble(&mut self) -> Option<Bounds<Pixels>>;
     fn shown(&mut self) -> bool { self.bubble().is_some() }
@@ -656,6 +660,26 @@ fn tooltip_comes_and_goes_with_the_pointer<T: TooltipDriver>(cx: &mut TestAppCon
     assert!(!t.shown(), "away from the trigger it goes");
 }
 
+/// 0d84cd58 (Base UI): a trigger the keyboard's ring reaches (Tab) shows its tooltip, the pointer elsewhere;
+/// the ring going on takes it away.
+fn tooltip_follows_the_ring<T: TooltipDriver>(cx: &mut TestAppContext) {
+    let mut t = T::open(cx, point(px(200.), px(40.)));
+    let b = t.trigger();
+    t.move_to(point(px(10.), px(TIP_WINDOW.1 - 10.)));
+    t.rest(100);
+    assert!(!t.shown(), "nothing hovered, nothing focused: no tooltip");
+    t.tab(false);
+    t.rest(300);
+    let tip = t.bubble().expect("Tab onto the trigger shows its tooltip");
+    assert!(tip.top() >= b.bottom(), "below its trigger: {tip:?} {b:?}");
+    t.tab(false);
+    t.rest(300);
+    assert!(!t.shown(), "Tab on past it: gone");
+    t.tab(true);
+    t.rest(300);
+    assert!(t.shown(), "⇧Tab back: shown again");
+}
+
 /// The chrome's tooltip (`TipExt::tip`): below its trigger, centred on it, `sideOffset` 4 off it
 /// (the arrow in between); where there is no room below, above.
 fn tooltip_sits_below_and_flips<T: TooltipDriver>(cx: &mut TestAppContext) {
@@ -684,20 +708,24 @@ macro_rules! tooltip_contract {
             #[gpui::test] fn hides_after_a_press(cx: &mut TestAppContext) { super::tooltip_hides_after_a_press::<$driver>(cx) }
             #[gpui::test] fn comes_and_goes_with_the_pointer(cx: &mut TestAppContext) { super::tooltip_comes_and_goes_with_the_pointer::<$driver>(cx) }
             #[gpui::test] fn sits_below_and_flips(cx: &mut TestAppContext) { super::tooltip_sits_below_and_flips::<$driver>(cx) }
+            #[gpui::test] fn follows_the_ring(cx: &mut TestAppContext) { super::tooltip_follows_the_ring::<$driver>(cx) }
         }
     };
 }
 
 // ---- our own tooltip (`ui::TipExt`) ----
 
-struct TipHost(Point<Pixels>, std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>);
+/// A trigger at `.0` and a plain stop after it, under the window's focus root (`.2`, focused first).
+struct TipHost(Point<Pixels>, std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>, FocusHandle);
 impl Render for TipHost {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         use crate::design::tooltip::TipExt;
         let at = self.1.clone();
-        div().size_full().child(div().id("trigger").absolute().left(self.0.x).top(self.0.y).w(px(32.)).h(px(32.)).on_click(|_, _, _| {})
-            .child(canvas(move |b, _, _| at.set(Some(b)), |_, _, _, _| {}).absolute().inset_0())
-            .tip("Rename", None))
+        let trigger = div().id("trigger").absolute().left(self.0.x).top(self.0.y).w(px(32.)).h(px(32.)).on_click(|_, _, _| {})
+            .child(canvas(move |b, _, _| at.set(Some(b)), |_, _, _, _| {}).absolute().inset_0());
+        let trigger = crate::design::focus::control(trigger, 4., false, false, window, cx).tip("Rename", None);
+        let next = crate::design::focus::control(div().id("next").absolute().left(px(10.)).top(px(180.)).w(px(32.)).h(px(32.)).on_click(|_, _, _| {}), 4., false, false, window, cx);
+        crate::design::focus::root(div().id("tip-host").track_focus(&self.2).size_full().child(trigger).child(next))
     }
 }
 
@@ -705,9 +733,11 @@ pub(crate) struct OurTooltip { cx: VisualTestContext, at: std::rc::Rc<std::cell:
 impl TooltipDriver for OurTooltip {
     fn open(cx: &mut TestAppContext, p: Point<Pixels>) -> Self {
         let at = std::rc::Rc::new(std::cell::Cell::new(None));
-        let (_, vcx) = { let at = at.clone(); cx.add_window_view(move |_, _| TipHost(p, at)) };
-        let vcx = vcx.clone();
+        let (v, vcx) = { let at = at.clone(); cx.add_window_view(move |_, cx| TipHost(p, at, cx.focus_handle())) };
+        let mut vcx = vcx.clone();
         vcx.simulate_window_resize(vcx.window_handle(), size(px(TIP_WINDOW.0), px(TIP_WINDOW.1)));
+        let host = v.read_with(&vcx, |h, _| h.2.clone());
+        vcx.update(|window, cx| window.focus(&host, cx));
         vcx.run_until_parked();
         let mut t = OurTooltip { cx: vcx, at };
         t.rest(16);
@@ -717,6 +747,7 @@ impl TooltipDriver for OurTooltip {
     fn move_to(&mut self, p: Point<Pixels>) { self.cx.simulate_mouse_move(p, None, Modifiers::default()); self.cx.run_until_parked(); }
     fn press(&mut self, p: Point<Pixels>) { self.cx.simulate_click(p, Modifiers::default()); self.cx.run_until_parked(); }
     fn rest(&mut self, ms: u64) { frames(&mut self.cx, ms) }
+    fn tab(&mut self, back: bool) { self.cx.simulate_keystrokes(if back { "shift-tab" } else { "tab" }); self.cx.run_until_parked(); }
     fn bubble(&mut self) -> Option<Bounds<Pixels>> {
         crate::design::tooltip::TIP_AT.set(None);
         self.cx.update(|window, _| window.refresh());
