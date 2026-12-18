@@ -7,6 +7,9 @@ crates/cli/src/*.js text eol=lf
 crates/core/src/emoji.tsv text eol=lf
 crates/core/tests/fixtures/board/* text eol=lf
 assets/themes/*.css text eol=lf
+# Compared byte for byte with what the desktop's tokens render (web_tokens_are_current).
+webapp/packages/ui/src/tokens.css text eol=lf
+webapp/packages/ui/src/tokens.ts text eol=lf
 packaging/fonts.json text eol=lf
 packaging/update-key.pub text eol=lf
 tools/fonts/data/*.txt text eol=lf
