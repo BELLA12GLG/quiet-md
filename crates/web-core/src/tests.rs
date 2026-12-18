@@ -203,7 +203,7 @@ fn markdown_files_round_trip() {
 /// hold the wasm build to: WEB_ROUNDTRIP_DIR=<dir> cargo test -p quiet_web_core -- --ignored
 #[test]
 #[ignore]
-fn guide_library_round_trips() {
+fn web_guides_round_trip() {
     let dir = std::path::PathBuf::from(std::env::var("WEB_ROUNDTRIP_DIR").expect("WEB_ROUNDTRIP_DIR"));
     let out_dir = std::env::var("WEB_ROUNDTRIP_OUT").ok().map(std::path::PathBuf::from);
     let mut files = vec![];
@@ -634,8 +634,9 @@ fn history_settings_and_guides() {
     lib.clear_history().unwrap();
     assert_eq!(lib.history_usage()["count"], 0);
     assert_eq!(lib.versions(&id), json!([]));
-    // the web's guides bundle, twice: two folders, 「Quiet 指南」 then numbered, what was there untouched
-    let bundle = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../webapp/apps/web/public/guides/zh.bin")).unwrap();
+    // the web's guides bundle (build-guides.mjs: the built library, here the one in the repo), twice: two
+    // folders, 「Quiet 指南」 then numbered, what was there untouched
+    let bundle = guides_bundle(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shared-mock/library-zh"));
     let a = lib.import_guides(&bundle, "Quiet 指南").unwrap();
     let b = lib.import_guides(&bundle, "Quiet 指南").unwrap();
     let list = lib.list();
@@ -647,6 +648,23 @@ fn history_settings_and_guides() {
     assert!(entries.iter().filter(|e| e["kind"] == "table").count() >= 4, "its 数据库 too");
     assert_eq!(title(&id), "页");
     assert!(lib.import_guides(b"junk", "x").is_err());
+}
+
+/// A guides bundle as webapp/packages/backend-web/scripts/build-guides.mjs makes one of a built library:
+/// a u32 LE header length, JSON `[[path, size]…]`, then the bytes in order.
+fn guides_bundle(dir: &std::path::Path) -> Vec<u8> {
+    fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(d).unwrap().flatten() { if e.path().is_dir() { walk(&e.path(), out) } else { out.push(e.path()) } }
+    }
+    let mut files = vec![];
+    walk(dir, &mut files);
+    files.sort();
+    let files: Vec<(String, Vec<u8>)> = files.iter().map(|p| (p.strip_prefix(dir).unwrap().to_string_lossy().replace('\\', "/"), std::fs::read(p).unwrap())).collect();
+    let head = serde_json::to_vec(&files.iter().map(|(p, b)| (p.as_str(), b.len())).collect::<Vec<_>>()).unwrap();
+    let mut out = (head.len() as u32).to_le_bytes().to_vec();
+    out.extend(head);
+    for (_, b) in files { out.extend(b) }
+    out
 }
 
 /// 显示引用列表: the page's `refs_hidden`, as app.rs `set_refs_hidden` keeps it.
