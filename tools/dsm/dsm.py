@@ -158,7 +158,7 @@ def components(nodes, edges):
 # it makes itself (session, and src/app/session/).
 def shell_file(f): return f in SHELL_FILES or f.startswith('src/app/session/')
 
-SHELL_FILES = {f'src/app/{n}.rs' for n in ('tabs', 'regions', 'focus', 'on_top', 'zoom', 'sidebar_slide', 'nav_history', 'page_keys', 'restore', 'local_files', 'page', 'session', 'quick_note', 'settings', 'confirm', 'versions')} | {'src/app.rs'}
+SHELL_FILES = {f'src/app/{n}.rs' for n in ('tabs', 'regions', 'focus', 'on_top', 'zoom', 'sidebar_slide', 'nav_history', 'page_keys', 'restore', 'local_files', 'page', 'session', 'quick_note', 'settings', 'confirm', 'versions', 'phone')} | {'src/app.rs'}
 
 def measure():
     nodes, edges = graph()
