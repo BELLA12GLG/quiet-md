@@ -47,46 +47,14 @@ pub fn to_markdown(bytes: &[u8], kind: Kind, name: &str) -> Result<String, Strin
 /// front matter; with `assets` (所有内容) its local pictures named under that folder, as `files`
 /// (source, path beside the .md) for the page to fetch and pack, and what the export made (`generated`).
 pub fn export_markdown(bytes: &[u8], kind: Kind, name: &str, assets: Option<&str>, library: Option<&str>) -> Result<Value, String> {
-    let doc = parse(bytes, kind, name)?;
-    // The page has no library files (the worker keeps them): export resolves a local source only
-    // where a file is, so each one the document names is stood in for, empty, in the page's own
-    // memory under `library` (the document's top-level folder), and `files` gives the sources back as
-    // the document has them (the page fetches their bytes); the stand-ins go again after.
-    let root = std::path::PathBuf::from(library.filter(|l| l.starts_with('/')).unwrap_or("/quiet-export"));
-    let mut made = Vec::new();
-    if assets.is_some() {
-        let xml = fdl_core::api::convert::docxml::serialize(&doc);
-        for attr in ["src=\"", "path=\""] {
-            for v in xml.split(attr).skip(1).filter_map(|r| r.split('"').next()) {
-                let v = v.replace("&amp;", "&").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&apos;", "'");
-                if v.is_empty() || v.contains("://") || v.starts_with("data:") || v.split('/').any(|c| c == "..") { continue }
-                let at = if v.starts_with('/') { std::path::PathBuf::from(&v) } else { root.join(&v) };
-                if !at.starts_with(&root) || fdl_core::api::util::vfs::PathExt::fs_exists(at.as_path()) { continue }
-                if let Some(d) = at.parent() { let _ = fdl_core::api::util::vfs::create_dir_all(d); }
-                if fdl_core::api::util::vfs::write(&at, b"").is_ok() { made.push(at); }
-            }
-        }
-    }
-    let out = fdl_core::api::convert::markdown::export(&doc, &fdl_core::api::convert::markdown::Options { assets, library_dir: Some(&root), ..Default::default() });
-    // a library's sources are its absolute paths, as the page's documents carry them; the scratch root's, relative
-    let src = |p: &std::path::Path| if library.is_some() { p.to_string_lossy().into_owned() } else { p.strip_prefix(&root).map(|r| r.to_string_lossy().into_owned()).unwrap_or_else(|_| p.to_string_lossy().into_owned()) };
-    let files: Vec<Value> = out.files.iter().map(|(p, rel)| json!({ "src": src(p), "rel": rel })).collect();
-    for f in made { let _ = fdl_core::api::util::vfs::remove_file(f); }
-    let mut text = out.text;
-    if let Some(yaml) = doc.props.as_deref().filter(|y| !fdl_core::api::doc::props::parse(y).is_empty()) { text = format!("{}{text}", fdl_core::api::convert::markdown::framed_front(yaml, "")); }
-    Ok(json!({ "text": text, "files": files,
+    let out = fdl_core::api::convert::export_markdown(&parse(bytes, kind, name)?, assets, library);
+    Ok(json!({ "text": out.text,
+        "files": out.files.iter().map(|(src, rel)| json!({ "src": src, "rel": rel })).collect::<Vec<_>>(),
         "generated": out.generated.iter().map(|(rel, text)| json!({ "rel": rel, "text": text })).collect::<Vec<_>>() }))
 }
 
 /// A document as an HTML page (导出 › HTML and the clipboard's HTML).
-pub fn to_html(bytes: &[u8], kind: Kind, name: &str) -> Result<String, String> {
-    let doc = parse(bytes, kind, name)?;
-    let title = fdl_core::api::doc::model::display_title(&doc.title.text);
-    let body = fdl_core::api::convert::clip_html::blocks_to_html(&doc.blocks, std::path::Path::new(""));
-    Ok(fdl_core::api::convert::clip_html::html_page(&format!("<h1>{}</h1>{body}", escape(&title))))
-}
-
-fn escape(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
+pub fn to_html(bytes: &[u8], kind: Kind, name: &str) -> Result<String, String> { Ok(fdl_core::api::convert::to_html(&parse(bytes, kind, name)?)) }
 
 /// A document's plain text (search, the list's snippet, word counts).
 pub fn plain_text(bytes: &[u8], kind: Kind, name: &str) -> Result<String, String> { Ok(parse(bytes, kind, name)?.plain_text()) }
@@ -115,14 +83,12 @@ pub fn table_query(wire: &[u8], table: Option<&str>, view: Option<&str>) -> Resu
 /// sync left in this worker's file system (`store::local_data_dir()`, as the sync worker wrote them),
 /// each on its file as it is now (`conflict::pending`).
 pub fn conflicts(key: &str, root: &str) -> Value {
-    use fdl_core::api::sync::remote::cloud::conflict;
-    serde_json::to_value(conflict::pending(&fdl_core::api::library::store::local_data_dir(), key, std::path::Path::new(root))).unwrap_or(Value::Array(vec![]))
+    serde_json::to_value(fdl_core::api::sync::conflicts(key, std::path::Path::new(root))).unwrap_or(Value::Array(vec![]))
 }
 
 /// A document's records (`path` in the folder), with what each kept and the other side's blocks: the bars over it.
 pub fn conflicts_of(key: &str, path: &str) -> Value {
-    use fdl_core::api::sync::remote::cloud::conflict;
-    Value::Array(conflict::load(&fdl_core::api::library::store::local_data_dir(), key, path).into_iter().map(|(record, c)| {
+    Value::Array(fdl_core::api::sync::conflicts_of(key, path).into_iter().map(|(record, c)| {
         let mut v = serde_json::to_value(&c).unwrap_or(Value::Null);
         if let Value::Object(m) = &mut v { m.insert("record".into(), Value::String(record.to_string_lossy().into_owned())); }
         v
@@ -131,9 +97,9 @@ pub fn conflicts_of(key: &str, path: &str) -> Value {
 
 /// A pick on record `record` of the folder at `root` (mine, theirs, both): applied to the file, the record gone.
 pub fn settle(root: &str, record: &str, pick: &str) -> Result<(), String> {
-    use fdl_core::api::sync::remote::cloud::conflict::{self, Pick};
+    use fdl_core::api::sync::remote::cloud::conflict::Pick;
     let pick = match pick { "mine" => Pick::Mine, "theirs" => Pick::Theirs, "both" => Pick::Both, p => return Err(format!("no such pick: {p}")) };
-    conflict::settle(std::path::Path::new(root), std::path::Path::new(record), pick).map_err(|e| e.to_string())
+    fdl_core::api::sync::settle(std::path::Path::new(root), std::path::Path::new(record), pick).map_err(|e| e.to_string())
 }
 
 // ---- 文档属性 (the desktop's editor/props.rs over fdl_core::api::doc::props): the panel reads the front matter as
