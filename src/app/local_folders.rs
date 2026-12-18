@@ -8,8 +8,14 @@ use fdl_core::top_folders::{AddError, RenameError};
 use fdl_core::shown::Survey;
 use gpui::{prelude::FluentBuilder, *};
 use std::path::PathBuf;
-use crate::local_folders::{library_failed, pick};
+use crate::local_folders::pick;
 use crate::local_files::{can_reveal, show_in_files};
+
+/// The dialog for a library that couldn't be made at `at` (#660).
+pub(crate) fn library_failed(at: PathBuf, err: &anyhow::Error) -> crate::app::Confirm {
+    let denied = err.chain().any(|e| e.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied));
+    crate::app::Confirm::LibraryFailed { at, why: crate::l10n::diagnostic(&format!("{err:#}")), denied }
+}
 
 impl Workspace {
     /// 添加文件夹…: pick folders and add them to the sidebar where they are.
@@ -132,7 +138,7 @@ impl Workspace {
         if self.store.set_active_top(key) { cx.defer(crate::app::settings::top_switched); }
         // Listed off the main thread, as a big library is at launch (`loading`): here at
         // once when quick, else every window takes it in when done (`Workspace::loaded`).
-        if let Some(entries) = crate::loading::begin_added(&mut self.store, key, cx) {
+        if let Some(entries) = crate::app::loading::begin_added(&mut self.store, key, cx) {
             self.entries.set(entries);
             self.sort();
         }
@@ -501,7 +507,7 @@ pub(crate) fn follow_folder_list(cx: &mut App) {
             }
             // Listed as a folder added here is: at once when quick, else every window takes it when done.
             for k in added {
-                if let Some(entries) = crate::loading::begin_added(&mut store, &k, cx) {
+                if let Some(entries) = crate::app::loading::begin_added(&mut store, &k, cx) {
                     for h in &windows { let _ = h.update(cx, |w, _, cx| w.folders_relisted(entries.clone(), cx)); }
                 }
             }

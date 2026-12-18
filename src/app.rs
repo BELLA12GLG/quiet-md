@@ -18,6 +18,12 @@ use std::rc::Rc;
 use std::time::Duration;
 use web_time::Instant;
 // The window's sides of the features (their `impl Workspace`), one file each beside the feature's own.
+#[cfg(target_family = "wasm")]
+pub(crate) mod web_state;
+pub(crate) mod agent_panel;
+pub(crate) mod agent_connect;
+pub(crate) mod loading;
+pub(crate) mod disk_poll;
 #[cfg(feature = "devtools")]
 pub(crate) mod devtools;
 /// Release builds drive no scripts (see `crate::devtools`'s stand-in).
@@ -755,7 +761,7 @@ impl Workspace {
         if !cx.has_global::<SharedStore>() { cx.set_global(SharedStore::open()); }
         let mut store = cx.global::<SharedStore>().clone();
         // A big library's first listing goes on in the background (`loading`).
-        let listed = crate::loading::begin(&mut store, cx);
+        let listed = crate::app::loading::begin(&mut store, cx);
         let start_later = listed.is_none();
         let entries = listed.unwrap_or_default();
         let search = cx.new(|cx| {
@@ -891,7 +897,7 @@ impl Workspace {
             }).detach();
         }
         // Files written from outside: one look at the disk for all windows (`disk_poll`).
-        crate::disk_poll::start(cx);
+        crate::app::disk_poll::start(cx);
         // 日期提醒: one look for all windows, each reminder posted once.
         crate::reminders::start(cx);
         let settings = store.settings();
@@ -1125,7 +1131,7 @@ impl Workspace {
         }
         // back: listed as a folder just opened is (here when quick, else in the background)
         for k in back {
-            if let Some(entries) = crate::loading::begin_added(&mut self.store, k, cx) { self.entries.set(entries); self.sort(); crate::app::entries::share_with_all(cx, self.entries.shared()); }
+            if let Some(entries) = crate::app::loading::begin_added(&mut self.store, k, cx) { self.entries.set(entries); self.sort(); crate::app::entries::share_with_all(cx, self.entries.shared()); }
         }
         if !back.is_empty() { cx.defer(crate::app::settings::top_switched); }
         cx.notify();

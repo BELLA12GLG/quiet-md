@@ -46,7 +46,7 @@ LAYERS = [
     ('桌面·移动与网页', r'app/(phone\w*|ios_\w+|web\w*)$'),
     ('桌面·AI 面板', r'app/(agent_\w+)$'),
     ('桌面·其他', r'app/'),
-    ('桌面·外壳', r'app/(app|main|\(root\)|settings|render|window_control|native_header\w*|tray|single_instance|autostart|update|releases|selftest|big_alloc|changelog|usage|reminders)$'),
+    ('桌面·外壳', r'app/(app|main|web|\(root\)|settings|render|window_control|native_header\w*|tray|single_instance|autostart|update|releases|selftest|big_alloc|changelog|usage|reminders)$'),
 ]
 SHELL = '桌面·外壳'
 # Layers side by side: a use between two of them, either way, is a violation too (engines don't use each other).

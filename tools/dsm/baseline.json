@@ -1,27 +1,19 @@
 {
- "violations": 19,
- "largest_cycle_app": 33,
+ "violations": 11,
+ "largest_cycle_app": 26,
  "largest_cycle_core": 1,
- "shell_used_by": 12,
+ "shell_used_by": 4,
  "uses_up": [
-  "app/agent_connect → app/app",
-  "app/agent_panel → app/app",
   "app/board → app/agent_panel",
   "app/cloud → app/app",
   "app/cloud → app/settings",
-  "app/disk_poll → app/app",
   "app/editor → app/agent_panel",
   "app/editor → app/app",
   "app/editor → app/board",
   "app/editor → app/cloud",
   "app/editor → app/table",
   "app/history → app/cloud",
-  "app/loading → app/app",
-  "app/local_folders → app/app",
-  "app/quick_note → app/app",
   "app/table → app/agent_panel",
-  "app/table → app/app",
-  "app/web_state → app/app",
-  "app/web_state → app/settings"
+  "app/table → app/app"
  ]
 }
