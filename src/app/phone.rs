@@ -526,7 +526,7 @@ impl Workspace {
             .child(div().relative().flex_1().min_h_0().flex().flex_col().children(pull).child(column))
             // Under the open drawer 新建 would straddle its edge, and under a dialog's scrim it sat by
             // the card's edge as if part of it: it goes until they close.
-            .when(!self.sidebar_open && !self.scrim_open(), |d| d.child(fab))
+            .when(!self.sidebar_open && !self.scrim_open(cx), |d| d.child(fab))
             .into_any_element()
     }
 
@@ -553,9 +553,9 @@ impl Workspace {
     }
 
     /// A dialog over the page (its scrim): 恢复码, 登录, 确认, 移动, 导出, 导入, 文档信息, 头像, 搜索.
-    fn scrim_open(&self) -> bool {
+    fn scrim_open(&self, cx: &App) -> bool {
         self.e2ee_recover.is_some() || self.email_login.is_some() || self.confirm.is_some() || self.move_dlg.is_some()
-            || self.export_md.is_some() || self.import_apps.is_some() || self.doc_info.is_some() || self.avatar_crop.is_some() || self.search_open
+            || self.export_md.is_some() || self.import_apps.is_some() || self.doc_info.is_some() || self.settings.read(cx).avatar_crop.is_some() || self.search_open
     }
 
     /// The long-pressed row over a dimmed page: the page's first screen in

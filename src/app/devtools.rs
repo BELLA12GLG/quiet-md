@@ -408,7 +408,7 @@ pub fn start(window: &mut Window, cx: &mut App) {
                             if window.needs_draw() { window.draw(cx).clear(cx); }
                             let ws = root.downcast::<crate::app::Workspace>().ok()?;
                             let w = ws.read(cx);
-                            Some(if w.view == crate::shell::View::Settings { -f32::from(w.settings_scroll.offset().y) }
+                            Some(if w.view == crate::shell::View::Settings { -f32::from(w.settings.read(cx).settings_scroll.offset().y) }
                                  else { f32::from(w.editor.as_ref()?.read(cx).list.scroll_px_offset_for_scrollbar().y).abs() })
                         }).ok().flatten();
                         eprintln!("devtools: trace {label} {:.1} {}", start.elapsed().as_secs_f64() * 1e3, y.map_or("none".into(), |y| format!("{y:.1}")));

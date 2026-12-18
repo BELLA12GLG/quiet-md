@@ -1,6 +1,5 @@
-//! The window's side of `agent_connect` (its `impl Workspace`): moved here from src/agent_connect.rs,
-//! which keeps the feature's own types and logic.
-use crate::app::Workspace;
+//! 设置 › Agent: the skill's install line, a prompt for the agent, the CLI, and where a page an agent opens shows.
+use crate::settings::view::SettingsView;
 use crate::design::{Button, color, geo};
 use crate::l10n::tr;
 use crate::ui::ToastKind;
@@ -20,12 +19,12 @@ use crate::agent_connect::prefetch_panel_web;
 use crate::agent_connect::small;
 
 /// Text in the monospace face on the muted fill, with its copy button.
-fn code(id: &'static str, text: String, cx: &mut Context<Workspace>) -> Div { snippet(id, text, true, cx) }
+fn code(id: &'static str, text: String, cx: &mut Context<SettingsView>) -> Div { snippet(id, text, true, cx) }
 
 /// `code` for a sentence: the interface's own face.
-fn prose(id: &'static str, text: String, cx: &mut Context<Workspace>) -> Div { snippet(id, text, false, cx) }
+fn prose(id: &'static str, text: String, cx: &mut Context<SettingsView>) -> Div { snippet(id, text, false, cx) }
 
-fn snippet(id: &'static str, text: String, mono: bool, cx: &mut Context<Workspace>) -> Div {
+fn snippet(id: &'static str, text: String, mono: bool, cx: &mut Context<SettingsView>) -> Div {
     let g = geo();
     let copied = text.clone();
     div().w_full().flex().items_start().gap(px(8.)).pl(px(12.)).pr(px(4.)).py(px(4.)).rounded(px(g.field_r)).bg(color::muted())
@@ -43,7 +42,7 @@ fn on_label(on: crate::show_aside::On) -> &'static str {
 }
 
 /// 设置 › Agent: the skill's install line, a prompt for the agent, the CLI.
-pub(crate) fn page(cx: &mut Context<Workspace>) -> AnyElement {
+pub(crate) fn page(cx: &mut Context<SettingsView>) -> AnyElement {
     let skill = part(tr("安装 Skill", "Install the skill"), Some(tr("推荐", "Recommended")), tr("把这行粘贴给你的 Agent，它会自己装好，之后就知道怎么用 Quiet。", "Paste this line to your agent. It installs itself and learns how to use Quiet."), vec![
         code("copy-skill", SKILL_ADD.into(), cx).into_any_element(),
     ]);

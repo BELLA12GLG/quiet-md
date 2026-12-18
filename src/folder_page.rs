@@ -606,6 +606,12 @@ impl FolderPage {
         self.anchors.borrow().get(key).copied()
     }
 
+    /// `track` for another view: a page drawn by it records its buttons here.
+    pub(crate) fn tracker(&self) -> Rc<dyn Fn(&'static str) -> AnyElement> {
+        let rec = self.anchors.clone();
+        Rc::new(move |key| { let rec = rec.clone(); canvas(move |b, _, _| { rec.borrow_mut().insert(key, b); }, |_, _, _, _| {}).absolute().inset_0().into_any_element() })
+    }
+
     /// Records the element's bounds under `key` each frame.
     pub(crate) fn track(&self, key: &'static str) -> impl IntoElement {
         let rec = self.anchors.clone();

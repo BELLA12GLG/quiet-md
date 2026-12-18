@@ -1,16 +1,15 @@
-//! The window's side of `cloud::ui::page` (its `impl Workspace`): moved here from src/cloud/ui/page.rs,
-//! which keeps the feature's own types and logic.
+//! 设置 › 同步 and 网络与隐私 › 网络代理, on the settings page.
+use crate::settings::view::SettingsView;
 use crate::cloud::Cloud;
-use crate::app::Workspace;
 use crate::l10n::tr;
 use fdl_core::remote::cloud::status::*;
 use gpui::*;
 use crate::design::rows::group;
 use crate::cloud::ui::page::{page, web};
 
-impl Workspace {
+impl SettingsView {
     pub(crate) fn sync_page(&self, cx: &mut Context<Self>) -> AnyElement {
-        let on = self.cloud_on(cx);
+        let on = self.host.cloud.clone();
         crate::cloud::ui::space::set_open_menu(self.pref_menu.as_ref().map(|m| m.id().clone()));
         // Not on iOS either: a phone's folders are the account's, added and removed in the cloud (no path, no 添加…).
         let local = (!web() && !crate::cloud::sync_first()).then(|| self.local_folders(cx));
@@ -26,7 +25,7 @@ impl Workspace {
         // Text boxes to connect (and, in the app, deploy) with.
         let own = Cloud::status(cx);
         let wants = crate::cloud::ui::own::choosing(own) || own.server.as_ref().is_some_and(|_| !matches!(own.account, AccountState::SignedIn { .. }));
-        let inputs = wants.then(|| crate::app::cloud::ui::own::inputs(cx));
+        let inputs = wants.then(|| super::own_server::inputs(cx));
         page(Cloud::status(cx), Cloud::view(cx), &on, local, inputs).into_any_element()
     }
 

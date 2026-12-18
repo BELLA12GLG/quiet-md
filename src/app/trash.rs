@@ -1,13 +1,15 @@
 //! The window's side of `trash` (its `impl Workspace`): moved here from src/trash.rs,
 //! which keeps the feature's own types and logic.
 use crate::app::{Confirm, Workspace}; use crate::shell::{ConfirmCancel, ConfirmOk};
-use crate::l10n::display_title;
+use crate::l10n::{display_title, tr};
+use std::path::PathBuf;
 use crate::search::doc_icon_named;
 use crate::store::{TRASH_DAYS, TrashEntry};
 use crate::design::{MenuItem, MenuLabel, MenuSeparator, Popover};
 use crate::design::{Button, ButtonSize, Checkbox, Dialog};
 use crate::design::Pointer;
 use crate::theme::{self, Theme};
+use crate::ui;
 use crate::ui::{ROW_RADIUS, TipExt, TitleBarExt, icon, ui_text};
 use gpui::{prelude::FluentBuilder, *};
 use crate::trash::{DAY_CHOICES, ListedTrash, PurgedTrash, RowIcon, TRASH_MENU_W, empty_state, remaining, row_icon};
@@ -358,6 +360,37 @@ impl Workspace {
         }
         let outside = self.entries.iter().filter_map(|e| e.meta.path.as_ref().map(std::path::PathBuf::from)).collect();
         (live, outside)
+    }
+
+    /// #237: the files in `root`'s asset folder no document (the Trash included) mentions; any, and
+    /// a confirm offers to move them out.
+    pub(crate) fn check_unused(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        let (live, outside) = self.sweep_inputs(cx);
+        cx.spawn(async move |this, cx| {
+            let at = root.clone();
+            let sweep = cx.background_executor().spawn(async move { crate::store::Store::unused_assets_at(at, live, outside) }).await;
+            let _ = this.update(cx, |w, cx| match sweep {
+                Ok(files) if files.is_empty() => w.show_toast_kind(ui::ToastKind::Info, crate::l10n::text("资源都在使用中"), cx),
+                Ok(files) => { w.confirm = Some(crate::app::Confirm::RemoveUnused(root, files)); cx.notify(); }
+                Err(e) => w.sweep_failed(&e, cx),
+            });
+        }).detach();
+    }
+
+    /// 保存本机历史版本 on or off, in every top-level folder; the history drawers follow.
+    pub(crate) fn set_keeps_history(&mut self, on: bool, _window: &mut Window, cx: &mut Context<Self>) {
+        if let Err(e) = self.store.set_keeps_history(on) { self.show_toast_kind(crate::editor_ui::ToastKind::Error, &e.to_string(), cx); }
+        for handle in cx.windows().into_iter().filter_map(|w| w.downcast::<Workspace>()) { let _ = handle.update(cx, |_, _, cx| cx.notify()); }
+        cx.notify();
+    }
+
+    /// 清除本机历史版本, once asked: every open top-level folder's snapshots.
+    pub(crate) fn clear_history(&mut self, cx: &mut Context<Self>) {
+        match self.store.clear_history() {
+            Ok(()) => self.show_toast_kind(crate::editor_ui::ToastKind::Success, if cfg!(mobile) { tr("已清除这台设备上的历史版本", "Cleared the versions on this device") } else { tr("已清除本机历史版本", "Cleared the versions on this computer") }, cx),
+            Err(e) => self.show_toast_kind(crate::editor_ui::ToastKind::Error, &e.to_string(), cx),
+        }
+        cx.notify();
     }
 
     pub(crate) fn sweep_failed(&mut self, e: &anyhow::Error, cx: &mut Context<Self>) {

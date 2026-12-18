@@ -1,6 +1,5 @@
-//! The window's side of `mirror_settings` (its `impl Workspace`): moved here from src/mirror_settings.rs,
-//! which keeps the feature's own types and logic.
-use crate::app::Workspace;
+//! 设置 › 同步's 镜像到 Git 仓库: a synced folder's form, and its mirror's line under its row.
+use crate::settings::view::SettingsView;
 use crate::cloud::Cloud;
 use crate::design::{Button, ButtonSize, Field, FieldSize, color, geo};
 use crate::input::{TextField, TextFieldEvent};
@@ -11,7 +10,7 @@ use gpui::*;
 use std::collections::HashMap;
 use crate::mirror_settings::{Form, Line, Mirrors, line, push, short};
 
-impl Workspace {
+impl SettingsView {
     /// The folder's ⋯ › 镜像到 Git 仓库…: the form under its row, filled with the mirror it has.
     pub(crate) fn open_mirror_form(&mut self, key: &str, cx: &mut Context<Self>) {
         let old = Cloud::mirror_place(cx).and_then(|p| p.get(key).map(|m| { let t = p.token(&m.url).is_some(); (m, t) }));
@@ -77,7 +76,7 @@ impl Workspace {
     }
 
     /// What goes under each synced folder's row in Settings › Sync: its form while open, else its mirror's line.
-    pub(crate) fn mirror_rows(&self, cx: &mut Context<Self>) -> HashMap<String, AnyElement> {
+    pub(super) fn mirror_rows(&self, cx: &mut Context<Self>) -> HashMap<String, AnyElement> {
         let Some(place) = Cloud::mirror_place(cx) else { return HashMap::new() };
         let keys: Vec<String> = Cloud::status(cx).folders.iter().filter(|f| f.library.as_deref().is_some_and(|l| !l.is_empty())).map(|f| f.key.clone()).collect();
         let mut out = HashMap::new();

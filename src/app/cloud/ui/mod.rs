@@ -1,8 +1,6 @@
 //! The window's side of `cloud::ui` (its `impl Workspace`): moved here from src/cloud/ui/mod.rs,
 //! which keeps the feature's own types and logic.
 pub(crate) mod sidebar;
-pub(crate) mod page;
-pub(crate) mod own;
 pub(crate) mod mobile;
 pub(crate) mod email;
 pub(crate) mod e2ee;
@@ -72,15 +70,17 @@ impl Workspace {
             Act::Ask(a) => self.confirm = Some(crate::app::Confirm::Space(a)),
             Act::RecoverWords => self.open_e2ee_form(window, cx),
             Act::Menu { id, at, items, danger } => {
-                if self.pref_menu.as_ref().is_some_and(|m| m.id() == &id) { self.pref_menu = None } else {
-                    self.pref_anchors.borrow_mut().insert(id.clone(), at);
+                let open = self.settings.read(cx).pref_menu.as_ref().is_some_and(|m| m.id() == &id);
+                if open { self.settings.update(cx, |s, cx| { s.pref_menu = None; cx.notify() }) } else {
+                    self.settings.read(cx).pref_anchors.borrow_mut().insert(id.clone(), at);
                     // what was picked runs as a click would, with the window (a menu's pick has none)
                     let handle = window.window_handle().downcast::<Workspace>();
                     let n = items.len();
                     let (labels, acts): (Vec<SharedString>, Vec<Act>) = items.into_iter().map(|(l, a)| (SharedString::from(l), a)).unzip();
-                    self.pref_menu = Some(crate::app::settings::PrefMenu::actions(id, labels, danger.then(|| n.saturating_sub(1)), Rc::new(move |_, i, cx| {
+                    let menu = crate::settings::view::PrefMenu::actions(id, labels, danger.then(|| n.saturating_sub(1)), Rc::new(move |_, i, cx| {
                         if let (Some(h), Some(a)) = (handle, acts.get(i).cloned()) { cx.defer(move |cx| { let _ = h.update(cx, |w, window, cx| w.cloud_act(a, window, cx)); }); }
-                    })));
+                    }));
+                    self.settings.update(cx, |s, cx| { s.pref_menu = Some(menu); cx.notify() });
                 }
             }
             Act::SpaceOpen(lib) => {
@@ -122,7 +122,7 @@ impl Workspace {
                 let n = self.trash.iter().filter(|t| self.store.trash_top(&t.id).as_deref() == Some(key.as_str())).count();
                 self.confirm = Some(crate::app::Confirm::EmptyTrashOf(key, name, n))
             }
-            Act::Mirror(key) => self.open_mirror(&key, cx),
+            Act::Mirror(key) => self.settings.update(cx, |s, cx| s.open_mirror(&key, cx)),
             Act::CheckUnused(key) => if let Some((_, dir)) = self.store.top_keys_dirs().into_iter().find(|(k, _)| *k == key) { self.check_unused(dir, cx) },
             // signed out, the menu's 同步到云端 leads to signing in first
             Act::Toggle(key, on) => {
@@ -219,11 +219,11 @@ impl Workspace {
             }
             Act::Merge(key) => Cloud::merge_first(&key, cx),
             Act::Go(sub) => {
-                self.pref_menu = None;
+                self.settings.update(cx, |s, _| s.pref_menu = None);
                 Cloud::set_view(cx, |v| v.sub = sub);
                 // 云端空间 counts the space as it opens, and what this device has unused
                 if sub == Some(crate::cloud::ui::page::Sub::Space) { Cloud::load_space(cx); self.find_unused_for_space(cx) }
-                self.settings_scroll.set_offset(Default::default());
+                self.settings.read(cx).settings_scroll.set_offset(Default::default());
             }
             Act::Conflicts(key) => {
                 let s = Cloud::status(cx);
@@ -232,7 +232,7 @@ impl Workspace {
                     _ => {
                         self.open_settings(crate::settings::Page::Sync, cx);
                         Cloud::set_view(cx, |v| v.sub = Some(crate::cloud::ui::page::Sub::Conflicts));
-                        self.settings_scroll.set_offset(Default::default());
+                        self.settings.read(cx).settings_scroll.set_offset(Default::default());
                     }
                 }
             }

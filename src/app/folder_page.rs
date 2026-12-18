@@ -270,7 +270,7 @@ impl Workspace {
         }
         let name = self.entries.iter().find(|e| e.id == folder).map(|e| display_title(&e.title).to_string()).unwrap_or_default();
         let title = crate::localized_format!("「{}」的排序", "Sort “{}”", name);
-        Some(crate::app::settings::phone_sheet("folder-sort-sheet", title.into(), false, crate::settings::sheet_rows("folder-sort-list", rows), |w, _, cx| { w.folder_page.sort_sheet = None; cx.notify(); }, window, cx))
+        Some(crate::settings::phone_sheet("folder-sort-sheet", title.into(), false, crate::settings::sheet_rows("folder-sort-list", rows), |w, _, cx| { w.folder_page.sort_sheet = None; cx.notify(); }, window, cx))
     }
 
     /// Pick a sort field. Picking the current one flips 升序 / 降序; picking

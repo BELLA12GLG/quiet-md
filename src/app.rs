@@ -21,7 +21,6 @@ use web_time::Instant;
 #[cfg(target_family = "wasm")]
 pub(crate) mod web_state;
 pub(crate) mod agent_panel;
-pub(crate) mod agent_connect;
 pub(crate) mod loading;
 pub(crate) mod disk_poll;
 #[cfg(feature = "devtools")]
@@ -39,11 +38,6 @@ pub(crate) mod settings;
 pub(crate) mod cloud;
 pub(crate) mod phone_nav;
 pub(crate) mod phone;
-pub(crate) mod spelling;
-pub(crate) mod profile_ui;
-#[cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))]
-pub(crate) mod mirror_settings;
-pub(crate) mod shortcuts;
 pub(crate) mod reminders;
 pub(crate) mod tray;
 pub(crate) mod update;
@@ -473,50 +467,15 @@ pub struct Workspace {
     /// The note this 快速笔记 window made, and the title it was given: closed
     /// as it was made, it goes to the 回收站 (设置 › 关闭时删除空白笔记).
     quick_made: Option<(String, String)>,
-    pub shortcut_recording: Option<String>,
-    pub shortcut_strokes: Vec<String>,
-    /// The failed change: (action, message); an empty action is page-wide.
-    pub shortcut_error: Option<(String, String)>,
-    pub settings_page: crate::settings::Page,
     /// The page 设置 was opened from, where 返回 goes back to.
     pub settings_from: View,
     /// A phone's way back (「‹」 and the edge swipe).
     pub phone_nav: crate::phone_nav::PhoneNav,
     pub phone: crate::phone::Phone,
-    /// A phone's 设置 shows its list of sections (iOS's Settings) until one is picked.
-    pub settings_index: bool,
     /// 回收站 was opened from a phone's 设置 list, so its 返回 goes back there.
     pub trash_from_settings: bool,
-    /// Whether 设置 was last drawn at a phone's width (its 返回 goes to the list first).
-    pub settings_phone: std::cell::Cell<bool>,
-    /// 版本历史: snapshots kept per document (1–30), cached for the settings page.
-    pub history_limit: u32,
-    /// 外观's theme dropdown while open: the theme its preview shows.
-    pub theme_menu: Option<String>,
-    /// Where the theme dropdown's button was drawn last frame.
-    pub theme_anchor: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
-    /// 通用's language dropdown while open: the highlighted language.
-    pub lang_menu: Option<crate::l10n::Lang>,
-    pub lang_anchor: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
-    /// 通用's other dropdowns (快捷新建, 网页搜索, 打开链接): the open one, and
-    /// where each button was drawn last frame.
-    pub pref_menu: Option<crate::app::settings::PrefMenu>,
-    pub pref_anchors: std::rc::Rc<std::cell::RefCell<std::collections::HashMap<SharedString, Bounds<Pixels>>>>,
-    /// 外观's font list while open (its search field lives in here), and
-    /// where each of its two buttons was drawn last frame.
-    pub font_menu: Option<crate::settings::FontMenu>,
-    pub font_anchors: std::rc::Rc<std::cell::RefCell<std::collections::HashMap<&'static str, Bounds<Pixels>>>>,
-    /// 快捷键's filter field.
-    pub settings_filter: Entity<TextField>,
-    /// 设置 › 快速笔记's 子文件夹 and 名称格式, saved as they are typed.
-    pub quick_path_field: Entity<TextField>,
-    pub quick_name_field: Entity<TextField>,
-    /// 设置 › 网络与隐私 › 网络代理, saved as typed once it reads as a proxy's address.
-    pub sync_proxy_field: Entity<TextField>,
-    /// 设置 › 编辑 › 评论署名.
-    pub profile_name_field: Entity<TextField>,
-    /// 你的资料 › 头像: the picture being cut (`settings::AvatarCrop`).
-    pub avatar_crop: Option<crate::profile_ui::AvatarCrop>,
+    /// 设置's pages and their menus.
+    pub(crate) settings: Entity<crate::settings::view::SettingsView>,
     native_sidebar: crate::native_header::NativeSidebar,
     pub store: SharedStore,
     /// Changed only through `set` / `edit` / `take`, which move its `generation` (entries.rs).
@@ -641,7 +600,6 @@ pub struct Workspace {
     pub(crate) page_nav: crate::page_keys::PageNav,
     pub view: View,
     pub folder_page: crate::folder_page::FolderPage,
-    pub settings_scroll: ScrollHandle,
     /// 回收站 rows, refreshed when the page opens or changes.
     pub trash: Vec<crate::store::TrashEntry>,
     /// A 回收站 row's menu: the page and where it opens.
@@ -754,7 +712,6 @@ impl Workspace {
         crate::prefs::load();
         crate::settings::check_fonts(cx);
         // 文档字体's download list shows progress and what arrived.
-        cx.observe_global::<crate::font_downloads::Tick>(|ws, cx| if ws.font_menu.is_some() { cx.notify() }).detach();
         cx.observe_global::<crate::font_downloads::Changed>(|_, cx| cx.notify()).detach();
         // cloud sync: Settings › Sync, the sidebar's marks and the conflict bars follow its status
         if cx.has_global::<crate::cloud::Cloud>() { cx.observe_global::<crate::cloud::Cloud>(|_, cx| cx.notify()).detach(); }
@@ -771,30 +728,10 @@ impl Workspace {
             f.tab_events = true;
             f
         });
-        let settings_filter = cx.new(|cx| {
-            let mut f = TextField::new(crate::l10n::tr("搜索快捷键", "Search shortcuts"), cx);
-            f.placeholder_color = Theme::text_disabled();
-            f
-        });
-        let quick_field = |placeholder: &'static str, text: &str, cx: &mut Context<Self>| cx.new(|cx| {
-            let mut f = TextField::new(placeholder, cx);
-            f.placeholder_color = Theme::text_disabled();
-            f.set_text(text, cx);
-            f
-        });
-        let p = crate::prefs::prefs();
-        let (quick_path_field, quick_name_field) = (quick_field("YYYY/MM", &p.quick_note_path, cx), quick_field("YYYYMMDD", &p.quick_note_name, cx));
-        let sync_proxy_field = quick_field(crate::l10n::tr("跟随系统", "System"), &p.sync_proxy, cx);
-        let profile_name_field = quick_field(Box::leak(fdl_core::comments::system_author().into_boxed_str()), &p.profile_name, cx);
         crate::profile::sync_person();
         // #497: the disk is looked at again at once when a window can be seen again (`disk_poll`).
-        let subs = vec![
+        let mut subs = vec![
             cx.observe_window_visibility(window, |_, v, _, _| if v.is_visible() { crate::disk_poll::poke() }),
-            cx.subscribe(&settings_filter, |_, _, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { cx.notify(); }),
-            cx.subscribe(&quick_path_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { let t = f.read(cx).text.clone(); w.set_pref(|p| p.quick_note_path = t, cx); }),
-            cx.subscribe(&quick_name_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { let t = f.read(cx).text.clone(); w.set_pref(|p| p.quick_note_name = t, cx); }),
-            cx.subscribe(&profile_name_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { let t = f.read(cx).text.trim().to_string(); w.set_pref(|p| p.profile_name = t, cx); crate::profile::sync_person(); }),
-            cx.subscribe(&sync_proxy_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { w.proxy_typed(f.read(cx).text.trim().to_string(), cx) }),
             cx.observe_window_bounds(window, |this, window, cx| crate::quick_note::remember(window, this.frame, cx)),
             // What had the keys is gone (a menu closed under them): back to whoever had them before it,
             // else the nearest thing around it, else the window's own keys (`sidebar_keys`).
@@ -902,37 +839,20 @@ impl Workspace {
         crate::app::reminders::start(cx);
         let settings = store.settings();
         let (sidebar_open, sidebar_width) = if quick { crate::quick_note::new_window_sidebar(opener, settings.sidebar_width.unwrap_or(theme::SIDEBAR_WIDTH)) } else { (!crate::prefs::prefs().sidebar_closed, settings.sidebar_width.unwrap_or(theme::SIDEBAR_WIDTH)) };
-        let history_limit = store.history_limit();
+        let focus = cx.focus_handle();
+        let folder_page = crate::folder_page::FolderPage::default();
+        let (settings_view, settings_sub) = Self::settings_view(store.clone(), focus.clone(), folder_page.tracker(), window, cx);
+        subs.push(settings_sub);
         let mut ws = Workspace {
             tracking: None,
             quick_note: quick,
             frame,
             quick_made: None,
-            shortcut_recording: None,
-            shortcut_strokes: vec![],
-            shortcut_error: None,
-            settings_page: Default::default(),
             settings_from: View::Default,
             phone_nav: Default::default(),
             phone: Default::default(),
-            settings_index: true,
             trash_from_settings: false,
-            settings_phone: std::cell::Cell::new(false),
-            history_limit,
-            theme_menu: None,
-            theme_anchor: Default::default(),
-            lang_menu: None,
-            lang_anchor: Default::default(),
-            pref_menu: None,
-            pref_anchors: Default::default(),
-            font_menu: None,
-            font_anchors: Default::default(),
-            settings_filter,
-            quick_path_field,
-            quick_name_field,
-            sync_proxy_field,
-            profile_name_field,
-            avatar_crop: None,
+            settings: settings_view,
             store,
             entries: entries.into(),
             current: None,
@@ -1000,10 +920,9 @@ impl Workspace {
             tree_lit: None,
             page_nav: crate::page_keys::PageNav::new(cx),
             view: View::Doc,
-            folder_page: Default::default(),
+            folder_page,
             tabs: Default::default(),
             tab_pending: None,
-            settings_scroll: ScrollHandle::new(),
             trash: vec![],
             trash_menu: None,
             trash_days_menu: false,
@@ -1021,7 +940,7 @@ impl Workspace {
             move_dlg: None,
             export_md: None,
             import_apps: None,
-            focus: cx.focus_handle(),
+            focus,
             save_task: None,
             view_state_task: None,
             place_seen: None,
@@ -1778,7 +1697,7 @@ impl Workspace {
         // 阅读位置: leaving the document with ⌘H or 回收站 also counts.
         if view != View::Doc { self.remember_scroll(cx) }
         // 设置's 返回 goes back here. 回收站 sits in 设置's sidebar: going there and back keeps it.
-        if matches!(view, View::Settings | View::Trash) && !matches!(self.view, View::Settings | View::Trash) { self.settings_from = self.view; self.settings_index = true; self.trash_from_settings = false; }
+        if matches!(view, View::Settings | View::Trash) && !matches!(self.view, View::Settings | View::Trash) { self.settings_from = self.view; self.settings.update(cx, |s, _| s.settings_index = true); self.trash_from_settings = false; }
         if view == View::Trash {
             self.trash = self.store.list_trash();
         }
@@ -1786,10 +1705,7 @@ impl Workspace {
         self.row_menu = None;
         self.trash_menu = None;
         self.trash_days_menu = false;
-        self.theme_menu = None;
-        self.lang_menu = None;
-        self.pref_menu = None;
-        self.close_font_menu(cx);
+        self.settings.update(cx, |s, cx| s.close_menus(cx));
         cx.notify();
     }
 
@@ -2868,7 +2784,7 @@ impl Workspace {
             View::Folder if self.phone_pages(window) => self.render_phone_list(window, cx),
             View::Folder => self.render_folder(window, cx),
             View::Trash => self.render_trash(cx),
-            View::Settings => self.render_settings(window, cx),
+            View::Settings => self.settings.clone().into_any_element(),
         }
     }
 
@@ -3029,13 +2945,8 @@ impl Workspace {
         // a dialog holds the keyboard while open (Esc and ↩ go to it, not to the editor behind)
         self.dialog_focus.sync(self.export_md.is_some() || self.doc_info.is_some() || self.import_apps.is_some() || self.comments_page.is_some() || self.assets_page.is_some(), window, cx);
         let confirm = self.render_confirm(window, cx);
-        let avatar_crop = self.render_avatar_crop(cx);
         let trash_menu = self.render_trash_menu(cx);
         let page_menus = self.render_page_menus(window, cx);
-        let theme_menu = self.render_theme_menu(window, cx);
-        let lang_menu = self.render_lang_menu(window, cx);
-        let pref_menu = self.render_pref_menu(window, cx);
-        let font_menu = self.render_font_menu(window, cx);
         let toast = crate::design::toast::toaster(window, cx);
         let forced_update = crate::app::update::prompt(window, cx);
         let mode_menu = (self.mode_menu && self.current.is_some()).then(|| {
@@ -3212,8 +3123,7 @@ impl Workspace {
             }))
             .on_key_down(cx.listener(|w, ev: &KeyDownEvent, window, cx| {
                 // The theme dropdown: ↑ ↓ preview, ↩ applies, Esc closes it (not 设置).
-                if (w.theme_menu.is_some() && w.theme_menu_key(&ev.keystroke.key, cx)) || (w.lang_menu.is_some() && w.lang_menu_key(&ev.keystroke.key, cx))
-                    || (w.pref_menu.is_some() && w.pref_menu_key(&ev.keystroke.key, cx)) {
+                if w.settings.update(cx, |s, cx| s.menu_key(&ev.keystroke.key, cx)) {
                     // ↩ picked a row: its release doesn't click the focused trigger open again
                     crate::design::focus::eat_key_up();
                     cx.stop_propagation();
@@ -3225,7 +3135,7 @@ impl Workspace {
                     return;
                 }
                 // Esc leaves 设置 (unless its filter field has the caret).
-                if ev.keystroke.key == "escape" && w.view == View::Settings && !w.settings_filter.read(cx).is_focused(window) {
+                if ev.keystroke.key == "escape" && w.view == View::Settings && !w.settings.read(cx).settings_filter.read(cx).is_focused(window) {
                     w.close_settings(cx);
                     cx.stop_propagation();
                     return;
@@ -3284,7 +3194,7 @@ impl Workspace {
                 if ev.keystroke.key == "escape" && (w.folder_drag.active.is_some() || w.folder_drag.pins.active.is_some()) {
                     w.end_folder_drag(true, cx); cx.stop_propagation(); return;
                 }
-                if w.record_shortcut(ev, cx) { return; }
+                if w.settings.update(cx, |s, cx| s.record_shortcut(ev, cx)) { return; }
                 // Esc cancels a confirmation dialog.
                 if ev.keystroke.key == "escape" && (w.confirm.is_some() || w.export_md.is_some() || w.import_apps.is_some()) {
                     w.confirm = None;
@@ -3347,12 +3257,7 @@ impl Workspace {
             .children(e2ee_recover)
             .children(trash_menu)
             .children(page_menus)
-            .children(theme_menu)
-            .children(lang_menu)
-            .children(pref_menu)
-            .children(font_menu)
             .children(confirm)
-            .children(avatar_crop)
             .children(move_dlg)
             .children(export_md)
             .children(import_apps)

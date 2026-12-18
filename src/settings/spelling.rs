@@ -1,7 +1,6 @@
-//! The window's side of `spelling::settings_ui` (its `impl Workspace`): moved here from src/spelling/settings_ui.rs,
-//! which keeps the feature's own types and logic.
+//! 设置 › 编辑 › 拼写和语法.
+use crate::settings::view::SettingsView;
 use crate::spelling::settings_ui::FIELDS;
-use crate::app::Workspace;
 use crate::design::{Button, ButtonSize, Field, FieldSize};
 use crate::input::{TextField, TextFieldEvent};
 use crate::design::rows::{group, row, switch}; use crate::l10n::tr; use crate::prefs::prefs;
@@ -9,7 +8,7 @@ use crate::theme::Theme;
 use gpui::{prelude::FluentBuilder, *};
 use crate::spelling::settings_ui::unavailable;
 
-impl Workspace {
+impl SettingsView {
     fn spelling_field(&self, cx: &mut Context<Self>) -> Entity<TextField> {
         let me = cx.entity_id();
         if let Some(f) = FIELDS.with(|m| m.borrow().get(&me).map(|(f, _)| f.clone())) { return f }

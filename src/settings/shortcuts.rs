@@ -1,17 +1,17 @@
-//! The window's side of `shortcuts` (its `impl Workspace`): moved here from src/shortcuts.rs,
-//! which keeps the feature's own types and logic.
+//! 设置 › 快捷键: each action's keys, recorded here, and the system-wide ones.
+use crate::settings::view::SettingsView;
 use gpui::*;
 use gpui::prelude::FluentBuilder;
 use std::collections::BTreeMap;
-use crate::{app::Workspace, l10n::tr, theme::Theme};
+use crate::{l10n::tr, theme::Theme};
 use crate::shortcuts::{GLOBAL_DEFAULT, GROUPS, LAST_DEFAULT, LAST_ID, Shortcuts, TOGGLE_DEFAULT, TOGGLE_ID, change, clear_button, conflicts, first_group_hint, global_key, info, is_global, key_of, label, pretty, rebuild, rows, unparse, write};
 
-impl Workspace {
+impl SettingsView {
     pub(crate) fn cancel_shortcut_recording(&mut self, cx: &mut Context<Self>) {
         self.shortcut_strokes.clear();
         if self.shortcut_recording.take().is_some() {
             rebuild(cx);
-            crate::app::quick_note::register(cx);
+            cx.emit(crate::settings::view::SettingsAsk::Hotkeys);
         }
     }
 

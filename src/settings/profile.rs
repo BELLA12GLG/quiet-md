@@ -1,6 +1,5 @@
-//! The window's side of `profile_ui` (its `impl Workspace`): moved here from src/profile_ui.rs,
-//! which keeps the feature's own types and logic.
-use crate::app::Workspace;
+//! 设置 › 通用 › 你的资料: the picture (picked and cut round here) and the name.
+use crate::settings::view::SettingsView;
 use crate::design::{color, Avatar, Button, ButtonSize, Dialog};
 use crate::design::rows::row; use crate::l10n::tr;
 use gpui::*;
@@ -8,7 +7,7 @@ use gpui::*;
 use crate::profile_ui::AvatarCrop;
 use crate::profile_ui::{CIRCLE, VIEW, ZOOM_MAX};
 
-impl Workspace {
+impl SettingsView {
     /// 你的资料's card: 头像 (picked and cut here, or the account's, or the initial) and 昵称.
     pub(crate) fn profile_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let name = crate::profile::name();
@@ -150,7 +149,7 @@ impl Workspace {
                 c.set_zoom(1. + t * (ZOOM_MAX - 1.));
                 cx.notify();
             }));
-        let release = |w: &mut Workspace, cx: &mut Context<Workspace>| if let Some(c) = w.avatar_crop.as_mut() { c.drag = None; c.slide = false; cx.notify() };
+        let release = |w: &mut SettingsView, cx: &mut Context<SettingsView>| if let Some(c) = w.avatar_crop.as_mut() { c.drag = None; c.slide = false; cx.notify() };
         let dialog = Dialog::new("avatar-crop").w(px(VIEW + 48.)).title(tr("设置头像", "Set Picture")).description(tr("拖动图片调整位置，滑块缩放。", "Drag the picture to place it; the slider zooms."))
             .closable(cx.listener(|w, _, _, cx| { w.avatar_crop = None; cx.notify() }))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
