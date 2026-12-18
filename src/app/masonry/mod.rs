@@ -1,6 +1,5 @@
 //! The window's side of `masonry` (its `impl Workspace`): moved here from src/masonry/mod.rs,
 //! which keeps the feature's own types and logic.
-pub(crate) mod viewer;
 use crate::app::Workspace;
 use crate::design::{self, color, shadow};
 use crate::folder_page::{PageSort, SortDir};
@@ -242,7 +241,7 @@ impl Workspace {
                 Kind::Pic(pi) => {
                     let pic = &pics[pi];
                     let (path, path2, ratio) = (pic.path.clone(), pic.path.clone(), pic.ratio());
-                    let (key, folder) = (c.key.clone(), folder.to_string());
+                    let key = c.key.clone();
                     let (all, order) = (pics.clone(), cards.pics.clone());
                     // Until it decodes: its last decode a few pixels a side, stretched soft as a blur
                     // (or its colour); then it comes in over it. Once in, the card has no fill: the
@@ -282,7 +281,7 @@ impl Workspace {
                         .on_click(cx.listener(move |w, _, window, cx| {
                             let Some(at) = order.iter().position(|o| *o == pi) else { return };
                             let from = w.folder_page.masonry.motion.borrow().shown.get(&key).copied();
-                            w.open_picture(&folder, all.clone(), order.clone(), at, from, window, cx);
+                            w.folder_page.masonry.open_picture(all.clone(), order.clone(), at, from, window, cx); cx.notify();
                         }))
                         .into_any_element()
                 }
@@ -314,7 +313,7 @@ impl Workspace {
                     .child(div().text_size(px(12.)).line_height(px(18.)).text_color(color::muted_foreground()).child(tr("图片瀑布流只排列图片", "Masonry shows pictures only"))))));
         let left = mz.left.clone();
         Some(div().relative().flex_1().min_h_0().flex().flex_col().child(canvas(move |b, _, _| left.set(f32::from(b.left())), |_, _, _, _| {}).absolute().inset_0()).child(content).child(mz.bar.render(&mz.scroll))
-            .children(self.render_viewer(window, cx)).into_any_element())
+            .children(self.folder_page.masonry.render_viewer(window)).into_any_element())
     }
 
     /// The subfolders above a 瀑布流, one row however many there are, scrolled sideways: the

@@ -500,7 +500,7 @@ pub struct FolderPage {
     /// both sides of it hide (`ui::row_line`); the trash list shares it.
     pub(crate) list_hover: Option<SharedString>,
     /// 瀑布流 (`masonry`): its scroll, springs, pictures and viewer.
-    pub(crate) masonry: crate::masonry::Masonry,
+    pub(crate) masonry: Rc<crate::masonry::Masonry>,
 }
 
 pub(crate) struct Level { pub(crate) key: (u64, u64), pub(crate) parent: Option<String>, pub(crate) order: Order, pub(crate) entries: Rc<Vec<Entry>> }
