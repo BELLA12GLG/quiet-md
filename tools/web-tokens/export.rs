@@ -153,7 +153,7 @@ fn document(st: &'static crate::themes::Style) -> (Vec<(String, String)>, Vec<Pa
 /// The bundled document themes, the default first: a new install draws feishu (`Preferences::theme_id`).
 fn doc_themes() -> Vec<(&'static str, &'static crate::themes::Style)> {
     let mut v: Vec<_> = crate::themes::BUNDLED.iter().map(|(id, css)| (*id, &*Box::leak(Box::new(crate::themes::parse(css, &[]).unwrap().0)))).collect();
-    let def = crate::settings::Preferences::default().theme_id();
+    let def = crate::prefs::Preferences::default().theme_id();
     v.sort_by_key(|(id, _)| *id != def);
     v
 }
