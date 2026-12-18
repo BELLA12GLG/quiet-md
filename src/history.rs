@@ -107,11 +107,6 @@ pub struct VersionRename {
     pub(crate) _subs: Vec<Subscription>,
 }
 
-/// Whether a top-level folder's menus offer 版本历史 (`history_folder`): the desktop, for a folder that
-/// syncs (its history is the cloud's until the folder keeps its own, history-and-sync.md §5).
-pub(crate) fn folder_history_offered(key: &str, cx: &App) -> bool {
-    UNDO && cx.has_global::<crate::cloud::Cloud>() && crate::cloud::Cloud::folder(key, cx).is_some()
-}
 
 pub(crate) fn day_key(secs: u64) -> (i64, u32, u32) {
     let (y, m, d, _, _) = crate::time::civil(secs);

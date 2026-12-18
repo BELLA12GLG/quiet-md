@@ -60,10 +60,7 @@ pub enum E2eeAct {
     Recover(String),
 }
 
-/// Which side a conflict bar's button keeps.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
-pub enum Keep { Mine, Theirs, Both }
+pub use crate::editor::conflict_bar::Keep;
 
 pub struct Cloud {
     status: CloudStatus,

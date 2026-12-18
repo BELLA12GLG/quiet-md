@@ -596,7 +596,7 @@ fn conflict_row(f: &FolderSync, p: &fdl_core::remote::cloud::conflict::Pending, 
     let title = title.rsplit_once('.').filter(|(n, _)| !n.is_empty()).map_or(title.clone(), |(n, _)| n.to_string());
     // where it is in the folder (whose name heads the card)
     let dir = p.path.rsplit_once('/').map(|(d, _)| d.replace('/', " / "));
-    let device = super::conflict::outside_name(&p.device);
+    let device = crate::editor::conflict_bar::outside_name(&p.device);
     let who = if p.outside { crate::localized_format!("{} 改的", "Changed by {}", device) } else { crate::localized_format!("在 {} 上改的", "Changed on {}", device) };
     let places = (p.places > 1).then(|| crate::localized_count!(p.places, "{} 处", "{} place", "{} places", p.places));
     let desc = [dir, Some(who), places, Some(ago(p.time))].into_iter().flatten().collect::<Vec<_>>().join(" · ");

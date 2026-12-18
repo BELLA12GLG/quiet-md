@@ -375,7 +375,7 @@ impl Workspace {
                 // its pictures and attachments, the documents using them and what nothing uses (#586)
                 .child(row("rr-assets", "image", tr("图片与附件", "Pictures & files")).on_click(cx.listener(move |w, _, window, cx| w.open_assets_page(k5.clone(), window, cx))))
                 // the folder's 版本历史: its changes, who made them, undone or put back (history_folder)
-                .when(crate::history::folder_history_offered(key, cx), |m| m.child(row("rr-history", "restore", tr("版本历史", "Version history"))
+                .when(crate::app::history::folder_history_offered(key, cx), |m| m.child(row("rr-history", "restore", tr("版本历史", "Version history"))
                     .on_click(cx.listener(move |w, _, window, cx| { w.row_menu = None; w.folder_history(&k4, window, cx) }))))
                 // A top-level folder is the folder on disk, not a name for it (#561).
                 .when(self.store.can_rename_folder_top(key), |m| m.child(row("rr-rename", "pen-line", tr("重命名", "Rename")).description(tr("改的是磁盘上的文件夹", "Renames the folder on disk")).on_click(cx.listener(move |w, _, window, cx| { w.row_menu = None; w.start_rename(&rename.clone(), window, cx); }))))

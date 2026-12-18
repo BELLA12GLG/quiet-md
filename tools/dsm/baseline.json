@@ -1,14 +1,10 @@
 {
- "violations": 6,
- "largest_cycle_app": 23,
+ "violations": 2,
+ "largest_cycle_app": 11,
  "largest_cycle_core": 1,
- "shell_used_by": 2,
+ "shell_used_by": 0,
  "uses_up": [
-  "app/editor → app/app",
   "app/editor → app/board",
-  "app/editor → app/cloud",
-  "app/editor → app/table",
-  "app/history → app/cloud",
-  "app/table → app/app"
+  "app/editor → app/table"
  ]
 }
