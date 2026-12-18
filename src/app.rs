@@ -807,6 +807,8 @@ impl Workspace {
         let (create, create_subs) = Self::create_menu(store.clone(), folder_page.anchors(), window, cx);
         subs.extend(create_subs);
         subs.extend(tables_subs);
+        let folder_page = cx.new(|_| folder_page);
+        subs.push(cx.observe(&folder_page, |_, _, cx| cx.notify()));
         crate::app::versions::give_cloud_reads(cx);
         let mut ws = Workspace {
             tracking: None,
@@ -879,7 +881,7 @@ impl Workspace {
             tree_lit: None,
             page_nav: crate::page_keys::PageNav::new(cx),
             view: View::Doc,
-            folder_page: cx.new(|_| folder_page),
+            folder_page,
             tabs: Default::default(),
             tab_pending: None,
             trash: vec![],

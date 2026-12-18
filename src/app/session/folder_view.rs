@@ -125,6 +125,27 @@ impl Workspace {
         if let Err(e) = self.store.save_settings(&s) { eprintln!("无法保存文件夹视图：{e}"); }
     }
 
+    /// How folder page `folder` shows what it lists (`FolderPage::page_view`); `None` while that
+    /// depends on a listing still being read.
+    pub(crate) fn page_view(&self, folder: &str, entries: &[Entry], cx: &mut Context<Self>) -> Option<crate::masonry::PageView> {
+        let store = &self.store;
+        self.folder_page.update(cx, |p, cx| p.page_view(folder, entries, store, cx))
+    }
+
+    /// A phone's page as a list (`FolderPage::phone_list`), for the open folder.
+    pub(crate) fn phone_list(&self, cx: &App) -> bool { self.folder_page.read(cx).phone_list(self.folder_current.as_deref()) }
+
+    /// The view picked in 显示 for folder page `folder`.
+    pub(crate) fn set_page_view(&mut self, folder: &str, v: crate::masonry::PageView, cx: &mut App) {
+        if self.folder_page.update(cx, |p, _| p.set_page_view(folder, v)) { self.save_page_view(cx); }
+    }
+
+    /// The first `n` pictures of folder `id` by name and how many it holds, for its card.
+    pub(crate) fn folder_cover(&self, id: &str, n: usize, cx: &mut Context<Self>) -> (Vec<std::sync::Arc<std::path::Path>>, usize) {
+        let store = &self.store;
+        self.folder_page.update(cx, |p, cx| p.folder_cover(id, n, store, cx))
+    }
+
     /// Page `e`'s first page in miniature, as its card shows it (`FolderPage::thumb`).
     pub(crate) fn thumb(&self, e: &Entry, cx: &App) -> crate::folder_page::Thumb { self.folder_page.read(cx).thumb(e, &self.store, &self.entries) }
 

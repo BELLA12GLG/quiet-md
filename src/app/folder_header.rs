@@ -184,7 +184,7 @@ impl Workspace {
             .when(!phone, |m| m.child(view("tb-table", tr("表格", "Table"), PageView::Table)))
             // the least used, last
             .when(!phone, |m| m.child(view("tb-masonry", tr("图片瀑布流", "Masonry"), PageView::Masonry)))
-            .when(masonry, |m| m.child(MenuSeparator::new()).children(self.masonry_menu_rows(&folder, cx)))
+            .when(masonry, |m| m.child(MenuSeparator::new()).children(self.folder_page.read(cx).masonry.clone().menu_rows(&folder)))
             // 列表: which time columns show beside 标题 (#536: none, a list of titles alone).
             .when(!phone && current == PageView::List, |m| {
                 let mut m = m.child(MenuSeparator::new()).child(MenuLabel::new(tr("列", "Columns")));
