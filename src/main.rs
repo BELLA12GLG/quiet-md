@@ -36,6 +36,7 @@ mod big_alloc;
 mod render;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod window_control;
+mod bidi;
 mod board;
 #[cfg(unix)]
 #[global_allocator]

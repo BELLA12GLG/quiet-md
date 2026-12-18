@@ -184,7 +184,7 @@ mod tests {
         use gpui::{FontRun, PlatformTextSystem};
         use std::{borrow::Cow, sync::Arc};
         let platform = Arc::new(gpui_renderer_wgpu::CosmicTextSystem::new_without_system_fonts("Inter"));
-        platform.add_fonts(vec![Cow::Borrowed(include_bytes!("../../web/fonts/Inter-Regular.ttf"))]).unwrap();
+        platform.add_fonts(vec![Cow::Borrowed(include_bytes!("../web/fonts/Inter-Regular.ttf"))]).unwrap();
         let font_id = platform.font_id(&gpui::font("Inter")).unwrap();
         let arabic = "ربنا لا تزغ قلوبنا بعد أن هديتنا وهب لنا من لدنك رحمة إنك أنت الوهاب";
         for text in [arabic.to_string(), format!("{arabic} Quiet 2026 {arabic}"), format!("Latin first {arabic}")] {
@@ -213,7 +213,7 @@ mod tests {
         use gpui::PlatformTextSystem;
         use std::{borrow::Cow, sync::Arc};
         let platform = Arc::new(gpui_renderer_wgpu::CosmicTextSystem::new_without_system_fonts("Inter"));
-        platform.add_fonts(vec![Cow::Borrowed(include_bytes!("../../web/fonts/Inter-Regular.ttf"))]).unwrap();
+        platform.add_fonts(vec![Cow::Borrowed(include_bytes!("../web/fonts/Inter-Regular.ttf"))]).unwrap();
         let ts = gpui::WindowTextSystem::new(Arc::new(gpui::TextSystem::new(platform)));
         let shape = |s: &str, w: Option<f32>| {
             let run = gpui::TextRun { len: s.len(), font: gpui::font("Inter"), color: gpui::black(), background_color: None, underline: None, strikethrough: None };

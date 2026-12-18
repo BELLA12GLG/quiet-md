@@ -14,6 +14,8 @@
 #![allow(dead_code)]
 
 mod base;
+pub mod tooltip;
+pub mod ui_text;
 pub mod badge;
 pub mod button;
 pub mod calendar;
@@ -34,7 +36,7 @@ pub mod toolbar;
 
 // The library's surface, whether or not every piece has a caller yet.
 #[allow(unused_imports)]
-pub use base::icon;
+pub use base::{editor_icon, icon, shell_icon};
 #[allow(unused_imports)]
 pub use badge::{Badge, Kbd, KbdGroup};
 #[allow(unused_imports)]

@@ -836,7 +836,7 @@ impl RenderOnce for MenuItem {
                 .when(off, |d| d.opacity(0.5)).when(!off, |d| d.cursor_default())
                 .when_some(id.filter(|_| scoped), |d, id| d.child(lit_fill(id, sel, open, submenu, off, fill, g.menu_row_r, row_keys)))
                 .when(!scoped && !off, |d| d.hover(move |s| s.bg(fill)).when(sel || open, |d| d.bg(fill)))
-                .when_some(ic, |d, n| d.child(if editor_icon { crate::editor_ui::icon(&n, 16., fg) } else { icon(&n, 16., fg) }))
+                .when_some(ic, |d, n| d.child(if editor_icon { crate::design::base::editor_icon(&n, 16., fg) } else { icon(&n, 16., fg) }))
                 .when_some(leading, |d, el| d.child(el))
                 .when(inset, |d| d.child(div().flex_none().w(px(16.))))
                 .when_some(lab, |d, s| {

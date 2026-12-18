@@ -2,7 +2,7 @@
 //! selection, caret and IME marked range. Layout results are written into a
 //! shared cache that the editor uses for hit-testing and caret navigation.
 
-use crate::rich_text::bidi;
+use crate::bidi;
 use fdl_core::editor::core::Pos;
 use crate::rich_text::math;
 use crate::model::{Align, BlockId, Marks, RichText};
@@ -2397,8 +2397,8 @@ mod tests {
         let xs: Vec<f32> = widened.runs[0].glyphs.iter().map(|g| f32::from(g.position.x)).collect();
         assert_eq!(xs, [0., 10., 20., 25., 75., 80., 90.]);
         // ranges_for gives the slot's visual left edge (25), while x_for_index gives its right edge (75).
-        assert_eq!(super::bidi::ranges_for(&widened, text, px(0.)..px(100.), 5..8), [(px(25.), px(75.))]);
-        assert_eq!(super::bidi::x_for_index(&widened, text, px(0.)..px(100.), 5), Some(px(75.)));
+        assert_eq!(crate::bidi::ranges_for(&widened, text, px(0.)..px(100.), 5..8), [(px(25.), px(75.))]);
+        assert_eq!(crate::bidi::x_for_index(&widened, text, px(0.)..px(100.), 5), Some(px(75.)));
     }
 
     /// #743: bold runs in a Latin family with `PingFang SC` in `fallbacks`

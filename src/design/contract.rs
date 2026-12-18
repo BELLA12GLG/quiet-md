@@ -637,7 +637,7 @@ macro_rules! tooltip_contract {
 struct TipHost(std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>);
 impl Render for TipHost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        use crate::ui::TipExt;
+        use crate::design::tooltip::TipExt;
         let at = self.0.clone();
         div().size_full().child(div().id("trigger").absolute().top(px(40.)).left(px(40.)).w(px(32.)).h(px(32.)).on_click(|_, _, _| {})
             .child(canvas(move |b, _, _| at.set(Some(b)), |_, _, _, _| {}).absolute().inset_0())
@@ -717,7 +717,7 @@ macro_rules! button_contract {
 struct ButtonHost { disabled: bool, clicks: usize, at: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>> }
 impl Render for ButtonHost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        use crate::ui::TipExt;
+        use crate::design::tooltip::TipExt;
         let at = self.at.clone();
         let button = super::Button::ghost("contract-button").icon("undo").disabled(self.disabled)
             .on_click(cx.listener(|h: &mut Self, _, _, cx| { h.clicks += 1; cx.notify(); })).tip("Undo", None);
