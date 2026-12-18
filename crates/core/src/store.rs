@@ -505,9 +505,7 @@ fn parsed_cache_version() -> String { format!("list-{PARSED_CACHE}") }
 
 /// Beside the other things this computer keeps about `root` (named by `key`), in the cache folder.
 fn parsed_cache_path(root: &Path, key: &str) -> PathBuf {
-    let tmp = crate::vfs::temp_dir();
-    let base = if cfg!(test) || root.starts_with(&tmp) { tmp.join("quiet-md-local") } else { crate::app_dirs::cache().unwrap_or(tmp).join("quiet-md") };
-    base.join("list").join(format!("{key}.json"))
+    crate::app_dirs::cache_base(root).join("list").join(format!("{key}.json"))
 }
 
 /// One write to the indexes: several copies of the app may share a library
@@ -4387,9 +4385,7 @@ impl Store {
         let Some(r) = self.object_version(id, name) else { return crate::versions::path(&self.history_base(), id, name, false) };
         let (bytes, sha, path) = r?;
         let ext = Path::new(&path).extension().map_or("sqlite".into(), |e| e.to_string_lossy().into_owned());
-        let tmp = crate::vfs::temp_dir();
-        let base = if cfg!(test) || self.top_dir.starts_with(&tmp) { tmp.join("quiet-md-local") } else { crate::app_dirs::cache().unwrap_or(tmp).join("quiet-md") };
-        let dir = base.join("versions").join(&crate::hash::blob_sha(self.top_dir.to_string_lossy().as_bytes())[..16]);
+        let dir = crate::app_dirs::cache_base(&self.top_dir).join("versions").join(&crate::hash::blob_sha(self.top_dir.to_string_lossy().as_bytes())[..16]);
         if let Ok(rd) = crate::vfs::read_dir(&dir) {
             let day = std::time::Duration::from_secs(86_400);
             for f in rd.flatten() { if f.metadata().ok().and_then(|m| m.modified().ok()).and_then(|m| m.elapsed().ok()).is_some_and(|e| e > day) { let _ = crate::vfs::remove_file(f.path()); } }
