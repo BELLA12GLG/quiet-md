@@ -20,7 +20,7 @@ use crate::app_dirs::{library_key, local_base};
 use crate::app_dirs::local_data_dir;
 use crate::device::{Device, device};
 use crate::disk::{Flush, hold_dataless, in_cloud, not_written, placeholder_only, reread, unhold, write_atomic, write_atomic_then, write_atomic_with, write_cache};
-#[cfg(unix)]
+#[cfg(not(target_family = "wasm"))]
 use crate::disk::sync_file;
 #[cfg(test)]
 use crate::disk::SYNCED_WRITES;
@@ -4648,6 +4648,15 @@ impl Store {
     pub fn history_usage(&self) -> (usize, u64) {
         let (n, b) = crate::versions::usage(&self.history_base());
         (n + self.objects().map_or(0, |o| o.log().len()), b + crate::objects::usage(&self.history_base()))
+    }
+    /// The history down to 保留份数 now (a smaller one set), not at its next 空间回收 or a page's next
+    /// snapshot: each page's newest `history_limit` kept, named versions too in the object store
+    /// (`Objects::prune`, without its budget). For a browser, which has no background pruning.
+    pub fn trim_history(&self) -> Result<()> {
+        let limit = self.settings().history_limit();
+        crate::versions::trim_all(&self.history_base(), limit);
+        if let Some(o) = self.objects() { o.prune(limit as usize, u64::MAX)?; }
+        Ok(())
     }
     /// 清除本机历史版本: every snapshot this library keeps and its object store (#611); its cloud history is its own.
     pub fn clear_history(&self) -> Result<()> { crate::versions::clear(&self.history_base())?; crate::objects::clear(&self.history_base()) }

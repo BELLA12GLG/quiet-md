@@ -24,13 +24,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # docs/ARCHITECTURE.md (Layering). Feature layers of one level are listed one after the other: a use
 # from a later one to an earlier one is counted as a violation only where `SIBLINGS` says so.
 LAYERS = [
-    ('核心·基础', r'core/(time|lang|paths|app_dirs|emoji|palette|natural|spell|file_ids|vfs|order_key|hash|provenance|xml|drop_later|journal|image_bytes|disk|device|\(root\))$'),
+    ('核心·基础', r'core/(time|lang|paths|app_dirs|emoji|palette|highlight|natural|spell|file_ids|vfs|order_key|hash|provenance|xml|drop_later|journal|image_bytes|disk|device|\(root\))$'),
     ('核心·实体', r'core/(model|props|comments|block_ref|diagram|picture|spacing|table_model|board_model|app_url|changes|library_paths|object_model|doc_kind|feishu_link)$'),
     ('核心·画板引擎', r'core/board$'),
     ('核心·格式读写', r'core/(markdown|docxml|comment_sidecar|diff|merge|paste|html_page|template|guides|proofing|whiteboard|doc_stats)$'),
     ('核心·编辑内核', r'core/editor$'),
     ('核心·数据库引擎', r'core/table$'),
-    ('核心·文档库存储', r'core/(store|objects|meta|top_folders|shown|pins|lock|workspace|home|asset_users|versions|writers|data_images|object_codec|zip_export|siyuan|clip_html|merge_file|conflict_record|library_files|links)$'),
+    ('核心·文档库存储', r'core/(store|search|objects|meta|top_folders|shown|pins|lock|workspace|home|asset_users|versions|writers|data_images|object_codec|zip_export|siyuan|clip_html|merge_file|conflict_record|library_files|links)$'),
     ('核心·同步与历史', r'core/(sync_base|file_diff|history_ops|provenance_log|git_export|git_push|remote|control|mirror)$'),
     ('核心·接口', r'core/api$'),
     ('核心·其他', r'core/'),
