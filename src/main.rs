@@ -191,6 +191,7 @@ mod theme;
 mod transfer;
 mod export;
 mod import_apps;
+mod move_dialog;
 mod trash;
 mod tree;
 mod entries;

@@ -1,10 +1,8 @@
 //! 我的文档 as a page tree: parent links kept in the
-//! index, the sidebar's expand state, 新建子页面, 移动到 and its dialog, and
+//! index, the sidebar's expand state, 新建子页面, 移动到 (its dialog: `move_dialog`), and
 //! the ancestor chain used by the header breadcrumbs.
 
-use crate::input::TextField;
 use crate::store::Entry;
-use gpui::*;
 use std::collections::{HashMap, HashSet};
 
 /// Children of every page, keyed by parent (`None`: the top level, in list
@@ -191,18 +189,6 @@ pub(crate) fn one_top(mut keys: impl Iterator<Item = Option<String>>) -> Option<
     keys.all(|k| k.as_deref() == Some(first.as_str())).then_some(first)
 }
 
-/// The 移动到 dialog.
-pub struct MoveDialog {
-    /// Pages being moved (each with its subtree).
-    pub ids: Vec<String>,
-    /// Chosen destination: a folder, or a top-level folder's row (`top_row`, its top level).
-    /// Never `Some(None)`: there is no 我的文档 above the top-level folders to move to.
-    pub target: Option<Option<String>>,
-    pub expanded: HashSet<String>,
-    pub search: Entity<TextField>,
-    pub scroll: ScrollHandle,
-    pub(crate) _subs: Vec<Subscription>,
-}
 
 #[cfg(test)]
 mod tests {

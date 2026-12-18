@@ -1,5 +1,6 @@
-//! The window's side of `tree_writes` (its `impl Workspace`): moved here from src/tree_writes.rs,
-//! which keeps the feature's own types and logic.
+//! The library session's writes of the tree (重命名, 移动, a drop in the sidebar): shown at once,
+//! written off the window's thread one after another, the rows the library's once each lands.
+//! What a write is and how it is made is `tree_writes`'.
 use crate::{app::Workspace, store::{FileDelta, Store}, ui::ToastKind};
 use gpui::*;
 use std::{collections::VecDeque, time::Duration};

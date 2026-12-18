@@ -1,5 +1,5 @@
-//! The window's side of `file_history` (its `impl Workspace`): moved here from src/file_history.rs,
-//! which keeps the feature's own types and logic.
+//! The library session's 撤销 / 重做 of what its changes wrote (创建副本, 移动, 删除, 导入…), by
+//! name, while the keys are the sidebar's or a folder page's. The records themselves are `file_history`'s.
 use crate::{app::Workspace, shell::View, store::{Entry, FileState, FileDelta}};
 use gpui::*;
 use std::collections::HashMap;

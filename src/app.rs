@@ -57,7 +57,6 @@ pub(crate) mod search;
 pub(crate) mod folder_page;
 pub(crate) mod folder_card;
 pub(crate) mod docmenu;
-pub(crate) mod file_history;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod history_folder;
 pub(crate) mod history;
@@ -71,9 +70,7 @@ pub(crate) mod folders;
 pub(crate) mod nav_history;
 pub(crate) mod page_keys;
 pub(crate) mod pin_drag;
-pub(crate) mod tree_writes;
 pub(crate) mod tree_keys;
-pub(crate) mod tree;
 pub(crate) mod sidebar_slide;
 pub(crate) mod sidebar_drop;
 pub(crate) mod sidebar_drag;
@@ -565,7 +562,7 @@ pub struct Workspace {
     pub crumb_menu: Option<(Vec<crate::folders::Crumb>, Point<Pixels>, Anchor)>,
     pub folder_drag: crate::sidebar_drag::SidebarDrag,
     /// Moves and renames shown before they are on disk (`tree_writes.rs`).
-    pub(crate) tree_writes: crate::app::tree_writes::TreeWrites,
+    pub(crate) tree_writes: crate::app::session::TreeWrites,
     /// This window, for what comes back from the background and needs it.
     pub(crate) window: AnyWindowHandle,
     /// The search dialog (command-center style) is open.
@@ -666,7 +663,7 @@ pub struct Workspace {
     pub(crate) here_from: Option<(View, Option<String>, Option<String>, u64, HashSet<String>)>,
     /// Where a drag from the Finder would land in the sidebar.
     pub sidebar_drop: Option<crate::sidebar_drop::SidebarDropAt>,
-    pub move_dlg: Option<crate::tree::MoveDialog>,
+    pub move_dlg: Option<Layer<crate::move_dialog::MoveDialog>>,
     /// 导出 Markdown 设置.
     pub export_md: Option<Layer<crate::export::ExportMd>>,
     /// 从其他应用导入… while open.
@@ -3056,7 +3053,7 @@ impl Workspace {
         let behind = self.begin_panes(tiled, window, cx);
         let main = self.render_main(window, cx);
         let main = self.end_panes(main, behind, window, cx);
-        let move_dlg = self.render_move_dialog(cx);
+        let move_dlg = self.move_dlg.as_ref().map(|l| l.view.clone());
         let export_md = self.export_md.as_ref().map(|l| l.view.clone());
         let import_apps = self.import_apps.as_ref().map(|l| l.view.clone());
         // Only the note stands out: a white plane flush with the window's top,

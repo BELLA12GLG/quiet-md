@@ -1,17 +1,10 @@
-//! The window's side of `tree` (its `impl Workspace`): moved here from src/tree.rs,
-//! which keeps the feature's own types and logic.
+//! The library session's tree: where a page sits (its ancestors, its row), the sidebar's folders
+//! unfolded down to it, 新建子文档, 移动到 and 手动排序. The tree itself is `tree`'s; the dialog `move_dialog`.
 use crate::app::Workspace;
-use crate::l10n::display_title;
 use crate::editor::view::SubPage;
-use crate::input::{TextField, TextFieldEvent};
 use crate::store::Entry;
-use crate::theme::{self, Theme};
-use crate::design::{Button, Dialog, Field, FieldSize, Separator, scrim};
-use crate::design::Pointer;
-use crate::ui::{ROW_RADIUS, icon, ui_text};
-use gpui::{prelude::FluentBuilder, *};
-use std::collections::HashSet;
-use crate::tree::{MoveDialog, Tree, one_top, shown_row};
+use gpui::*;
+use crate::tree::{Tree, one_top, shown_row};
 use crate::entries::note_faces;
 
 impl Workspace {
@@ -165,22 +158,20 @@ impl Workspace {
         let ids: Vec<String> = ids.iter().map(|id| self.row_of(id)).collect();
         // 锁定: stays where it is
         if ids.iter().any(|id| crate::lock_ui::refuse(&self.store, id, self.window, cx)) { self.doc_menu = false; return cx.notify() }
-        let search = cx.new(|cx| {
-            let mut f = TextField::new("搜索目标位置", cx);
-            f.placeholder_color = Theme::text_placeholder();
-            f
-        });
-        let subs = vec![cx.subscribe_in(&search, window, |w, _, ev: &TextFieldEvent, window, cx| {
-            if let TextFieldEvent::Cancel = ev {
-                w.close_move(window, cx);
-            }
-            cx.notify();
-        })];
-        window.focus(&search.focus_handle(cx), cx);
         // the top-level folder the pages are from starts open, as its tree was under 我的文档
         let expanded = self.move_source(&ids).map(|k| crate::shared_store::top_row(&k)).into_iter().collect();
-        self.move_dlg = Some(MoveDialog { ids, target: None, expanded, search, scroll: ScrollHandle::new(), _subs: subs });
+        let from = self.move_source(&ids).map(|k| self.folder_name(&k));
+        let rows = self.entries.shared();
+        let view = cx.new(|cx| crate::move_dialog::MoveDialog::new(ids, rows, from, expanded, window, cx));
+        self.move_dlg = Some(self.layer_on(view, |w| &mut w.move_dlg, Self::move_ask, window, cx));
         cx.notify();
+    }
+
+    /// What the 移动到 dialog asks; the keys go back to the window, not the page: ⌘Z right away
+    /// undoes the move (`capture_file_history`).
+    fn move_ask(&mut self, ask: &crate::move_dialog::MoveAsk, window: &mut Window, cx: &mut Context<Self>) {
+        if let crate::move_dialog::MoveAsk::Move { ids, target } = ask { self.batch = None; self.move_docs(ids, target.clone(), cx); }
+        self.close_move(window, cx);
     }
 
     pub(crate) fn close_move(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -276,181 +267,4 @@ impl Workspace {
 
     /// The top-level folder the pages `ids` are all in; `None` when they are in several.
     pub(crate) fn move_source(&self, ids: &[String]) -> Option<String> { one_top(ids.iter().map(|id| self.store.top_of(id))) }
-
-    /// The 移动到 dialog: where the pages are from on the left, the top-level folders' trees
-    /// on the right (no 我的文档 above them: each top-level folder is a place of its own).
-    /// Quiet selection fills, a 30pt search field, the modal buttons.
-    pub(crate) fn render_move_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let dlg = self.move_dlg.as_ref()?;
-        let tree = Tree::new(&self.entries);
-        let from = self.move_source(&dlg.ids).map(|k| self.folder_name(&k));
-        let hidden: HashSet<String> = dlg.ids.iter().flat_map(|id| tree.subtree(id)).collect();
-        let q = dlg.search.read(cx).query().trim().to_lowercase();
-        let border = crate::design::color::border();
-
-        let search = Field::new("move-search")
-            .sized(FieldSize::Sm)
-            .mt(px(12.))
-            .mx(px(8.))
-            .mb(px(10.))
-            .child(crate::design::icon("search", 16., crate::design::color::muted_foreground()))
-            .child(div().flex_1().min_w_0().flex().child(dlg.search.clone()));
-        // The location column reads like a sidebar: a grey surface and
-        // a quiet pill for the selected location.
-        let left = div()
-            .w(px(240.))
-            .flex_none()
-            .flex()
-            .flex_col()
-            .bg(Theme::bg_overlay())
-            .rounded_l(px(9.))
-            .child(search)
-            .children(from.clone().map(|name|
-                div()
-                    .mx(px(8.))
-                    .h(px(30.))
-                    .pl(px(10.))
-                    .pr(px(10.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(9.))
-                    .bg(Theme::fill_hover_strong())
-                    .child(icon("folder", 15., Theme::icon()))
-                    .child(div().ml(px(8.)).text_size(px(theme::ui_font())).line_height(px(theme::ui_font() + 7.)).child(ui_text(name)))));
-
-        let row = |key: String, selected: bool| {
-            div()
-                .id(SharedString::from(key))
-                .h(px(30.))
-                .mb(px(2.))
-                .pr(px(5.))
-                .flex()
-                .items_center()
-                .rounded(px(ROW_RADIUS))
-                .cursor_default()
-                .when(selected, |d| d.bg(Theme::fill_hover_strong()))
-                .when(!selected, |d| d.hover(|s| s.bg(Theme::fill_hover())))
-        };
-        let title = |t: String| div().ml(px(9.)).flex_1().min_w_0().text_size(px(theme::ui_font())).line_height(px(theme::ui_font() + 7.)).overflow_hidden().whitespace_nowrap().text_ellipsis().child(ui_text(t));
-        let page_icon = |e: &Entry| match &e.icon {
-            _ if e.meta.folder.is_some() && e.note.is_none() => icon("folder", 16., Theme::icon()).into_any_element(),
-            Some(em) => div().size(px(16.)).flex_none().flex().items_center().justify_center().text_size(px(14.)).child(em.clone()).into_any_element(),
-            None => icon(crate::search::file_glyph(&e.meta), 16., Theme::icon()).into_any_element(),
-        };
-        // rows 8 from the side: while the tree scrolls it makes room for the shared scrollbar's lane
-        let mut list = crate::design::scroll::make_room(div().id("move-tree").flex_1().min_w_0().px(px(8.)).py(px(12.)).overflow_y_scroll().track_scroll(&dlg.scroll), "move-tree", 8.);
-        if q.is_empty() {
-            // The top-level folders' rows (`top_row`) are the tree's first level.
-            for (e, depth) in tree.rows(|id| dlg.expanded.contains(id)) {
-                if hidden.contains(&e.id) || e.meta.folder.is_none() {
-                    continue;
-                }
-                let kids = tree.children(Some(&e.id)).iter().any(|c| !hidden.contains(&c.id));
-                let open = dlg.expanded.contains(&e.id);
-                let (pick, toggle) = (e.id.clone(), e.id.clone());
-                list = list.child(
-                    row(format!("move-{}", e.id), dlg.target.as_ref().is_some_and(|t| t.as_deref() == Some(e.id.as_str())))
-                        .pl(px(16. + 20. * depth as f32))
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("move-arrow-{}", e.id)))
-                                .size(px(20.))
-                                .p(px(5.))
-                                .mr(px(8.))
-                                .flex_none()
-                                .rounded(px(5.))
-                                .when(kids, |d| {
-                                    d.cursor_control().hover(|s| s.bg(Theme::fill_hover_strong()))
-                                        .child(icon("tree-triangle", 10., Theme::icon_muted()).when(open, |s| s.with_transformation(Transformation::rotate(radians(std::f32::consts::FRAC_PI_2)))))
-                                        .on_click(cx.listener(move |w, _, _, cx| {
-                                            cx.stop_propagation();
-                                            if let Some(d) = w.move_dlg.as_mut()
-                                                && !d.expanded.remove(&toggle) {
-                                                    d.expanded.insert(toggle.clone());
-                                                }
-                                            cx.notify();
-                                        }))
-                                }),
-                        )
-                        .child(page_icon(e))
-                        .child(title(display_title(&e.title)))
-                        .relative().children(crate::devtools::anchor_probe(format!("move:{}", display_title(&e.title))))
-                        .on_click(cx.listener(move |w, _, _, cx| {
-                            if let Some(d) = w.move_dlg.as_mut() {
-                                d.target = Some(Some(pick.clone()));
-                            }
-                            cx.notify();
-                        })),
-                );
-            }
-        } else {
-            let hits: Vec<&Entry> = self.entries.iter().filter(|e| e.meta.folder.is_some() && !hidden.contains(&e.id) && { let t = display_title(&e.title); t.to_lowercase().contains(&q) || fdl_core::spell::matches(&t, &q) }).collect();
-            if hits.is_empty() {
-                list = list.child(div().pt(px(80.)).flex().justify_center().text_size(px(theme::ui_font())).text_color(Theme::text_caption()).child(crate::l10n::text("无搜索结果")));
-            }
-            for e in hits {
-                let pick = e.id.clone();
-                list = list.child(
-                    row(format!("move-hit-{}", e.id), dlg.target.as_ref().is_some_and(|t| t.as_deref() == Some(e.id.as_str())))
-                        .pl(px(16.))
-                        .child(page_icon(e))
-                        .child(title(display_title(&e.title)))
-                        .relative().children(crate::devtools::anchor_probe(format!("move:{}", display_title(&e.title))))
-                        .on_click(cx.listener(move |w, _, _, cx| {
-                            if let Some(d) = w.move_dlg.as_mut() {
-                                d.target = Some(Some(pick.clone()));
-                            }
-                            cx.notify();
-                        })),
-                );
-            }
-        }
-
-        let ready = dlg.target.is_some();
-        // 确定 waits for a target.
-        let ok = Button::primary("move-ok").label(crate::l10n::text("确定")).disabled(!ready).relative().children(crate::devtools::anchor_probe("move-ok"));
-        let dialog = Dialog::new("move-dialog")
-            .relative()
-            .w(px(828.))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .title(match &from { Some(name) => crate::localized_format!("从「{}」移动到", "Move from {} to", name), None => crate::l10n::text("移动到…").to_string() })
-            .closable(cx.listener(|w, _, window, cx| w.close_move(window, cx)))
-            .child(
-                div()
-                    .h(px(512.))
-                    .flex()
-                    .border_1()
-                    .border_color(border)
-                    .rounded(px(crate::design::geo().button_r))
-                    .overflow_hidden()
-                    .child(left)
-                    .child(Separator::new().vertical())
-                    .child(list.child(crate::design::scroll::bar("move-tree", &dlg.scroll, crate::design::geo().button_r))),
-            )
-            .footer(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(Button::outline("move-cancel").label(crate::l10n::text("取消")).on_click(cx.listener(|w, _, window, cx| w.close_move(window, cx))))
-                    .child(ok.on_click(cx.listener(|w, _, window, cx| {
-                        let Some(d) = w.move_dlg.as_ref() else { return };
-                        let Some(target) = d.target.clone() else { return };
-                        let ids = d.ids.clone();
-                        w.batch = None;
-                        w.move_docs(&ids, target, cx);
-                        w.close_move(window, cx);
-                    }))),
-            );
-        Some(
-            deferred(
-                scrim()
-                    .id("move-mask")
-                    .on_mouse_down(MouseButton::Left, cx.listener(|w, _, window, cx| w.close_move(window, cx)))
-                    .child(dialog),
-            )
-            .with_priority(3)
-            .into_any_element(),
-        )
-    }
 }

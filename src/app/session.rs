@@ -1,7 +1,12 @@
 //! The window's library session: what it holds of the library (its rows, sorted, the sidebar's
 //! folders open) following the changes features make, through `shell::Ask::WhenSaved`, and the
-//! changes it makes itself in the background (`import`: files brought in).
+//! changes it makes itself: files brought in (`import`), pages made and moved (`tree`), written in the
+//! background one after another (`tree_writes`), and kept for 撤销 (`file_history`).
+mod file_history;
 mod import;
+mod tree;
+mod tree_writes;
+pub(crate) use tree_writes::TreeWrites;
 
 use crate::app::Workspace;
 use crate::shell::{Changed, Then};
