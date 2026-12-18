@@ -7,7 +7,7 @@
     "./engine": "./src/engine.ts",
     "./library": "./src/library.ts",
     "./segment": "./src/segment.ts",
-    "./emoji": "./src/emoji.ts"
+    "./emoji": "./src/emoji.ts", "./l10n": "./src/l10n.ts"
   },
   "imports": {
     "#core": {

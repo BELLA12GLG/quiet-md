@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "exports": {
+  "exports": { "./ui/tailwind.css": "./src/ui/tailwind.css",
     ".": "./src/index.ts",
     "./ui": "./src/ui/index.ts",
     "./offline": "./src/offline/index.ts",

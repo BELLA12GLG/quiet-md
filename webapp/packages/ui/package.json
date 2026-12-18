@@ -5,7 +5,7 @@
   "sideEffects": [
     "*.css"
   ],
-  "exports": {
+  "exports": { "./tailwind.css": "./src/tailwind.css",
     ".": "./src/index.ts",
     "./icons": "./src/icons/index.ts",
     "./i18n": "./src/i18n/index.ts",

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "sideEffects": ["*.css"],
-  "exports": { ".": "./src/index.ts", "./styles.css": "./src/styles.css" },
+  "exports": { "./tailwind.css": "./src/tailwind.css", ".": "./src/index.ts", "./styles.css": "./src/styles.css" },
   "scripts": {
     "gallery": "vite --config gallery/vite.config.ts",
     "gallery:build": "vite build --config gallery/vite.config.ts",

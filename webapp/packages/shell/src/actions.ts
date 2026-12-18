@@ -391,9 +391,9 @@ export async function copyMarkdown(c: ShellCtx, path: Path) {
   try {
     const e = c.store.entry(path);
     const d = await c.docs.open(path, e?.title ?? "");
-    const engine = await c.docs.engine as Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } };
-    if (!engine.wasm) throw new Error("no Markdown export");
-    await navigator.clipboard.writeText(engine.wasm.toMarkdown(d.session.serialize(), e?.kind === "md" ? "md" : "xml", e?.title ?? ""));
+    const engine = await c.docs.engine;
+    if (!engine.toMarkdown) throw new Error("no Markdown export");
+    await navigator.clipboard.writeText(engine.toMarkdown(d.session.serialize(), e?.kind === "md" ? "md" : "xml", e?.title ?? ""));
     toast(t("已复制为 Markdown", "Copied as Markdown"), {}, "success");
   } catch { toast(t("无法复制", "Couldn't copy"), {}, "error"); }
 }

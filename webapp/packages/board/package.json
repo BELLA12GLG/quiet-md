@@ -5,7 +5,7 @@
   "sideEffects": [
     "*.css"
   ],
-  "exports": {
+  "exports": { "./tailwind.css": "./src/tailwind.css",
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css",
     "./vite": "./vite.ts"

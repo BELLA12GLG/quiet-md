@@ -556,8 +556,8 @@ export function Editor({ session, backend = null, docPath = null, dark = false, 
       // 页面设置 › 全文首行缩进: the engine's indent_all_paragraphs, one undo step, its count told (view.rs)
       indentAll: () => {
         if (api.readOnly) return;
-        let c: Change & { indented?: number; paraIndents?: number };
-        try { c = api.exec({ op: "indentAll" } as unknown as Op) } catch { return }
+        let c: Change;
+        try { c = api.exec({ op: "indentAll" }) } catch { return }
         const n = c.indented ?? 0;
         if (n > 0) api.toast?.(t("已为 {} 段正文添加首行缩进").replace("{}", String(n)), "success");
         else api.toast?.(t((c.paraIndents ?? 0) > 0 ? "所有正文段落已有首行缩进" : "文档中没有可缩进的正文段落"), "info");

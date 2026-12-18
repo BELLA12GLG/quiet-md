@@ -1,8 +1,10 @@
 // The grid arithmetic of crates/core/src/model.rs `Table` the view needs between ops (widths_in,
 // origin, expand) and src/editor/table.rs's drop rule for moving lines. Pure: tested by test/table.test.ts.
 
-export interface Cell { blocks: number[]; bg: string | null; valign: string | null; colspan: number; rowspan: number }
-export interface TableKind { t: "table"; colWidths: number[]; headerRows: number; headerCol: boolean; caption: string | null; nowrap: boolean[] | boolean; rows: Cell[][] }
+import type { BlockKind, TableCell } from "@quiet/core";
+
+export type Cell = TableCell;
+export type TableKind = Extract<BlockKind, { t: "table" }>;
 /** Rows `top..=bottom`, columns `left..=right`. */
 export interface Range { top: number; bottom: number; left: number; right: number }
 
@@ -44,7 +46,7 @@ export function widthsIn(w: number[], avail: number): number[] {
 }
 
 /** `Table::nowrap(c)`; the engine sends one per column, empty when all wrap. */
-export const nowrapAt = (t: TableKind, c: number) => Array.isArray(t.nowrap) ? t.nowrap[c] === true : false;
+export const nowrapAt = (t: TableKind, c: number) => t.nowrap[c] === true;
 
 /** `Table::origin`: the visible cell whose span covers slot (r, c). */
 export function origin(t: TableKind, r: number, c: number): [number, number] {

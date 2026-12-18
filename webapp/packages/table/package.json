@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "sideEffects": ["*.css"],
-  "exports": { ".": "./src/index.tsx", "./worker": "./src/worker.ts", "./styles.css": "./src/styles.css" },
+  "exports": { "./tailwind.css": "./src/tailwind.css", ".": "./src/index.tsx", "./worker": "./src/worker.ts", "./styles.css": "./src/styles.css" },
   "scripts": {
     "playground": "vite --config playground/vite.config.ts",
     "test": "node tests/engine.mjs && node tests/big.mjs",

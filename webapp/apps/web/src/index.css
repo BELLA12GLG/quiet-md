@@ -3,12 +3,12 @@
 @import "@quiet/editor/styles.css";
 @import "@quiet/blocks/styles.css";
 @import "@quiet/table/styles.css";
+@import "@quiet/shell/tailwind.css";
+@import "@quiet/ui/tailwind.css";
+@import "@quiet/editor/tailwind.css";
+@import "@quiet/blocks/tailwind.css";
+@import "@quiet/board/tailwind.css";
+@import "@quiet/table/tailwind.css";
+@import "@quiet/backend-web/ui/tailwind.css";
 @source "./";
-@source "../../../packages/shell/src";
-@source "../../../packages/ui/src";
-@source "../../../packages/editor/src";
-@source "../../../packages/blocks/src";
-@source "../../../packages/board/src";
-@source "../../../packages/table/src";
-@source "../../../packages/backend-web/src/ui";
 html, body, #root { height: 100%; margin: 0; }

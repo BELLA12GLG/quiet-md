@@ -10,8 +10,6 @@ import type { Entry, Path, SiyuanImport } from "@quiet/backend";
 import type { ShellCtx } from "./ctx";
 import { rootOf } from "./routes";
 
-type Wasm = { markdownToDocxml(md: string): string; exportMarkdown?(bytes: Uint8Array, kind: string, name: string, assets?: string | null, library?: string | null): string; toMarkdown(bytes: Uint8Array, kind: string, name: string): string };
-
 /** A file name the systems take: no separators or reserved characters (transfer.rs `file_name`). */
 export function fileName(title: string) { return (title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").trim() || t("未命名", "Untitled")).slice(0, 120); }
 
@@ -59,12 +57,11 @@ export async function exportMarkdown(c: ShellCtx, path: Path, all: boolean) {
   const e = c.store.entry(path);
   const title = e?.title ?? "";
   const d = await c.docs.open(path, title);
-  const w = (await c.docs.engine as unknown as { wasm: Wasm }).wasm;
+  const engine = await c.docs.engine;
+  if (!engine.exportMarkdown) throw new Error("no Markdown export");
   const name = fileName(title);
   const bytes = d.session.serialize(), kind = e?.kind === "md" ? "md" : "xml";
-  const out: { text: string; files: { src: string; rel: string }[]; generated: { rel: string; text: string }[] } = w.exportMarkdown
-    ? JSON.parse(w.exportMarkdown(bytes, kind, title, all ? `${name}.assets` : null, c.store.root(path)?.path ?? null))
-    : { text: w.toMarkdown(bytes, kind, title), files: [], generated: [] };
+  const out = engine.exportMarkdown(bytes, kind, title, all ? `${name}.assets` : null, c.store.root(path)?.path ?? null);
   if (!all || (!out.files.length && !out.generated.length)) return save(`${name}.md`, out.text, "text/markdown");
   const enc = new TextEncoder();
   const entries: { name: string; bytes: Uint8Array }[] = [{ name: `${name}.md`, bytes: enc.encode(out.text) }];
@@ -165,7 +162,7 @@ async function importFile(c: ShellCtx, parent: Path, f: File, dir = "", pictures
   if (md) text = await bringPictures(c, made.path, text, dir, pictures);
   // a Markdown file as it was (its lines kept); DocxXML as the page
   if (md && c.backend.writeFile) await c.backend.writeFile(made.path, new TextEncoder().encode(text));
-  else if (md) await c.backend.save(made.path, new TextEncoder().encode((await c.docs.engine as unknown as { wasm: Wasm }).wasm.markdownToDocxml(text)), made.gen);
+  else if (md) await c.backend.save(made.path, new TextEncoder().encode((await c.docs.engine).markdownToDocxml!(text)), made.gen);
   else await c.backend.save(made.path, new TextEncoder().encode(text), made.gen);
   return made;
 }

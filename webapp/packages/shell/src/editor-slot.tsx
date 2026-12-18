@@ -126,8 +126,8 @@ export function EditorSlot({ session, path, dark, look, onChange, rev, remote, o
     // 文档属性's edits through the engine's props:: (editor/props.rs)
     engine: () => (cur.current.engine ?? cur.current.docs.engineNow) as never,
     toMarkdown: (xml, title) => {
-      const w = (cur.current.engine ?? cur.current.docs.engineNow) as (Engine & { wasm?: { toMarkdown(bytes: Uint8Array, kind: string, name: string): string } }) | null;
-      return w?.wasm ? w.wasm.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;
+      const e = cur.current.engine ?? cur.current.docs.engineNow;
+      return e?.toMarkdown ? e.toMarkdown(new TextEncoder().encode(xml), "xml", title) : null;
     },
   }), [s, path, root, s.prefs.name, typingKey, docKey, s.prefs.outline, pinned, md, refsHidden, reading, infoKey, outlineOpen, onOutlineOpen, onOutlineAvailable, onCommands]);
   const lang = getLang() === "zh" ? "zh-CN" : getLang();

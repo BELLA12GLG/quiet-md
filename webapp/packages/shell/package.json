@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "sideEffects": ["*.css"],
-  "exports": { ".": "./src/index.ts", "./lazy": "./src/lazy.tsx", "./settings": "./src/settings.tsx" },
+  "exports": { "./tailwind.css": "./src/tailwind.css", ".": "./src/index.ts", "./lazy": "./src/lazy.tsx", "./settings": "./src/settings.tsx" },
   "scripts": {
     "dev": "(test -f ../../apps/web/public/guides/zh.bin || npm run guides -w @quiet/web) && vite --config dev/vite.config.ts",
     "cases": "node dev/cases.mjs",

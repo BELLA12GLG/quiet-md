@@ -212,28 +212,21 @@ function changed(files: Set<string>, pages: string[] = []) {
   if (paths.length) emit({ ev: "change", paths });
 }
 
-// L1's pins (pins.rs) on the library, feature-detected until every build has them
-type PinEntry = LibEntry & { pinOrder?: string | null; pinnedAt?: number };
-type PinLib = { setPinKey?: (id: string, key: string) => void };
-type PinStatics = { pinKeysFor?: (order: [string, string | null][]) => [string, string][]; pinTopKey?: (keys: (string | null)[]) => string };
 /** Every top-level folder's pins, each library listed once, in 置顶's order (pins.rs cmp: keyed first by
  *  key, then pinned_at, then modified, newest first, then id). */
-function pinsInOrder(): { path: string; e: PinEntry }[] {
-  const out: { path: string; e: PinEntry }[] = [];
-  for (const [root, f] of folders) if (f.lib) for (const e of f.lib.list() as PinEntry[]) if (e.pinned) out.push({ path: pathOf(root, e.id), e });
+function pinsInOrder(): { path: string; e: LibEntry }[] {
+  const out: { path: string; e: LibEntry }[] = [];
+  for (const [root, f] of folders) if (f.lib) for (const e of f.lib.list()) if (e.pinned) out.push({ path: pathOf(root, e.id), e });
   return out.sort(({ e: a }, { e: b }) => {
-    const ka = a.pinOrder ?? null, kb = b.pinOrder ?? null;
+    const ka = a.pinOrder, kb = b.pinOrder;
     const id = a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
     if (ka !== null && kb !== null) return ka < kb ? -1 : ka > kb ? 1 : id;
     if ((ka === null) !== (kb === null)) return ka === null ? 1 : -1;
-    return (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) || b.modified - a.modified || id;
+    return b.pinnedAt - a.pinnedAt || b.modified - a.modified || id;
   });
 }
 
-function pinPlace(e: LibEntry): Pick<Entry, "pinOrder" | "pinnedAt"> {
-  const x = e as LibEntry & { pinOrder?: string | null; pinnedAt?: number };
-  return x.pinOrder === undefined ? {} : { pinOrder: x.pinOrder, pinnedAt: x.pinnedAt ?? 0 };
-}
+function pinPlace(e: LibEntry): Pick<Entry, "pinOrder" | "pinnedAt"> { return { pinOrder: e.pinOrder, pinnedAt: e.pinnedAt }; }
 
 function kindOf(e: LibEntry): Entry["kind"] { return e.folder ? "folder" : e.kind === "doc" ? (e.markdown ? "md" : "doc") : e.kind; }
 // `order` beyond the contract, as the shell reads it (apps/web shell/backend.ts): the sidebar and a
@@ -243,7 +236,7 @@ function entry(root: string, e: LibEntry): Entry {
     // 置顶's order where the wasm gives it (pins.rs: pin_order, pinned_at)
     ...pinPlace(e),
     // the contract's: its place among its siblings, a folder's 正文, its tags, its file from the top-level folder
-    order: e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path, folderPinned: !!(e as { folderPinned?: boolean }).folderPinned };
+    order: e.order, note: e.note ? pathOf(root, e.note) : null, tags: e.tags, file: e.path, folderPinned: e.folderPinned };
 }
 /** Pages whose file was written past the library (a pick on a conflict record: conflict::settle), by
  *  when: the library's `modified` stays as it was, and the page's gen has to move for an open view to
@@ -574,24 +567,21 @@ const api: Record<string, (...a: any[]) => unknown> = {
   listTrash(root: string) { return libOf(root).listTrash().map((t) => ({ ...t, path: pathOf(root, t.id), parent: t.parent ? pathOf(root, t.parent) : null })); },
   restore(path: string) { const { root, id } = split(path); const r = libOf(root).restore(id!); pump(); return r; },
   purge(path: string) { const { root, id } = split(path); libOf(root).purge(id!); pump(); },
-  // 置顶 puts the page on top of the list, as the desktop's toggle_pin (pins.rs top_key); an older wasm,
+  // 置顶 puts the page on top of the list, as the desktop's toggle_pin (pins.rs top_key)
   // the library's own pin
   pin(path: string, on: boolean) {
     const { root, id } = split(path);
-    const lib = libOf(root) as PinLib, top = (Library as unknown as PinStatics).pinTopKey;
-    if (on && top && lib.setPinKey) lib.setPinKey(id!, top(pinsInOrder().map((x) => x.e.pinOrder ?? null)));
+    if (on) libOf(root).setPinKey(id!, Library.pinTopKey(pinsInOrder().map((x) => x.e.pinOrder)));
     else libOf(root).pin(id!, on);
     pump();
   },
   // 置顶's order in the libraries (pins.rs): the keys for the order wanted, worked out once across every
-  // top-level folder, each written to its own; false while the wasm has no way to (an older build)
+  // top-level folder, each written to its own
   setPinOrder(paths: string[]) {
-    const keysFor = (Library as unknown as PinStatics).pinKeysFor;
-    if (!keysFor || paths.some((p) => !(libOf(split(p).root) as PinLib).setPinKey)) return false;
     // every library listed once, not once a pin
-    const keys = new Map(pinsInOrder().map((x) => [x.path, x.e.pinOrder ?? null] as const));
-    const writes = keysFor(paths.map((p) => [p, keys.get(p) ?? null]));
-    for (const [p, key] of writes) { const { root, id } = split(p); (libOf(root) as PinLib).setPinKey!(id!, key); }
+    const keys = new Map(pinsInOrder().map((x) => [x.path, x.e.pinOrder] as const));
+    const writes = Library.pinKeysFor(paths.map((p) => [p, keys.get(p) ?? null]));
+    for (const [p, key] of writes) { const { root, id } = split(p); libOf(root).setPinKey(id!, key); }
     if (writes.length) pump();
     return true;
   },
@@ -642,26 +632,20 @@ const api: Record<string, (...a: any[]) => unknown> = {
   // names known to each (状态:在读 a filter even where a folder has no 状态), every title hit, then every body hit
   search(q: string, limit = 50, options: { case?: boolean; word?: boolean; titleOnly?: boolean } = {}) {
     const libs = [...folders.values()].map((f) => [f.path, libOf(f.path)] as const);
-    const propKeys = [...new Set(libs.flatMap(([, l]) => l.propKeys?.() ?? []))];
+    const propKeys = [...new Set(libs.flatMap(([, l]) => l.propKeys()))];
     const all = libs.flatMap(([root, l]) => l.search(q, limit, { ...options, propKeys }).map((h) => ({ ...h, path: pathOf(root, h.id) })));
     return [...all.filter((h) => h.in === "title"), ...all.filter((h) => h.in !== "title")].slice(0, limit)
       .map(({ id: _, icon: __, ...h }) => h);
   },
   // 搜索's 标签 line: every folder's page tags together (fdl_core search::tag_counts / tag_level)
   tagLine(raw: string) {
-    const L = Library as unknown as { tagLine?(p: string[][], raw: string): { under: string | null; chips: unknown[] } | null; tagPrefix?(raw: string): string | null };
-    if (!L.tagLine) return null;
-    const line = L.tagLine([...folders.values()].flatMap((f) => libOf(f.path).pageTags?.() ?? []), raw);
-    return line && { ...line, prefix: L.tagPrefix?.(raw) ?? null };
+    const line = Library.tagLine([...folders.values()].flatMap((f) => libOf(f.path).pageTags()), raw);
+    return line && { ...line, prefix: Library.tagPrefix(raw) };
   },
-  pickTag(raw: string, tag: string) { return (Library as unknown as { pickTag(raw: string, t: string): string }).pickTag(raw, tag); },
+  pickTag(raw: string, tag: string) { return Library.pickTag(raw, tag); },
   setFolderPinned(path: string, on: boolean) { const { root, id } = split(path); libOf(root).setFolderPinned(id!, on); pump(); },
-  /** 瀑布流's pictures (Library.pictures); none while the wasm has no way to list them (an older build). */
-  pictures(folder: string, deep: boolean) {
-    const { root, id } = split(folder);
-    const lib = libOf(root) as Library & { pictures?: (f: string | null, d: boolean) => unknown[] };
-    return lib.pictures ? lib.pictures(id ?? null, deep) : [];
-  },
+  /** 瀑布流's pictures (Library.pictures). */
+  pictures(folder: string, deep: boolean) { const { root, id } = split(folder); return libOf(root).pictures(id ?? null, deep); },
   versions(path: string) { const { root, id } = split(path); return libOf(root).versions(id!).map((v) => ({ id: v.name, at: v.ms, device: v.label ?? "", size: v.size })); },
   version(path: string, name: string) { const { root, id } = split(path); return { bytes: new TextEncoder().encode(libOf(root).version(id!, name)), gen: 0, kind: "xml" as const }; },
   restoreVersion(path: string, name: string) { const { root, id } = split(path); const x = libOf(root).restoreVersion(id!, name); pump(); return { bytes: new TextEncoder().encode(x), gen: find(root, id!).modified, kind: "xml" as const }; },

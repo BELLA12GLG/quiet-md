@@ -1,0 +1,3 @@
+/* The classes Tailwind keeps for this package: an app's Tailwind entry imports this file, so it never
+   names another package's folders (tools/layers.mjs). */
+@source "./";

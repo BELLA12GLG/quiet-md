@@ -4,7 +4,7 @@
 // cell menu (menus.tsx) act on. The view keeps no table state of its own beyond a gesture: every edit
 // is an op, and the cell selection is the engine's (`select` with `extra.cells`, read back from `extra`).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPE, type ReactNode } from "react";
-import type { BlockId } from "@quiet/core";
+import type { BlockId, Extra } from "@quiet/core";
 import { tr, type BlockHost, type BlockProps, type BlocksOp } from "../host";
 import { AnchoredPopover, Menu, MenuContent, MenuItem, MenuTrigger, Tooltip, useRect } from "../ui";
 import { useKatex } from "../math/katex";
@@ -52,12 +52,12 @@ type Drag =
   | { t: "fill"; to: [number, number] | null };
 
 /** The cell selection as the engine keeps it (`extra().cells`, a bar's kind included). */
-export function selFrom(extra: unknown, table: BlockId): Sel | null {
-  const c = (extra as { cells?: { table: number; rows: [number, number]; cols: [number, number]; kind?: SelKind } } | null)?.cells;
+export function selFrom(extra: Extra, table: BlockId): Sel | null {
+  const c = extra && "cells" in extra ? extra.cells : null;
   if (!c || c.table !== table) return null;
   return { anchor: [c.rows[0], c.cols[0]], head: [c.rows[1], c.cols[1]], kind: c.kind ?? "range" };
 }
-const engineExtra = (e: BlockHost): unknown => (e.session as unknown as { extra?: () => unknown }).extra?.() ?? null;
+const engineExtra = (e: BlockHost): Extra => e.session.extra();
 
 /** The raw rectangle of a selection (`CellSel::raw`): a bar's runs the whole way across. */
 export function rawRange(t: TableKind, s: Sel): Range {
@@ -94,7 +94,7 @@ function cellBlockIds(e: BlockHost, t: TableKind): Set<number> {
     try {
       const b = e.session.block(id);
       walk(b.children);
-      if (b.kind.t === "table") (b.kind as unknown as TableKind).rows.forEach(r => r.forEach(c => walk(c.blocks)));
+      if (b.kind.t === "table") b.kind.rows.forEach(r => r.forEach(c => walk(c.blocks)));
     } catch { /* gone */ }
   });
   t.rows.forEach(r => r.forEach(c => walk(c.blocks)));
@@ -110,7 +110,7 @@ function cellText(e: BlockHost, ids: number[]): string {
 }
 
 export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
-  const t = block.kind as unknown as TableKind;
+  const t = block.kind as TableKind;
   const id = block.id;
   const n = t.colWidths.length, nrows = t.rows.length;
   const root = useRef<HTMLDivElement>(null);
@@ -167,7 +167,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     const selection = editor.session.selection();
     if (!s) { editor.exec({ op: "select", selection }); setSel(null); return }
     const g = s;
-    editor.exec({ op: "select", selection, extra: { cells: { table: id, rows: [g.anchor[0], g.head[0]], cols: [g.anchor[1], g.head[1]], kind: g.kind } } } as unknown as BlocksOp);
+    editor.exec({ op: "select", selection, extra: { cells: { table: id, rows: [g.anchor[0], g.head[0]], cols: [g.anchor[1], g.head[1]], kind: g.kind } } });
     // The engine clamps and keeps it; what it says back is the truth.
     setSel(selFrom(engineExtra(editor), id));
     window.getSelection()?.removeAllRanges();
@@ -176,7 +176,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     // The cells drawn as selected are the ones acted on, should something (an undo) have dropped them meanwhile.
     const s = selRef.current;
     if (s && !selFrom(engineExtra(editor), id))
-      editor.exec({ op: "select", selection: editor.session.selection(), extra: { cells: { table: id, rows: [s.anchor[0], s.head[0]], cols: [s.anchor[1], s.head[1]], kind: s.kind } } } as unknown as BlocksOp);
+      editor.exec({ op: "select", selection: editor.session.selection(), extra: { cells: { table: id, rows: [s.anchor[0], s.head[0]], cols: [s.anchor[1], s.head[1]], kind: s.kind } } });
     const c = editor.exec(op);
     setSel(selFrom(c.extra, id));
     setFilled(null);
@@ -581,7 +581,7 @@ export function Table({ block, editor, renderBlocks, selected }: BlockProps) {
     setCaptionOpen(false);
     const v = text.trim();
     if (v === caption) return;
-    editor.exec({ op: "setBlock", block: id, kind: { ...t, caption: v || null } } as unknown as BlocksOp);
+    editor.exec({ op: "setBlock", block: id, kind: { ...t, caption: v || null } });
   };
   return (
     <div ref={root} className="qb-table" data-table={id}>

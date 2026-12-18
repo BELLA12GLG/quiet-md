@@ -3,13 +3,13 @@
 @import "@quiet/editor/styles.css";
 @import "@quiet/blocks/styles.css";
 @import "@quiet/table/styles.css";
+@import "@quiet/shell/tailwind.css";
+@import "@quiet/ui/tailwind.css";
+@import "@quiet/editor/tailwind.css";
+@import "@quiet/blocks/tailwind.css";
+@import "@quiet/board/tailwind.css";
+@import "@quiet/table/tailwind.css";
 @source "../src";
-@source "../../../packages/shell/src";
-@source "../../../packages/ui/src";
-@source "../../../packages/editor/src";
-@source "../../../packages/blocks/src";
-@source "../../../packages/board/src";
-@source "../../../packages/table/src";
 
 /* A phone's edges: the notch and the home indicator are the system's; the app's chrome keeps clear of them. */
 :root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px); }

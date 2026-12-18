@@ -3,10 +3,10 @@
 @import "@quiet/editor/styles.css";
 @import "@quiet/blocks/styles.css";
 @import "@quiet/table/styles.css";
+@import "@quiet/ui/tailwind.css";
+@import "@quiet/editor/tailwind.css";
+@import "@quiet/blocks/tailwind.css";
+@import "@quiet/board/tailwind.css";
+@import "@quiet/table/tailwind.css";
 @source "../";
-@source "../../ui/src";
-@source "../../editor/src";
-@source "../../blocks/src";
-@source "../../board/src";
-@source "../../table/src";
 html, body, #root { height: 100%; margin: 0; }

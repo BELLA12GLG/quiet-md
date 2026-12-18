@@ -318,7 +318,17 @@ export interface Engine {
   propsMove?(yaml: string, key: string, to: number): string;
   /** A key not in `yaml` yet: `base`, else `base 1`, `base 2`… */
   propsFreeKey?(yaml: string, base: string): string;
+  // Markdown (fdl_core markdown.rs). Optional: the playground's mock has no export
+  /** A page (DocxXML or Markdown bytes) as Markdown, its pictures as links. */
+  toMarkdown?(bytes: Uint8Array, kind: "xml" | "md", name: string): string;
+  /** 导出 › Markdown (markdown.rs `export_to`): the text, the files to copy beside it into `assets`
+   *  (`src` in `library`, `rel` in the export) and those it writes (a board's picture, a table's CSV). */
+  exportMarkdown?(bytes: Uint8Array, kind: "xml" | "md", name: string, assets: string | null, library: string | null): MarkdownExport;
+  /** 导入 Markdown: the text as DocxXML. */
+  markdownToDocxml?(md: string): string;
 }
+
+export interface MarkdownExport { text: string; files: { src: string; rel: string }[]; generated: { rel: string; text: string }[] }
 
 /** A property's value by kind (props::Value); a number as written (`4.50`), a date `YYYY-MM-DD`, a
  *  date and time `YYYY-MM-DDTHH:MM[:SS]`. */

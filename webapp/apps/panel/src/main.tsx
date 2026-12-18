@@ -4,6 +4,7 @@ import "./styles.css";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { loadEngine } from "@quiet/core/engine";
+import { bundledStrings } from "@quiet/core/l10n";
 import { preferredLang, setLang } from "@quiet/ui/i18n";
 import coreWasm from "virtual:quiet-wasm/core";
 import { McpHost } from "./host";
@@ -12,7 +13,6 @@ import { probeCsp } from "./csp";
 import { Panel } from "./shell";
 
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-const strings = import.meta.glob<Record<string, string>>("../../../packages/core/wasm/l10n/*.json", { import: "default" });
 
 // Outside a host: the dev server's `quiet mcp --app` (vite.config.ts) or a test page's (`window.quietDevMcp`).
 const devMcp = (window as unknown as { quietDevMcp?: (m: string, p: unknown) => Promise<unknown> }).quietDevMcp
@@ -46,7 +46,7 @@ function App({ engine }: { engine: Parameters<typeof Panel>[0]["engine"] }) {
     void probeCsp(host.info.name).then((r) => backend.op("report", r as unknown as Record<string, unknown>)).catch(() => {});
     const locale = String(host.context.locale ?? navigator.language);
     await setLang(preferredLang([locale]));
-    const engine = await loadEngine({ wasm: bytes(coreWasm), l10n: async (l) => (await strings[`../../../packages/core/wasm/l10n/${l}.json`]?.()) ?? {} });
+    const engine = await loadEngine({ wasm: bytes(coreWasm), l10n: bundledStrings });
     createRoot(document.getElementById("root")!).render(<StrictMode><App engine={engine} /></StrictMode>);
   } catch (e) {
     console.error(e);

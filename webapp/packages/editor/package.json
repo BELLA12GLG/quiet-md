@@ -2,7 +2,7 @@
   "name": "@quiet/editor",
   "private": true,
   "type": "module",
-  "exports": {
+  "exports": { "./tailwind.css": "./src/tailwind.css",
     ".": "./src/index.ts",
     "./read": "./src/read-entry.ts",
     "./styles.css": "./src/styles.css"

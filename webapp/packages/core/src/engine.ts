@@ -93,6 +93,9 @@ export async function loadEngine(opts: LoadOptions = {}): Promise<EngineExt> {
     propsRename(yaml, from, to) { return w.propsRename(yaml, from, to) },
     propsMove(yaml, key, to) { return w.propsMove(yaml, key, to) },
     propsFreeKey(yaml, base) { return w.propsFreeKey(yaml, base) },
+    toMarkdown(bytes, kind, name) { return w.toMarkdown(bytes, kind, name) },
+    exportMarkdown(bytes, kind, name, assets, library) { return JSON.parse(w.exportMarkdown(bytes, kind, name, assets, library)) },
+    markdownToDocxml(md) { return w.markdownToDocxml(md) },
     wasm: w,
   };
   if (opts.lang) await engine.loadStrings(opts.lang);
