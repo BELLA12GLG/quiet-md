@@ -66,6 +66,10 @@ pub(crate) fn parse_folder_sorts(saved: &HashMap<String, crate::store::FolderSor
     }).collect()
 }
 
+/// Whether folder pages list by hand (手动排序) under these settings, as `Workspace::load_page_view` reads them.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
+pub(crate) fn sorts_by_hand(s: &crate::store::Settings) -> bool { s.page_sort.as_deref().map(PageSort::of).unwrap_or(PageSort::Manual) == PageSort::Manual }
+
 /// How pages are ordered, as one value: the folder pages' setting, used there and by the
 /// sidebar's tree so both lists always agree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

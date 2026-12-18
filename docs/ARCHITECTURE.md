@@ -45,12 +45,20 @@ Code is arranged in layers, and a module uses only the layers below it (and its 
 | Core: the library on disk | `store` (with its parts in `store/`), `search` (the library's search: terms, filters, hits), `objects`, `writers`, `meta`, `pins`, `shown`, `library_files`, `links` (links to files), `merge_file`, `conflict_record`, `zip_export`, `siyuan`, `clip_html`… |
 | Core: sync and history | `remote`, `sync_base`, `history_ops`, `git_export`, `mirror`… |
 | Core: the door | `api`: what the CLI and the web build use, by use case (`api::library`, `doc`, `session`, `table`, `board`, `convert`, `sync`, `render`, `util`). It names each item it lets through, never a whole module of the core, and nothing outside the core reaches past it: `crates/cli/tests/api_only.rs` checks both, for the CLI and `crates/web-sync`. |
-| App: the bottom | `l10n` (the language and its strings), `prefs` (preferences), `shell` (the window's commands and shared words) |
-| App: the design system | `design`, `ui`, `theme`, `themes`, `input`, `fonts`… |
-| App: features, side by side | the editor view, the data table, the board, the sidebar and folders, sync, files (import, export, printing), phone and web, the agent panel |
-| App: the shell | `app` (`Workspace`), `main`, `settings`, `update`, `tray`… |
+| App: the bottom | `l10n` (the language and its strings), `prefs` (preferences), `shell` (the window's commands and shared words), `platform`, `assets`, `urls` (what a link is and how it opens), `pictures` (decoding images), `clipboard`, `bidi`, `agent_context`, `local_files`… |
+| App: the design system | `design` (with its settings rows, tooltips and interface text), `ui`, `editor_ui`, `theme`, `themes`, `input`, `fonts`, `rich_text`… |
+| App: data | `shared_store` (the library the windows share), `page_order` (how pages sort, the same in folder pages and the sidebar) |
+| App: views, from the bottom up | the board, the editor view, the data table and the folder table |
+| App: features, side by side | files (import, export), the sidebar and folders, sync, phone and web, the agent panel |
+| App: the shell | `app` (`Workspace`, its parts in `src/app/`), `main`, `web`, `settings`, `update`, `tray`, `reminders`, `releases`, `changelog`… |
 
 A use pointing up a layer (red in the matrix), or across between engines side by side, makes a cycle: change one module and the others in it may need changing too. The core has none: no use up a layer and no cycle between its modules, layer or not (`largest_cycle_core` is 1). Where a module must hear from one above it in the same layer, it takes a hook the upper one sets: `writers::on_flush`, which `objects::enable` sets so that the folder's history hears of each batch of writes. A feature that needs the window to do something sends it a command (an action in `shell.rs`, or an event the shell subscribes to); it doesn't call `Workspace`. A preference change reaches the window through `prefs::on_apply`, which the shell registers (`settings::install`).
+
+Each feature owns its state and talks to the shell only that way. Where it must ask the window for something, it declares what it needs and the shell answers, set once at the start (`main.rs`, `start`): `cloud::on_ask` (`cloud::Ask`, answered by `app::cloud::answer`), `editor::HOST` and `table::notes::HOST` (`Workspace::host_views`), `update::HOST` (`app::update::host`), `tray::HANDLE`, `cloud::SYNCED`, `external_link::on_follow`. The window's side of a feature, the part that is `impl Workspace`, lives in `src/app/` beside the shell (`src/app/reminders.rs`, `src/app/update.rs`, `src/app/cloud/`…), never in the feature's own module: nothing outside the shell layer writes `impl Workspace` or names `app::Workspace`, and `--check` counts any (`workspace_outside_shell`). Where phone, web and desktop differ, a feature asks `platform` rather than testing the target itself, where it can.
+
+A use against the layering that is meant, and that no hook would make simpler, is listed in `EXCEPTIONS` at the top of `dsm.py` with its reason. There is one: a document embeds data tables (`editor/datatable.rs`) and a table opens its records' notes as documents (记录详情, `table/notes.rs`), one view inside the other both ways. Exceptions are drawn in the matrix but counted neither as uses up a layer nor as cycles.
+
+The app has no use up a layer and no cycle (`largest_cycle_app` is 1). The propagation cost has a ceiling of 20%: `--check` fails at or above it whatever the baseline.
 
 `python3 tools/dsm/dsm.py` prints the numbers (uses up a layer, the largest cycle in the app and in core, the propagation cost: how much of the code a change reaches on average) and the worst pairs; `--module app/x` lists what uses a module and what it uses; `--svg FILE` draws the matrix. `scripts/check.sh` (when Rust or the tool changed) and CI's quick job run `--check`, a ratchet against `tools/dsm/baseline.json`: the counts may only go down, and it names any new use up a layer. After lowering them, write the new baseline with `--update` in the same commit. The patterns that sort modules into layers are at the top of `dsm.py`: a new top-level module goes into one.
 
@@ -188,7 +196,9 @@ Whiteboard and history modules in core:
 | `prefs.rs` | Preferences: the data (`Preferences`), reading and writing `preferences.json` and the top-level folder's look, and the switches read on every key and frame (`vim`, `typewriter`, `feishu`…); what a change does in the window is `settings::effects`, registered with `settings::install` before anything reads them |
 | `shell.rs` | The window's shared words, at the bottom for the features: the commands (GPUI actions such as `NewDoc`, `ToggleSidebar`) a feature dispatches instead of calling `Workspace`, what the main pane shows (`View`), the save state, a row's menu, a drop to import. The header's sizes (`HEADER_H`…) are `design`'s |
 | `settings.rs` | 设置: the settings view, one page per category, and what a preference change does in the window (theme, fonts, menus) |
-| `app.rs` | `Workspace`, the two-pane window, open/create/save/delete actions, save state and reminder scheduling |
+| `app.rs` (with `app/`) | `Workspace`, the two-pane window, open/create/save/delete actions and save state; `src/app/` holds the window's side of each feature (`app/cloud/`, `app/update.rs`, `app/reminders.rs`, `app/tray.rs`, `app/web_state.rs`…) and the answers to the features' hooks |
+| `page_order.rs` | How pages sort (`Order`, `PageSort`, `SortDir`, a folder's own sort) and 最近访问时间's visits held still on screen: the folder pages and the sidebar's tree sort by it |
+| `urls.rs` / `pictures.rs` | What a link is and how it opens (URL rules, `follow`); decoding and storing pictures (raster, SVG, the board's) |
 | `entries.rs` | `Entries`, the window's pages and folders: read as a slice, changed only through `set` / `edit` / `take`, which move its `generation`; the sidebar's rows and the folder page's cards are rebuilt when it moves |
 | `shared_store.rs` | The `TopFolders` the windows share: each call goes to the top-level folder a document is in; each folder, one or many, shows as a row of the sidebar tree and a card on a folder page (`top_row`) |
 | `html.rs` / `printing.rs` / `transfer.rs` | HTML/PDF export, printing and import/export UI |
@@ -205,7 +215,7 @@ Whiteboard and history modules in core:
 | `regions.rs` | The window's parts for the keyboard: F6 / ⇧F6 between the sidebar, the header and the page, Esc back to the document |
 | `page_keys.rs` | A folder page's cards or rows from the keyboard: one tab stop, a cursor item, arrows by the grid's rows and columns, ↩ / Space to open, F2, ⇧F10 |
 | `tree_keys.rs` | The sidebar's tree from the keyboard: a cursor row, ↑ ↓ Home End, → ← to open, shut and climb, ↩ / Space to open, F2 to rename, ⇧F10 for the row's menu |
-| `ui.rs` / `input.rs` | Shared menu shells and rows, white pill buttons, hints and single-line input |
+| `ui.rs` / `input.rs` | Shared menu shells and rows, white pill buttons, hints and single-line input (tooltips and interface text are in `design/`, re-exported here) |
 | `spelling/` | 拼写和语法检查 through the system's checker: NSSpellChecker (spelling and grammar) on macOS, ISpellChecker on Windows, Enchant or Hunspell (loaded at run time) on Linux, UITextChecker on iOS, the system's spell checker service on Android (`Spelling.kt`); the language a paragraph is checked in, the user's words (`spelling-words.txt` in the settings folder) and Settings › 编辑 › 拼写和语法. The web build has none (its text is drawn on a canvas, which browsers do not spell check) |
 | `highlight.rs` | Code highlighting |
 | `mermaid.rs` | Mermaid code blocks drawn as diagrams: pele-rs (`vendor/pele-rs`, pure Rust, no dependencies) writes the SVG on a background thread, coloured from the Theme tokens, text measured by GPUI's resvg, laid out for the text column's width; cached in memory by source, theme and width |

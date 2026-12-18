@@ -43,7 +43,7 @@ fn start(store: &mut crate::shared_store::SharedStore, keys: Vec<String>, over: 
     let started = Instant::now();
     // 手动排序 numbers every page the first time a folder is opened: for a
     // big library that is a write of every entry, done here too.
-    let by_hand = crate::app::Workspace::sorts_by_hand(&store.settings());
+    let by_hand = crate::page_order::sorts_by_hand(&store.settings());
     let task = cx.background_executor().spawn(async move {
         writers.into_iter().map(|(k, mut w)| {
             let mut e = w.list_with(Some(&counted), true);

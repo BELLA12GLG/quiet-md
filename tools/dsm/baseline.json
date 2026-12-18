@@ -1,9 +1,8 @@
 {
- "violations": 1,
- "largest_cycle_app": 2,
+ "violations": 0,
+ "largest_cycle_app": 1,
  "largest_cycle_core": 1,
  "shell_used_by": 0,
- "uses_up": [
-  "app/editor → app/table"
- ]
+ "workspace_outside_shell": 0,
+ "uses_up": []
 }

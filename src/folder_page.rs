@@ -729,9 +729,9 @@ mod sort_tests {
 
     #[test]
     fn manual_unless_picked() {
-        assert!(crate::app::Workspace::sorts_by_hand(&crate::store::Settings::default()), "never set: 手动排序");
+        assert!(crate::page_order::sorts_by_hand(&crate::store::Settings::default()), "never set: 手动排序");
         let s: crate::store::Settings = serde_json::from_str(r#"{"home_sort":"visited","home_sort_dir":"asc"}"#).unwrap();
-        assert!(!crate::app::Workspace::sorts_by_hand(&s), "a 最近访问时间 picked stays");
+        assert!(!crate::page_order::sorts_by_hand(&s), "a 最近访问时间 picked stays");
         assert_eq!((s.page_sort.as_deref(), s.page_sort_dir.as_deref()), (Some("visited"), Some("asc")));
         for (key, sort) in [("manual", PageSort::Manual), ("visited", PageSort::Visited), ("modified", PageSort::Modified), ("created", PageSort::Created), ("title", PageSort::Title)] {
             assert_eq!(PageSort::of(key), sort);

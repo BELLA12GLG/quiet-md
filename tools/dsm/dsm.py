@@ -51,6 +51,15 @@ LAYERS = [
 SHELL = '桌面·外壳'
 # Layers side by side: a use between two of them, either way, is a violation too (engines don't use each other).
 SIBLINGS = [{'核心·编辑内核', '核心·数据库引擎'}]
+# Uses that go against the layering on purpose, each with its reason. They are drawn in the matrix but
+# not counted as violations or cycles. Keep this short: a new entry needs a reason no hook can answer.
+EXCEPTIONS = {
+    ('app/editor', 'app/table'): 'A document embeds data tables (editor/datatable.rs) and a table opens '
+        'its records\' notes as documents (记录详情, table/notes.rs): one view inside the other, both ways, '
+        'by design. The table is the layer above; the embed is the exception.',
+}
+# Numbers that must stay under a ceiling, whatever the baseline.
+CEILINGS = {'propagation_cost': 20}
 
 def test_only(root):
     """Files that are `#[cfg(test)] mod x;` of their parent: tests, not the architecture."""
@@ -75,9 +84,13 @@ def modules(root, side):
             out[f'{side}/{"(root)" if top in ("lib", "main") else top}'].append(os.path.join(dp, f))
     return out
 
-def used(text):
+def strip(text):
+    """The code outside tests and comments."""
     text = re.sub(r'#\[cfg\(test\)\]\s*mod \w+\s*\{.*', '', text, flags=re.S)
-    text = re.sub(r'//[^\n]*', '', text)
+    return re.sub(r'//[^\n]*', '', text)
+
+def used(text):
+    text = strip(text)
     for crate, body in re.findall(r'\b(crate|fdl_core)::\{([^}]*)\}', text):
         for name in re.findall(r'(?:^|,)\s*(\w+)', body): yield crate, name
     for crate, name in re.findall(r'\b(crate|fdl_core)::(\w+)', text): yield crate, name
@@ -137,9 +150,10 @@ def components(nodes, edges):
 
 def measure():
     nodes, edges = graph()
+    counted = edges - set(EXCEPTIONS)
     pairs = Counter((layer(a), layer(b)) for a, b in edges if layer(a) != layer(b))
-    up = {k: v for k, v in pairs.items() if bad(*k)}
-    cyc = lambda side: max((len(c) for c in components({n for n in nodes if n.startswith(side)}, {e for e in edges if e[0].startswith(side) and e[1].startswith(side)})), default=0)
+    up = Counter((layer(a), layer(b)) for a, b in counted if bad(layer(a), layer(b)))
+    cyc = lambda side: max((len(c) for c in components({n for n in nodes if n.startswith(side)}, {e for e in counted if e[0].startswith(side) and e[1].startswith(side)})), default=0)
     succ = defaultdict(set)
     for a, b in edges: succ[a].add(b)
     reach = 0
@@ -149,15 +163,21 @@ def measure():
             for w in succ[todo.pop()] - seen: seen.add(w); todo.append(w)
         reach += len(seen)
     into = Counter(b for _, b in edges)
+    # `Workspace` (app.rs) is the shell's: a module outside the shell layer that writes `impl Workspace`
+    # or names it (`app::Workspace`) is reaching into the window instead of sending it a command.
+    ws = re.compile(r'\bimpl(?:<[^>]*>)?\s+Workspace\b|\bapp::Workspace\b')
+    apps = modules(f'{ROOT}/src', 'app')
+    outside = sorted(m for m, paths in apps.items() if layer(m) != SHELL and any(ws.search(strip(open(p, errors='ignore').read())) for p in paths))
     return {
         'modules': len(nodes), 'module_edges': len(edges), 'layer_edges': sum(pairs.values()), 'violations': sum(up.values()),
         'largest_cycle_app': cyc('app/'), 'largest_cycle_core': cyc('core/'),
         'propagation_cost': round(100 * reach / len(nodes) ** 2, 1),
         'shell_used_by': sum(1 for a, b in edges if layer(b) == SHELL and layer(a) != SHELL),
         'settings_used_by': into['app/settings'], 'app_used_by': into['app/app'],
+        'workspace_outside_shell': len(outside),
     }, pairs, up, edges
 
-RATCHET = ('violations', 'largest_cycle_app', 'largest_cycle_core', 'shell_used_by')
+RATCHET = ('violations', 'largest_cycle_app', 'largest_cycle_core', 'shell_used_by', 'workspace_outside_shell')
 
 def svg(pairs, numbers, path):
     names = [n for n in ORDER if any(n in k for k in pairs)]
@@ -187,12 +207,13 @@ def main():
         print(f'{m} uses:'); [print(f'  {b} ({layer(b)})') for a, b in sorted(edges) if a == m]
         return
     print(json.dumps(numbers, ensure_ascii=False))
-    ups = sorted(f'{a} → {b}' for a, b in edges if bad(layer(a), layer(b)))
+    ups = sorted(f'{a} → {b}' for a, b in edges - set(EXCEPTIONS) if bad(layer(a), layer(b)))
     if '--update' in sys.argv:
         open(base_path, 'w').write(json.dumps({**{k: numbers[k] for k in RATCHET}, 'uses_up': ups}, indent=1, ensure_ascii=False) + '\n'); print('baseline written'); return
     if '--check' in sys.argv:
         base = json.load(open(base_path))
         worse = [f'{k}: {numbers[k]} > {base[k]}' for k in RATCHET if numbers[k] > base[k]]
+        worse += [f'{k}: {numbers[k]} ≥ {v} (the ceiling)' for k, v in CEILINGS.items() if numbers[k] >= v]
         if worse:
             print('dsm: the layering got worse (docs/ARCHITECTURE.md, Layering):\n  ' + '\n  '.join(worse), file=sys.stderr)
             new = [u for u in ups if u not in set(base.get('uses_up', []))]
@@ -202,5 +223,6 @@ def main():
         if better: print(f'dsm: better than the baseline ({", ".join(better)}): lower it with `python3 tools/dsm/dsm.py --update`')
         return
     for (a, b), v in sorted(up.items(), key=lambda kv: -kv[1])[:15]: print(f'  {a} → {b}: {v}')
+    for (a, b), why in EXCEPTIONS.items(): print(f'  exception {a} → {b}: {why}')
 
 main()
