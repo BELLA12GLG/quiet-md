@@ -372,7 +372,7 @@ export const docColor = {
   "q-danger-bar": { light: "#ff7570", dark: "#ff7570" },
   "q-danger-cell": { light: "#fef0f0", dark: "#2b2121" },
   "q-danger": { light: "#f54a45", dark: "#f54a45" },
-  "q-window": { light: "rgb(239 240 241 / 0%)", dark: "rgb(38 39 39 / 82%)" },
+  "q-window": { light: "#eff0f1", dark: "#262727" },
   "q-sidebar-text": { light: "rgb(31 34 37 / 85.098%)", dark: "rgb(222 226 230 / 85.098%)" },
   "q-sidebar-hover": { light: "rgb(0 0 0 / 4.314%)", dark: "rgb(255 255 255 / 4.314%)" },
   "q-sidebar-selected": { light: "rgb(0 0 0 / 7.059%)", dark: "rgb(255 255 255 / 7.059%)" },

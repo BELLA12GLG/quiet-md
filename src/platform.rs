@@ -111,11 +111,20 @@ pub async fn fetch(url: &str) -> Result<Vec<u8>, String> {
 
 /// The system draws Liquid Glass (macOS 26: `NSGlassEffectView`), which the sidebar sits on (`native_header`).
 pub fn glass() -> bool {
+    #[cfg(test)]
+    if NO_GLASS.with(|g| g.get()) { return false }
+    liquid_glass()
+}
+fn liquid_glass() -> bool {
     #[cfg(target_os = "macos")]
     return objc::runtime::Class::get("NSGlassEffectView").is_some();
     #[cfg(not(target_os = "macos"))]
     false
 }
+
+// Tests: this thread draws as the browser does, without either glass (`theme::glass` too): tools/web-tokens.
+#[cfg(test)]
+thread_local! { pub(crate) static NO_GLASS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
 /// The page is app.quiet.md's web client (web/cloud.html sets `QUIET_CLOUD`), not the site's demo;
 /// always false off the web.

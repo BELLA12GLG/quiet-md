@@ -567,7 +567,7 @@
   --q-danger-bar: #ff7570;
   --q-danger-cell: #fef0f0;
   --q-danger: #f54a45;
-  --q-window: rgb(239 240 241 / 0%);
+  --q-window: #eff0f1;
   --q-sidebar-text: rgb(31 34 37 / 85.098%);
   --q-sidebar-hover: rgb(0 0 0 / 4.314%);
   --q-sidebar-selected: rgb(0 0 0 / 7.059%);
@@ -981,7 +981,7 @@
   --q-danger-bar: #ff7570;
   --q-danger-cell: #2b2121;
   --q-danger: #f54a45;
-  --q-window: rgb(38 39 39 / 82%);
+  --q-window: #262727;
   --q-sidebar-text: rgb(222 226 230 / 85.098%);
   --q-sidebar-hover: rgb(255 255 255 / 4.314%);
   --q-sidebar-selected: rgb(255 255 255 / 7.059%);
@@ -1384,7 +1384,7 @@
     --q-danger-bar: #ff7570;
     --q-danger-cell: #2b2121;
     --q-danger: #f54a45;
-    --q-window: rgb(38 39 39 / 82%);
+    --q-window: #262727;
     --q-sidebar-text: rgb(222 226 230 / 85.098%);
     --q-sidebar-hover: rgb(255 255 255 / 4.314%);
     --q-sidebar-selected: rgb(255 255 255 / 7.059%);
@@ -1689,7 +1689,7 @@
   --q-danger-bar: #ff7570;
   --q-danger-cell: #fef0f0;
   --q-danger: #f54a45;
-  --q-window: rgb(239 240 241 / 0%);
+  --q-window: #eff0f1;
   --q-sidebar-text: rgb(31 34 37 / 85.098%);
   --q-sidebar-hover: rgb(0 0 0 / 4.314%);
   --q-sidebar-selected: rgb(0 0 0 / 7.059%);
@@ -1884,7 +1884,7 @@
   --q-danger-bar: #ff7570;
   --q-danger-cell: #2b2121;
   --q-danger: #f54a45;
-  --q-window: rgb(38 39 39 / 82%);
+  --q-window: #262727;
   --q-sidebar-text: rgb(222 226 230 / 85.098%);
   --q-sidebar-hover: rgb(255 255 255 / 4.314%);
   --q-sidebar-selected: rgb(255 255 255 / 7.059%);
@@ -2080,7 +2080,7 @@
     --q-danger-bar: #ff7570;
     --q-danger-cell: #2b2121;
     --q-danger: #f54a45;
-    --q-window: rgb(38 39 39 / 82%);
+    --q-window: #262727;
     --q-sidebar-text: rgb(222 226 230 / 85.098%);
     --q-sidebar-hover: rgb(255 255 255 / 4.314%);
     --q-sidebar-selected: rgb(255 255 255 / 7.059%);
@@ -2383,7 +2383,7 @@
   --q-danger-bar: #ff6467;
   --q-danger-cell: #fef2f2;
   --q-danger: #e7000b;
-  --q-window: rgb(239 240 241 / 0%);
+  --q-window: #eff0f1;
   --q-sidebar-text: rgb(31 34 37 / 85.098%);
   --q-sidebar-hover: rgb(0 0 0 / 4.314%);
   --q-sidebar-selected: rgb(0 0 0 / 7.059%);
@@ -2578,7 +2578,7 @@
   --q-danger-bar: #ff6467;
   --q-danger-cell: #292121;
   --q-danger: #f5231f;
-  --q-window: rgb(38 39 39 / 82%);
+  --q-window: #262727;
   --q-sidebar-text: rgb(222 226 230 / 85.098%);
   --q-sidebar-hover: rgb(255 255 255 / 4.314%);
   --q-sidebar-selected: rgb(255 255 255 / 7.059%);
@@ -2774,7 +2774,7 @@
     --q-danger-bar: #ff6467;
     --q-danger-cell: #292121;
     --q-danger: #f5231f;
-    --q-window: rgb(38 39 39 / 82%);
+    --q-window: #262727;
     --q-sidebar-text: rgb(222 226 230 / 85.098%);
     --q-sidebar-hover: rgb(255 255 255 / 4.314%);
     --q-sidebar-selected: rgb(255 255 255 / 7.059%);
@@ -3077,7 +3077,7 @@
   --q-danger-bar: #ff6467;
   --q-danger-cell: #fef2f2;
   --q-danger: #e7000b;
-  --q-window: rgb(239 240 241 / 0%);
+  --q-window: #eff0f1;
   --q-sidebar-text: rgb(31 34 37 / 85.098%);
   --q-sidebar-hover: rgb(0 0 0 / 4.314%);
   --q-sidebar-selected: rgb(0 0 0 / 7.059%);
@@ -3272,7 +3272,7 @@
   --q-danger-bar: #ff6467;
   --q-danger-cell: #292121;
   --q-danger: #f5231f;
-  --q-window: rgb(38 39 39 / 82%);
+  --q-window: #262727;
   --q-sidebar-text: rgb(222 226 230 / 85.098%);
   --q-sidebar-hover: rgb(255 255 255 / 4.314%);
   --q-sidebar-selected: rgb(255 255 255 / 7.059%);
@@ -3468,7 +3468,7 @@
     --q-danger-bar: #ff6467;
     --q-danger-cell: #292121;
     --q-danger: #f5231f;
-    --q-window: rgb(38 39 39 / 82%);
+    --q-window: #262727;
     --q-sidebar-text: rgb(222 226 230 / 85.098%);
     --q-sidebar-hover: rgb(255 255 255 / 4.314%);
     --q-sidebar-selected: rgb(255 255 255 / 7.059%);
@@ -3771,7 +3771,7 @@
   --q-danger-bar: #ff6467;
   --q-danger-cell: #fef2f2;
   --q-danger: #e7000b;
-  --q-window: rgb(239 240 241 / 0%);
+  --q-window: #eff0f1;
   --q-sidebar-text: rgb(31 34 37 / 85.098%);
   --q-sidebar-hover: rgb(0 0 0 / 4.314%);
   --q-sidebar-selected: rgb(0 0 0 / 7.059%);
@@ -3966,7 +3966,7 @@
   --q-danger-bar: #ff6467;
   --q-danger-cell: #292121;
   --q-danger: #f5231f;
-  --q-window: rgb(38 39 39 / 82%);
+  --q-window: #262727;
   --q-sidebar-text: rgb(222 226 230 / 85.098%);
   --q-sidebar-hover: rgb(255 255 255 / 4.314%);
   --q-sidebar-selected: rgb(255 255 255 / 7.059%);
@@ -4162,7 +4162,7 @@
     --q-danger-bar: #ff6467;
     --q-danger-cell: #292121;
     --q-danger: #f5231f;
-    --q-window: rgb(38 39 39 / 82%);
+    --q-window: #262727;
     --q-sidebar-text: rgb(222 226 230 / 85.098%);
     --q-sidebar-hover: rgb(255 255 255 / 4.314%);
     --q-sidebar-selected: rgb(255 255 255 / 7.059%);

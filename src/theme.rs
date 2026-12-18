@@ -20,6 +20,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// Whether windows sit on blurred glass. Windows 10 and 11 21H2 drag acrylic
 /// windows with a lag (GitHub #32): there the window is opaque.
 pub fn glass() -> bool {
+    #[cfg(test)]
+    if crate::platform::NO_GLASS.with(|g| g.get()) { return false }
+    os_glass()
+}
+fn os_glass() -> bool {
     #[cfg(target_os = "windows")] {
         static GLASS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         *GLASS.get_or_init(|| windows_build().is_some_and(|b| b >= 22621))
