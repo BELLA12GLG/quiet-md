@@ -13,10 +13,10 @@ impl Workspace {
 
     /// F6 into the sidebar: the keys here, the cursor on the open page's row (or where it was).
     pub(crate) fn enter_tree(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let rows = self.tree_rows();
+        let rows = self.tree_rows(cx);
         let Some(i) = self.tree_at(&rows).or((!rows.is_empty()).then_some(0)) else { return false };
         self.tree_cursor = Some(rows[i].0.clone());
-        self.tree_reveal(i);
+        self.tree_reveal(i, cx);
         window.focus(&self.focus, cx);
         crate::design::focus::show(window);
         cx.notify();
@@ -29,7 +29,7 @@ impl Workspace {
         let m = &k.modifiers;
         let menu = (k.key == "f10" && m.shift && !m.platform && !m.control && !m.alt) || k.key == "menu";
         if !menu && (m.modified() && !(m.shift && k.key == "f10")) { return false }
-        let rows = self.tree_rows();
+        let rows = self.tree_rows(cx);
         let at = self.tree_at(&rows);
         let id_at = |i: usize| rows[i].0.clone();
         match k.key.as_str() {
@@ -45,7 +45,7 @@ impl Workspace {
             }
             _ if menu => {
                 let Some(i) = at else { return false };
-                let Some(b) = self.tree_row_box(i) else { return false };
+                let Some(b) = self.tree_row_box(i, cx) else { return false };
                 let pos = point(b.left() + px(24.), b.bottom());
                 self.row_menu = Some(RowMenu { id: id_at(i), pos, corner: Anchor::TopLeft, sub: false, batch: false, from: None });
                 cx.notify();
@@ -56,7 +56,7 @@ impl Workspace {
         let depths: Vec<usize> = rows.iter().map(|r| r.1).collect();
         let Some(step) = tree_step(&depths, at, &k.key, |i| self.tree_opens(&rows[i].0), |i| self.expanded.contains(&rows[i].0)) else { return false };
         match step {
-            Ok(i) => { self.tree_cursor = Some(id_at(i)); self.tree_reveal(i); }
+            Ok(i) => { self.tree_cursor = Some(id_at(i)); self.tree_reveal(i, cx); }
             Err(open) => {
                 let id = id_at(at.unwrap());
                 if open { crate::folder_page::release_visits(Some(&id)); self.expanded.insert(id.clone()); } else { self.expanded.remove(&id); }

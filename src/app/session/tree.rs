@@ -101,7 +101,7 @@ impl Workspace {
         let this = cx.entity().downgrade();
         window.on_next_frame(move |window, _| window.on_next_frame(move |_, cx| {
             let _ = this.update(cx, |w, cx| {
-                if let Some(i) = w.tree_rows().iter().position(|(r, _)| *r == id) { w.tree_reveal(i); cx.notify(); }
+                if let Some(i) = w.tree_rows(cx).iter().position(|(r, _)| *r == id) { w.tree_reveal(i, cx); cx.notify(); }
             });
         }));
         cx.notify();
@@ -243,7 +243,7 @@ impl Workspace {
     /// 移到最前 / 移到最后 on the checked rows: each to the top or the bottom among its siblings, keeping
     /// their order. Under an automatic order nothing moves and a toast says why, as a drag's does.
     pub(crate) fn batch_to_end(&mut self, last: bool, cx: &mut Context<Self>) {
-        if self.folder_page.order().field != crate::folder_page::PageSort::Manual {
+        if self.folder_page.read(cx).order().field != crate::folder_page::PageSort::Manual {
             self.show_toast_with(crate::design::Toast::new(crate::ui::ToastKind::Info, crate::l10n::tr("当前按自动顺序排列", "Pages are sorted automatically"))
                 .description(crate::l10n::tr("在文件夹页的「显示」里选「手动排序」后可以拖动", "Choose Manual order in a folder's View menu to drag them")), cx);
             return;

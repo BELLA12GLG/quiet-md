@@ -25,24 +25,24 @@ impl Workspace {
         let left = div().relative().min_w_0().m(px(-ring)).p(px(ring)).overflow_hidden().flex().items_center().child(self.folder_crumbs(folder, main < 640., cx));
         let icon_btn = crate::ui::header_icon;
         // Menu state at render: a popover's outside press clears it on mouse-down, before a click would fire.
-        let view_open = self.folder_page.view_menu;
+        let view_open = self.folder_page.read(cx).view_menu;
         let search = icon_btn("tb-search", "search").has_popup()
             .tip(tr("搜索文档", "Search documents"), Some(crate::shortcuts::hint("workspace::FocusSearch", "⌘ + J")))
             .on_click(cx.listener(|w, _, window, cx| w.open_search(window, cx)));
-        let shown = self.page_view(folder, &self.level_entries(Some(folder)), cx).unwrap_or(crate::masonry::PageView::Masonry);
-        let display = icon_btn("page-view", shown.icon()).relative().has_popup().selected(view_open).child(self.folder_page.track("page-view"))
+        let shown = self.page_view(folder, &self.level_entries(Some(folder), cx), cx).unwrap_or(crate::masonry::PageView::Masonry);
+        let display = icon_btn("page-view", shown.icon()).relative().has_popup().selected(view_open).child(self.folder_page.read(cx).track("page-view"))
             .when(!view_open, |d| d.tip(tr("显示", "View"), None))
-            .on_mouse_down(MouseButton::Left, cx.listener(move |w, _, _, cx| { cx.stop_propagation(); w.folder_page.view_menu = !view_open; w.folder_page.sort_sub = false; cx.notify(); }))
-            .on_click(crate::design::focus::keyboard_click(cx.listener(move |w, _, _, cx| { w.folder_page.view_menu = !view_open; w.folder_page.sort_sub = false; cx.notify(); })))
-            .on_key_down(crate::design::menu::arrows_open(cx.listener(|w, _, _, cx| { w.folder_page.view_menu = true; w.folder_page.sort_sub = false; cx.notify(); })));
+            .on_mouse_down(MouseButton::Left, cx.listener(move |w, _, _, cx| { cx.stop_propagation(); w.folder_page.update(cx, |p, _| p.view_menu = !view_open); w.folder_page.update(cx, |p, _| p.sort_sub = false); cx.notify(); }))
+            .on_click(crate::design::focus::keyboard_click(cx.listener(move |w, _, _, cx| { w.folder_page.update(cx, |p, _| p.view_menu = !view_open); w.folder_page.update(cx, |p, _| p.sort_sub = false); cx.notify(); })))
+            .on_key_down(crate::design::menu::arrows_open(cx.listener(|w, _, _, cx| { w.folder_page.update(cx, |p, _| p.view_menu = true); w.folder_page.update(cx, |p, _| p.sort_sub = false); cx.notify(); })));
         // the folder's "…": its sidebar row's menu (`folder_row_menu`), 批量管理 first
         let more = {
             let (id, open) = (folder.to_string(), self.row_menu.as_ref().is_some_and(|m| m.from.as_deref() == Some(TB_MORE)));
-            icon_btn("tb-more", "ellipsis").relative().has_popup().selected(open).child(self.folder_page.track("tb-more"))
+            icon_btn("tb-more", "ellipsis").relative().has_popup().selected(open).child(self.folder_page.read(cx).track("tb-more"))
                 .when(!open, |d| d.tip(tr("更多", "More"), None))
                 .on_mouse_down(MouseButton::Left, cx.listener(move |w, _, _, cx| {
                     cx.stop_propagation();
-                    let Some(b) = w.folder_page.anchor("tb-more") else { return };
+                    let Some(b) = w.folder_page.read(cx).anchor("tb-more") else { return };
                     let (pos, corner) = hang(b, Align::End, None);
                     w.row_menu = (!open).then(|| crate::shell::RowMenu { id: id.clone(), pos, corner, sub: false, batch: false, from: Some(TB_MORE.into()) });
                     cx.notify();
@@ -52,20 +52,20 @@ impl Workspace {
         let primary = {
             let parent = Some(folder.to_string());
             let open = self.create.read(cx).open_from("create-folder");
-            icon_btn("folder-new", "plus").relative().has_popup().selected(open).child(self.folder_page.track("create-folder"))
+            icon_btn("folder-new", "plus").relative().has_popup().selected(open).child(self.folder_page.read(cx).track("create-folder"))
                 .when(!open, |d| d.tip(tr("新建", "New"), Some(crate::shortcuts::hint("workspace::NewDoc", "⌘ + N"))))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |w, _: &ClickEvent, window, cx| { let Some(b) = w.folder_page.anchor("create-folder") else { return }; let pos = hang(b, Align::End, None).0; w.set_create_menu(if open { None } else { Some((parent.clone(), pos, "create-folder".into())) }, window, cx); }))
+                .on_click(cx.listener(move |w, _: &ClickEvent, window, cx| { let Some(b) = w.folder_page.read(cx).anchor("create-folder") else { return }; let pos = hang(b, Align::End, None).0; w.set_create_menu(if open { None } else { Some((parent.clone(), pos, "create-folder".into())) }, window, cx); }))
         };
         let right = div().relative().flex_none().flex().items_center().gap(px(crate::design::HEADER_ACTIONS_GAP))
-            .child(primary).child(display).child(search).child(more).child(self.folder_page.track("tb-right"));
+            .child(primary).child(display).child(search).child(more).child(self.folder_page.read(cx).track("tb-right"));
         crate::app::regions::page_header_with(self, left, 18., cx).child(div().w(px(16.)).flex_none()).child(right).into_any_element()
     }
 
     /// 批量管理's row: 全选 and the count where the path was, the actions where the controls were.
     fn batch_bar(&self, folder: &str, n: usize, main: f32, cx: &mut Context<Self>) -> AnyElement {
         use crate::sidebar::{BATCH_LIMIT, Check, checkbox};
-        let ids: Vec<String> = self.level_entries(Some(folder)).iter().take(BATCH_LIMIT).map(|e| e.id.clone()).collect();
+        let ids: Vec<String> = self.level_entries(Some(folder), cx).iter().take(BATCH_LIMIT).map(|e| e.id.clone()).collect();
         let all = n > 0 && ids.iter().all(|id| self.batch.read(cx).has(id));
         let compact = main < 640.;
         let left = div().flex().items_center().min_w_0()
@@ -81,7 +81,7 @@ impl Workspace {
             .child(act("page-batch-copy", "copy", crate::l10n::text("创建副本")).when(n > 0, |d| d.on_click(cx.listener(|w, _, window, cx| w.batch_copy(window, cx)))))
             .child(act("page-batch-move", "folder-input", crate::l10n::text("移动到")).when(n > 0, |d| d.on_click(cx.listener(|w, _, window, cx| w.batch_move(window, cx)))))
             .child(act("page-batch-delete", "bin", crate::l10n::text("删除")).when(n > 0, |d| d.on_click(cx.listener(|w, _, _, cx| w.ask_batch_delete(cx)))))
-            .child(Button::secondary("page-batch-exit").sized(ButtonSize::Sm).no_drag().ml(px(6.)).label(tr("完成", "Done")).relative().child(self.folder_page.track("page-batch-exit"))
+            .child(Button::secondary("page-batch-exit").sized(ButtonSize::Sm).no_drag().ml(px(6.)).label(tr("完成", "Done")).relative().child(self.folder_page.read(cx).track("page-batch-exit"))
                 .tip(crate::l10n::text("退出批量操作"), None)
                 .on_click(cx.listener(|w, _, _, cx| { w.batch.update(cx, |b, _| b.ids = None); w.row_menu = None; cx.notify(); })));
         crate::app::regions::page_header_with(self, left, 18., cx).child(right).into_any_element()
@@ -94,33 +94,33 @@ impl Workspace {
         // #732: on a folder inside a top-level folder the rows are the order its page shows and set
         // that folder's own (文件夹级排序), not the default every folder follows; the top-level
         // folder's page sets the default. 手动排序 is one order for all, as before.
-        if let Some(folder) = self.folder_current.clone().filter(|f| crate::shared_store::top_of_row(f).is_none() && self.folder_page.sort != PageSort::Manual) {
+        if let Some(folder) = self.folder_current.clone().filter(|f| crate::shared_store::top_of_row(f).is_none() && self.folder_page.read(cx).sort != PageSort::Manual) {
             return self.folder_sort_rows(menu, folder, cx);
         }
         for (index, order) in crate::folder_page::SORTS.into_iter().enumerate() {
             let g = SharedString::from(format!("page-order-{index}"));
-            menu = menu.child(MenuItem::new(g).label(crate::l10n::label(order.label())).checked(self.folder_page.sort == order)
+            menu = menu.child(MenuItem::new(g).label(crate::l10n::label(order.label())).checked(self.folder_page.read(cx).sort == order)
                 .on_click(cx.listener(move |w, _, _, cx| w.sort_by(order, cx))));
         }
-        if self.folder_page.sort.directional() {
+        if self.folder_page.read(cx).sort.directional() {
             menu = menu.child(MenuSeparator::new());
             for (index, dir) in [SortDir::Asc, SortDir::Desc].into_iter().enumerate() {
-                menu = menu.child(MenuItem::new(SharedString::from(format!("page-dir-{index}"))).label(dir.label()).checked(self.folder_page.sort_dir == dir)
+                menu = menu.child(MenuItem::new(SharedString::from(format!("page-dir-{index}"))).label(dir.label()).checked(self.folder_page.read(cx).sort_dir == dir)
                     .on_click(cx.listener(move |w, _, _, cx| {
-                        w.folder_page.sort_dir = dir;
-                        w.save_page_view();
-                        w.folder_page.folder_grid_scroll.scroll_to_item(0, ScrollStrategy::Top);
-                        w.folder_page.folder_list_scroll.scroll_to_item(0, ScrollStrategy::Top);
+                        w.folder_page.update(cx, |p, _| p.sort_dir = dir);
+                        w.save_page_view(cx);
+                        w.folder_page.read(cx).folder_grid_scroll.scroll_to_item(0, ScrollStrategy::Top);
+                        w.folder_page.read(cx).folder_list_scroll.scroll_to_item(0, ScrollStrategy::Top);
                         cx.notify();
                     })));
             }
         }
-        menu = menu.child(MenuSeparator::new()).child(MenuItem::new("page-folders-first").label(tr("文件夹优先", "Folders first")).checked(self.folder_page.folders_first && self.folder_page.sort != PageSort::Manual)
-            .when(self.folder_page.sort == PageSort::Manual, |d| d.opacity(0.4))
-            .on_click(cx.listener(|w, _, _, cx| { if w.folder_page.sort == PageSort::Manual { return; } w.folder_page.folders_first = !w.folder_page.folders_first; w.save_page_view(); cx.notify(); })));
+        menu = menu.child(MenuSeparator::new()).child(MenuItem::new("page-folders-first").label(tr("文件夹优先", "Folders first")).checked(self.folder_page.read(cx).folders_first && self.folder_page.read(cx).sort != PageSort::Manual)
+            .when(self.folder_page.read(cx).sort == PageSort::Manual, |d| d.opacity(0.4))
+            .on_click(cx.listener(|w, _, _, cx| { if w.folder_page.read(cx).sort == PageSort::Manual { return; } w.folder_page.update(cx, |p, _| p.folders_first = !p.folders_first); w.save_page_view(cx); cx.notify(); })));
         // 文件夹级排序: the open folder's own sort, in a submenu (`folder_sort_sub`)
         if self.folder_current.is_some() {
-            menu = menu.child(self.folder_sort_row("page-folder-sort", tr("仅此文件夹", "This folder only"), self.folder_page.sort_sub, crate::app::folder_page::view_sort_sub(), cx));
+            menu = menu.child(self.folder_sort_row("page-folder-sort", tr("仅此文件夹", "This folder only"), self.folder_page.read(cx).sort_sub, crate::app::folder_page::view_sort_sub(), cx));
         }
         menu
     }
@@ -130,7 +130,7 @@ impl Workspace {
     /// 跟随上级 hands it back to the folder above.
     fn folder_sort_rows(&self, mut menu: Popover, folder: String, cx: &mut Context<Self>) -> Popover {
         use crate::folder_page::SortSpec;
-        let fp = &self.folder_page;
+        let fp = self.folder_page.read(cx);
         let own = fp.own_sort(&folder);
         let shown = fp.sort_owner(Some(&folder), &self.entries).and_then(|o| fp.own_sort(o)).unwrap_or(SortSpec { field: fp.sort, dir: fp.sort_dir });
         for (index, order) in crate::folder_page::SORTS.into_iter().enumerate() {
@@ -138,7 +138,7 @@ impl Workspace {
             let f = folder.clone();
             menu = menu.child(MenuItem::new(g).label(crate::l10n::label(order.label())).checked(shown.field == order)
                 .on_click(cx.listener(move |w, _, _, cx| {
-                    w.folder_page.view_menu = false;
+                    w.folder_page.update(cx, |p, _| p.view_menu = false);
                     // 手动排序 is everyone's order, as it was
                     if order == PageSort::Manual { return w.sort_by(order, cx) }
                     let dir = if shown.field == order { shown.dir.flip() } else { order.default_dir() };
@@ -154,7 +154,7 @@ impl Workspace {
         let f = folder.clone();
         menu.child(MenuSeparator::new())
             .child(MenuItem::new("page-folders-first").label(tr("文件夹优先", "Folders first")).checked(fp.folders_first)
-                .on_click(cx.listener(|w, _, _, cx| { w.folder_page.folders_first = !w.folder_page.folders_first; w.save_page_view(); w.folder_page.view_menu = false; cx.notify(); })))
+                .on_click(cx.listener(|w, _, _, cx| { w.folder_page.update(cx, |p, _| p.folders_first = !p.folders_first); w.save_page_view(cx); w.folder_page.update(cx, |p, _| p.view_menu = false); cx.notify(); })))
             .child(MenuItem::new("page-sort-follow").label(tr("跟随上级排序", "Same as the folder above")).checked(own.is_none())
                 .on_click(cx.listener(move |w, _, _, cx| w.set_folder_sort(&f, None, cx))))
     }
@@ -165,19 +165,19 @@ impl Workspace {
         use crate::masonry::PageView;
         let shut = self.sort_sub_shut(crate::app::folder_page::view_sort_sub(), cx);
         let folder = self.folder_current.clone().unwrap_or_default();
-        let current = if phone { if self.phone_list() { PageView::List } else { PageView::Grid } }
-            else { self.page_view(&folder, &self.level_entries(Some(&folder)), cx).unwrap_or(PageView::Masonry) };
+        let current = if phone { if self.phone_list(cx) { PageView::List } else { PageView::Grid } }
+            else { self.page_view(&folder, &self.level_entries(Some(&folder), cx), cx).unwrap_or(PageView::Masonry) };
         // a view picked shows behind the open menu, which keeps it (a radio row) and turns to its options
         let view = |id: &'static str, label: &'static str, v: PageView| {
             let f = folder.clone();
             MenuItem::new(id).icon(v.icon()).label(label).checked(current == v)
-                .on_click(cx.listener(move |w, _, _, cx| { w.set_page_view(&f, v); cx.notify(); }))
+                .on_click(cx.listener(move |w, _, _, cx| { w.set_page_view(&f, v, cx); cx.notify(); }))
         };
         let masonry = current == PageView::Masonry;
         let menu = Popover::new("view-menu").menu().w(px(if masonry { crate::design::menu_w::LG } else { crate::design::menu_w::SM }))
-            .on_mouse_down_out(cx.listener(|w, ev: &MouseDownEvent, _, cx| { if crate::folder_page::in_sort_sub(ev.position) { return } w.folder_page.view_menu = false; cx.notify(); }))
+            .on_mouse_down_out(cx.listener(|w, ev: &MouseDownEvent, _, cx| { if crate::folder_page::in_sort_sub(ev.position) { return } w.folder_page.update(cx, |p, _| p.view_menu = false); cx.notify(); }))
             .on_mouse_move(shut)
-            .keyboard(crate::app::docmenu::on_ws(cx, |w, cx| { w.folder_page.view_menu = false; cx.notify(); }))
+            .keyboard(crate::app::docmenu::on_ws(cx, |w, cx| { w.folder_page.update(cx, |p, _| p.view_menu = false); cx.notify(); }))
             .child(MenuLabel::new(tr("视图", "View")))
             .child(view("tb-grid", tr("宫格", "Grid"), PageView::Grid))
             .child(view("tb-list", tr("列表", "List"), PageView::List))
@@ -190,11 +190,13 @@ impl Workspace {
                 let mut m = m.child(MenuSeparator::new()).child(MenuLabel::new(tr("列", "Columns")));
                 for c in crate::folder_page::COLS {
                     m = m.child(MenuItem::new(SharedString::from(format!("tb-col-{}", c.label()))).label(crate::l10n::label(c.label()))
-                        .checked(!self.folder_page.hidden_cols.contains(&c))
+                        .checked(!self.folder_page.read(cx).hidden_cols.contains(&c))
                         .on_click(cx.listener(move |w, _, _, cx| {
-                            let hidden = &mut w.folder_page.hidden_cols;
-                            if let Some(i) = hidden.iter().position(|h| *h == c) { hidden.remove(i); } else { hidden.push(c); }
-                            w.save_page_view();
+                            w.folder_page.update(cx, |p, _| {
+                                let hidden = &mut p.hidden_cols;
+                                if let Some(i) = hidden.iter().position(|h| *h == c) { hidden.remove(i); } else { hidden.push(c); }
+                            });
+                            w.save_page_view(cx);
                             cx.notify();
                         })));
                 }

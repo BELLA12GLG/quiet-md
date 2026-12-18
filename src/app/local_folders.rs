@@ -354,7 +354,7 @@ impl Workspace {
                 // 批量管理 lives here, one top-level folder at a time: its rows check, the others don't.
                 .child(row("rr-batch", "batch", crate::l10n::text("批量管理")).on_click(cx.listener(move |w, _, _, cx| {
                     w.row_menu = None;
-                    w.folder_page.view_menu = false;
+                    w.folder_page.update(cx, |p, _| p.view_menu = false);
                     let top = (!page).then(|| k3.clone());
                     w.batch.update(cx, |b, _| (b.ids, b.top) = (Some(vec![]), top));
                     if !page { w.expanded.insert(top_row.clone()); }

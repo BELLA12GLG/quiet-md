@@ -327,7 +327,7 @@ impl Workspace {
                     Ok(folder) => {
                         w.remember_file_changes(changes, crate::l10n::tr("导入开始指南", "Import the guide"));
                         // 欢迎使用 Quiet: the folder's first page, as a first launch opens it.
-                        let first = w.level_entries(Some(&folder)).iter().find(|e| e.meta.folder.is_none()).map(|e| e.id.clone());
+                        let first = w.level_entries(Some(&folder), cx).iter().find(|e| e.meta.folder.is_none()).map(|e| e.id.clone());
                         w.reveal_in_tree(&folder);
                         if let Some(id) = &first { w.reveal_in_tree(id); w.open(id, window, cx); }
                         let title = w.entries.iter().find(|e| e.id == folder).map(|e| crate::l10n::display_title(&e.title)).unwrap_or_else(|| name.to_string());
