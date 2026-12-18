@@ -1,7 +1,9 @@
 // The service's account calls from the page (the sync worker's engine makes its own, synchronous):
 // same origin, so the session cookie goes along; to a server of the person's own (cloud-self-host.md
 // §1.3), across origins with its token as a bearer. Shapes as crates/core/src/remote/cloud/api.rs.
-export const PROTOCOL = 3;
+// 4 since the E2EE removal (cloud-e2ee-removal.md, 协议): a converted folder answers 3 with 426; the sync worker's
+// engine sends fdl_core's remote::cloud::api::PROTOCOL, 4 on main since 9b3657b2
+export const PROTOCOL = 4;
 export const APP = "0.2.12/web";
 
 export interface User { id: string; email: string; name: string; picture?: string | null; plan?: string }
