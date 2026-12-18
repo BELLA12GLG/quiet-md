@@ -530,7 +530,7 @@ fn titles_may_hold_a_hash() {
 fn the_guide_is_the_skills_reference() {
     let lib = library(&[]);
     let repo = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/quiet-md/references/guide.md")).unwrap();
-    assert_eq!(ok(&lib, &["guide"]).replace("\r\n", "\n"), repo.replace("\r\n", "\n"));
+    assert_eq!(ok(&lib, &["guide"]).replace("\r\n", "\n"), format!("quiet {}\n\n{}", env!("CARGO_PKG_VERSION"), repo.replace("\r\n", "\n")), "this quiet's version, then the guide");
     assert!(!quiet(&lib, &["skill", "install"]).stdout.is_empty(), "quiet skill is the guide too; nothing installs");
     let skill = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/quiet-md/SKILL.md")).unwrap().replace("\r\n", "\n");
     assert!(skill.starts_with("---\nname: quiet-md\ndescription: "), "the frontmatter comes first");
@@ -539,7 +539,9 @@ fn the_guide_is_the_skills_reference() {
 /// `quiet` counting into `usage` (a file of the test's own), nothing in the environment turning it off.
 fn counted(lib: &Path, usage: &Path, args: &[&str], url: Option<&str>) -> Output {
     let mut c = Command::new(env!("CARGO_BIN_EXE_quiet"));
-    c.env_remove("QUIET_NO_TELEMETRY").env_remove("DO_NOT_TRACK").env_remove("CI").env("QUIET_MD_HOME", lib).env("QUIET_TELEMETRY_FILE", usage);
+    c.env_remove("QUIET_NO_TELEMETRY").env_remove("DO_NOT_TRACK").env_remove("CI").env_remove("QUIET_NO_UPDATE_NOTICE").env("QUIET_MD_HOME", lib).env("QUIET_TELEMETRY_FILE", usage);
+    // The releases the app has downloaded: the test's own folder, empty unless it fills it.
+    c.env("QUIET_UPDATES_DIR", lib.with_extension("updates"));
     c.env("QUIET_TELEMETRY_URL", url.unwrap_or("http://127.0.0.1:9/never"));
     c.args(args).output().unwrap()
 }
@@ -600,7 +602,8 @@ fn finished_days_are_sent_and_forgotten() {
             }
             if n == 0 { break; }
         }
-        s.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n").unwrap();
+        let reply = r#"{"latest":"9.9.9"}"#;
+        s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len()).as_bytes()).unwrap();
         String::from_utf8_lossy(&req).to_string()
     });
     let o = counted(&lib, &usage, &["__send-usage"], Some(&url));
@@ -612,6 +615,38 @@ fn finished_days_are_sent_and_forgotten() {
     assert_eq!(body["days"][0]["commands"]["read"], 3);
     let left: serde_json::Value = serde_json::from_slice(&std::fs::read(&usage).unwrap()).unwrap();
     assert!(left["days"].get("2020-01-01").is_none() && left["days"].get("2999-01-01").is_some());
+    assert_eq!(left["latest"], "9.9.9", "the reply names the newest release");
+}
+
+#[test]
+fn a_newer_release_is_mentioned_on_stderr_once_a_day() {
+    let lib = library(&[("Plan", PLAN)]);
+    let usage = lib.with_extension("usage.json");
+    let err = |o: &Output| String::from_utf8_lossy(&o.stderr).into_owned();
+    std::fs::write(&usage, r#"{"noticed":true,"latest":"99.0.0"}"#).unwrap();
+    // The stats server's word: a line on stderr, --json's stdout as it was.
+    let o = counted(&lib, &usage, &["--json", "ls"], None);
+    assert!(o.status.success() && serde_json::from_slice::<serde_json::Value>(&o.stdout).is_ok());
+    assert!(err(&o).contains("quiet 99.0.0 is out") && err(&o).contains("https://quiet.md"), "{}", err(&o));
+    // Once a day for a version.
+    assert!(!err(&counted(&lib, &usage, &["ls"], None)).contains("99.0.0"));
+    // `quiet version` says it on stdout.
+    let v = String::from_utf8_lossy(&counted(&lib, &usage, &["version"], None).stdout).into_owned();
+    assert!(v.starts_with("quiet ") && v.contains("99.0.0"), "{v}");
+    // A release the app has downloaded: restart Quiet.
+    let staged = lib.with_extension("updates").join("99.1.0");
+    std::fs::create_dir_all(&staged).unwrap();
+    std::fs::write(staged.join("manifest.json"), "{}").unwrap();
+    let e = err(&counted(&lib, &usage, &["ls"], None));
+    assert!(e.contains("Quiet 99.1.0 is downloaded: restart Quiet"), "{e}");
+    // Off by the environment; an older or equal release says nothing.
+    std::fs::write(&usage, r#"{"noticed":true}"#).unwrap();
+    let mut c = Command::new(env!("CARGO_BIN_EXE_quiet"));
+    c.env("QUIET_NO_UPDATE_NOTICE", "1").env("QUIET_MD_HOME", &lib).env("QUIET_TELEMETRY_FILE", &usage).env("QUIET_TELEMETRY_URL", "http://127.0.0.1:9/never").env("QUIET_UPDATES_DIR", lib.with_extension("updates"));
+    assert!(!err(&c.arg("ls").output().unwrap()).contains("99.1.0"));
+    std::fs::remove_dir_all(lib.with_extension("updates")).unwrap();
+    std::fs::write(&usage, format!(r#"{{"noticed":true,"latest":"{}"}}"#, env!("CARGO_PKG_VERSION"))).unwrap();
+    assert!(!err(&counted(&lib, &usage, &["ls"], None)).contains("quiet.md"));
 }
 
 /// Two top-level folders, as the app keeps them: folders `Work` and `Personal` and a
@@ -1107,30 +1142,33 @@ fn dry_run_shows_every_edit_and_writes_nothing() {
     assert_eq!(json(&lib, &["outline", "Plan"])["rev"], rev.as_str());
 }
 
-/// Every `quiet …` line in the skill's examples runs in a library made for them: the skill and the
-/// CLI say the same thing. Lines naming ids that only a real library has (a comment's, a row's) must
-/// still be understood: no `usage` or `bad_args`.
+/// Every `quiet …` line in the guide's examples (`quiet skill`; SKILL.md only points to it) runs in a
+/// library made for them and is understood: no `usage` or `bad_args` (most name documents of the
+/// guide's own examples, so they need not succeed here).
 #[test]
 fn the_skills_examples_run() {
-    let skill = include_str!("../../../skills/quiet-md/SKILL.md");
+    let skill = include_str!("../../../skills/quiet-md/references/guide.md");
     let lib = library(&[("周报", "# 本周进展\n发布延误两周\n\n## 风险\n- 无\n\n## 二、计划\n- [ ] 补测试"), ("其他", "正文")]);
     ok(&lib, &["mkdir", "项目"]);
     ok(&lib, &["new", "书单", "--kind", "table", "--fields", "书名,状态,评分"]);
     ok(&lib, &["table", "field", "change", "书单", "评分", "--type", "number"]);
+    ok(&lib, &["table", "field", "change", "书单", "状态", "--type", "single_select"]);
     ok(&lib, &["table", "add", "书单", "--set", "书名=活着", "--set", "状态=想读", "--set", "评分=9"]);
+    for s in ["在读", "读完"] { ok(&lib, &["table", "add", "书单", "--set", "书名=x", "--set", &format!("状态={s}")]); }
     ok(&lib, &["table", "view", "add", "书单", "在读"]);
     let mut ran = 0;
     for block in skill.split("```").skip(1).step_by(2) {
         for line in block.lines().map(str::trim).filter(|l| l.starts_with("quiet ")) {
             // the example, without the note after it (two spaces or more), as a shell would split it
             let cmd = line.split("   ").next().unwrap().split("  ").next().unwrap().trim();
-            if cmd.contains('…') || cmd.contains('|') || cmd.contains("script.js") || cmd.contains("PATH") || cmd.contains("DOC") || cmd.starts_with("quiet open") || cmd.starts_with("quiet window") { continue; }
+            // a usage line (`quiet rename ITEM TITLE`, `DOC#REF`) rather than an example
+            let placeholder = cmd.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w.len() > 1 && w.chars().all(|c| c.is_ascii_uppercase() || c == '_'));
+            if placeholder || cmd.contains('…') || cmd.contains('|') || cmd.contains("script.js") || cmd.starts_with("quiet open") || cmd.starts_with("quiet window") { continue; }
             let args = shell_words(cmd.trim_start_matches("quiet "));
             let args: Vec<&str> = args.iter().map(String::as_str).collect();
             let o = quiet(&lib, &args);
             let err = String::from_utf8_lossy(&o.stderr);
             assert!(!err.contains("error[usage]") && !err.contains("error[bad_args]"), "skill example `{cmd}`: {err}");
-            if !(cmd.contains("cl9w7ikg5flx2") || cmd.contains("r12") || cmd.contains("~xs96") || cmd.contains("field add")) { assert!(o.status.success(), "skill example `{cmd}`: {err}"); }
             ran += 1;
         }
     }
