@@ -112,6 +112,8 @@ mod native_header;
 #[path = "native_header_fallback.rs"]
 mod native_header;
 mod mermaid;
+#[cfg(test)]
+mod installer_tests;
 mod on_top;
 mod focus;
 mod regions;
