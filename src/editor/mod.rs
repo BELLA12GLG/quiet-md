@@ -27,6 +27,7 @@ pub mod links;
 pub mod menus;
 pub(crate) mod overlays;
 mod numbering;
+mod painter;
 mod place;
 mod proof;
 pub(crate) mod props;

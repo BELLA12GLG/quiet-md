@@ -92,7 +92,9 @@ fn pc_binding(binding: KeyBinding) -> Option<KeyBinding> {
     if binding.action().name().starts_with("board::") { return load(&keys.replace("cmd-", "ctrl-"), &binding); }
     // 我的配色's ⌃⌥ with a number: Alt+Shift there (Ctrl+Alt is AltGr, Ctrl+Shift+7 / 8 are lists).
     if binding.action().name().contains("::ApplyColorPreset") && keys.starts_with("ctrl-alt-") { return load(&keys.replacen("ctrl-alt-", "alt-shift-", 1), &binding); }
-    let keys = if binding.action().name().ends_with("::InlineCode") { "ctrl-shift-c".to_string() } else if binding.action().name().ends_with("::CopyMarkdown") { "ctrl-shift-m".to_string() }
+    // 复制格式 / 粘贴格式 (⌃⌘⇧C / V): Ctrl+Alt+Shift+C / V, as Ctrl+Shift+C / V are 行内代码 and 粘贴为纯文本 there
+    let keys = if let Some(k) = keys.strip_prefix("cmd-ctrl-shift-").filter(|_| binding.action().name().ends_with("Format")) { format!("ctrl-alt-shift-{k}") }
+        else if binding.action().name().ends_with("::InlineCode") { "ctrl-shift-c".to_string() } else if binding.action().name().ends_with("::CopyMarkdown") { "ctrl-shift-m".to_string() }
         // 复制路径 / 复制相对路径: Shift+Alt+C / R, VS Code's Windows Copy Path, not Ctrl+Alt (AltGr)
         else if binding.action().name().ends_with("::CopyPath") { "shift-alt-c".to_string() } else if binding.action().name().ends_with("::CopyRelativePath") { "shift-alt-r".to_string() } else { keys.split(' ').map(|key| match key {
         "cmd-left" => "home".into(), "cmd-right" => "end".into(),
@@ -465,6 +467,8 @@ pub(crate) fn info(name: &str) -> Option<(usize, &'static str, &'static str)> {
         "Strike" => (3, "删除线", "Strikethrough"),
         "InlineCode" => (3, "行内代码", "Inline code"),
         "ApplyLastColor" => (3, "应用上次的文字色和背景色", "Apply last colors"),
+        "CopyFormat" => (3, "复制格式", "Copy format"),
+        "PasteFormat" => (3, "粘贴格式", "Paste format"),
         "ApplyColorPreset1" => (3, "我的配色 1", "My colors 1"),
         "ApplyColorPreset2" => (3, "我的配色 2", "My colors 2"),
         "ApplyColorPreset3" => (3, "我的配色 3", "My colors 3"),

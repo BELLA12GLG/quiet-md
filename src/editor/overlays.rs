@@ -27,20 +27,20 @@ const TABLE_HANDLE_DX: f32 = 44.5;
 const TABLE_HANDLE_DY: f32 = 16.5 + 13.;
 /// The selection toolbar's items, left to right; `Rule` the line between two groups.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) enum Tool { Turn, Align, Bold, Strike, Italic, Underline, Link, Code, Equation, Color, Comment, More, Rule }
+pub(super) enum Tool { Turn, Align, Bold, Strike, Italic, Underline, Link, Code, Equation, Color, Brush, Comment, More, Rule }
 
 /// Which go into 更多 where the pane is too narrow for the bar (#697), first to last: those least
 /// reached for and with a key of their own first. T▾, A▾ and 更多 stay on it.
-const TOOL_FOLDS: [Tool; 9] = [Tool::Equation, Tool::Code, Tool::Link, Tool::Underline, Tool::Strike, Tool::Align, Tool::Comment, Tool::Italic, Tool::Bold];
+const TOOL_FOLDS: [Tool; 10] = [Tool::Brush, Tool::Equation, Tool::Code, Tool::Link, Tool::Underline, Tool::Strike, Tool::Align, Tool::Comment, Tool::Italic, Tool::Bold];
 
 /// The selection toolbar's items (design::toolbar) with their widths, and those folded into 更多 so it
-/// is at most `room` wide: T▾, |, ≡▾, |, six marks and 转为公式, A▾, |, 评论, 更多; Markdown documents drop ≡▾
+/// is at most `room` wide: T▾, |, ≡▾, |, six marks and 转为公式, A▾, 格式刷, |, 评论, 更多; Markdown documents drop ≡▾
 /// and A▾ (and the rule after ≡▾).
 fn toolbar_items(md: bool, room: f32) -> (Vec<(Tool, f32)>, Vec<Tool>) {
     use crate::design::toolbar::w;
     use Tool::*;
     let all = [(Turn, w::DROPDOWN), (Rule, w::SEPARATOR), (Align, w::DROPDOWN), (Rule, w::SEPARATOR), (Bold, w::TOGGLE), (Strike, w::TOGGLE), (Italic, w::TOGGLE),
-        (Underline, w::TOGGLE), (Link, w::TOGGLE), (Code, w::TOGGLE), (Equation, w::TOGGLE), (Color, w::SPLIT), (Rule, w::SEPARATOR), (Comment, w::TOGGLE), (More, w::BUTTON)];
+        (Underline, w::TOGGLE), (Link, w::TOGGLE), (Code, w::TOGGLE), (Equation, w::TOGGLE), (Color, w::SPLIT), (Brush, w::TOGGLE), (Rule, w::SEPARATOR), (Comment, w::TOGGLE), (More, w::BUTTON)];
     let has = |t: Tool| !md || !matches!(t, Align | Color);
     let mut folded: Vec<Tool> = vec![];
     loop {
@@ -437,6 +437,7 @@ impl Editor {
         out.extend(self.slash_menu(window, cx));
         out.extend(self.mention_panel(window, cx));
         out.extend(self.callout_bar(cx));
+        out.extend(self.brush_pointer(window));
         if let Some(t) = self.toolbar(window, cx) {
             out.push(t);
         }
@@ -1599,7 +1600,7 @@ impl Editor {
             _ => return None,
         };
         let sel = self.core.sel;
-        if self.core.cell_sel.is_some() || self.toolbar_hidden || matches!(self.menu, Some(Menu::Equation { .. })) || self.dragging || sel.is_collapsed() || self.core.in_block_mode() || self.slash.is_some() {
+        if self.core.cell_sel.is_some() || self.toolbar_hidden || self.painter.as_ref().is_some_and(|p| p.painted) || matches!(self.menu, Some(Menu::Equation { .. })) || self.dragging || sel.is_collapsed() || self.core.in_block_mode() || self.slash.is_some() {
             return None;
         }
         if !self.toolbar_focused(window, cx) {
@@ -1727,7 +1728,21 @@ impl Editor {
                     ),
             ))
             .when(on(Tool::Color), |d| d.child(self.color_split("tb-color", matches!(dropdown, Some(Menu::Color)), cx)))
-            .when(items.iter().any(|i| matches!(i.0, Tool::Bold | Tool::Strike | Tool::Italic | Tool::Underline | Tool::Link | Tool::Code | Tool::Equation | Tool::Color)), |d| d.child(sep()))
+            .when(on(Tool::Brush), |d| d.child(
+                // 格式刷: pressed while the brush is in hand; a double click keeps it
+                Toggle::tool("tb-brush")
+                    .editor_icon("paint-roller")
+                    .pressed(self.painter.is_some())
+                    .tip_above(crate::l10n::text("格式刷"), Some(crate::shortcuts::hint("editor::CopyFormat", "⌘ + Control + Shift + C")))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|e, ev: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            e.brush_button(ev.click_count, window, cx);
+                        }),
+                    ),
+            ))
+            .when(items.iter().any(|i| matches!(i.0, Tool::Bold | Tool::Strike | Tool::Italic | Tool::Underline | Tool::Link | Tool::Code | Tool::Equation | Tool::Color | Tool::Brush)), |d| d.child(sep()))
             .child(
                 Button::ghost("tb-more")
                     .sized(ButtonSize::Sm)

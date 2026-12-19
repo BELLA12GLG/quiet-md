@@ -164,6 +164,8 @@ pub(super) const STRINGS: &[super::Row] = &[
     ("焦点移到下一个区域", ["將焦點移至下一個區域", "次の領域にフォーカスを移動", "다음 영역으로 포커스 이동", "Activer la zone suivante", "Enfocar el área siguiente", "نقل التركيز إلى القسم التالي", "Odağı sonraki bölüme taşı", "Chuyển tiêu điểm sang vùng tiếp theo"]),
     ("焦点移到上一个区域", ["將焦點移至上一個區域", "前の領域にフォーカスを移動", "이전 영역으로 포커스 이동", "Activer la zone précédente", "Enfocar el área anterior", "نقل التركيز إلى القسم السابق", "Odağı önceki bölüme taşı", "Chuyển tiêu điểm sang vùng trước"]),
     ("切换任务完成状态", ["切換任務完成狀態", "ToDo の完了 / 未完了を切り替え", "할 일 완료 표시 / 해제", "Cocher / décocher la tâche", "Marcar / desmarcar tarea", "تحديد / إلغاء تحديد المهمة", "Görevi işaretle / işaretini kaldır", "Đánh dấu / bỏ đánh dấu việc cần làm"]),
+    ("复制格式", ["複製格式", "書式をコピー", "서식 복사", "Copier la mise en forme", "Copiar formato", "نسخ التنسيق", "Biçimi kopyala", "Sao chép định dạng"]),
+    ("粘贴格式", ["貼上格式", "書式を貼り付け", "서식 붙여넣기", "Coller la mise en forme", "Pegar formato", "لصق التنسيق", "Biçimi yapıştır", "Dán định dạng"]),
     ("应用上次的文字色和背景色", ["套用上次的文字顏色與背景顏色", "前回の文字色と背景色を適用", "마지막 글자 색과 배경색 적용", "Appliquer les dernières couleurs", "Aplicar los últimos colores", "تطبيق آخر الألوان", "Son renkleri uygula", "Áp dụng màu chữ và màu nền lần trước"]),
     ("我的配色 1", ["我的配色 1", "マイカラー 1", "내 색 조합 1", "Mes couleurs 1", "Mis colores 1", "ألواني 1", "Renklerim 1", "Màu của tôi 1"]),
     ("我的配色 2", ["我的配色 2", "マイカラー 2", "내 색 조합 2", "Mes couleurs 2", "Mis colores 2", "ألواني 2", "Renklerim 2", "Màu của tôi 2"]),

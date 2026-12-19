@@ -272,6 +272,9 @@ pub struct Editor {
     pub menu_hovered: bool,
     /// Toolbar suppressed after typing / Esc until the selection changes.
     pub toolbar_hidden: bool,
+    /// 格式刷 in hand (`painter.rs`), and the format ⌃⌘⇧C took.
+    pub painter: Option<super::painter::Painter>,
+    pub copied_format: Option<super::core::Brush>,
     /// The window is in 专注模式: Esc with nothing else to cancel leaves it (`EditorEvent::FocusEscape`).
     pub focus_mode: bool,
     /// Typing hides the mouse pointer until it moves, as browsers do, so the
@@ -722,6 +725,8 @@ impl Editor {
             menu: None,
             menu_hovered: false,
             toolbar_hidden: false,
+            painter: None,
+            copied_format: None,
             focus_mode: false,
             pointer_hidden: false,
             autoscroll: false,
@@ -1067,7 +1072,7 @@ impl Editor {
         cx.notify();
     }
 
-    fn guard(&self, window: &Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn guard(&self, window: &Window, cx: &mut Context<Self>) -> bool {
         // a right-click or block menu is in front: the page takes no keys (Radix's menu has them)
         if self.menu_holds_keys() && self.focus.is_focused(window) {
             false
@@ -2583,6 +2588,7 @@ impl Editor {
         if self.cropping() {
             return self.cancel_crop(cx);
         }
+        if self.drop_brush(cx) { return }
         if self.mention.is_some() {
             self.mention = None;
         } else if self.slash.is_some() || self.menu.is_some() {
@@ -3187,6 +3193,8 @@ impl Editor {
             .on_action(guard(cx, Self::on_inline_code))
             .on_action(guard(cx, Self::on_link))
             .on_action(guard(cx, Self::on_apply_last_color))
+            .on_action(guard(cx, Self::on_copy_format))
+            .on_action(guard(cx, Self::on_paste_format))
             .on_action(guard(cx, |e, _: &k::ApplyColorPreset1, w, cx| e.preset_key(0, w, cx)))
             .on_action(guard(cx, |e, _: &k::ApplyColorPreset2, w, cx| e.preset_key(1, w, cx)))
             .on_action(guard(cx, |e, _: &k::ApplyColorPreset3, w, cx| e.preset_key(2, w, cx)))
@@ -3291,6 +3299,7 @@ impl Editor {
         self.marquee = None;
         // A click puts the caret where it lands, off the middle.
         self.tw_centred = false;
+        self.brush_press();
         if !ev.modifiers.shift && self.button_press(ev.position) {
             // The caret stays; the action runs on release.
             window.prevent_default();
@@ -3646,6 +3655,7 @@ impl Editor {
     }
 
     pub fn on_hover_move(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.painter.is_some() { cx.notify() }
         if self.touch.moused() {
             cx.notify();
         }
