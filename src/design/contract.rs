@@ -78,6 +78,7 @@
 //! Buttons, controls, cards
 //! - c18cc3cb a9ab1e53 #538 hands on controls, arrows on rows, I-beam on fields  harness: pointer_cursors.py
 //! - cd3a2a8d the switch's thumb sits level at every scale ... test: control::tests::switch_thumb_sits_level
+//! - (choices: a press clicks without taking the keys; a switch takes space and ↩, a checkbox only space; segments one tab stop, the arrows moving the focus; a slider's arrows, ⇧, Home, End)  test: choice_ours::pointer, keys
 //! - fe3ea79e ⇧ arrows move a slider ten steps ............. test: control::tests::slider_keys_step, slider_keys_step_as_radix
 //! - dfdf6da3 a row's buttons light white over its wash ..... shot: a sidebar row hovered, its + hovered
 //! - 4df3c6a9 a header button with a count grows to fit ..... shot: the header's 评论 with a count
@@ -1277,3 +1278,152 @@ impl ScrollDriver for OurScroll {
 }
 
 scroll_contract!(scroll_ours, super::OurScroll);
+
+// ---- choice controls: a switch, a checkbox, a segmented choice, a slider ----
+
+/// A window of a button (`before`, focused), then a settings switch (`rows::switch`), a checkbox
+/// (`focusable(..).space_only()`), a segmented choice of three and a slider with keys (step 0.1),
+/// one under another, under a form whose ↩ the checkbox leaves to it.
+pub(crate) trait ChoiceDriver: Sized {
+    fn open(cx: &mut TestAppContext) -> Self;
+    /// Pressed and let go.
+    fn key(&mut self, k: &'static str);
+    fn click(&mut self, p: Point<Pixels>);
+    /// Where the switch, the checkbox, the segments and the slider are drawn.
+    fn switch(&mut self) -> Bounds<Pixels>;
+    fn checkbox(&mut self) -> Bounds<Pixels>;
+    fn segment(&mut self, i: usize) -> Bounds<Pixels>;
+    /// The switch, the checkbox, the segment picked, the slider's value, the form's ↩ heard.
+    fn state(&mut self) -> (bool, bool, usize, f32, usize);
+    fn before(&mut self) -> bool;
+}
+
+/// A press clicks a switch, a checkbox and a segment without taking the keys (no ring after it).
+fn choice_pointer<C: ChoiceDriver>(cx: &mut TestAppContext) {
+    let mut c = C::open(cx);
+    let at = c.switch().center();
+    c.click(at);
+    assert!(c.state().0, "a click turns the switch on");
+    let at = c.checkbox().center();
+    c.click(at);
+    assert!(c.state().1, "a click ticks the checkbox");
+    let at = c.segment(2).center();
+    c.click(at);
+    assert_eq!(c.state().2, 2, "a click picks the segment");
+    assert!(c.before(), "a press takes no focus: the keys stay where they were");
+}
+
+/// The keys (Base UI): a switch takes space and ↩; a checkbox only space, its ↩ the form's; a
+/// segmented choice is one tab stop on the picked segment, ← → move the focus, space / ↩ pick; a
+/// slider's arrows move a step, ⇧ ten, Home and End to the ends.
+fn choice_keys<C: ChoiceDriver>(cx: &mut TestAppContext) {
+    let mut c = C::open(cx);
+    c.key("tab");
+    assert!(!c.before(), "Tab leaves the button");
+    c.key("space");
+    assert!(c.state().0, "space flips the switch");
+    c.key("enter");
+    assert!(!c.state().0, "↩ flips it back");
+    assert_eq!(c.state().4, 0, "a switch's ↩ is its own");
+    c.key("tab");
+    c.key("enter");
+    assert_eq!((c.state().1, c.state().4), (false, 1), "a checkbox leaves ↩ to the form");
+    c.key("space");
+    assert!(c.state().1, "space ticks the checkbox");
+    c.key("tab");
+    c.key("right");
+    assert_eq!(c.state().2, 1, "the arrows move the focus, not the pick");
+    c.key("space");
+    assert_eq!(c.state().2, 2, "Tab landed on the picked segment; space picks the one with the focus");
+    c.key("right");
+    c.key("enter");
+    assert_eq!(c.state().2, 0, "→ wraps round; ↩ picks");
+    assert_eq!(c.state().4, 1, "a segment's ↩ is its own");
+    c.key("tab");
+    let v = |c: &mut C| (c.state().3 * 100.).round() as i32;
+    c.key("right");
+    assert_eq!(v(&mut c), 60, "→ a step");
+    c.key("left");
+    c.key("left");
+    assert_eq!(v(&mut c), 40, "← a step");
+    c.key("shift-right");
+    assert_eq!(v(&mut c), 100, "⇧→ ten steps, kept in range");
+    c.key("home");
+    assert_eq!(v(&mut c), 0, "Home to the start");
+    c.key("end");
+    assert_eq!(v(&mut c), 100, "End to the end");
+}
+
+macro_rules! choice_contract {
+    ($imp:ident, $driver:ty) => {
+        mod $imp {
+            use super::TestAppContext;
+            #[gpui::test] fn pointer(cx: &mut TestAppContext) { super::choice_pointer::<$driver>(cx) }
+            #[gpui::test] fn keys(cx: &mut TestAppContext) { super::choice_keys::<$driver>(cx) }
+        }
+    };
+}
+
+// ---- ours (`design::{Switch, Checkbox, Segmented, Slider}`, `rows::switch`, `focus::focusable`) ----
+
+type At = std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>;
+struct ChoiceHost { before: FocusHandle, sw: bool, ck: bool, seg: usize, sl: f32, enters: usize, at: [At; 3] }
+impl Render for ChoiceHost {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let spy = |at: &At| { let at = at.clone(); canvas(move |b, _, _| at.set(Some(b)), |_, _, _, _| {}).absolute().inset_0() };
+        let switch = super::rows::switch("contract-switch", self.sw).on_click(cx.listener(|h: &mut Self, _, _, cx| { h.sw = !h.sw; cx.notify() }));
+        let check = super::focus::focusable(div().id("contract-check").relative().child(super::Checkbox::new(self.ck)).child(spy(&self.at[1])), 6.)
+            .space_only().on_click(cx.listener(|h: &mut Self, _, _, cx| { h.ck = !h.ck; cx.notify() }));
+        let mut seg = super::Segmented::new("contract-seg");
+        for (i, l) in ["aa", "bb", "cc"].iter().enumerate() {
+            seg = seg.child(super::Segment::new(("contract-seg", i), *l).selected(self.seg == i).on_click(cx.listener(move |h: &mut Self, _, _, cx| { h.seg = i; cx.notify() })));
+        }
+        let me = cx.entity().downgrade();
+        let slider = super::Slider::new("contract-slider", self.sl).keys(0.1, move |v, _, cx| { let _ = me.update(cx, |h, cx| { h.sl = v; cx.notify() }); });
+        super::focus::root(div().id("choice-host").size_full().p(px(40.)).flex().flex_col().gap(px(12.)).items_start()
+            .on_key_down(cx.listener(|h: &mut Self, ev: &KeyDownEvent, window, cx| if ev.keystroke.key == "enter" && !super::focus::on_button(window) { h.enters += 1; cx.notify() }))
+            .child(div().id("before").track_focus(&self.before).w(px(60.)).h(px(32.)))
+            .child(div().relative().child(switch).child(spy(&self.at[0])))
+            .child(check)
+            .child(div().relative().child(seg).child(spy(&self.at[2])))
+            .child(div().w(px(200.)).child(slider)))
+    }
+}
+
+pub(crate) struct OurChoices { cx: VisualTestContext, host: Entity<ChoiceHost> }
+impl OurChoices {
+    fn settle(&mut self) { self.cx.run_until_parked(); frames(&mut self.cx, 50); }
+    fn read<R>(&mut self, f: impl FnOnce(&ChoiceHost) -> R) -> R { let host = self.host.clone(); self.cx.update(|_, cx| f(host.read(cx))) }
+    fn at(&mut self, i: usize) -> Bounds<Pixels> { self.read(|h| h.at[i].get()).expect("drawn") }
+}
+impl ChoiceDriver for OurChoices {
+    fn open(cx: &mut TestAppContext) -> Self {
+        let (host, vcx) = cx.add_window_view(|_, cx| ChoiceHost { before: cx.focus_handle().tab_stop(true), sw: false, ck: false, seg: 1, sl: 0.5, enters: 0, at: Default::default() });
+        let vcx = vcx.clone();
+        vcx.simulate_window_resize(vcx.window_handle(), size(px(600.), px(400.)));
+        let mut c = OurChoices { cx: vcx, host };
+        c.settle();
+        let before = c.read(|h| h.before.clone());
+        c.cx.update(|window, cx| window.focus(&before, cx));
+        c.settle();
+        c
+    }
+    fn key(&mut self, k: &'static str) {
+        self.cx.simulate_keystrokes(k);
+        self.cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse(k).expect("a key") });
+        self.settle();
+    }
+    fn click(&mut self, p: Point<Pixels>) { self.cx.simulate_click(p, Modifiers::default()); self.settle(); }
+    fn switch(&mut self) -> Bounds<Pixels> { self.at(0) }
+    fn checkbox(&mut self) -> Bounds<Pixels> { self.at(1) }
+    // three segments of the same width across the track, `seg_pad` in
+    fn segment(&mut self, i: usize) -> Bounds<Pixels> {
+        let (t, pad) = (self.at(2), px(super::geo().seg_pad));
+        let w = (t.size.width - pad * 2.) / 3.;
+        Bounds::new(point(t.left() + pad + w * i as f32, t.top() + pad), size(w, t.size.height - pad * 2.))
+    }
+    fn state(&mut self) -> (bool, bool, usize, f32, usize) { self.read(|h| (h.sw, h.ck, h.seg, h.sl, h.enters)) }
+    fn before(&mut self) -> bool { let host = self.host.clone(); self.cx.update(|window, cx| host.read(cx).before.is_focused(window)) }
+}
+
+choice_contract!(choice_ours, super::OurChoices);
