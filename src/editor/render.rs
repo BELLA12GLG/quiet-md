@@ -2398,6 +2398,7 @@ impl Editor {
                     ed.button_release(ev.position, cx);
                     ed.gap_release(ev.position, window, cx);
                     ed.end_drag(Some(ev.position), cx);
+                    ed.brush_release(window, cx);
                     ed.touch_up(ev, window, cx)
                 }),
             );

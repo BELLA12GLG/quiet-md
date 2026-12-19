@@ -53,6 +53,24 @@ pub enum Seg {
 
 pub type Path = Vec<Seg>;
 
+/// 格式刷's format (`Core::pick_format`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Brush {
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strike: bool,
+    pub text_color: Option<ColorName>,
+    pub bg_color: Option<ColorName>,
+    /// The block's kind, when the whole of a paragraph, heading or list item was taken.
+    pub kind: Option<BlockKind>,
+}
+
+/// The kinds 格式刷 carries from block to block: a paragraph, a heading, a list item.
+fn paints_kind(k: &BlockKind) -> bool {
+    matches!(k, BlockKind::Text | BlockKind::Heading { .. } | BlockKind::Bullet | BlockKind::Ordered { .. } | BlockKind::Todo { .. })
+}
+
 /// A selectable stop in document order.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Unit {
@@ -3733,6 +3751,62 @@ impl Core {
         }
     }
 
+    /// 格式刷 (#829): the format where the selection starts (where the caret is, none selected): its
+    /// bold, italic, underline, strikethrough and colours, not inline code, a link or a comment; and
+    /// the kind of its block (a heading's level, a list's type, a paragraph) when the whole block is
+    /// taken, as Word takes a paragraph's format with its mark.
+    pub fn pick_format(&self) -> Option<Brush> {
+        let (s, e) = self.ordered();
+        if s.block == TITLE || self.is_code(s.block) { return None }
+        let b = self.block(s.block)?;
+        if !b.kind.has_text() { return None }
+        let first = if s == e { s.offset } else { b.text.text[s.offset..].chars().next().map_or(s.offset, |c| s.offset + c.len_utf8()) };
+        let m = b.text.marks_at(first);
+        let whole = s == e || s.offset == 0 && (e.block != s.block || e.offset >= b.text.len());
+        let kind = (whole && paints_kind(&b.kind)).then(|| match &b.kind {
+            BlockKind::Ordered { .. } => BlockKind::Ordered { seq: None },
+            BlockKind::Todo { .. } => BlockKind::Todo { done: false },
+            k => k.clone(),
+        });
+        Some(Brush { bold: m.bold, italic: m.italic, underline: m.underline, strike: m.strike, text_color: m.text_color, bg_color: m.bg_color, kind })
+    }
+
+    /// 格式刷's stroke: the selection takes `brush`'s marks, and each block it touches its kind; a
+    /// click with nothing selected paints the word there, or the whole block when the brush
+    /// carries a kind (Word's). One undo step.
+    pub fn paint_format(&mut self, brush: &Brush) { self.hinted(&self.sel_ends(), Some(1), |c| c.paint_format_here(brush)) }
+
+    fn paint_format_here(&mut self, brush: &Brush) {
+        let us = self.units();
+        let collapsed = self.sel.is_collapsed();
+        let targets: Vec<(BlockId, Range<usize>)> = us.iter()
+            .filter(|u| u.text && u.id != TITLE && !self.is_code(u.id))
+            .filter_map(|u| if !collapsed { self.range_in(u.id, &us).map(|r| (u.id, r)) } else if u.id != self.sel.head.block { None }
+                else if brush.kind.is_some() { Some((u.id, 0..self.len_of(u.id))) }
+                else { self.text_of(u.id).map(|t| (u.id, word_at(&t.text, self.sel.head.offset))) })
+            .collect();
+        if targets.is_empty() { return }
+        self.checkpoint(EditKind::Other);
+        self.break_coalescing();
+        let b = brush.clone();
+        for (id, r) in &targets {
+            if r.is_empty() { continue }
+            self.text_mut(*id).unwrap().update_marks(r.clone(), |m| {
+                (m.bold, m.italic, m.underline, m.strike) = (b.bold, b.italic, b.underline, b.strike);
+                (m.text_color, m.bg_color) = (b.text_color.clone(), b.bg_color.clone());
+            });
+        }
+        if let Some(kind) = &brush.kind {
+            for (id, _) in &targets {
+                if self.block(*id).is_some_and(|x| paints_kind(&x.kind) && std::mem::discriminant(&x.kind) != std::mem::discriminant(kind) || matches!((&x.kind, kind), (BlockKind::Heading { level: a, .. }, BlockKind::Heading { level: b, .. }) if a != b)) {
+                    self.turn_one(*id, kind.clone());
+                }
+            }
+            self.normalize();
+        }
+        self.fix_selection();
+    }
+
     /// Apply to whole blocks (block menu → 颜色). Code keeps no marks, as with a text selection.
     pub fn apply_marks_to_blocks(&mut self, ids: &[BlockId], f: impl Fn(&mut Marks) + Copy) {
         self.checkpoint(EditKind::Other);
@@ -5951,6 +6025,35 @@ mod tests {
         c.apply_marks_to_blocks(&ids, |m| m.text_color = Some(ColorName("red".into())));
         assert_eq!(xml(&c), "<title>T</title>\n<p><span text-color=\"red\"><b>a</b></span></p>\n<pre lang=\"rust\"><code>fn</code></pre>\n");
         assert!(c.block(code).unwrap().text.runs.iter().all(|r| r.marks == Marks::default()));
+    }
+
+    /// 格式刷 (#829): a whole heading in blue painted over a highlighted paragraph makes it the same
+    /// heading in blue, its highlight gone, in one undo step; part of a line takes its marks alone,
+    /// and inline code and links stay where they were.
+    #[test]
+    fn format_painter_takes_marks_and_a_whole_blocks_kind() {
+        let mut c = doc("<title>T</title><h2><span text-color=\"blue\">一、每天必做</span></h2><p>x</p><p><span background-color=\"yellow\">二、每周必做</span></p>");
+        let (h, p) = (id(&c, 1), id(&c, 3));
+        c.sel = Selection { anchor: Pos::new(h, 0), head: Pos::new(h, c.len_of(h)) };
+        let brush = c.pick_format().unwrap();
+        assert!(matches!(brush.kind, Some(BlockKind::Heading { level: 2, .. })));
+        c.sel = Selection { anchor: Pos::new(p, 0), head: Pos::new(p, c.len_of(p)) };
+        c.paint_format(&brush);
+        assert_eq!(xml(&c), "<title>T</title>\n<h2><span text-color=\"blue\">一、每天必做</span></h2>\n<p>x</p>\n<h2><span text-color=\"blue\">二、每周必做</span></h2>\n");
+        c.undo();
+        assert_eq!(c.kind_of(p), Some(&BlockKind::Text));
+        // part of a line: its marks, not its kind
+        let mut c = doc("<title>T</title><h1><b>粗</b>体</h1><p>甲<code>c</code><a href=\"https://a.com/\">链</a></p>");
+        let (h, p) = (id(&c, 1), id(&c, 2));
+        c.sel = Selection { anchor: Pos::new(h, 0), head: Pos::new(h, "粗".len()) };
+        let brush = c.pick_format().unwrap();
+        assert_eq!((brush.bold, brush.kind.is_none()), (true, true));
+        c.sel = Selection { anchor: Pos::new(p, 0), head: Pos::new(p, c.len_of(p)) };
+        c.paint_format(&brush);
+        assert_eq!(c.kind_of(p), Some(&BlockKind::Text));
+        let t = &c.block(p).unwrap().text;
+        assert!(t.spans().all(|(_, m)| m.bold));
+        assert!(t.spans().any(|(_, m)| m.code) && t.spans().any(|(_, m)| m.link.is_some()));
     }
 
     /// Found by the fuzzer: Markdown with a quote pasted on an empty folded heading left the

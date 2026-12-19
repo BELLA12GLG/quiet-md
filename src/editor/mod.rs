@@ -27,6 +27,7 @@ pub mod links;
 pub mod menus;
 pub(crate) mod overlays;
 mod numbering;
+mod painter;
 mod place;
 #[cfg(not(any(mobile, target_family = "wasm")))]
 pub(crate) mod picgo;
