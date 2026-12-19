@@ -384,6 +384,8 @@ impl Writer<'_> {
                 out.push_str("</div>");
             }
             BlockKind::Column { .. } => self.blocks(&b.children, depth, out),
+            // 嵌入: its mention, as 链接视图 shows it
+            BlockKind::Embed { .. } => { let _ = write!(out, "<div class=\"b\" dir=\"auto\"{align}>{}</div>", inline(&b.text, self.opts.style)); }
             BlockKind::File(f) => {
                 let _ = write!(out, "<div class=\"b\"{align}>{}", esc(&f.name));
                 out.push_str("</div>");

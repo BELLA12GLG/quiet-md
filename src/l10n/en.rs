@@ -165,6 +165,8 @@ pub(crate) fn localize(text: &str, english: bool) -> &str {
         "~文字~ 空格" => "~text~ Space",
         "~~文字~~ 空格" => "~~text~~ Space",
         "$$文字$$" => "$$text$$",
+        "链接视图" => "Link view",
+        "嵌入文档" => "Embed page",
         "转为公式" => "Convert to equation",
         "只有同一段里的文字能转为公式" => "Only text within one paragraph can become an equation",
         "单元格里没有能转为公式的文字" => "No text in these cells can become an equation",

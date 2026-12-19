@@ -1215,7 +1215,7 @@ impl Workspace {
         let shared = cx.windows().into_iter().filter(|w| w.window_id() != window.window_handle().window_id()).filter_map(|w| w.downcast::<Workspace>())
             .any(|w| w.update(cx, |ws, _, _| ws.current.as_deref() == Some(id) || !ws.parked_editors(id).is_empty()).unwrap_or(false))
             || !self.parked_editors(id).is_empty()
-            || !crate::table::note_editors(id, None).is_empty();
+            || !crate::editor::linked::editors(id, None).is_empty();
         let loaded = match preloaded { Some(r) => r.and_then(|read| self.store.finish_markdown_load(id, read, shared)), None => self.store.load_for_edit(id, shared) };
         let doc = match loaded {
             Ok(d) => d,
@@ -1722,13 +1722,13 @@ impl Workspace {
             .flatten()
             // this window's tabs behind, and its other panes (tabs.rs)
             .chain(self.parked_editors(id))
-            // A 数据库's 记录详情 showing it as a note is one document with this page too (#488).
-            .chain(crate::table::note_editors(id, None)).collect()
+            // A 数据库's 记录详情 or a 嵌入 showing it is one document with this page too (#488).
+            .chain(crate::editor::linked::editors(id, None)).collect()
     }
 
     /// The windows (but one being updated now) whose page is `id`'s file, with their editors: a note
     /// open in a 数据库's 记录详情 is one document with them, as two windows on one page are (#488).
-    /// What the views ask of the windows they are in (`editor::HOST`, `table::notes::HOST`).
+    /// What the views ask of the windows they are in (`editor::HOST`, `editor::linked::HOST`).
     pub(crate) fn host_views() {
         let _ = crate::editor::HOST.set(crate::editor::Host {
             open_link: |handle, url, cx| {
@@ -1737,7 +1737,7 @@ impl Workspace {
             },
             current: |handle, cx| handle.downcast::<Workspace>()?.read(cx).ok()?.current.clone(),
         });
-        let _ = crate::table::notes::HOST.set(crate::table::notes::Host {
+        let _ = crate::editor::linked::HOST.set(crate::editor::linked::Host {
             showing: |id, cx| Self::showing(id, cx).into_iter().map(|(_, e)| e).collect(),
             mirror: Self::mirror_note,
         });
@@ -1963,7 +1963,7 @@ impl Workspace {
         self.parked_unsaved(id, &[], false);
         for peer in Self::other_workspaces(cx) { parked.extend(peer.read(cx).parked_editors(id)); peer.update(cx, |w, _| w.parked_unsaved(id, &[], false)); }
         for ed in parked { ed.update(cx, |e, cx| e.receive_markdown(&core, cx)); }
-        for ed in crate::table::note_editors(id, None) { ed.update(cx, |e, cx| e.receive_markdown(&core, cx)); }
+        for ed in crate::editor::linked::editors(id, None) { ed.update(cx, |e, cx| e.receive_markdown(&core, cx)); }
         #[cfg(target_family = "wasm")]
         if let Some(before) = before { self.offer_undo_external(id, before, cx); }
     }

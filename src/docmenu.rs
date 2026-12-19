@@ -114,6 +114,7 @@ pub(crate) fn loss_label(l: crate::markdown::Loss) -> &'static str {
         Table => tr("表格的合并单元格、单元格背景和格内排版", "merged cells, cell colors and layout inside table cells"),
         ImageSize => tr("图片尺寸和裁剪", "image sizes and cropping"),
         Files => tr("文件和视频卡片", "file and video cards"),
+        Embeds => tr("嵌入文档的卡片视图和高度", "embedded pages' card view and height"),
         Objects => tr("提及、日期提醒和按钮", "mentions, date reminders and buttons"),
         Board => tr("画板", "whiteboards"),
         DataTable => tr("数据表", "data tables"),

@@ -65,6 +65,7 @@ pub fn kind_name(k: &BlockKind) -> String {
         BlockKind::SubPageList => "subpages".into(),
         BlockKind::Countdown(_) => "countdown".into(),
         BlockKind::File(_) => "file".into(),
+        BlockKind::Embed { .. } => "embed".into(),
         BlockKind::Board(_) => "board".into(),
         BlockKind::DataTable(_) => "datatable".into(),
         BlockKind::Raw { tag, .. } => format!("raw:{tag}"),

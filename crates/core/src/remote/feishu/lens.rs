@@ -205,6 +205,8 @@ impl Cx<'_> {
         let mut b = Block { children: vec![], ..b.clone() };
         if b.bg.take().is_some() { self.lose(Loss::BlockColors) }
         if b.align == Align::Justify { b.align = Align::Left; self.lose(Loss::Align) }
+        // 嵌入: Feishu keeps the mention it shows, its 链接视图
+        if matches!(b.kind, BlockKind::Embed { .. }) { b.kind = BlockKind::Text }
         match &mut b.kind {
             BlockKind::Text | BlockKind::Heading { .. } | BlockKind::Bullet | BlockKind::Ordered { .. } | BlockKind::Todo { .. } => {
                 b.text = self.rich(&b.text);
@@ -333,7 +335,7 @@ impl Cx<'_> {
                 return;
             }
             BlockKind::SubPageList | BlockKind::Divider | BlockKind::File(_) => b.align = if matches!(b.kind, BlockKind::File(_)) { b.align } else { Align::Left },
-            BlockKind::Raw { .. } => {}
+            BlockKind::Raw { .. } | BlockKind::Embed { .. } => {}
         }
         self.place(b, ctx, out)
     }
