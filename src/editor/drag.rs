@@ -1019,7 +1019,7 @@ impl Editor {
         }
         let r = R {
             ed: self,
-            units: Rc::new(vec![]),
+            units: Rc::new(std::cell::OnceCell::from(vec![])),
             eqnos: self.frame.eqnos.clone(),
             focused: false,
             selected: Rc::new(HashSet::new()),

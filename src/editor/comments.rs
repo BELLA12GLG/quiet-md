@@ -239,8 +239,9 @@ impl Editor {
     /// Anchors and open threads, once per document change.
     pub(super) fn sync_comments(&mut self) {
         if self.cm.generation != Some(self.core.generation) {
-            // words typed where no comment is: the anchors are where they were
-            if self.plain_since(self.cm.generation) { self.cm.generation = Some(self.core.generation) } else { self.sync_anchors() }
+            // words typed where no comment is, blocks split, pasted, moved or gone none of which holds one:
+            // the anchors are where they were
+            if self.plain_since(self.cm.generation) || self.anchors_stay() { self.cm.generation = Some(self.core.generation) } else { self.sync_anchors() }
         }
         // The selection moved: the thread under the caret is the selected one (飞书: a click in the highlight picks its card).
         let sel = self.core.sel;
@@ -252,6 +253,16 @@ impl Editor {
                 self.cm.pin_off = None;
             }
         }
+    }
+
+    /// Since the anchors were found, only blocks without a comment changed, came, went or moved
+    /// (the page's anchors took ~3 ms to find again in a million characters).
+    fn anchors_stay(&self) -> bool {
+        let Some(c) = self.cm.generation.and_then(|g| self.core.changes_since(g)) else { return false };
+        let held: HashSet<BlockId> = self.cm.spans.iter().map(|s| s.block).collect();
+        let commented = |b: &Block| !b.comments.is_empty() || b.text.runs.iter().any(|r| !r.marks.comments.is_empty());
+        !c.gone.iter().chain(&c.ids).chain(&c.moved).any(|id| held.contains(id))
+            && !c.ids.iter().chain(&c.moved).any(|id| self.core.block(*id).is_some_and(commented))
     }
 
     fn sync_anchors(&mut self) {
