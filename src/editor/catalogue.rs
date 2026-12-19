@@ -671,7 +671,7 @@ impl Editor {
         // When unpinned, wrap the toggle in `deferred` with priority 2 (above block handles at 1)
         // so a handle on a narrow margin never covers or blocks the 展开目录 button (#781).
         let pin: AnyElement = if mode == CatMode::Unpinned {
-            deferred(pin).with_priority(2).into_any_element()
+            deferred(pin).with_priority(crate::design::layer::MENU).into_any_element()
         } else {
             pin.into_any_element()
         };
@@ -739,7 +739,7 @@ impl Editor {
                         .child(crate::l10n::tr("目录", "Outline")))
                     // Clipped under the header: a scrolled row doesn't show above it.
                     .child(div().overflow_hidden().child(body))),
-        )).with_priority(3).into_any_element()
+        )).with_priority(crate::design::layer::DIALOG).into_any_element()
     }
 
     fn catalogue_list(&mut self, width: f32, max_h: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

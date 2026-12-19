@@ -3261,7 +3261,7 @@ impl Workspace {
             .children(folder_drag_overlay)
             .when(self.file_history.busy || self.store.file_task_busy(), |d| d.child(deferred(div().id("file-history-pending").absolute().inset_0().occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())).with_priority(20)))
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())).with_priority(crate::design::layer::TOAST)))
             .children(card_drag_overlay)
             .children(create_menu)
             .children(crumb_menu)
