@@ -2248,7 +2248,54 @@ impl Core {
             self.insert_after(p.block, nb);
             id
         };
+        (self.block_sel, self.cell_sel) = (None, None);
+        self.sel = Selection::caret(Pos::new(id, 0));
+        Some(id)
+    }
+
+    /// 卡片视图 / 预览视图 of a 嵌入 (#831), or its preview's height (None: as tall as it starts).
+    pub fn set_embed(&mut self, id: BlockId, view: crate::model::FileView, height: Option<f32>) {
+        if !matches!(self.kind_of(id), Some(BlockKind::Embed { view: v, height: h }) if *v != view || *h != height) { return }
+        self.checkpoint(EditKind::Other);
+        self.break_coalescing();
+        if let Some(b) = self.block_mut(id) { b.kind = BlockKind::Embed { view, height } }
+    }
+
+    /// 链接视图: the 嵌入 becomes a paragraph holding its mention (same alignment); the caret
+    /// lands after it. A Markdown file's `![[…]]` becomes those words again.
+    pub fn embed_to_inline(&mut self, id: BlockId) {
+        if !matches!(self.kind_of(id), Some(BlockKind::Embed { .. })) { return }
+        self.checkpoint(EditKind::Other);
+        self.break_coalescing();
+        let Some(b) = self.block_mut(id) else { return };
+        b.kind = BlockKind::Text;
+        let end = b.text.len();
         self.block_sel = None;
+        self.sel = Selection::caret(Pos::new(id, end));
+    }
+
+    /// 卡片视图 / 预览视图 of a mention: it moves out of its paragraph into a 嵌入 right after
+    /// it (taking the paragraph's place when nothing else is left in it), as `inline_to_file`.
+    pub fn inline_to_embed(&mut self, p: Pos, view: crate::model::FileView) -> Option<BlockId> {
+        if p.block == TITLE { return None }
+        let link = self.doc_link_at(p)?;
+        self.checkpoint(EditKind::Other);
+        self.break_coalescing();
+        let t = self.text_mut(p.block)?;
+        t.replace(p.offset..p.offset + EQUATION.len(), &RichText::default());
+        let b = self.block(p.block)?;
+        let empty = matches!(b.kind, BlockKind::Text) && b.text.text.trim().is_empty() && b.children.is_empty();
+        let nb = crate::docxml::embed_block(link, view);
+        let id = if empty {
+            let b = self.block_mut(p.block)?;
+            (b.kind, b.text) = (nb.kind, nb.text);
+            b.id
+        } else {
+            let id = nb.id;
+            self.insert_after(p.block, nb);
+            id
+        };
+        (self.block_sel, self.cell_sel) = (None, None);
         self.sel = Selection::caret(Pos::new(id, 0));
         Some(id)
     }

@@ -134,6 +134,7 @@ pub fn kind_icon(k: &BlockKind) -> &'static str {
         BlockKind::Board(_) => "board",
         BlockKind::DataTable(_) => "doc-table",
         BlockKind::File(_) => "paperclip",
+        BlockKind::Embed { .. } => "file-text",
     }
 }
 

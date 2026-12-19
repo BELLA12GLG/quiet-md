@@ -414,6 +414,9 @@ pub struct Editor {
     pub(super) cd: super::countdown::CdUi,
     pub(super) boards: super::board::BoardUi,
     pub(super) datatables: super::datatable::DataTablesUi,
+    pub(super) embeds: super::embed::EmbedUi,
+    /// A 嵌入's preview (embed.rs): a page shown inside another, whose own previews are cards.
+    pub embedded: bool,
     /// Passages of this page attached to an agent's context, ⌘-selected in its panel (agent_note.rs).
     pub attached: Vec<Selection>,
     /// A standalone 数据库 (`.sqlite`): its table fills the pane.
@@ -835,6 +838,8 @@ impl Editor {
             cd,
             boards: Default::default(),
             datatables: Default::default(),
+            embeds: Default::default(),
+            embedded: false,
             attached: vec![],
             table_file: false,
             html_file: None,
@@ -1530,6 +1535,13 @@ impl Editor {
                 self.core.sel = Selection::caret(Pos::new(p, 0));
                 self.changed(window, cx);
                 return self.open_board(nid, window, cx);
+            }
+            // 嵌入文档: which page, from the @ panel at the caret
+            SlashKind::Embed => {
+                let h = self.core.sel.head;
+                if !self.core.kind_of(h.block).is_some_and(|k| k.has_text()) || self.core.is_code(h.block) || h.block == TITLE { return }
+                self.mention = Some(super::links::Mention { block: h.block, trigger: h.offset, start: h.offset, selected: 0, embed: true });
+                return self.changed(window, cx);
             }
             // an empty 数据库 in a file of its own, shown in the page
             SlashKind::DataTable => {

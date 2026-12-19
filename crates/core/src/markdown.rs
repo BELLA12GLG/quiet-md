@@ -534,6 +534,12 @@ impl Writer<'_> {
             // A 数据表: the shown view as a Markdown table.
             BlockKind::DataTable(t) => self.opts.tables.map(|f| f(&self.opts.library_dir.map(Path::to_path_buf).unwrap_or_else(crate::library_paths::active_or_none), t)).unwrap_or_default(),
             BlockKind::File(f) => self.file_link(f).map(|url| format!("[{}]({url})", escape(&f.name))).unwrap_or_else(|| escape(&f.name)),
+            // 嵌入: Obsidian's `![[…]]` as read, else the mention as a link with `!` before it
+            BlockKind::Embed { .. } => match b.embed_target() {
+                Some(crate::model::EmbedTarget::Wiki(_)) => b.text.text.trim().to_string(),
+                Some(crate::model::EmbedTarget::Doc(l)) => format!("![[{}]]", l.title.replace(['[', ']', '|', '#'], " ").trim()),
+                None => text,
+            },
             BlockKind::SubPageList => {
                 self.opts.sub_pages.iter().map(|t| format!("- {}", escape(&crate::model::display_title(t)))).collect::<Vec<_>>().join("\n")
             }
@@ -1175,6 +1181,24 @@ fn wiki_walk(blocks: &mut [Block], find: &mut dyn FnMut(&str) -> Option<PathBuf>
         b.text = RichText::default();
         // centred, as any picture is read (a side would be written back as `<img align>`, #763)
         b.align = Align::Center;
+    }
+}
+
+/// On reading a library's Markdown page: a paragraph that is just `![[page]]` (a page, or a
+/// `.excalidraw` drawing, by name; a picture is `wiki_images`') is a 嵌入 (#831) of it, shown
+/// editable; its words stay `![[…]]`, so the file reads and writes as before and a page renamed
+/// retargets it as any embed (`retarget_embeds`).
+pub fn wiki_page_embeds(blocks: &mut [Block]) {
+    for b in blocks.iter_mut() {
+        wiki_page_embeds(&mut b.children);
+        if b.kind != BlockKind::Text || !b.children.is_empty() || b.text.runs.iter().any(|r| r.marks != Marks::default()) { continue }
+        let Some(inner) = b.text.text.trim().strip_prefix("![[").and_then(|r| r.strip_suffix("]]")) else { continue };
+        let name = inner.split(['#', '|']).next().unwrap_or(inner).trim();
+        if name.is_empty() || name.contains(['[', ']', '^']) || inner.contains('#') { continue }
+        let ext = Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+        if !matches!(ext.as_str(), "" | "md" | "excalidraw") && !name.to_ascii_lowercase().ends_with(".excalidraw.md") { continue }
+        b.kind = BlockKind::Embed { view: FileView::Preview, height: None };
+        b.text = RichText::plain(b.text.text.trim());
     }
 }
 
@@ -2209,7 +2233,7 @@ fn run_on(out: &mut String, from: usize, next: &str) -> Option<usize> {
 /// is not the writer's formatting: fold state, column widths (fitted to the
 /// text on reading), empty paragraphs and whitespace.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Loss { IconCover, Colors, LineBreaks, Align, Indent, HeadingNumbers, DeepHeadings, CodeOptions, Callout, Grid, Table, ImageSize, Files, Objects, Board, DataTable, Countdown, SubPages, Unknown,
+pub enum Loss { IconCover, Colors, LineBreaks, Align, Indent, HeadingNumbers, DeepHeadings, CodeOptions, Callout, Grid, Table, ImageSize, Files, Embeds, Objects, Board, DataTable, Countdown, SubPages, Unknown,
     /// The other way: a Markdown file's front matter, which a document has no place for.
     FrontMatter }
 
@@ -2261,6 +2285,7 @@ fn lost_in(bs: &[Block], cell: bool, out: &mut std::collections::BTreeSet<Loss>)
             }
             BlockKind::Image { width, height, crop, .. } if width.is_some() || height.is_some() || crop.is_some() => add(Loss::ImageSize),
             BlockKind::File(_) => add(Loss::Files),
+            BlockKind::Embed { view: FileView::Card, .. } | BlockKind::Embed { height: Some(_), .. } => add(Loss::Embeds),
             BlockKind::Board(_) => add(Loss::Board),
             BlockKind::DataTable(_) => add(Loss::DataTable),
             BlockKind::Countdown(_) => add(Loss::Countdown),
@@ -3746,6 +3771,23 @@ mod tests {
     /// Read with `wiki` (as a library document is), the embeds are pictures;
     /// written back with the file as `original`, they keep `![[…]]`, also when
     /// a block beside them changed. Another picture in one's place is `![](…)`.
+    /// 嵌入 (#831): a paragraph that is just `![[page]]` is the page shown in place, written back
+    /// as it was; a picture, words around it or a heading's part are not; a page's 嵌入 exported
+    /// to Markdown is `![[title]]`.
+    #[test]
+    fn wiki_page_embeds_read_and_write_back() {
+        let src = "intro\n\n![[周报]]\n\n![[a.png]]\n\nsee ![[x]] here\n\n![[Note#Part]]\n\n![[图.excalidraw]]\n";
+        let mut d = parse_file(src, "t", None);
+        wiki_page_embeds(&mut d.blocks);
+        let kinds: Vec<bool> = d.blocks.iter().map(|b| matches!(b.kind, BlockKind::Embed { view: FileView::Preview, .. })).collect();
+        assert_eq!(kinds, [false, true, false, false, false, true]);
+        assert_eq!(d.blocks[1].embed_target(), Some(EmbedTarget::Wiki("周报")));
+        assert_eq!(write_file(&d, "", None), src);
+        let link = InlineDocLink { id: "w".into(), title: "周报 [1]".into() };
+        let e = Document { blocks: vec![crate::docxml::embed_block(link, FileView::Card)], ..parse_file("", "t", None) };
+        assert_eq!(write_file(&e, "", None).trim(), "![[周报  1]]");
+    }
+
     #[test]
     fn wiki_embeds_round_trip_in_place() {
         let root = crate::vfs::TestDir::new("fdl-embed-rt");

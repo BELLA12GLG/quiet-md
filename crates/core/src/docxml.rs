@@ -549,6 +549,12 @@ fn parse_block_inner(e: &Element, out: &mut Vec<Block>) {
         }
         "table" => Block::new(BlockKind::Table(parse_table(e)), RichText::default()),
         "source" => Block::new(BlockKind::File(file_of(e, FileView::Card)), RichText::default()),
+        // 嵌入 (#831): an @文档 mention shown as a card or a preview
+        "figure" if figure_cite(e).is_some() => {
+            let view = if e.attr("view-type").is_some_and(|v| v.eq_ignore_ascii_case("preview")) { FileView::Preview } else { FileView::Card };
+            let height = e.attr("height").and_then(|h| h.parse::<f32>().ok()).filter(|h| h.is_finite() && *h > 0.);
+            Block::new(BlockKind::Embed { view, height }, inline_text(std::slice::from_ref(&Node::El(figure_cite(e).unwrap_or(e).clone()))))
+        }
         "figure" if figure_source(e).is_some() => {
             let view = if e.attr("view-type").is_some_and(|v| v.eq_ignore_ascii_case("preview")) { FileView::Preview } else { FileView::Card };
             Block::new(BlockKind::File(file_of(figure_source(e).unwrap_or(e), view)), RichText::default())
@@ -781,6 +787,21 @@ fn parse_table(e: &Element) -> Table {
     let mut t = Table { col_widths, header_rows, header_col, caption: e.attr("caption").filter(|c| !c.is_empty()).map(str::to_string), rows, nowrap };
     t.repair();
     t
+}
+
+/// A 嵌入 (#831) of the page `link` mentions.
+pub fn embed_block(link: InlineDocLink, view: FileView) -> Block {
+    let mut t = RichText::default();
+    t.push(crate::model::EQUATION, Marks { inline: Some(to_inline(InlineKind::DocLink(link))), ..Default::default() });
+    Block::new(BlockKind::Embed { view, height: None }, t)
+}
+
+/// The `<cite type="doc">` of a `<figure>` (嵌入).
+fn figure_cite(e: &Element) -> Option<&Element> {
+    e.children.iter().find_map(|n| match n {
+        Node::El(c) if c.name == "cite" && c.attr("type") == Some("doc") => Some(c),
+        _ => None,
+    })
 }
 
 /// The `<source>` of a `<figure>`.
@@ -1227,6 +1248,13 @@ fn write_block(b: &Block, s: &mut String, depth: usize) {
             }
             s.push_str(&cm_attr(b));
             s.push_str("/>\n");
+        }
+        // a 嵌入 whose mention went (nothing points it anywhere): the paragraph it reads back as
+        BlockKind::Embed { .. } if b.embed_target().is_none() => s.push_str(&format!("<p{al}>{}</p>\n", inline_xml(&b.text))),
+        BlockKind::Embed { view, height } => {
+            let view = if *view == FileView::Preview { "Preview" } else { "Card" };
+            let h = height.map(|h| format!(" height=\"{}\"", fmt_num(h))).unwrap_or_default();
+            s.push_str(&format!("<figure view-type=\"{view}\"{h}{al}>{}</figure>\n", inline_xml(&b.text)));
         }
         BlockKind::File(f) => {
             let view = if f.view == FileView::Preview { "Preview" } else { "Card" };

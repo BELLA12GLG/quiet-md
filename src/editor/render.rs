@@ -295,6 +295,7 @@ pub(super) fn hash_block(b: &Block, orders: &rustc_hash::FxHashMap<BlockId, Stri
         }
         BlockKind::Column { ratio } => ratio.to_bits().hash(h),
         BlockKind::File(f) => (&f.src, &f.name, f.view).hash(h),
+        BlockKind::Embed { view, height } => (view, height.map(f32::to_bits)).hash(h),
         BlockKind::Board(bd) => bd.height.to_bits().hash(h),
         BlockKind::DataTable(t) => (&t.src, t.height.to_bits()).hash(h),
         BlockKind::Table(t) => {
@@ -688,6 +689,7 @@ impl R<'_> {
             BlockKind::Board(bd) => self.board_block(b, bd, cx),
             BlockKind::DataTable(t) => self.datatable_block(b, t, cx),
             BlockKind::File(f) => self.file(b, f, env, cx),
+            BlockKind::Embed { view, height } => self.embed_block(b, *view, *height, env, cx),
             BlockKind::Table(t) if self.ghost => self.ghost_table(b, t, env.width, cx),
             BlockKind::Table(t) => self.table(b, t, env.root, env.width, cx),
             BlockKind::Grid => self.grid(b, env, cx),
@@ -712,7 +714,7 @@ impl R<'_> {
         let atomic_caret = !self.ghost
             && !b.kind.has_text()
             && !b.kind.is_container()
-            && !matches!(b.kind, BlockKind::Table(_) | BlockKind::Image { .. } | BlockKind::File(_))
+            && !matches!(b.kind, BlockKind::Table(_) | BlockKind::Image { .. } | BlockKind::File(_) | BlockKind::Embed { .. })
             && self.ed.core.sel.is_collapsed()
             && self.ed.core.sel.head.block == b.id
             && !self.ed.core.in_block_mode();
@@ -762,7 +764,7 @@ impl R<'_> {
                 )
             })
             // A table draws its own selection (tinted bars and cells).
-            .when(selected && !matches!(b.kind, BlockKind::Table(_) | BlockKind::File(_)), |d| {
+            .when(selected && !matches!(b.kind, BlockKind::Table(_) | BlockKind::File(_) | BlockKind::Embed { .. }), |d| {
                 // Rows of a flattened subtree continue the highlight below.
                 let (tint, r) = self.ed.block_tint();
                 let hl = div().absolute().top_0().left(px(-2.)).right(px(-2.)).bottom_0().bg(tint);
@@ -1595,6 +1597,8 @@ impl Editor {
         };
         let mut cover = None;
         let content = match item {
+            // a 嵌入's preview: its frame's header has the title
+            Item::Header if self.embedded => div().h(px(12.)).into_any_element(),
             Item::Header => {
                 // The page title above the document body.
                 let mut spec = TextSpec::body();
@@ -1716,7 +1720,7 @@ impl Editor {
                 .id("below")
                 .w_full()
                 .children(self.page_comments(window, cx))
-                .children(self.refs_list(window, cx))
+                .children(self.refs_list(window, cx).filter(|_| !self.embedded))
                 .child(div().h(px(self.below_h)).w_full().relative().child({ let end = self.cm.end.clone(); canvas(move |b, _, _| end.set(Some(b.top())), |_, _, _, _| {}).absolute().size_full() }))
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::on_click_below))
                 .into_any_element(),
@@ -1922,6 +1926,8 @@ impl Editor {
     /// cards reach further down (`CommentUi::room`). Read before the list
     /// draws (its state is borrowed while it does) and kept in `below_h`.
     fn below_height(&self) -> f32 {
+        // a 嵌入's preview ends a line or so after its text
+        if self.embedded { return 40f32.max(self.cm.room) }
         let half = f32::from(self.list.viewport_bounds().size.height) * TYPEWRITER_LINE;
         if crate::prefs::typewriter() && !self.read_only { 200f32.max((half / 8.).ceil() * 8.) } else { 200. }.max(self.cm.room)
     }
@@ -2068,6 +2074,7 @@ impl Editor {
         let lightbox = self.lightbox_el(window, cx);
         let board = self.board_el();
         self.sync_tables(window, cx);
+        self.sync_embeds(window, cx);
         let probes = std::mem::take(&mut *self.probes.borrow_mut());
         let origin0 = self.content_origin.get();
         let zoom_badge = self.zoom_badge_el(window);
@@ -2688,6 +2695,7 @@ pub(super) fn block_feishu(&self, b: &Block, siblings: &[Block], idx: usize, env
             BlockKind::Board(bd) => self.board_block(b, bd, cx),
             BlockKind::DataTable(t) => self.datatable_block(b, t, cx),
             BlockKind::File(f) => self.file(b, f, env, cx),
+            BlockKind::Embed { view, height } => self.embed_block(b, *view, *height, env, cx),
             BlockKind::Table(t) if self.ghost => self.ghost_table(b, t, env.width, cx),
             BlockKind::Table(t) => self.table(b, t, env.root, env.width, cx),
             BlockKind::Grid => self.grid(b, env, cx),
@@ -2712,7 +2720,7 @@ pub(super) fn block_feishu(&self, b: &Block, siblings: &[Block], idx: usize, env
         let atomic_caret = !self.ghost
             && !b.kind.has_text()
             && !b.kind.is_container()
-            && !matches!(b.kind, BlockKind::Table(_) | BlockKind::Image { .. } | BlockKind::File(_))
+            && !matches!(b.kind, BlockKind::Table(_) | BlockKind::Image { .. } | BlockKind::File(_) | BlockKind::Embed { .. })
             && self.ed.core.sel.is_collapsed()
             && self.ed.core.sel.head.block == b.id
             && !self.ed.core.in_block_mode();
@@ -2760,7 +2768,7 @@ pub(super) fn block_feishu(&self, b: &Block, siblings: &[Block], idx: usize, env
                 )
             })
             // A table draws its own selection (tinted bars and cells).
-            .when(selected && !matches!(b.kind, BlockKind::Table(_) | BlockKind::File(_)), |d| {
+            .when(selected && !matches!(b.kind, BlockKind::Table(_) | BlockKind::File(_) | BlockKind::Embed { .. }), |d| {
                 // Rows of a flattened subtree continue the highlight below.
                 let (tint, r) = self.ed.block_tint();
                 let hl = div().absolute().top_0().left(px(-2.)).right(px(-2.)).bottom_0().bg(tint);

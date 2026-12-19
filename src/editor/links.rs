@@ -114,6 +114,8 @@ pub struct Mention {
     pub trigger: usize,
     pub start: usize,
     pub selected: usize,
+    /// Opened by 嵌入文档: the page picked is shown as a preview, not mentioned.
+    pub embed: bool,
 }
 
 const INIT_RENDER: usize = 10;
@@ -217,7 +219,7 @@ impl Editor {
         if !self.core.kind_of(h.block).is_some_and(|k| k.has_text()) {
             return;
         }
-        self.mention = Some(Mention { block: h.block, trigger: h.offset - trigger_len, start: h.offset, selected: 0 });
+        self.mention = Some(Mention { block: h.block, trigger: h.offset - trigger_len, start: h.offset, selected: 0, embed: false });
         self.mention_scroll.set_offset(Point::default());
     }
 
@@ -303,8 +305,10 @@ impl Editor {
         let head = self.core.sel.head;
         self.core.sel = Selection { anchor: Pos::new(m.block, m.trigger), head };
         let link = crate::model::InlineDocLink { id: d.id, title: display_title(&d.title).to_string() };
-        if self.core.insert_doc_link(&link).is_none() {
-            self.core.sel = Selection::caret(head);
+        match self.core.insert_doc_link(&link) {
+            None => self.core.sel = Selection::caret(head),
+            Some(at) if m.embed => { self.core.inline_to_embed(at, crate::model::FileView::Preview); }
+            Some(_) => {}
         }
         self.changed(window, cx);
     }

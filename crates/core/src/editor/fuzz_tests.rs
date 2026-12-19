@@ -484,7 +484,7 @@ fn objects(c: &Core, f: impl Fn(&InlineKind) -> bool) -> Vec<Pos> {
 fn more_step(c: &mut Core, rng: &mut Rng, base: &mut Core) -> String {
     let us = c.units();
     let any = |rng: &mut Rng| rng.pick(&us).id;
-    match rng.below(39) {
+    match rng.below(40) {
         35 | 36 => comment_step(c, rng),
         37 | 38 => {
             // 格式刷: picked up here, then painted over another selection (or a caret's block)
@@ -558,6 +558,24 @@ fn more_step(c: &mut Core, rng: &mut Rng, base: &mut Core) -> String {
             let Some(&p) = ps.get(rng.below(ps.len().max(1))) else { return "inline_to_file(none)".into() };
             let v = *rng.pick(&[FileView::Card, FileView::Preview]);
             format!("inline_to_file({p:?}, {v:?}) = {:?}", c.inline_to_file(p, v))
+        }
+        // 嵌入 (#831): a mention shown as a card or a preview, its view and height, and back
+        39 => {
+            let es = visible(c, |b| matches!(b.kind, BlockKind::Embed { .. }));
+            if let Some(&id) = es.get(rng.below(es.len().max(1))).filter(|_| rng.chance(60)) {
+                return match rng.below(3) {
+                    0 => { c.set_embed(id, FileView::Card, None); format!("set_embed({id:?}, Card)") }
+                    1 => { let h = rng.chance(50).then_some(240.); c.set_embed(id, FileView::Preview, h); format!("set_embed({id:?}, Preview, {h:?})") }
+                    _ => { c.embed_to_inline(id); format!("embed_to_inline({id:?})") }
+                };
+            }
+            let ps = objects(c, |k| matches!(k, InlineKind::DocLink(_)));
+            let Some(&p) = ps.get(rng.below(ps.len().max(1))) else {
+                c.insert_doc_link(&InlineDocLink { id: "../工作/周报.xml".into(), title: "周报".into() });
+                return "insert_doc_link".into();
+            };
+            let v = *rng.pick(&[FileView::Card, FileView::Preview]);
+            format!("inline_to_embed({p:?}, {v:?}) = {:?}", c.inline_to_embed(p, v))
         }
         6 => {
             let ts = visible(c, |b| matches!(b.kind, BlockKind::DataTable(_)));

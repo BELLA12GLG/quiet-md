@@ -104,6 +104,7 @@ fn block(b: &Block, dir: &Path, out: &mut String) {
         BlockKind::Table(t) => table(t, dir, out),
         BlockKind::Grid | BlockKind::Column { .. } => write_blocks(&b.children, dir, out),
         BlockKind::File(f) => { let _ = write!(out, "<p>{}</p>", esc(&f.name)); }
+        BlockKind::Embed { .. } => { let _ = write!(out, "<p>{}</p>", esc(&b.text.plain_text())); }
         BlockKind::DataTable(t) => {
             let grid = crate::table::block_grid(dir, t);
             if grid.is_empty() { return }
