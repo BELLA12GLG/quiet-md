@@ -423,6 +423,7 @@ impl Editor {
             Some(Menu::OrderedNumber { block, pos, edit, depth }) => self.ordered_number_menu(block, pos, edit, depth, cx),
             Some(Menu::Block { block, sub }) => self.block_menu(block, sub, window, cx),
             Some(Menu::Link { block, range, only_link }) => self.link_panel(block, range, only_link, window, cx),
+            Some(Menu::ImageSrc { block, error }) => self.image_src_panel(block, error, window, cx),
             Some(Menu::Equation { block, offset }) => self.equation_editor(block, offset, window, cx),
             Some(Menu::Lang { block, selected }) => self.lang_menu(block, selected, cx),
             Some(Menu::Emoji { target, selected }) => self.emoji_picker(target, selected, window, cx),
@@ -969,6 +970,15 @@ impl Editor {
             m = m.child(row("bm-color", "palette", crate::l10n::text("颜色"), true, sub == Some(BlockSub::Color)).on_mouse_move(set_sub(Some(BlockSub::Color))).on_mouse_down(MouseButton::Left, super::touch::tap_sub(cx, BlockSub::Color)));
         }
         let adding = matches!(sub, Some(BlockSub::Add(_)));
+        // 编辑图片地址 (#833): a path from the page (another file in the library) or an address on the web
+        if matches!(kind, BlockKind::Image { .. }) && !self.read_only {
+            m = m.child(row("bm-image-src", "link", crate::l10n::text("编辑图片地址"), false, false)
+                .on_mouse_move(set_sub(None)).on_mouse_down(MouseButton::Left, cx.listener(move |e, _, window, cx| {
+                    cx.stop_propagation();
+                    e.core.clear_block_sel();
+                    e.open_image_src(block, window, cx);
+                })));
+        }
         #[cfg(not(any(mobile, target_family = "wasm")))]
         if super::picgo::local_source(&kind).is_some() {
             m = m.child(row("bm-picgo", "export", crate::l10n::tr("上传到图床", "Upload Image"), false, false)

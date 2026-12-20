@@ -145,6 +145,8 @@ pub enum Menu {
     /// Link panel; `range` is empty when inserting a new link, `only_link`
     /// asks for the URL of a selection.
     Link { block: BlockId, range: Range<usize>, only_link: bool },
+    /// 编辑图片地址 (#833): the picture's source in `link_field`; `error` under it when it was not taken.
+    ImageSrc { block: BlockId, error: Option<&'static str> },
     /// Toolbar 更多.
     TbMore,
     Lang { block: BlockId, selected: usize },
@@ -1645,9 +1647,8 @@ impl Editor {
             return;
         }
         let mut blocks = vec![];
-        let dir = self.files_dir(cx);
         for p in paths {
-            match super::image::image_block_from_file_in(&dir, p) {
+            match self.picture_from_file(p, cx) {
                 Ok(mut b) => { self.size_new_image(&mut b); blocks.push(b) }
                 Err(msg) => self.toast(msg, cx),
             }
@@ -1661,7 +1662,7 @@ impl Editor {
 
     /// A picked picture: its copy in the assets keeps its name, as a dropped one's does.
     fn insert_image_file(&mut self, p: &std::path::Path, window: &mut Window, cx: &mut Context<Self>) {
-        let mut b = match super::image::image_block_from_file_in(&self.files_dir(cx), p) {
+        let mut b = match self.picture_from_file(p, cx) {
             Ok(b) => b,
             Err(msg) => return self.toast(msg, cx),
         };
@@ -1727,6 +1728,8 @@ impl Editor {
 
     fn on_link_field(&mut self, ev: &TextFieldEvent, text: bool, window: &mut Window, cx: &mut Context<Self>) {
         match ev {
+            TextFieldEvent::Submit if matches!(self.menu, Some(Menu::ImageSrc { .. })) => self.submit_image_src(window, cx),
+            TextFieldEvent::Cancel if matches!(self.menu, Some(Menu::ImageSrc { .. })) => self.close_link_panel(window, cx),
             TextFieldEvent::Submit => self.submit_link(window, cx),
             TextFieldEvent::Cancel => self.close_link_panel(window, cx),
             // Basic mode: Tab / Shift+Tab move between 文本 and 链接.
@@ -3017,7 +3020,7 @@ impl Editor {
             if let Some(files) = files {
                 let mut blocks = Vec::new();
                 for file in files {
-                    match super::image::image_block_from_file_in(&dir, &file) {
+                    match self.picture_from_file(&file, cx) {
                         Ok(mut b) => { self.size_new_image(&mut b); blocks.push(b) }
                         Err(msg) => self.toast(msg, cx),
                     }

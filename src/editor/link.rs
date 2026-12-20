@@ -291,7 +291,7 @@ impl Editor {
     }
 
     pub(super) fn close_link_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.menu, Some(Menu::Link { .. })) {
+        if matches!(self.menu, Some(Menu::Link { .. } | Menu::ImageSrc { .. })) {
             self.menu = None;
         }
         window.focus(&self.focus, cx);

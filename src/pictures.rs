@@ -741,11 +741,18 @@ pub(crate) fn store_image_in(assets: &Path, bytes: &[u8], ext: &str, name: Optio
     let id = uuid::Uuid::new_v4().to_string();
     let name: Option<String> = name.map(|n| n.chars().map(|c| if matches!(c, '/' | '\\' | ':') || c.is_control() { '_' } else { c }).take(80).collect::<String>())
         .map(|n| n.trim().trim_start_matches('.').to_string()).filter(|n| !n.is_empty());
-    let file = match name { Some(n) => format!("{}-{n}.{ext}", &id[..8]), None => format!("{id}.{ext}") };
     let _ = fdl_core::vfs::create_dir_all(assets);
-    let path = assets.join(file);
+    // a picture with a name of its own keeps it (#833), `猫-2.png` beside another `猫.png`; pasted bytes get a fresh one
+    let path = match name { Some(n) => free_name(assets, &n, &ext), None => assets.join(format!("{id}.{ext}")) };
     fdl_core::vfs::write(&path, bytes).map_err(|_| BAD_DIMS)?;
     Ok(path)
+}
+
+/// `dir/name.ext`, or the first of `name-2.ext`, `name-3.ext`… nothing is at yet (the case of a name aside, as
+/// the Mac's and Windows' disks take `猫.PNG` for `猫.png`).
+pub(crate) fn free_name(dir: &Path, name: &str, ext: &str) -> PathBuf {
+    let taken = |p: &Path| p.fs_exists() || fdl_core::vfs::read_dir(dir).ok().is_some_and(|rd| rd.flatten().any(|e| e.file_name().to_str().is_some_and(|f| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case(f)))));
+    (1..).map(|i| if i == 1 { dir.join(format!("{name}.{ext}")) } else { dir.join(format!("{name}-{i}.{ext}")) }).find(|p| !taken(p)).unwrap_or_else(|| dir.join(format!("{name}.{ext}")))
 }
 
 pub(crate) fn is_local_image_file(p: &Path) -> bool {
@@ -799,4 +806,18 @@ pub(crate) fn svg_size(bytes: &[u8]) -> Option<(f32, f32)> {
     let opt = resvg::usvg::Options::default();
     let s = resvg::usvg::Tree::from_data(bytes, &opt).ok()?.size();
     (s.width() >= 1. && s.height() >= 1.).then(|| (s.width(), s.height()))
+}
+
+#[cfg(test)]
+mod name_tests {
+    /// A copied picture keeps its own name (#833), `-2`, `-3` after it when that is taken, whatever its case.
+    #[test]
+    fn a_copy_keeps_its_name() {
+        let d = fdl_core::vfs::TestDir::new("quiet-free-name");
+        assert_eq!(super::free_name(&d, "猫", "png"), d.join("猫.png"));
+        fdl_core::vfs::write(d.join("猫.PNG"), b"x").unwrap();
+        assert_eq!(super::free_name(&d, "猫", "png"), d.join("猫-2.png"));
+        fdl_core::vfs::write(d.join("猫-2.png"), b"x").unwrap();
+        assert_eq!(super::free_name(&d, "猫", "png"), d.join("猫-3.png"));
+    }
 }

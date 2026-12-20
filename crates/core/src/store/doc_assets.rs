@@ -318,6 +318,35 @@ mod tests {
         assert!(names_it(&s, &id, &d.join("工作/图/x.png")), "{}", text(&s, &id));
     }
 
+    /// 引用原文件 (#833): a page showing a picture where it is in the library (not in an `.assets`) writes
+    /// it as any other path, a Quiet document from the library and Markdown from itself; moved, it still
+    /// names it; the unused-asset sweep never offers it, and deleting the page leaves it where it is.
+    #[test]
+    fn a_picture_used_where_it_is_stays_put() {
+        let d = crate::vfs::TestDir::new("fdl-own-linked");
+        let mut s = Store::open_at(d.to_path_buf()).unwrap();
+        crate::vfs::create_dir_all(d.join("照片")).unwrap();
+        let cat = d.join("照片/猫.png");
+        crate::vfs::write(&cat, b"cat").unwrap();
+        let folder = s.create_folder("乙", None).unwrap();
+        let xml = s.create_from_in(&page("图文", vec![image(&cat)]), None).unwrap();
+        let md = s.create_markdown_in(&page("札记", vec![image(&cat)]), "", None).unwrap();
+        let _ = s.list();
+        assert!(text(&s, &xml).contains("src=\"照片/猫.png\""), "{}", text(&s, &xml));
+        assert!(names_it(&s, &md, &cat), "{}", text(&s, &md));
+        for id in [&xml, &md] {
+            s.move_in_tree(id, Some(&folder), None).unwrap();
+            assert!(names_it(&s, id, &cat), "moved: {}", text(&s, id));
+            assert_eq!(shown(&s, id), vec![cat.clone()]);
+        }
+        assert!(!d.join("乙/图文.assets").fs_exists() && cat.fs_is_file(), "no copy made, the original where it was");
+        let unused = Store::unused_assets_at(d.to_path_buf(), vec![], vec![]).unwrap();
+        assert!(unused.iter().all(|(n, _)| !n.contains("猫")), "{unused:?}");
+        s.delete(&xml, None).unwrap();
+        s.delete(&md, None).unwrap();
+        assert!(cat.fs_is_file(), "the pages went to the 回收站, the picture they showed stays");
+    }
+
     /// The window's way, as found on 0.2.14's release run: a page's picture saved after a listing
     /// was cached, Quiet opened again (that cache read back), listed on a writer and taken over
     /// (`adopt`), and each sidebar change made by a writer of its own and taken over too. The

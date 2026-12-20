@@ -785,6 +785,16 @@ impl SharedStore {
         match id { Some(id) => self.on(id, |s| s.folder_dir(Some(id))).flatten(), None => self.active_top().and_then(|k| self.top_path(&k)) }
     }
     pub fn file_path(&self, id: &str) -> Option<PathBuf> { self.on(id, |s| s.file_path(id)).flatten() }
+    /// Whether page `id` can show `file` where it is rather than a copy (编辑 › 插入库里已有的图片 › 引用原文件,
+    /// #833): a file in the page's own top-level folder, outside the library's own `.quiet/` and outside any
+    /// `.assets` folder (the top-level folder's, a page's own, which moves and is deleted with that page).
+    pub fn can_link(&self, id: &str, file: &Path) -> bool {
+        let Some(top) = self.on(id, |s| s.top_dir().to_path_buf()) else { return false };
+        let Ok(rel) = file.strip_prefix(&top) else { return false };
+        let mut parts = rel.components().filter_map(|c| c.as_os_str().to_str());
+        let Some(first) = parts.next() else { return false };
+        first != fdl_core::library_paths::INTERNAL && rel.parent().is_some_and(|d| !d.components().any(|c| c.as_os_str().to_str().is_some_and(|n| n.ends_with(".assets") || n == "assets")))
+    }
     /// Every open top-level folder by key, for the 2 s look.
     /// How many writes top-level folder `key`'s library made (`Store::writes`): moved since a look,
     /// the app wrote there meanwhile (`disk_poll`).

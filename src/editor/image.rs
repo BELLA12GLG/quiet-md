@@ -2156,7 +2156,6 @@ impl Editor {
     /// Files dropped or pasted, at `target`: pictures become image blocks, anything else an attachment after them.
     /// `side`: beside the target picture (true: on its left), the pictures in a row with it.
     pub(super) fn insert_files(&mut self, paths: &[PathBuf], target: Option<(BlockId, DropPlace)>, side: Option<bool>, window: &mut Window, cx: &mut Context<Self>) {
-        let dir = self.files_dir(cx);
         let (pics, others): (Vec<&PathBuf>, Vec<&PathBuf>) = paths.iter().partition(|p| {
             let ext = p.extension().and_then(|s| s.to_str()).unwrap_or_default().to_ascii_lowercase();
             takes(&ext)
@@ -2164,7 +2163,7 @@ impl Editor {
         let mut blocks = vec![];
         let mut err = None;
         for p in pics {
-            match image_block_from_file_in(&dir, p) {
+            match self.picture_from_file(p, cx) {
                 Ok(b) => blocks.push(b),
                 Err(e) => err = Some(e),
             }
@@ -2293,6 +2292,77 @@ impl Editor {
     /// `.assets/` (设置 › 文档库 › 图片存放位置; `Store::assets_dir_for`), asked as they come in.
     pub(crate) fn files_dir(&self, cx: &App) -> PathBuf {
         cx.try_global::<crate::shared_store::SharedStore>().map_or_else(Store::assets_dir, |s| s.assets_dir_for(&self.doc_id))
+    }
+
+    /// The folder the page's file is in: what a picture's source is written from in 编辑图片地址.
+    fn page_dir(&self, cx: &App) -> Option<PathBuf> {
+        let s = cx.try_global::<crate::shared_store::SharedStore>()?;
+        s.file_path(&self.doc_id).or_else(|| s.local_path(&self.doc_id)).and_then(|p| p.parent().map(Path::to_path_buf))
+    }
+
+    /// 编辑图片地址 (#833): the picture's source as the page would write it (from its own folder), all selected.
+    pub(super) fn open_image_src(&mut self, block: BlockId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(BlockKind::Image { src, .. }) = self.core.kind_of(block) else { return };
+        let shown = match (local_file(src), self.page_dir(cx)) {
+            (Some(p), Some(dir)) => fdl_core::paths::portable(&p, &dir).unwrap_or_else(|| p.to_string_lossy().into_owned()),
+            (Some(p), None) => p.to_string_lossy().into_owned(),
+            _ => src.clone(),
+        };
+        self.link_field.update(cx, |f, cx| { f.set_text(&shown, cx); f.select_all_text(cx); });
+        self.menu = Some(super::view::Menu::ImageSrc { block, error: None });
+        let fh = self.link_field.read(cx).focus_handle(cx);
+        window.focus(&fh, cx);
+        cx.notify();
+    }
+
+    /// 编辑图片地址's 确认: a web address or `data:` as typed; a path read from the page's folder (or absolute),
+    /// taken only when a file is there. Saved as any other source: relative in the library, as typed outside it.
+    pub(super) fn submit_image_src(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(super::view::Menu::ImageSrc { block, .. }) = self.menu.clone() else { return };
+        let typed = self.link_field.read(cx).text.trim().to_string();
+        let fail = |e: &mut Self, msg: &'static str, cx: &mut Context<Self>| { e.menu = Some(super::view::Menu::ImageSrc { block, error: Some(msg) }); cx.notify() };
+        if typed.is_empty() { return fail(self, crate::l10n::text("请输入图片地址"), cx) }
+        let src = if ["http://", "https://", "data:image/"].iter().any(|p| typed.to_ascii_lowercase().starts_with(p)) {
+            typed
+        } else {
+            let written = fdl_core::paths::percent_decode(&typed);
+            let path = local_file(&written).unwrap_or_else(|| match self.page_dir(cx) {
+                Some(dir) => fdl_core::paths::resolve(&written, &dir),
+                None => PathBuf::from(&written),
+            });
+            if !path.fs_is_file() { return fail(self, crate::l10n::text("找不到这个文件"), cx) }
+            path.to_string_lossy().into_owned()
+        };
+        if self.core.kind_of(block).is_some_and(|k| matches!(k, BlockKind::Image { src: s, .. } if *s != src)) {
+            self.core.checkpoint(EditKind::Other);
+            if let Some(BlockKind::Image { src: s, .. }) = self.core.block_mut(block).map(|b| &mut b.kind) { *s = src; }
+            self.changed(window, cx);
+        }
+        self.close_link_panel(window, cx);
+    }
+
+    /// 编辑图片地址's panel under the picture: the field, what was wrong with it, 确认.
+    pub(super) fn image_src_panel(&self, block: BlockId, error: Option<&'static str>, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let rect = self.probed(Probe::Image(block))?;
+        let focused = self.link_field.read(cx).is_focused(window);
+        let field = crate::design::Field::new("image-src-input").sized(crate::design::FieldSize::Sm).focused(focused).invalid(error.is_some()).w(px(320.)).child(self.link_field.clone());
+        let el = crate::design::Popover::new("image-src-panel").flex().flex_col().gap(px(8.)).p(px(16.))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(div().text_size(px(12.)).text_color(crate::design::color::muted_foreground()).child(crate::l10n::tr("相对于本文档所在文件夹的路径，或网址", "A path from this document’s folder, or a web address")))
+            .child(div().flex().items_center().gap(px(8.)).child(field)
+                .child(Button::primary("image-src-ok").sized(ButtonSize::Sm).label(crate::l10n::text("确认")).min_w(px(72.)).on_click(cx.listener(|e, _, window, cx| e.submit_image_src(window, cx)))))
+            .children(error.map(|m| div().text_size(px(12.)).text_color(crate::design::color::destructive()).child(m)));
+        Some(at(self.rel(point(rect.left(), rect.bottom() + px(8.))), Anchor::TopLeft, el))
+    }
+
+    /// A picked, dropped or pasted picture file as an image block: a copy in this page's files (`files_dir`), or
+    /// with 编辑 › 插入库里已有的图片 › 引用原文件 (#833) the file itself when it is in this page's library
+    /// (`SharedStore::can_link`), written relative to the page as any other path.
+    pub(crate) fn picture_from_file(&self, p: &Path, cx: &App) -> Result<Block, &'static str> {
+        let ext = p.extension().and_then(|s| s.to_str()).unwrap_or_default().to_ascii_lowercase();
+        let link = crate::prefs::prefs().image_link == "link" && !is_svg_ext(&ext)
+            && cx.try_global::<crate::shared_store::SharedStore>().is_some_and(|s| s.can_link(&self.doc_id, p));
+        if link { image_block_at(p) } else { image_block_from_file_in(&self.files_dir(cx), p) }
     }
 
     /// Pictures and attachments pasted from another page (`blocks`) that are in that page's own
@@ -2522,6 +2592,21 @@ pub(crate) fn image_block_from_file_in(assets: &Path, p: &Path) -> Result<Block,
     let b = image_block_named(assets, &bytes, &ext, p.file_stem().and_then(|s| s.to_str()))?;
     // The copy in the assets keeps the picture's change time, as a copy in the Finder does.
     if let (BlockKind::Image { src, .. }, Some((_, changed))) = (&b.kind, fdl_core::vfs::file_times(p)) { let _ = fdl_core::vfs::set_modified(Path::new(src), changed); }
+    Ok(b)
+}
+
+/// A picture file shown where it is (引用原文件, #833): the same checks as a copy's, nothing written.
+pub(crate) fn image_block_at(p: &Path) -> Result<Block, &'static str> {
+    let ext = p.extension().and_then(|s| s.to_str()).unwrap_or_default().to_ascii_lowercase();
+    if !p.fs_is_file() || !takes(&ext) { return Err(BAD_FORMAT) }
+    if fdl_core::vfs::metadata(p).map(|m| m.len()).unwrap_or(0) > MAX_BYTES { return Err(TOO_BIG) }
+    let bytes = fdl_core::vfs::read(p).map_err(|_| BAD_DIMS)?;
+    image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok()).ok_or(BAD_DIMS)?;
+    let mut b = Block::new(
+        BlockKind::Image { src_kind: "src".into(), src: p.to_string_lossy().to_string(), width: None, height: None, caption: None, crop: None, share: None },
+        RichText::default(),
+    );
+    b.align = Align::Center;
     Ok(b)
 }
 
