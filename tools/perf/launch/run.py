@@ -320,6 +320,9 @@ def one(args, label, app, name, sc, lib, work, tools, usage, keep_png):
     env.update({k: str(v) for k, v in sc.get('probe', {}).items()})
     if args.allocs:
         env['QPERF_ALLOCS'] = '1'
+    if args.profile:  # the main thread's stacks from exec (qperf), for profile.py
+        env.update(QPERF_PROFILE=str(args.profile), QPERF_PROFILE_OUT=str(work / 'profile.txt'), QPERF_PROFILE_US=str(args.profile_us))
+        if args.profile_all: env['QPERF_PROFILE_ALL'] = '1'
     if args.malloc_stacks:
         env['MallocStackLogging'] = '1'
     # Other work on the machine moves every number: wait (up to --quiet-wait s) for the load to drop.
@@ -471,6 +474,9 @@ def main():
     ap.add_argument('--idle-seconds', type=float, default=3, help='CPU is averaged over the last seconds of each run')
     ap.add_argument('--pause', type=float, default=1.5, help='seconds between runs')
     ap.add_argument('--park', choices=['edge', 'sliver'], default='sliver', help='sliver (default): past the outer edge, 24 pt showing; edge: the whole window against it')
+    ap.add_argument('--profile', type=int, default=0, help='ms of the main thread sampled from exec by qperf, to <run>/profile.txt (profile.py)')
+    ap.add_argument('--profile-us', type=int, default=500, help='--profile: µs between samples')
+    ap.add_argument('--profile-all', action='store_true', help='--profile: every running thread, not only the main one')
     ap.add_argument('--sample', type=int, default=0, help='seconds of `sample` profile, to <run>/sample.txt')
     ap.add_argument('--sample-at', type=float, default=0, help='start the profile this many seconds after launch')
     ap.add_argument('--seconds', type=float, default=0, help='run each scenario this long instead of its own time')
