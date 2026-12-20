@@ -327,7 +327,7 @@ pub struct Store {
     /// What `list` parsed from each file, kept while its mtime and size stay
     /// the same: re-reading every document on each window activation stalled
     /// the main thread for seconds on big or iCloud-evicted libraries.
-    parsed: HashMap<String, (web_time::SystemTime, u64, Parsed)>,
+    parsed: Deferred<ParsedMap>,
     /// `.xml` and `.sqlite` files looked inside (`shown::ours`) this session, by path:
     /// ours (`None`), or not as the file was then (its time and size).
     checked: HashMap<String, Option<(web_time::SystemTime, u64)>>,
@@ -469,6 +469,52 @@ struct Parsed { title: String, icon: Option<String>, body: std::sync::Arc<str>, 
 /// launch after 重启以更新 the slow one (2 s for 15,000 notes on a Mac, far longer on
 /// Windows).
 const PARSED_CACHE: u32 = 14;
+
+/// What `list` parsed, by id: (the file's modified time and length then, what it said).
+type ParsedMap = HashMap<String, (web_time::SystemTime, u64, Parsed)>;
+
+/// A value made on another thread: the first look at it waits for it. `Store::parsed`, the parse
+/// cache: read at launch while the window opens (tens of ms for a big library), wanted first by
+/// the listing, which runs in the background, so the library's thread doesn't wait for it.
+struct Deferred<T> { cell: std::sync::OnceLock<T>, pending: std::sync::Mutex<Option<Box<dyn FnOnce() -> T + Send>>> }
+
+impl<T: Default + Send + 'static> Deferred<T> {
+    /// `make` on a thread of its own (the web: here, now).
+    fn spawn(make: impl FnOnce() -> T + Send + 'static) -> Self {
+        #[cfg(not(target_family = "wasm"))]
+        if let Ok(h) = std::thread::Builder::new().name("parse-cache".into()).spawn(make) {
+            return Deferred { cell: std::sync::OnceLock::new(), pending: std::sync::Mutex::new(Some(Box::new(move || h.join().unwrap_or_default()))) }
+        }
+        #[cfg(not(target_family = "wasm"))]
+        return Deferred::default();
+        #[cfg(target_family = "wasm")]
+        Deferred::from(make())
+    }
+}
+
+impl<T: Default> Default for Deferred<T> { fn default() -> Self { Deferred::from(T::default()) } }
+impl<T> From<T> for Deferred<T> {
+    fn from(v: T) -> Self { let cell = std::sync::OnceLock::new(); let _ = cell.set(v); Deferred { cell, pending: std::sync::Mutex::new(None) } }
+}
+impl<T: Default> std::ops::Deref for Deferred<T> {
+    type Target = T;
+    fn deref(&self) -> &T { self.cell.get_or_init(|| self.pending.lock().ok().and_then(|mut p| p.take()).map_or_else(T::default, |f| f())) }
+}
+impl<T: Default> std::ops::DerefMut for Deferred<T> {
+    fn deref_mut(&mut self) -> &mut T { let _ = &**self; self.cell.get_mut().expect("made on the first look") }
+}
+impl<T: Default + Clone> Clone for Deferred<T> { fn clone(&self) -> Self { Deferred::from((**self).clone()) } }
+impl<T: Default + Clone> Deferred<T> {
+    /// A copy for another handle (`tree_writer`): still being made, the making goes along with it
+    /// unwaited, and this one is left empty (the writer's comes back with `adopt`).
+    fn hand_over(&self) -> Self {
+        if let Some(v) = self.cell.get() { return Deferred::from(v.clone()) }
+        match self.pending.lock().ok().and_then(|mut p| p.take()) {
+            Some(f) => { let _ = self.cell.set(T::default()); Deferred { cell: std::sync::OnceLock::new(), pending: std::sync::Mutex::new(Some(f)) } }
+            None => self.clone(),
+        }
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 struct ParsedCache { version: String, docs: HashMap<PathBuf, CachedDoc> }
@@ -1547,7 +1593,7 @@ impl Store {
         let trash = checked_trash(load_json(&base.join("trash").join("index.json"), "回收站索引", &mut warnings));
         let v5 = !flat && Self::format_at(&root) >= 5;
         let v6 = v5 && Self::format_at(&root) >= 6;
-        let mut store = Store { file_changes: vec![], top_dir: root, index: HashMap::new(), foreign: DiskIndex::new(), trash, flat, warnings, migrated: None, loaded: Default::default(), written: Default::default(), copied: Default::default(), comment_seen: Default::default(), parsed: HashMap::new(), checked: HashMap::new(), inodes: Default::default(), inodes_due: Default::default(), writes: Default::default(), batch: Default::default(), view: Default::default(),
+        let mut store = Store { file_changes: vec![], top_dir: root, index: HashMap::new(), foreign: DiskIndex::new(), trash, flat, warnings, migrated: None, loaded: Default::default(), written: Default::default(), copied: Default::default(), comment_seen: Default::default(), parsed: Default::default(), checked: HashMap::new(), inodes: Default::default(), inodes_due: Default::default(), writes: Default::default(), batch: Default::default(), view: Default::default(),
             v5, me, clock: Default::default(), seen: Default::default(), merged: Default::default(), key: key.to_string(), place_by_hand: true, v6, seen_trash: Default::default(), purging: Default::default(), synced: Default::default(), tables_kept: Default::default(), name_later: Default::default(), saving: Default::default(), outside: Default::default(), marks: Default::default() , here: Default::default() , clean_due: None, v4_stars: Default::default() };
         if flat {
             store.index = load_json(&base.join("index.json"), "文档索引", &mut store.warnings);
@@ -3053,7 +3099,7 @@ impl Store {
     /// `list` last read them): a folder whose pictures are all among them holds attachments.
     pub fn pictures_used(&self) -> HashSet<String> {
         let mut used = HashSet::new();
-        for (id, (_, _, p)) in &self.parsed {
+        for (id, (_, _, p)) in self.parsed.iter() {
             let Some(m) = self.index.get(id) else { continue };
             let dir = layout::parent_rel(&m.rel);
             used.extend(p.files.iter().filter_map(|f| layout::link_path(dir, f)).filter(|r| crate::shown::is_picture(r)));
@@ -3360,18 +3406,24 @@ impl Store {
         true
     }
 
-    /// What `list` parsed last launch, for the files still where they were.
+    /// What `list` parsed last launch, for the files still where they were: read and taken apart
+    /// on a thread of its own (`Deferred`), the first look at `parsed` waiting for it.
     fn load_parsed(&mut self) {
-        let Some(c) = crate::vfs::read(parsed_cache_path(&self.top_dir, &self.key)).ok().and_then(|b| serde_json::from_slice::<ParsedCache>(&b).ok()) else { return };
-        if c.version != parsed_cache_version() { return }
-        let mut docs = c.docs;
-        let ids: Vec<String> = self.index.iter().filter(|(_, m)| m.folder.is_none()).map(|(k, _)| k.clone()).collect();
-        for id in ids {
-            let Some(d) = docs.remove(&self.path(&id)) else { continue };
-            let reminders = d.reminders.into_iter().map(|(expire, notify, should_notify, whole_day, countdown)| crate::model::InlineReminder { expire, notify, should_notify, whole_day, countdown }).collect();
-            let links = d.links.into_iter().map(|(target, block, line)| crate::model::DocLink { target, block, line }).collect();
-            self.parsed.insert(id, (d.modified, d.len, Parsed { title: d.title, icon: d.icon, body: d.body.into(), props: d.props.map(Into::into), reminders, links, files: d.files, comments: d.comments, tags: d.tags, aliases: d.aliases }));
-        }
+        let path = parsed_cache_path(&self.top_dir, &self.key);
+        let wanted: Vec<(String, PathBuf)> = self.index.iter().filter(|(_, m)| m.folder.is_none()).map(|(k, _)| (k.clone(), self.path(k))).collect();
+        self.parsed = Deferred::spawn(move || {
+            let mut out = ParsedMap::new();
+            let Some(c) = crate::vfs::read(&path).ok().and_then(|b| serde_json::from_slice::<ParsedCache>(&b).ok()) else { return out };
+            if c.version != parsed_cache_version() { return out }
+            let mut docs = c.docs;
+            for (id, at) in wanted {
+                let Some(d) = docs.remove(&at) else { continue };
+                let reminders = d.reminders.into_iter().map(|(expire, notify, should_notify, whole_day, countdown)| crate::model::InlineReminder { expire, notify, should_notify, whole_day, countdown }).collect();
+                let links = d.links.into_iter().map(|(target, block, line)| crate::model::DocLink { target, block, line }).collect();
+                out.insert(id, (d.modified, d.len, Parsed { title: d.title, icon: d.icon, body: d.body.into(), props: d.props.map(Into::into), reminders, links, files: d.files, comments: d.comments, tags: d.tags, aliases: d.aliases }));
+            }
+            out
+        });
     }
 
     fn save_parsed(&self) -> Result<()> {
@@ -8463,6 +8515,20 @@ mod tests {
         assert_eq!((look.theme.as_deref(), look.doc_family.as_deref()), (Some("纸"), Some("黑体")));
     }
 
+    /// The parse cache read on its own thread: the first look waits for it; handed to a writer
+    /// still being read, the reading goes with the writer and this handle is empty.
+    #[test]
+    fn the_parse_cache_is_read_on_its_own_thread() {
+        let d: Deferred<Vec<u32>> = Deferred::spawn(|| { std::thread::sleep(std::time::Duration::from_millis(30)); vec![1, 2] });
+        assert_eq!(*d, vec![1, 2]);
+        let mut w = d.hand_over();
+        w.push(3);
+        assert_eq!((&*d, &*w), (&vec![1, 2], &vec![1, 2, 3]));
+        let d: Deferred<Vec<u32>> = Deferred::spawn(|| vec![7]);
+        let w = d.hand_over();
+        assert_eq!((&*d, &*w), (&vec![], &vec![7]));
+    }
+
     /// The look is read from the root item's shard alone (twice at launch, without the library's
     /// every shard): what it merges to is what the whole read says, other items in every shard,
     /// from two devices, one of them a single older file.
@@ -9010,7 +9076,7 @@ mod tests {
         let index = crate::vfs::read(trash.join("index.json")).unwrap();
         crate::vfs::rename(&trash, lib.0.join(".quiet/trash-away")).unwrap();
         crate::vfs::write(&trash, b"").unwrap();
-        let mut s = Store { file_changes: vec![], top_dir: lib.0.to_path_buf(), index: HashMap::new(), foreign: DiskIndex::new(), flat: false, migrated: None, trash: serde_json::from_slice(&index).unwrap(), warnings: vec![], loaded: Default::default(), written: Default::default(), copied: Default::default(), comment_seen: Default::default(), parsed: HashMap::new(), checked: HashMap::new(), inodes: Default::default(), inodes_due: Default::default(), writes: Default::default(), batch: Default::default(), view: Default::default(), v5: false, me: device(), clock: Default::default(), seen: Default::default(), merged: Default::default(), key: library_key(&lib.0), place_by_hand: true, v6: false, seen_trash: Default::default(), purging: Default::default(), synced: Default::default(), tables_kept: Default::default(), name_later: Default::default(), saving: Default::default(), outside: Default::default(), marks: Default::default() , here: Default::default() , clean_due: None, v4_stars: Default::default() };
+        let mut s = Store { file_changes: vec![], top_dir: lib.0.to_path_buf(), index: HashMap::new(), foreign: DiskIndex::new(), flat: false, migrated: None, trash: serde_json::from_slice(&index).unwrap(), warnings: vec![], loaded: Default::default(), written: Default::default(), copied: Default::default(), comment_seen: Default::default(), parsed: Default::default(), checked: HashMap::new(), inodes: Default::default(), inodes_due: Default::default(), writes: Default::default(), batch: Default::default(), view: Default::default(), v5: false, me: device(), clock: Default::default(), seen: Default::default(), merged: Default::default(), key: library_key(&lib.0), place_by_hand: true, v6: false, seen_trash: Default::default(), purging: Default::default(), synced: Default::default(), tables_kept: Default::default(), name_later: Default::default(), saving: Default::default(), outside: Default::default(), marks: Default::default() , here: Default::default() , clean_due: None, v4_stars: Default::default() };
         assert_eq!(s.list_trash().len(), 1);
         assert_eq!(s.trash.len(), 1);
     }
