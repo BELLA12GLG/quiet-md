@@ -65,7 +65,7 @@ pub(crate) fn menu(m: &Shown, to: &OnAct) -> Vec<AnyElement> {
     let sub_bounds = m.sub_bounds.clone();
     let child = matches!(page, Page::Doc | Page::Board) && !cfg!(mobile) && m.takes_children;
     let read_only_file = m.read_only_file;
-    let list: Vec<Item> = items(page, child).into_iter().filter(|i| !(read_only_file && matches!(i, Item::History)) && !((read_only_file || reading) && matches!(i, Item::UploadPictures))).collect();
+    let list: Vec<Item> = items(page, child).into_iter().filter(|i| !(read_only_file && (matches!(i, Item::History) || matches!(page, Page::Doc) && matches!(i, Item::View))) && !((read_only_file || reading) && matches!(i, Item::UploadPictures))).collect();
     // → opens a row's submenu from the keyboard, as the pointer resting on it does
     let open_sub = |s: DocSub| { let to = to.clone(); move |window: &mut Window, cx: &mut App| to(Act::Sub(Some(s)), window, cx) };
     let mut menu = Popover::new("doc-menu")
@@ -341,7 +341,7 @@ pub(crate) fn sheet(m: &Shown, to: &OnAct) -> AnyElement {
         row("ds-history", "restore", crate::l10n::tr("版本历史", "Version history").into(), false)
             .on_click(ask(to, Act::History)).into_any_element(),
     ];
-    let switches = (!board_file).then(|| vec![
+    let switches = (!board_file && !(m.read_only_file && matches!(m.page, Page::Doc))).then(|| vec![
         row("ds-read", "eye-open", t("阅读模式").into(), false).child(crate::design::Switch::new("ds-read-switch", reading))
             .on_click({ let shut = shut(Act::Read(!reading)); move |e, window, cx| { crate::platform::haptic(crate::platform::Haptic::Selection); shut(e, window, cx) } }).into_any_element(),
         row("ds-refs", "list", t("显示引用列表").into(), false).child(crate::design::Switch::new("ds-refs-switch", refs_shown))

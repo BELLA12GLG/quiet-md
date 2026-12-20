@@ -421,8 +421,19 @@ pub struct Editor {
     pub attached: Vec<Selection>,
     /// A standalone 数据库 (`.sqlite`): its table fills the pane.
     pub table_file: bool,
-    /// An `.html` page (#438), at this path: read only, never saved, with 在浏览器中打开 under its title.
+    /// An `.html` page (#438), at this path: read only, never saved, with browser and source actions in the header.
     pub html_file: Option<std::path::PathBuf>,
+    pub html_source: Option<std::sync::Arc<str>>,
+    pub html_code: Option<Entity<Editor>>,
+    pub(super) source_index: Option<Box<super::html_preview::Source>>,
+    pub(super) html_views: super::html_preview::Views,
+    pub(super) html_hover: Option<BlockId>,
+    pub(super) html_armed: Option<BlockId>,
+    pub(super) html_leave: Option<Task<()>>,
+    pub(super) html_focus: Option<FocusHandle>,
+    pub(crate) html_full: Option<BlockId>,
+    pub(super) html_viewport: f32,
+    pub(super) html_heights: std::collections::BTreeMap<BlockId, u32>,
     pub(super) btn: super::button::BtnUi,
     pub(super) rm: super::reminder::RmUi,
     pub(super) file: super::file::FileUi,
@@ -843,6 +854,17 @@ impl Editor {
             attached: vec![],
             table_file: false,
             html_file: None,
+            html_source: None,
+            html_code: None,
+            source_index: None,
+            html_views: Default::default(),
+            html_hover: None,
+            html_armed: None,
+            html_leave: None,
+            html_focus: None,
+            html_full: None,
+            html_viewport: 409.,
+            html_heights: Default::default(),
             btn,
             rm,
             cm,
@@ -1520,6 +1542,12 @@ impl Editor {
                 let nid = self.core.insert_block(Block::new(k, RichText::default()));
                 let p = self.core.ensure_paragraph_after(nid);
                 self.core.sel = Selection::caret(Pos::new(p, 0));
+            }
+            SlashKind::Html => {
+                let id = self.core.insert_block(Block::new(BlockKind::Html(Default::default()), RichText::default()));
+                let p = self.core.ensure_paragraph_after(id);
+                self.core.sel = Selection::caret(Pos::new(p, 0));
+                self.core.select_block(id);
             }
             SlashKind::Countdown => {
                 let nid = self.core.insert_block(Block::new(BlockKind::Countdown(Default::default()), RichText::default()));
@@ -2696,7 +2724,9 @@ impl Editor {
             self.save_crop(false, window, cx);
         }
         self.slash = None;
-        self.core.select_all();
+        if let Some(src) = &self.source_index {
+            self.core.sel = Selection { anchor: src.pos(&self.core, 0), head: src.pos(&self.core, src.text.len()) };
+        } else { self.core.select_all(); }
         self.toolbar_hidden = false;
         self.changed(window, cx);
     }
@@ -2707,15 +2737,21 @@ impl Editor {
             crate::clipboard::write_text(text, cx);
             return true
         }
+        if let Some(src) = &self.source_index {
+            let (a, b) = self.core.ordered();
+            let range = src.offset(&self.core, a)..src.offset(&self.core, b);
+            if range.is_empty() { return false }
+            crate::clipboard::write_text(src.text[range].to_string(), cx);
+            return true
+        }
         let Some((text, blocks)) = self.core.copied() else { return false };
         let doc = Document { blocks, ..Default::default() };
         cx.write_to_clipboard(crate::clipboard::copied(text, docxml::serialize(&doc), &doc.blocks));
         true
     }
 
-    /// The image toolbar's 复制: that image alone, as ⌘C copies it when it
-    /// is block-selected. ⌘C itself is unchanged.
-    pub(super) fn copy_image(&mut self, id: BlockId, cx: &mut Context<Self>) -> bool {
+    /// Copy a single attachment without changing the current selection.
+    pub(super) fn copy_single_block(&mut self, id: BlockId, cx: &mut Context<Self>) -> bool {
         let Some(b) = self.core.block(id).cloned() else { return false };
         let doc = Document { blocks: vec![b], ..Default::default() };
         let (text, xml) = (doc.plain_text(), docxml::serialize(&doc));
@@ -2860,6 +2896,15 @@ impl Editor {
             ClipboardEntry::ExternalPaths(files) => Some(files.paths()),
             _ => None,
         }));
+        if !plain && !self.read_only && !self.markdown && !self.preview && self.core.sel.head.block != TITLE
+            && !self.core.is_code(self.core.sel.head.block) && meta.is_none() {
+            if let Some([path]) = file_refs && super::html_preview::html_path(path) {
+                return self.load_html(path.clone(), self.empty_html(), window, cx);
+            }
+            if !text_only && let Some(s) = text.as_deref() && super::html_preview::markup(s) {
+                return self.embed_html(crate::model::HtmlBlock { source: s.into(), view: if cfg!(target_os = "macos") { crate::model::HtmlView::Interactive } else { crate::model::HtmlView::Preview }, ..Default::default() }, self.empty_html(), window, cx);
+            }
+        }
         // A picture file copied in the Finder comes with a bitmap too (its icon, a small thumbnail):
         // the file itself wins while it can be read; WeChat's, out of reach, still gives its bitmap
         // (#450, from Acaibird's patch).
@@ -3375,6 +3420,13 @@ impl Editor {
     }
 
     pub fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // AppKit dispatches a native press to GPUI first. Leave the caret, selection and
+        // default handling alone when WebKit owns the content under the pointer.
+        if self.block_bounds.borrow().iter().any(|(&id, bounds)| bounds.contains(&ev.position)
+            && cfg!(target_os = "macos") && matches!(self.core.kind_of(id), Some(BlockKind::Html(s)) if !s.source.is_empty() && s.view.embeds_page())) {
+            return
+        }
+        self.html_armed = None;
         self.restore_multi_ime();
         if self.start_multi(ev, window, cx) { return }
         self.multi_drag = None;
@@ -3764,6 +3816,12 @@ impl Editor {
     pub fn on_hover_move(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.drag_multi(ev, window, cx) { return }
         if self.painter.is_some() { cx.notify() }
+        if let Some(id) = self.html_hover
+            && !self.file.boxes.borrow().get(&id).is_some_and(|b| b.contains(&ev.position)
+                || (ev.position.y >= b.top() - px(54.) && ev.position.y <= b.top() && (ev.position.x - b.center().x).abs() < px(180.))) {
+            self.html_hover = None;
+            cx.notify();
+        }
         if self.touch.moused() {
             cx.notify();
         }
@@ -4322,7 +4380,7 @@ fn guard<A: Action, F: Fn(&mut Editor, &A, &mut Window, &mut Context<Editor>) + 
     f: F,
 ) -> impl Fn(&A, &mut Window, &mut App) + 'static {
     cx.listener(move |e, a: &A, w, cx| {
-        if e.cd.dialog.is_none() && !e.tables_focused(w, cx) {
+        if e.cd.dialog.is_none() && !e.tables_focused(w, cx) && !e.html_focus.as_ref().is_some_and(|f| f.is_focused(w)) {
             e.restore_multi_ime();
             f(e, a, w, cx)
         } else {

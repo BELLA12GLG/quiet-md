@@ -409,6 +409,7 @@ impl Writer<'_> {
                     let _ = write!(out, "<div class=\"board\">{}</div>", bd.svg_in(&crate::store::Store::active_dir()));
                 }
             }
+            BlockKind::Html(HtmlBlock { source, .. }) => { let _ = write!(out, "<pre><code>{}</code></pre>", esc(source)); }
             BlockKind::Countdown(c) => {
                 // The add-on's face as of the export.
                 let left = c.remaining(crate::time::now_ms());

@@ -130,6 +130,7 @@ pub fn kind_icon(k: &BlockKind) -> &'static str {
         BlockKind::Grid | BlockKind::Column { .. } => "columns-2",
         BlockKind::Raw { .. } => "file-text",
         BlockKind::SubPageList => "list-tree",
+        BlockKind::Html(_) => "code",
         BlockKind::Countdown(_) => "timer",
         BlockKind::Board(_) => "board",
         BlockKind::DataTable(_) => "doc-table",
@@ -142,7 +143,7 @@ pub fn kind_icon(k: &BlockKind) -> &'static str {
 pub fn kind_color(k: &BlockKind) -> Hsla {
     theme::c(match k {
         BlockKind::Bullet | BlockKind::Ordered { .. } | BlockKind::Todo { .. } | BlockKind::Grid | BlockKind::Column { .. } => menus::INDIGO,
-        BlockKind::Code { .. } => menus::GREEN,
+        BlockKind::Code { .. } | BlockKind::Html(_) => menus::GREEN,
         BlockKind::Divider | BlockKind::Callout { .. } => menus::ORANGE,
         BlockKind::Image { .. } => menus::YELLOW,
         BlockKind::Table(_) | BlockKind::DataTable(_) => menus::TEAL,
@@ -405,6 +406,7 @@ impl Editor {
         self.probes.borrow_mut().clear();
         self.callout_zone.borrow_mut().clear();
         let mut out = vec![];
+        out.extend(self.html_toolbar(cx));
         if self.read_only {
             // Only the right-click menu's 复制 / 全选.
             match self.menu.clone() {
@@ -471,7 +473,7 @@ impl Editor {
             Some(Menu::Block { block, .. }) | Some(Menu::Add { block, .. }) => Some(*block).filter(|id| !self.touch.on || self.handle_fits(*id)),
             // No hover on a touch screen: the block a tap was in.
             _ if self.touch.on => self.touch.handle.filter(|id| !self.typing && self.handle_fits(*id)),
-            _ => self.hover.filter(|_| !self.hover_clipped && !self.typing),
+            _ => self.html_hover.or_else(|| self.hover.filter(|_| !self.typing)).filter(|_| !self.hover_clipped),
         }
     }
 

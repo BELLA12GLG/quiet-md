@@ -1286,6 +1286,7 @@ impl Workspace {
             // an Obsidian `.base` is a table of its folder's pages, over the pane as a 数据表 file is
             e.table_file = meta.as_ref().is_some_and(|m| m.kind == crate::doc_kind::DocKind::Table || m.obsidian_base());
             e.html_file = html_path;
+            if e.html_file.is_some() { e.html_source = self.store.loaded_html(id); }
             if let Some(m) = &meta {
                 e.created = m.created;
                 e.info = m.info;
@@ -1978,10 +1979,15 @@ impl Workspace {
         #[cfg(target_family = "wasm")]
         let before = self.editor.as_ref().map(|e| e.read(cx).core.doc.clone());
         let core = fdl_core::editor::core::Core::new(doc);
+        let html = self.store.loaded_html(id);
+        let receive = |e: &mut Editor, cx: &mut Context<Editor>| {
+            if e.html_file.is_some() { e.refresh_html(html.clone(), cx); }
+            e.receive_markdown(&core, cx);
+        };
         let install = |w: &mut Self, cx: &mut Context<Self>| {
             let shown = w.versions.update(cx, |v, _| v.preview.as_mut().map(|p| p.core = core.clone()).is_some());
             // a version on screen: the live text it goes back to is what changed
-            if !shown && let Some(ed) = &w.editor { ed.update(cx, |e, cx| e.receive_markdown(&core, cx)); }
+            if !shown && let Some(ed) = &w.editor { ed.update(cx, receive); }
             w.save_task = None;
             w.unsaved = false;
             w.dirty_since = None;
@@ -2006,8 +2012,8 @@ impl Workspace {
         let mut parked = self.parked_editors(id);
         self.parked_unsaved(id, &[], false);
         for peer in Self::other_workspaces(cx) { parked.extend(peer.read(cx).parked_editors(id)); peer.update(cx, |w, _| w.parked_unsaved(id, &[], false)); }
-        for ed in parked { ed.update(cx, |e, cx| e.receive_markdown(&core, cx)); }
-        for ed in crate::editor::linked::editors(id, None) { ed.update(cx, |e, cx| e.receive_markdown(&core, cx)); }
+        for ed in parked { ed.update(cx, receive); }
+        for ed in crate::editor::linked::editors(id, None) { ed.update(cx, receive); }
         #[cfg(target_family = "wasm")]
         if let Some(before) = before { self.offer_undo_external(id, before, cx); }
     }
@@ -2446,9 +2452,7 @@ impl Workspace {
         }
         if board_block {
             crumbs.push(
-                crate::design::focus::focusable(div().id("crumb-board-doc").no_drag().min_w(px(28.)).max_w(px(200.)).px(px(4.)).flex().items_center().rounded(px(4.)).cursor_control()
-                    .text_color(crate::ui::crumb_ink()).hover(|s| s.text_color(crate::ui::crumb_page()))
-                    .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(ui_text(title.clone()).optical())), 4.)
+                crate::ui::document_crumb("crumb-board-doc", title.clone())
                     .on_click(cx.listener(|w, _, window, cx| if let Some(e) = w.editor.clone() { e.update(cx, |e, cx| e.close_open_board(window, cx)) }))
                     .into_any_element(),
             );
@@ -2457,9 +2461,7 @@ impl Workspace {
         }
         if table_block {
             crumbs.push(
-                crate::design::focus::focusable(div().id("crumb-table-doc").no_drag().min_w(px(28.)).max_w(px(200.)).px(px(4.)).flex().items_center().rounded(px(4.)).cursor_control()
-                    .text_color(crate::ui::crumb_ink()).hover(|s| s.text_color(crate::ui::crumb_page()))
-                    .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(ui_text(title.clone()).optical())), 4.)
+                crate::ui::document_crumb("crumb-table-doc", title.clone())
                     .on_click(cx.listener(|w, _, window, cx| if let Some(e) = w.editor.clone() { e.update(cx, |e, cx| e.close_open_table(window, cx)) }))
                     .into_any_element(),
             );
@@ -2472,7 +2474,12 @@ impl Workspace {
         // The sidebar's update button (a downloaded update), by its button while it is hidden.
         let pill = if !self.tabs.corner.get() { None } else { crate::app::settings::update_pill(cx) };
         let left = if !self.tabs.corner.get() { 18. } else { theme::traffic_lights_w() + 4. + 28. + 4. + 28. + 25. + if pill.is_some() { HEADER_ACTIONS_GAP + HEADER_ACTIONS_H } else { 0. } };
-        let room = pane_w - left - crate::ui::header_right_inset() - 4. * HEADER_ACTIONS_H - 8. - 16.;
+        let html = self.editor.as_ref().and_then(|ed| {
+            let e = ed.read(cx);
+            (!e.preview).then(|| e.html_file.clone().map(|p| (p, e.html_source.is_some(), e.html_code.is_some()))).flatten()
+        });
+        let extra = if html.is_some() { 2. * (HEADER_ACTIONS_H + HEADER_ACTIONS_GAP) } else { 0. };
+        let room = pane_w - left - crate::ui::header_right_inset() - 4. * HEADER_ACTIONS_H - 8. - 16. - extra;
         if room < 360. && !crumbs.is_empty() {
             let path: Vec<crate::folders::Crumb> = [(start.clone(), top_target.clone())].into_iter()
                 .chain(chain.iter().map(|c| (c.1.clone(), Some(c.0.clone())))).collect();
@@ -2572,6 +2579,15 @@ impl Workspace {
                     .h(px(HEADER_ACTIONS_H)).flex_none()
                     .flex()
                     .items_center()
+                    .when_some(html, |d, (path, available, code)| d
+                        .child(seg("html-browser", "globe").tip(crate::l10n::tr("在浏览器中打开", "Open in Browser"), None)
+                            .on_click(move |_, _, cx| cx.open_with_system(&path)))
+                        .when(available, |d| d.child(seg("html-source", "code").selected(code)
+                            .tip(if code { crate::l10n::tr("返回预览", "Back to preview") } else { crate::l10n::tr("查看源码", "View source") }, None)
+                            .on_click(cx.listener(|w, _, window, cx| {
+                                if let Some(ed) = &w.editor { ed.update(cx, |e, cx| e.toggle_source(window, cx)); }
+                                cx.notify();
+                            })))))
                     // A phone: the outline opens from here (the page has no margin for its button).
                     .when_some(compact.then(|| self.editor.as_ref().and_then(|e| e.read(cx).outline())).flatten(), |d, open| d.child(
                         seg("doc-outline", "catalogue-tree").selected(open)
@@ -2890,6 +2906,10 @@ impl Workspace {
         if let (Some(id), Some(ed)) = (&self.current, &self.editor) && ed.read(cx).table_file && let Some(p) = self.store.file_path(id) { ed.update(cx, |e, cx| e.table_file_at(&p, cx)); }
         // Full screen: the sidebar is solid (`Theme::window`) and the native glass stays hidden.
         crate::theme::set_fullscreen(window.is_fullscreen());
+        if self.view == View::Doc && let Some(ed) = &self.editor && ed.read(cx).html_full.is_some() {
+            self.native_sidebar.sync(0., window);
+            return div().size_full().bg(crate::design::color::background()).child(ed.clone()).into_any_element()
+        }
         // sliding (`sidebar_slide`): how much of it shows
         let slide = self.slide_out(window);
         self.native_sidebar.sync(if (self.sidebar_open || slide.is_some()) && !crate::theme::fullscreen() { self.sidebar_w(window) * slide.unwrap_or(1.) } else { 0. }, window);

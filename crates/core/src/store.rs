@@ -468,7 +468,7 @@ struct Parsed { title: String, icon: Option<String>, body: std::sync::Arc<str>, 
 /// outlives updates: a new version reading every document again made its first
 /// launch after 重启以更新 the slow one (2 s for 15,000 notes on a Mac, far longer on
 /// Windows).
-const PARSED_CACHE: u32 = 12;
+const PARSED_CACHE: u32 = 13;
 
 #[derive(Serialize, Deserialize)]
 struct ParsedCache { version: String, docs: HashMap<PathBuf, CachedDoc> }
@@ -2141,6 +2141,12 @@ impl Store {
     fn named_by_file(&self, id: &str) -> bool { self.index.get(id).is_some_and(Meta::named_by_file) }
     /// An `.html` page, which nothing here writes (`Meta::html`).
     pub fn is_html(&self, id: &str) -> bool { self.index.get(id).is_some_and(Meta::html) }
+
+    /// Preview the same revision as the reader, including after an external edit.
+    pub fn loaded_html(&self, id: &str) -> Option<std::sync::Arc<str>> {
+        if !self.is_html(id) { return None }
+        self.loaded.borrow().get(id).map(|s| s.as_str().into())
+    }
     /// A page nothing here writes: an `.html`, a `.base` (`Meta::read_only_file`).
     pub fn is_read_only_file(&self, id: &str) -> bool { self.index.get(id).is_some_and(Meta::read_only_file) }
 
@@ -6970,7 +6976,7 @@ mod tests {
     /// `PARSED_CACHE`, then set `DIGEST` to what this test prints.
     #[test]
     fn parsed_cache_digest_follows_parsed_cache() {
-        const DIGEST: (u32, &str) = (12, "a70959f4e91123903a00e6ea");
+        const DIGEST: (u32, &str) = (13, "e5e0b2e12c04b44f492b1c84");
         let lib = Lib::new("listcache-digest");
         let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
         crate::vfs::create_dir_all(lib.0.join("vault/Folder")).unwrap();

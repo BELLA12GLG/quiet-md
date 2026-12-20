@@ -38,6 +38,7 @@ pub(crate) mod props;
 mod reading;
 mod scrollbar;
 pub mod reminder;
+mod html_preview;
 mod render;
 pub(crate) use render::equation_numbers;
 mod subpages;

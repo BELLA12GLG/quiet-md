@@ -26,6 +26,7 @@ fn one_line(b: &Block) -> bool {
             | BlockKind::Table(_)
             | BlockKind::Grid
             | BlockKind::SubPageList
+            | BlockKind::Html(_)
             | BlockKind::Countdown(_)
             | BlockKind::Board(_)
             | BlockKind::DataTable(_)

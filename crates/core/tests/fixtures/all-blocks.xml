@@ -76,6 +76,7 @@
     B --&gt;|是| C[结束]</code></pre>
 <pre lang="mermaid" view="code"><code>sequenceDiagram
     A-&gt;&gt;B: 你好</code></pre>
+<html name="demo.html" view="interactive">&lt;button&gt;预览&lt;/button&gt;</html>
 <pre lang="html" md-raw="true"><code>&lt;details&gt;
 &lt;summary&gt;更多&lt;/summary&gt;</code></pre>
 <hr/>

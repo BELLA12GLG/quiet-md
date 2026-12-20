@@ -63,6 +63,7 @@ pub fn kind_name(k: &BlockKind) -> String {
         BlockKind::Grid => "grid".into(),
         BlockKind::Column { .. } => "column".into(),
         BlockKind::SubPageList => "subpages".into(),
+        BlockKind::Html(_) => "html".into(),
         BlockKind::Countdown(_) => "countdown".into(),
         BlockKind::File(_) => "file".into(),
         BlockKind::Embed { .. } => "embed".into(),

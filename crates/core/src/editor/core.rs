@@ -2178,6 +2178,13 @@ impl Core {
         }
     }
 
+    pub fn set_html_view(&mut self, id: BlockId, view: crate::model::HtmlView) {
+        if !matches!(self.kind_of(id), Some(BlockKind::Html(a)) if a.view != view) { return }
+        self.checkpoint(EditKind::Other);
+        self.break_coalescing();
+        if let Some(BlockKind::Html(a)) = self.block_mut(id).map(|b| &mut b.kind) { a.view = view; }
+    }
+
     /// 画板: block `id`'s scene replaced (the full-window board closed with
     /// changes), as one undo step. False when nothing changed.
     /// `join`: the open board saving as it's edited — every change after

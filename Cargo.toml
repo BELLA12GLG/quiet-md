@@ -148,6 +148,8 @@ subsecond = { version = "0.7.10", optional = true }
 dioxus-devtools = { version = "0.7.10", optional = true }
 core-foundation = "=0.10.0"
 objc = "0.2"
+futures = "0.3"
+block2 = "0.6"
 
 # editor::text::tests drives the macOS text system directly.
 [target.'cfg(target_os = "macos")'.dev-dependencies]

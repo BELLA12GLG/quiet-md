@@ -785,6 +785,31 @@ impl CellRange {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum HtmlView { Link, Card, #[default] Preview, Interactive }
+
+impl HtmlView {
+    pub fn embeds_page(self) -> bool { matches!(self, Self::Preview | Self::Interactive) }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HtmlBlock {
+    pub name: String,
+    pub source: std::sync::Arc<str>,
+    pub view: HtmlView,
+}
+
+/// File names an HTML page has, in any case.
+pub fn is_html_name(name: &str) -> bool {
+    name.rsplit_once('.').filter(|(s, _)| !s.is_empty()).is_some_and(|(_, e)| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"))
+}
+
+impl HtmlBlock {
+    pub fn filename(&self) -> &str {
+        self.name.rsplit(['/', '\\']).next().filter(|s| is_html_name(s) && !s.contains(char::is_control)).unwrap_or("index.html")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum BlockKind {
     Text,
@@ -833,6 +858,8 @@ pub enum BlockKind {
     Column { ratio: f32 },
     /// 子页面列表 (`<sub-page-list/>`): lists the document's child pages.
     SubPageList,
+    /// Self-contained HTML widget (`<html>` with escaped source).
+    Html(HtmlBlock),
     /// 倒计时 (an add-on block; `<countdown …/>` is ours).
     Countdown(Countdown),
     /// 视频或文件 (`<source>`, or `<figure view-type><source/></figure>`).

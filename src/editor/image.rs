@@ -202,6 +202,7 @@ pub struct ImageUi {
     retried: HashMap<String, Instant>,
     /// Where dragged-in files would land, and the drop line.
     /// Where dragged files would land, its line, and the side of a picture they'd go beside.
+    pub(super) html_drop: Option<BlockId>,
     pub(super) file_drop: Option<(BlockId, DropPlace, Bounds<Pixels>, Option<bool>)>,
 }
 
@@ -225,6 +226,7 @@ impl ImageUi {
             remote_dir: Store::assets_dir().join("remote"),
             generation: 0,
             retried: HashMap::new(),
+            html_drop: None,
             file_drop: None,
         }
     }
@@ -1263,7 +1265,7 @@ impl Editor {
                 btn("itb-copy", "copy")
                     .tip_above(crate::l10n::text("复制"), None)
                     .on_mouse_down(MouseButton::Left, act(|e, id, _, cx| {
-                        if e.copy_image(id, cx) { e.toast_kind(ToastKind::Success, crate::l10n::text("已复制图片"), cx); }
+                        if e.copy_single_block(id, cx) { e.toast_kind(ToastKind::Success, crate::l10n::text("已复制图片"), cx); }
                     })),
             );
             widths.extend([tw::SEPARATOR, tw::BUTTON]);
@@ -1690,6 +1692,7 @@ impl Editor {
     pub(super) fn tick_image_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !cx.has_active_drag() {
             self.img.file_drop = None;
+            self.img.html_drop = None;
         }
         // The image stays selected (toolbar, outline) while its description
         // is typed in. gpui's focus listeners don't see fields inside list
@@ -2056,6 +2059,13 @@ impl Editor {
 
     /// `file_drag_move` at `p`, `inside` the page.
     pub fn file_drag_over(&mut self, p: Point<Pixels>, paths: &[PathBuf], inside: bool, cx: &mut Context<Self>) {
+        let slot = if inside && let [path] = paths && super::html_preview::html_path(path) {
+            self.block_bounds.borrow().iter().find_map(|(&id, bounds)| {
+                (bounds.contains(&p) && matches!(self.core.kind_of(id), Some(BlockKind::Html(s)) if s.source.is_empty())).then_some(id)
+            })
+        } else { None };
+        if slot != self.img.html_drop { self.img.html_drop = slot; cx.notify(); }
+        if slot.is_some() { self.img.file_drop = None; return }
         // Pictures only: beside a picture, to make a row with it.
         let pics = !paths.is_empty() && paths.iter().all(|f| is_image_name(f));
         let side = (pics && inside).then(|| self.picture_side_at(p)).flatten();
@@ -2084,6 +2094,9 @@ impl Editor {
 
     /// `drop_files` of these paths, where the last `file_drag_over` put the drop.
     pub fn drop_file_paths(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.img.html_drop.take() && let [path] = paths && super::html_preview::html_path(path) {
+            return self.load_html(path.clone(), Some(id), window, cx)
+        }
         let drop = self.img.file_drop.take();
         let side = drop.and_then(|d| d.3);
         let target = drop.map(|(t, p, _, _)| (t, p)).or_else(|| self.caret_drop());

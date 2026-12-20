@@ -879,7 +879,8 @@ pub fn build_runs(
     highlight: Option<&Vec<crate::highlight::Span>>,
 ) -> Vec<TextRun> {
     let mut runs = vec![];
-    let chinese_quotes = if text.text.chars().any(is_quote) { cjk_quotes(&text.text) } else { vec![] };
+    let ascii = text.text.is_ascii();
+    let chinese_quotes = if !ascii && text.text.chars().any(is_quote) { cjk_quotes(&text.text) } else { vec![] };
     // `#标签` in the link colour (a click searches for it); in page text, not code or a field
     let tags: Vec<Range<usize>> = if spec.mono || !spec.doc_font { vec![] } else { fdl_core::props::tag_spans(&text.text).into_iter().map(|(r, _)| r).collect() };
     // Both the text runs and their cuts advance in byte order. Keep the
@@ -903,10 +904,12 @@ pub fn build_runs(
         // Curly quotes render in a Latin-width face (QUOTE_FONT) rather
         // than the body face's full-width ones, but in Chinese text in the
         // Chinese one (`cjk_quotes`).
-        for (i, ch) in text.text[range.clone()].char_indices() {
-            if is_quote(ch) || is_cjk_punct(ch) {
-                cuts.push(range.start + i);
-                cuts.push(range.start + i + ch.len_utf8());
+        if !ascii {
+            for (i, ch) in text.text[range.clone()].char_indices() {
+                if is_quote(ch) || is_cjk_punct(ch) {
+                    cuts.push(range.start + i);
+                    cuts.push(range.start + i + ch.len_utf8());
+                }
             }
         }
         cuts.sort();

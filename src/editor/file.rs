@@ -293,6 +293,10 @@ pub fn quick_look(p: &Path) {
 fn file_block_from_path(assets: &Path, p: &Path) -> Option<Block> {
     let name = p.file_name()?.to_string_lossy().to_string();
     let size = fdl_core::vfs::metadata(p).ok().filter(|m| m.fs_is_file())?.len();
+    if super::html_preview::html_path(p) {
+        let s = fdl_core::vfs::read_to_string(p).ok()?;
+        return Some(Block::new(BlockKind::Html(HtmlBlock { name, source: s.into(), view: HtmlView::Preview }), RichText::default()))
+    }
     let dir = assets.join("files").join(uuid::Uuid::new_v4().to_string());
     fdl_core::vfs::create_dir_all(&dir).ok()?;
     let dest = dir.join(&name);

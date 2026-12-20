@@ -21,6 +21,7 @@ pub enum SlashKind {
     Grid,
     Callout,
     Formula,
+    Html,
     Countdown,
     Button,
     File,
@@ -187,13 +188,14 @@ pub const SLASH_ITEMS: &[SlashItem] = &[
         group: 2,
         keywords: &["日期提醒", "riqitixing", "rqtx", "reminder", "tixing", "date"],
     },
+    SlashItem { kind: SlashKind::Html, label: "HTML 块", icon: "code", color: GREEN, group: 3, keywords: &["html", "html 块", "网页", "wangye", "embed"] },
     SlashItem { kind: SlashKind::Countdown, label: "倒计时", icon: "timer", color: ORANGE, group: 3, keywords: &["倒计时", "djs", "timer", "daojishi", "countdown"] },
 ];
 
 /// What a Markdown file can hold: blocks Markdown writes back as they are
 /// (an inline equation is `$…$` there, in a paragraph and a table cell alike).
 pub fn markdown_ok(kind: SlashKind) -> bool {
-    !matches!(kind, SlashKind::File | SlashKind::Grid | SlashKind::Callout | SlashKind::Button | SlashKind::Reminder | SlashKind::Countdown | SlashKind::Board | SlashKind::DataTable | SlashKind::Embed)
+    !matches!(kind, SlashKind::Html | SlashKind::File | SlashKind::Grid | SlashKind::Callout | SlashKind::Button | SlashKind::Reminder | SlashKind::Countdown | SlashKind::Board | SlashKind::DataTable | SlashKind::Embed)
 }
 
 /// Whether a basic-group item shows in the icon grid. 文本 shows only where
@@ -238,7 +240,7 @@ pub const TILES: &[TileGroup] = &[
     TileGroup { title: "列表与块", kinds: &[SlashKind::Bullet, SlashKind::Ordered, SlashKind::Todo, SlashKind::Quote, SlashKind::Callout, SlashKind::Code, SlashKind::Divider] },
     TileGroup { title: "媒体", kinds: &[SlashKind::Image, SlashKind::File, SlashKind::Embed, SlashKind::Link, SlashKind::Formula] },
     TileGroup { title: "表格与画板", kinds: &[SlashKind::Table, SlashKind::Grid, SlashKind::DataTable, SlashKind::Board] },
-    TileGroup { title: "小应用", kinds: &[SlashKind::Button, SlashKind::Reminder, SlashKind::Countdown] },
+    TileGroup { title: "小应用", kinds: &[SlashKind::Button, SlashKind::Reminder, SlashKind::Countdown, SlashKind::Html] },
 ];
 
 /// The grey hint at a tile's right: how to type it in Markdown, else its shortcut.
@@ -486,7 +488,7 @@ mod tests {
         let tallest = |cols: usize| tile_columns(&groups, cols).iter().map(|r| groups[r.clone()].iter().map(|g| tile_rows(g)).sum::<usize>()).max().unwrap();
         assert_eq!(tile_columns(&groups, 5).len(), 5);
         assert_eq!(tallest(5), 8);
-        assert_eq!(tallest(4), 9);
+        assert_eq!(tallest(4), 10); // 表格与画板 and 小应用 each take five rows
         assert_eq!(tallest(3), 14);
         assert_eq!(tile_columns(&groups, 3).iter().map(|r| r.len()).sum::<usize>(), TILES.len());
         // every kind in the tiles is a menu item

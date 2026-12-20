@@ -219,6 +219,7 @@ pub fn keepable(blocks: Vec<Block>) -> Vec<Block> {
                 out.extend(keepable(b.children));
                 continue;
             }
+            BlockKind::Html(HtmlBlock { source, .. }) => { b.text = RichText::plain(source.as_ref()); b.kind = BlockKind::code("HTML"); }
             BlockKind::File(_) | BlockKind::Board(_) | BlockKind::DataTable(_) | BlockKind::Countdown(_) | BlockKind::SubPageList | BlockKind::Raw { .. } => continue,
             BlockKind::Table(t) => for c in t.rows.iter_mut().flatten() { c.blocks = keepable(std::mem::take(&mut c.blocks)); },
             _ => {}
@@ -511,6 +512,10 @@ impl Writer<'_> {
             BlockKind::Table(t) => table(t, self.opts.file, &mut |k| self.object_link(k)),
             BlockKind::Grid | BlockKind::Column { .. } => self.blocks(&b.children),
             // An add-on block: Markdown has nothing for it.
+            BlockKind::Html(HtmlBlock { source, .. }) => {
+                let fence = "`".repeat(source.lines().map(|l| l.trim_start().chars().take_while(|c| *c == '`').count() + 1).max().unwrap_or(0).max(3));
+                format!("{fence}html\n{source}\n{fence}")
+            }
             BlockKind::Countdown(_) => String::new(),
             // A 画板 with 所有内容: its SVG, linking to its `.excalidraw`;
             // otherwise its words.
@@ -2290,7 +2295,7 @@ fn lost_in(bs: &[Block], cell: bool, out: &mut std::collections::BTreeSet<Loss>)
             BlockKind::DataTable(_) => add(Loss::DataTable),
             BlockKind::Countdown(_) => add(Loss::Countdown),
             BlockKind::SubPageList => add(Loss::SubPages),
-            BlockKind::Raw { .. } => add(Loss::Unknown),
+            BlockKind::Html(_) | BlockKind::Raw { .. } => add(Loss::Unknown),
             _ => {}
         }
         if !matches!(b.kind, BlockKind::Code { .. }) {

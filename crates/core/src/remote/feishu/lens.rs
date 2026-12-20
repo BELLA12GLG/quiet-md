@@ -324,6 +324,11 @@ impl Cx<'_> {
                 }
                 return;
             }
+            BlockKind::Html(HtmlBlock { source, .. }) => {
+                self.lose(Loss::Objects);
+                out.push(Block::new(BlockKind::code("HTML"), RichText::plain(source.as_ref())));
+                return;
+            }
             BlockKind::Countdown(c) => {
                 self.lose(Loss::Countdown);
                 out.push(line(&self.env.label(Placeholder::Countdown(c))));

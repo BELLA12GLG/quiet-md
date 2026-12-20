@@ -484,7 +484,17 @@ fn objects(c: &Core, f: impl Fn(&InlineKind) -> bool) -> Vec<Pos> {
 fn more_step(c: &mut Core, rng: &mut Rng, base: &mut Core) -> String {
     let us = c.units();
     let any = |rng: &mut Rng| rng.pick(&us).id;
-    match rng.below(40) {
+    match rng.below(41) {
+        40 => {
+            let ids = visible(c, |b| matches!(b.kind, BlockKind::Html(_)));
+            let view = *rng.pick(&[HtmlView::Preview, HtmlView::Card, HtmlView::Link, HtmlView::Interactive]);
+            if let Some(&id) = ids.get(rng.below(ids.len().max(1))) {
+                c.set_html_view(id, view);
+                return format!("set_html_view({id:?}, {view:?})")
+            }
+            c.paste_blocks(vec![Block::new(BlockKind::Html(HtmlBlock { source: "<p>HTML</p>".into(), view, ..Default::default() }), RichText::default())]);
+            format!("paste_html({view:?})")
+        }
         35 | 36 => comment_step(c, rng),
         37 | 38 => {
             // 格式刷: picked up here, then painted over another selection (or a caret's block)
