@@ -72,6 +72,11 @@ SCENARIOS = {
                                      QPERF_PROBE_X=0.32, QPERF_PROBE_Y=0.25, QPERF_PROBE_X2=0.52, QPERF_PROBE_Y2=0.25)),
     # Mermaid: a note of five diagrams opened at launch, until they are all drawn and on screen.
     'mermaid-open': dict(fixture='mermaid', mode='warm', open='Diagrams.md', seconds=10, idle=3),
+    # Search (⌘J) on 15,000 notes: the dialog opened, then a query typed a key at a time, each
+    # key's frame carrying its results (the search runs as the dialog draws).
+    'search-15k': dict(fixture='flat-15k', mode='warm', seconds=14, capture=0,
+                       probe=dict(QPERF_PROBE='keys', QPERF_PROBE_KEYS='cmd+j,w,o,r,k,space,l,o,n,g,delete,delete,delete,delete,delete,m,e,n',
+                                  QPERF_PROBE_START_MS=5000, QPERF_PROBE_INTERVAL_MS=300, QPERF_PROBE_COUNT=18)),
     'respond-100mb': dict(fixture='md-100mb', mode='warm', open='Big.md', seconds=40,
                           probe=dict(QPERF_PROBE='scroll', QPERF_PROBE_START_MS=500, QPERF_PROBE_INTERVAL_MS=250, QPERF_PROBE_COUNT=140,
                                      QPERF_PROBE_DELTA=-40, QPERF_PROBE_ALTERNATE=1)),
@@ -248,8 +253,13 @@ def frame_work(ev, t0, t1):
     if not drew:
         return dict(frames=0, idle_ticks=idle, commits=len(commits))
     q = lambda p: round(sorted(drew)[min(len(drew) - 1, int(len(drew) * p))], 2)
+    # Apple's hitch rate (ms of pause per second, docs/performance/industry-metrics.md) as the frames'
+    # work past one 120 Hz frame each, per second of the stretch; a hang, Apple's too: a frame's work
+    # over 250 ms (the main thread unresponsive that long; a stall that draws no frame isn't counted).
+    secs = max((t1 - t0) / 1e3, 1e-3)
     return dict(frames=len(drew), commits=len(commits), idle_ticks=idle, p50=q(.5), p95=q(.95), max=round(max(drew), 2),
-                mean=round(statistics.mean(drew), 2), over_8ms=sum(1 for x in drew if x > 8.33), over_16ms=sum(1 for x in drew if x > 16.67))
+                mean=round(statistics.mean(drew), 2), over_8ms=sum(1 for x in drew if x > 8.33), over_16ms=sum(1 for x in drew if x > 16.67),
+                hitch_ms_per_s=round(sum(max(0., x - 8.33) for x in drew) / secs, 2), hangs=sum(1 for x in drew if x > 250))
 
 
 def marks(path, start):
@@ -452,7 +462,7 @@ def one(args, label, app, name, sc, lib, work, tools, usage, keep_png):
             if c is not None and c - p['done'] < 1000: lat.append(c - p['queued'])
         pct = lambda xs, q: round(sorted(xs)[min(len(xs) - 1, int(len(xs) * q))], 2)
         if lat: res['input_to_frame'] = dict(p50=pct(lat, .5), p95=pct(lat, .95), max=round(max(lat), 2), n=len(lat))
-        res['input_wait'] = dict(p50=pct(wait, .5), p95=pct(wait, .95), max=round(max(wait), 2), over_100ms=sum(w > 100 for w in wait))
+        res['input_wait'] = dict(p50=pct(wait, .5), p95=pct(wait, .95), max=round(max(wait), 2), over_100ms=sum(w > 100 for w in wait), over_250ms=sum(w > 250 for w in wait))
     fp = work / 'footprint.txt'
     if fp.exists() and fp.stat().st_size:
         res['memory'] = footprint_categories(fp.read_text(errors='replace'))

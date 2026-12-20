@@ -8,7 +8,7 @@
 //              last woke (a run-loop observer) or since the previous frame, whichever came later
 //   presented  that frame's presentedTime: when it reached the display (Metal's own clock)
 //   thumb      a downscaled copy of that frame, written to $QPERF_DIR (with QPERF_CAPTURE=<max frames>)
-//   probe      an input event sent (QPERF_PROBE=scroll|type|drag|hover), when it was queued and when
+//   probe      an input event sent (QPERF_PROBE=scroll|type|keys|drag|hover), when it was queued and when
 //              the main thread ran it: a busy main thread delays it as it would the user's input.
 //   profile    with QPERF_PROFILE=<ms>, QPERF_PROFILE_OUT: the main thread's stacks from exec (profile.py)
 //   tick       a display-link callback on the main thread (GPUI draws a frame in one when something
@@ -365,7 +365,34 @@ static void send_probe(NSString *kind, long i, double queued) {
     NSRect f = w.frame;
     double fx = env_num("QPERF_PROBE_X", 0.6), fy = env_num("QPERF_PROBE_Y", 0.5);
     CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame);
-    if ([kind isEqualToString:@"type"]) {
+    if ([kind isEqualToString:@"keys"]) {
+        // QPERF_PROBE_KEYS: keystrokes by turns, comma-separated, each a letter, `space` or
+        // `delete`, after `cmd+` / `shift+` / `alt+` / `ctrl+` as wanted (`cmd+j,w,o,r,k`).
+        NSArray<NSString *> *keys = [@(getenv("QPERF_PROBE_KEYS") ?: "x") componentsSeparatedByString:@","];
+        NSString *spec = keys[i % keys.count];
+        NSEventModifierFlags mods = 0;
+        NSArray<NSString *> *parts = [spec componentsSeparatedByString:@"+"];
+        for (NSString *m in [parts subarrayWithRange:NSMakeRange(0, parts.count - 1)]) {
+            if ([m isEqualToString:@"cmd"]) mods |= NSEventModifierFlagCommand;
+            else if ([m isEqualToString:@"shift"]) mods |= NSEventModifierFlagShift;
+            else if ([m isEqualToString:@"alt"]) mods |= NSEventModifierFlagOption;
+            else if ([m isEqualToString:@"ctrl"]) mods |= NSEventModifierFlagControl;
+        }
+        NSString *key = parts.lastObject, *chars = key;
+        // ANSI key codes: GPUI reads both the characters and the code
+        static NSDictionary<NSString *, NSNumber *> *codes;
+        if (!codes) codes = @{@"a": @0, @"s": @1, @"d": @2, @"f": @3, @"h": @4, @"g": @5, @"z": @6, @"x": @7, @"c": @8, @"v": @9, @"b": @11, @"q": @12,
+                              @"w": @13, @"e": @14, @"r": @15, @"y": @16, @"t": @17, @"o": @31, @"u": @32, @"i": @34, @"p": @35, @"l": @37, @"j": @38,
+                              @"k": @40, @"n": @45, @"m": @46, @"space": @49, @"delete": @51};
+        if ([key isEqualToString:@"space"]) chars = @" "; else if ([key isEqualToString:@"delete"]) chars = @"\x7f";
+        NSPoint loc = NSMakePoint(f.size.width * fx, f.size.height * (1 - fy));
+        for (NSNumber *t in @[@(NSEventTypeKeyDown), @(NSEventTypeKeyUp)]) {
+            NSEvent *e = [NSEvent keyEventWithType:t.unsignedIntegerValue location:loc modifierFlags:mods timestamp:NSProcessInfo.processInfo.systemUptime
+                                      windowNumber:w.windowNumber context:nil characters:chars charactersIgnoringModifiers:chars isARepeat:NO
+                                           keyCode:(unsigned short)(codes[key] ?: @7).intValue];
+            [w sendEvent:e];
+        }
+    } else if ([kind isEqualToString:@"type"]) {
         NSPoint loc = NSMakePoint(f.size.width * fx, f.size.height * (1 - fy));
         for (NSNumber *t in @[@(NSEventTypeKeyDown), @(NSEventTypeKeyUp)]) {
             NSEvent *e = [NSEvent keyEventWithType:t.unsignedIntegerValue location:loc modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
