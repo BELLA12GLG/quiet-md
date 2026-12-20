@@ -147,39 +147,59 @@ fn around() -> Div {
     })
 }
 
+/// The contract's keys, written as the Mac's, as this platform's are: on a PC what `shortcuts`
+/// maps them to (⌥← Ctrl+←, ⌥⌫ Ctrl+⌫, ⌘Z Ctrl+Z, ⌘↩ Ctrl+↩: `shortcuts::pc_key`).
+fn os(keys: &str) -> String {
+    if cfg!(target_os = "macos") { keys.into() } else { keys.split(' ').map(crate::shortcuts::pc_key).collect::<Vec<_>>().join(" ") }
+}
+
+/// The bound keys as the app has them on this platform (`shortcuts::init`): on a PC Quiet's mapped,
+/// GPUI Kit's as Kit bound them. Once a test.
+fn keys_as_the_app(cx: &mut VisualTestContext) {
+    struct Mapped;
+    impl Global for Mapped {}
+    if cfg!(target_os = "macos") { return }
+    cx.update(|_, cx| if !cx.has_global::<Mapped>() {
+        let bound = crate::shortcuts::for_pc(cx.key_bindings().borrow().bindings().cloned().collect());
+        cx.clear_key_bindings(); cx.bind_keys(bound); cx.set_global(Mapped);
+    });
+}
+
 // ---- the contract ----
 
 /// #175: ⌥← / ⌥→ move a word, with ⇧ they select it.
 fn field_moves_by_word<F: FieldDriver>(cx: &mut TestAppContext) {
     let mut f = F::open(cx, "hello brave world", false);
-    f.keys("alt-left");
+    f.keys(&os("alt-left"));
     assert_eq!(f.selection(), 12..12, "⌥← from the end: before the last word");
-    f.keys("alt-left");
+    f.keys(&os("alt-left"));
     assert_eq!(f.selection(), 6..6);
-    f.keys("alt-shift-right");
+    f.keys(&os("alt-shift-right"));
     assert_eq!(f.selection(), 6..11, "⌥⇧→ selects the word");
-    f.keys("home alt-right");
+    f.keys(&os("home alt-right"));
     assert_eq!(f.selection(), 5..5, "⌥→ from the start: after the first word");
 }
 
 /// #802: ⌥⌫ / ⌥⌦ delete a word back / forward; with a selection, the selection.
 fn field_deletes_a_word<F: FieldDriver>(cx: &mut TestAppContext) {
     let mut f = F::open(cx, "hello brave world", false);
-    f.keys("alt-backspace");
+    f.keys(&os("alt-backspace"));
     assert_eq!(f.text(), "hello brave ");
-    f.keys("home alt-delete");
+    f.keys(&os("home alt-delete"));
     assert_eq!(f.text(), " brave ");
-    f.keys("right shift-right shift-right alt-backspace");
+    f.keys(&os("right shift-right shift-right alt-backspace"));
     assert_eq!(f.text(), " ave ", "with a selection, ⌥⌫ deletes only the selection");
 }
 
 /// 79dbdc79 (macOS): ⌘⌫ deletes from the caret to the start of the line; with a selection, the selection.
 fn field_deletes_to_the_start<F: FieldDriver>(cx: &mut TestAppContext) {
+    // a PC has no such key (Ctrl+⌫ is a word, `shortcuts::pc_binding`), in either field
+    if !cfg!(target_os = "macos") { return }
     let mut f = F::open(cx, "hello brave world", false);
-    f.keys("home alt-right alt-right cmd-backspace");
+    f.keys(&os("home alt-right alt-right cmd-backspace"));
     assert_eq!(f.text(), " world");
     assert_eq!(f.selection(), 0..0);
-    f.keys("end shift-left shift-left cmd-backspace");
+    f.keys(&os("end shift-left shift-left cmd-backspace"));
     assert_eq!(f.text(), " wor", "with a selection, ⌘⌫ deletes only the selection");
 }
 
@@ -194,14 +214,14 @@ fn field_asks_for_its_keyboard<F: FieldDriver>(cx: &mut TestAppContext) {
 fn field_composes_after_emptied<F: FieldDriver>(cx: &mut TestAppContext) {
     let mut f = F::open(cx, "", false);
     f.mark("nihao");
-    f.keys("cmd-a backspace");
+    f.keys(&os("cmd-a backspace"));
     assert_eq!(f.text(), "");
     f.mark("ni");
     assert_eq!(f.text(), "ni", "the next composition stands alone");
     f.commit("你");
     assert_eq!(f.text(), "你");
     f.mark("h");
-    f.keys("backspace");
+    f.keys(&os("backspace"));
     f.mark("hao");
     f.commit("好");
     assert_eq!(f.text(), "你好");
@@ -221,15 +241,15 @@ fn field_query_skips_composition<F: FieldDriver>(cx: &mut TestAppContext) {
 fn field_undoes_typing<F: FieldDriver>(cx: &mut TestAppContext) {
     let mut f = F::open(cx, "", false);
     f.typed("hello");
-    f.keys("cmd-z");
+    f.keys(&os("cmd-z"));
     assert_eq!(f.text(), "", "the run of typing goes in one step");
-    f.keys("cmd-shift-z");
+    f.keys(&os("cmd-shift-z"));
     assert_eq!(f.text(), "hello");
     f.mark("n");
     f.mark("ni");
     f.commit("你");
     assert_eq!(f.text(), "hello你");
-    f.keys("cmd-z");
+    f.keys(&os("cmd-z"));
     assert_eq!(f.text(), "hello", "a composition is one step");
 }
 
@@ -242,7 +262,7 @@ fn field_email_is_ascii<F: FieldDriver>(cx: &mut TestAppContext) {
     let mut f = F::open(cx, "", true);
     for c in "sida@quiet 周报".chars() { f.typed(&c.to_string()) }
     assert_eq!(f.text(), "sida@quiet周报", "no space in an address");
-    f.keys("alt-shift-left");
+    f.keys(&os("alt-shift-left"));
     assert_eq!(f.selection(), "sida@quiet周".len().."sida@quiet周报".len());
 }
 
@@ -252,7 +272,7 @@ fn field_scrolls_with_the_caret<F: FieldDriver>(cx: &mut TestAppContext) {
     f.typed(&"https://example.com/a/very/long/path".repeat(8));
     let (field, caret) = (f.field_bounds(), f.caret_bounds().expect("the caret is placed"));
     assert!(caret.left() >= field.left() && caret.left() <= field.right(), "the caret at the end is in view: {caret:?} in {field:?}");
-    f.keys("home");
+    f.keys(&os("home"));
     let caret = f.caret_bounds().expect("the caret is placed");
     assert!(caret.left() >= field.left() && caret.left() <= field.right(), "back at the start, in view again: {caret:?} in {field:?}");
 }
@@ -264,16 +284,16 @@ fn field_keys_are_the_forms<F: FieldDriver>(cx: &mut TestAppContext) {
     use crate::input::TextFieldEvent::*;
     let mut f = F::open(cx, "name", false);
     f.events(); f.passed();
-    f.keys("enter");
+    f.keys(&os("enter"));
     assert_eq!(f.events(), [Submit]);
-    f.keys("shift-enter cmd-enter");
+    f.keys(&os("shift-enter cmd-enter"));
     assert_eq!(f.events(), [ShiftSubmit, SecondarySubmit]);
-    f.keys("escape");
+    f.keys(&os("escape"));
     assert_eq!(f.events(), [Cancel]);
-    f.keys("up down");
+    f.keys(&os("up down"));
     assert_eq!(f.events(), [Up, Down]);
     assert_eq!(f.passed(), Vec::<String>::new(), "the form's keys stop at the field");
-    f.keys("tab");
+    f.keys(&os("tab"));
     assert_eq!((f.events(), f.passed()), (vec![], vec!["tab".to_string()]), "Tab goes on to the window");
     assert_eq!(f.text(), "name");
 }
@@ -321,7 +341,9 @@ impl OurField {
 
 impl FieldDriver for OurField {
     fn open(cx: &mut TestAppContext, text: &str, email: bool) -> Self {
-        cx.update(crate::input::bind_keys);
+        struct Bound;
+        impl Global for Bound {}
+        cx.update(|cx| if !cx.has_global::<Bound>() { crate::input::bind_keys(cx); cx.set_global(Bound) });
         let at = std::rc::Rc::new(std::cell::Cell::new(None));
         let (host, vcx) = { let at = at.clone(); window_view(cx, move |_, cx| Host(cx.new(|cx| crate::input::TextField::new("", cx)), at)) };
         let mut vcx = vcx.clone();
@@ -332,6 +354,7 @@ impl FieldDriver for OurField {
             window.focus(&t.focus_handle(cx), cx);
         }));
         field_heard(&mut vcx, &field);
+        keys_as_the_app(&mut vcx);
         vcx.run_until_parked();
         OurField { cx: vcx, field, at }
     }
@@ -387,6 +410,7 @@ impl FieldDriver for KitField {
         let text = text.to_string();
         vcx.update(|window, cx| field.update(cx, |t, cx| { t.set_text(&text, cx); window.focus(&t.focus_handle(cx), cx); }));
         field_heard(&mut vcx, &field);
+        keys_as_the_app(&mut vcx);
         vcx.run_until_parked();
         KitField { cx: vcx, field, at }
     }

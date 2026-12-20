@@ -63,6 +63,9 @@ pub fn bind_keys(cx: &mut App) {
         // the field's own typing, as any native field (飞书's cell editor too); `undo`
         KeyBinding::new("cmd-z", Undo, c),
         KeyBinding::new("cmd-shift-z", Redo, c),
+        // a PC's Ctrl+Y as well, as GPUI Kit's fields have it
+        #[cfg(not(target_os = "macos"))]
+        KeyBinding::new("ctrl-y", Redo, c),
     ]);
 }
 
