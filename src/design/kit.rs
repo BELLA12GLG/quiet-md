@@ -14,7 +14,13 @@ pub use gpui_base::Root;
 
 /// GPUI Kit's globals, its key bindings and the plugins Quiet's windows carry: once, before any window.
 pub fn init(cx: &mut App) {
+    let before = cx.key_bindings().borrow().bindings().count();
     gpui_base::init(cx);
+    // ⇧⌘Z's Ctrl+Shift+Z on a PC as well as Kit's Ctrl+Y: redo in Quiet's own fields there too
+    #[cfg(not(target_os = "macos"))]
+    cx.bind_keys([KeyBinding::new("ctrl-shift-z", gpui_base::input::Redo, Some("Input"))]);
+    let own: Vec<_> = cx.key_bindings().borrow().bindings().skip(before).cloned().collect();
+    crate::shortcuts::bound_for_the_platform(&own);
     super::tooltip::install(cx);
     // `Root`'s Tab / ⇧Tab would walk GPUI's tab order before `focus::root` hears the key
     cx.bind_keys([KeyBinding::new("tab", NoAction, Some("Root")), KeyBinding::new("shift-tab", NoAction, Some("Root"))]);
