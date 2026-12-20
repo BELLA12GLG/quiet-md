@@ -61,8 +61,9 @@ EXCEPTIONS = {
 }
 # Numbers that must stay under a ceiling, whatever the baseline.
 # Fail at or above, whatever the baseline: the propagation cost; `impl Workspace` outside the window's
-# own files, a `过渡` left behind and a paint priority outside design::layer, held at none.
-CEILINGS = {'propagation_cost': 20, 'workspace_impls_in_features': 1, 'transitional': 1, 'raw_priorities': 1, 'kit_outside_design': 1}
+# own files, a `过渡` left behind, a paint priority outside design::layer and a downcast of a window's
+# root to `Workspace`, held at none.
+CEILINGS = {'propagation_cost': 20, 'workspace_impls_in_features': 1, 'transitional': 1, 'raw_priorities': 1, 'kit_outside_design': 1, 'root_downcasts': 1}
 
 def test_only(root):
     """Files that are `#[cfg(test)] mod x;` of their parent: tests, not the architecture."""
@@ -199,6 +200,11 @@ def measure():
     # and the rest of the app uses those (`design::kit`), so no module outside that layer names it.
     kit = re.compile(r'\bgpui_(?:component|base)\b')
     kit_out = sorted(m for m, paths in apps.items() if layer(m) != '桌面·设计系统' and any(kit.search(strip(open(p, errors='ignore').read())) for p in paths))
+    # A window's root is GPUI Kit's `Root` (design::kit::open): a downcast of it to the view it shows
+    # finds nothing. The shell's windows are found through `app::{Win, workspaces, ws_in}`, which go
+    # through `design::kit`; a downcast to `Workspace` (or `Self` in app.rs) anywhere is counted, held at none.
+    dc = re.compile(r'\.downcast::<\s*(?:Self|(?:crate::)?(?:app::)?Workspace)\s*>')
+    downcasts = sum(len(dc.findall(strip(open(os.path.join(dp, f), errors='ignore').read()))) for dp, _, fs in os.walk(os.path.join(ROOT, 'src')) for f in fs if f.endswith('.rs'))
     return {
         'modules': len(nodes), 'module_edges': len(edges), 'layer_edges': sum(pairs.values()), 'violations': sum(up.values()),
         'largest_cycle_app': cyc('app/'), 'largest_cycle_core': cyc('core/'),
@@ -209,7 +215,7 @@ def measure():
         'workspace_impls': sum(blocks.values()), 'workspace_impl_files': sum(1 for v in blocks.values() if v),
         'workspace_impls_in_features': sum(v for f, v in blocks.items() if not shell_file(f)),
         'transitional': marks, 'raw_priorities': raw,
-        'kit_outside_design': len(kit_out),
+        'kit_outside_design': len(kit_out), 'root_downcasts': downcasts,
     }, pairs, up, edges, blocks
 
 RATCHET = ('violations', 'largest_cycle_app', 'largest_cycle_core', 'shell_used_by', 'workspace_outside_shell', 'workspace_impls', 'workspace_impl_files', 'workspace_impls_in_features', 'transitional')

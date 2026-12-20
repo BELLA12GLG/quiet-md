@@ -460,8 +460,9 @@ impl Win {
     }
     pub fn read<'a>(&self, cx: &'a App) -> anyhow::Result<&'a Workspace> { Ok(self.entity(cx)?.read(cx)) }
     pub fn read_with<C: AppContext, R>(&self, cx: &C, f: impl FnOnce(&Workspace, &App) -> R) -> anyhow::Result<R> {
-        self.0.read(cx, |root: Entity<crate::design::kit::Root>, cx| {
-            let ws = root.read(cx).view().clone().downcast::<Workspace>().map_err(|_| anyhow::anyhow!("no workspace in the window"))?;
+        let h = self.0;
+        self.0.read(cx, move |_: Entity<crate::design::kit::Root>, cx| {
+            let ws = crate::design::kit::content::<Workspace>(h, cx).ok_or_else(|| anyhow::anyhow!("no workspace in the window"))?;
             Ok(f(ws.read(cx), cx))
         })?
     }
@@ -1924,7 +1925,7 @@ impl Workspace {
     /// skips windows on the stack, whereas reading their top-level folder would panic.
     pub(crate) fn other_workspaces(cx: &mut Context<Self>) -> Vec<Entity<Self>> {
         let me = cx.entity_id();
-        cx.windows().into_iter().filter_map(|h| h.update(cx, |root, _, _| root.downcast::<Self>().ok()).ok().flatten())
+        cx.windows().into_iter().filter_map(|h| h.update(cx, |root, _, cx| ws_in(&root, cx).ok()).ok().flatten())
             .filter(|peer| peer.entity_id() != me).collect()
     }
 
