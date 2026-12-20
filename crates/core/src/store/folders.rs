@@ -11,6 +11,8 @@ impl Store {
     }
 
     pub fn take_warnings(&mut self) -> Vec<String> { std::mem::take(&mut self.warnings) }
+    /// How many pages and folders the index knows: what a listing will go through.
+    pub fn indexed(&self) -> usize { self.index.len() }
 
     /// Where `id` would go in folder `parent`: its name there, numbered when taken.
     pub(super) fn rel_in(&self, id: &str, parent: Option<&str>) -> String { self.rel_for(&self.index[id], parent) }
