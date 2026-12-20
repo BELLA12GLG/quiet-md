@@ -2441,6 +2441,52 @@ fn portable_sources_in(tops: &[PathBuf], doc: &Document) -> Option<Document> {
     Some(out)
 }
 
+/// What a Markdown page's editor holds that its text can't: column widths, cells kept on one line,
+/// merged cells, folded headings, code set to wrap and code blocks' names. They go in its `Meta`.
+pub(super) struct MarkdownMeta { widths: Vec<Vec<f32>>, nowrap: Vec<Vec<bool>>, merges: (Vec<Vec<[u32; 4]>>, Vec<u32>), folds: Vec<String>, wraps: (Vec<String>, Vec<String>), captions: Vec<(String, String)> }
+
+impl MarkdownMeta {
+    pub(super) fn of(blocks: &[crate::model::Block]) -> Self {
+        use crate::markdown as md;
+        MarkdownMeta { widths: md::table_widths(blocks), nowrap: md::table_nowrap(blocks), merges: md::table_merges(blocks), folds: md::folds(blocks), wraps: md::wrap_marks(blocks), captions: md::code_captions(blocks) }
+    }
+    /// A column resized, a heading folded or code set to wrap in a Markdown file leaves its text as it was: they go here.
+    pub(super) fn put(self, m: &mut Meta) {
+        m.table_widths = self.widths; m.table_nowrap = self.nowrap; (m.table_merges, m.table_merge_keys) = self.merges; m.folds = self.folds; (m.wraps, m.unwraps) = self.wraps; m.code_captions = self.captions;
+    }
+}
+
+/// What writing a Markdown page takes from the library (`Store::serialize_with_copies`, and a
+/// `SaveJob` on another thread): its file, the folder of a 本机文件 and its name, the copies
+/// already made beside it, and where the pages it mentions are.
+pub(super) struct MdWrite<'a> {
+    pub top: &'a Path,
+    pub file: &'a Path,
+    pub base: Option<&'a Path>,
+    pub name: Option<&'a str>,
+    pub copied: Option<&'a HashMap<PathBuf, String>>,
+    pub mentions: Option<&'a dyn Fn(&str) -> Option<String>>,
+}
+
+/// `doc` as its Markdown file's text (front matter from `disk` unless `doc.props` says otherwise,
+/// unchanged blocks as `disk` has them), and the library files to copy beside it.
+pub(super) fn markdown_text(doc: &Document, disk: Option<&str>, w: &MdWrite) -> (String, Vec<(PathBuf, String)>) {
+    let disk_front = disk.map(|d| crate::markdown::front_matter(d.trim_start_matches('\u{feff}')).0).unwrap_or_default();
+    // The page's 属性 when it says what they are; the file's own otherwise.
+    let front = match &doc.props { Some(yaml) => crate::markdown::framed_front(yaml, disk_front), None => disk_front.to_string() };
+    let wiki = disk.filter(|d| d.contains("![[")).and_then(|_| Some((w.file.parent()?.to_path_buf(), crate::markdown::wiki_vault(w.file, Some(w.top), &[]))));
+    // A library file's pictures are written relative to its folder too, never as absolute paths.
+    let dir = w.file.parent().filter(|_| w.base.is_none());
+    // A file in an Obsidian vault (in this library) puts new attachments where the vault does (#513).
+    let attach = dir.and_then(|d| d.ancestors().find(|v| v.starts_with(w.top) && v.join(".obsidian").fs_is_dir())).map(crate::markdown::Attach::of);
+    let out = crate::markdown::write_file_with(doc, &front, &crate::markdown::Options {
+        library_dir: Some(w.top), base: w.base, name: w.name, copied: w.copied, original: disk,
+        wiki: wiki.as_ref().map(|(d, v)| (d.as_path(), Some(v.as_path()))), dir, mentions: w.mentions, attach: attach.as_ref(), tables: Some(crate::table::block_markdown), ..Default::default()
+    });
+    let bom = if disk.is_some_and(|d| d.starts_with('\u{feff}')) { "\u{feff}" } else { "" };
+    (format!("{bom}{}", out.text), out.files)
+}
+
 impl Store {
     /// `doc` as `id`'s file contents; a Markdown file keeps the front matter it has on disk
     /// unless `doc.props` says otherwise.
@@ -2463,32 +2509,17 @@ impl Store {
             }
             return (docxml::serialize(portable.as_ref().unwrap_or(doc)), vec![]);
         }
-        let disk_front = disk.map(|d| crate::markdown::front_matter(d.trim_start_matches('\u{feff}')).0).unwrap_or_default();
-        // The page's 属性 when it says what they are; the file's own otherwise.
-        let front = match &doc.props { Some(yaml) => crate::markdown::framed_front(yaml, disk_front), None => disk_front.to_string() };
-        let front = front.as_str();
         let base = self.base(id);
         let name = base.is_some().then(|| self.markdown_title(id));
         let copied = self.copied.borrow();
-        let wiki = disk.filter(|d| d.contains("![[")).and_then(|_| self.wiki_dirs(id));
-        // A library file's pictures are written relative to its folder too, never as absolute paths.
-        let file = self.path(id);
-        let dir = file.parent().filter(|_| base.is_none());
         // Mentions as links relative to the file (a folder's with a closing `/`), as a DocxXML page writes them (#471).
         let from = self.doc_dir(id);
         let mention = |to: &str| self.index.get(to).filter(|m| !m.local() && !m.rel.is_empty())
             .map(|m| format!("{}{}", crate::paths::relative(&from, &m.rel), if m.folder.is_some() { "/" } else { "" }));
         let mentions: Option<&dyn Fn(&str) -> Option<String>> = (base.is_none() && !self.flat).then_some(&mention);
-        // A file in an Obsidian vault (in this library) puts new attachments where the vault does (#513).
-        let attach = dir.and_then(|d| d.ancestors().find(|v| v.starts_with(&self.top_dir) && v.join(".obsidian").fs_is_dir())).map(crate::markdown::Attach::of);
-        let out = crate::markdown::write_file_with(doc, front, &crate::markdown::Options {
-            library_dir: Some(&self.top_dir), base: base.as_deref(), name: name.as_deref(), copied: copied.get(id), original: disk,
-            wiki: wiki.as_ref().map(|(d, v)| (d.as_path(), Some(v.as_path()))), dir, mentions, attach: attach.as_ref(), tables: Some(crate::table::block_markdown), ..Default::default()
-        });
-        let bom = if disk.is_some_and(|d| d.starts_with('\u{feff}')) { "\u{feff}" } else { "" };
-        (format!("{bom}{}", out.text), out.files)
+        let file = self.path(id);
+        markdown_text(doc, disk, &MdWrite { top: &self.top_dir, file: &file, base: base.as_deref(), name: name.as_deref(), copied: copied.get(id), mentions })
     }
-
     /// Take the library's write lock and adopt what other copies wrote since
     /// this one last looked. Every change is written through, so memory holds
     /// nothing the disk does not. A lock failure must never allow an unguarded write.
@@ -3727,6 +3758,11 @@ impl Store {
         self.write_doc_against(id, doc, disk, false)
     }
 
+    /// Whether `disk` is `id`'s file as this library last wrote it (not read from elsewhere since).
+    fn wrote_last(&self, id: &str, disk: &str) -> bool {
+        self.written.borrow().get(id) == Some(&true) && self.loaded.borrow().get(id).is_some_and(|l| l == disk)
+    }
+
     fn write_doc_against(&mut self, id: &str, doc: &Document, disk: Option<String>, overwrite: bool) -> Result<Meta> {
         anyhow::ensure!(!self.is_read_only_file(id), "{}只能阅读，不能修改", if self.is_html(id) { "HTML 文件" } else { "这个文件" });
         // 评论 say what their anchors cover now (`comments::refresh_quotes`).
@@ -3740,8 +3776,10 @@ impl Store {
             anyhow::ensure!(disk == previous || disk == xml, "{message}");
         }
         // A Markdown file whose content did not change is left alone: its
-        // formatting is the user's.
-        let same = self.is_markdown(id) && disk.as_deref().is_some_and(|d| d == xml || self.parse_doc(id, d).is_ok_and(|was| self.serialize_doc(id, &was, Some(d)) == xml));
+        // formatting is the user's. What this library wrote itself is already as it writes it (read
+        // again, it serializes to itself): the same only if the text is (a 3 MB page: a parse and a
+        // serialization less, about half the save, each save while typing).
+        let same = self.is_markdown(id) && disk.as_deref().is_some_and(|d| d == xml || (!self.wrote_last(id, d) && self.parse_doc(id, d).is_ok_and(|was| self.serialize_doc(id, &was, Some(d)) == xml)));
         // Updating a database reference's id or fallback path on save is not an edit to the page.
         let table_refs_only = !self.is_markdown(id) && disk.as_deref().is_some_and(|d| d != xml && d.contains("<datatable")
             && docxml::parse(d).is_ok_and(|mut was| self.update_table_refs(&mut was) && docxml::serialize(&was) == xml));
@@ -3791,11 +3829,10 @@ impl Store {
             else if let Err(e) = self.follow_title(id, &title, renamed) { self.warnings.push(format!("未能按标题重命名文件：{e}")); }
         }
         let t = now();
-        let widths = self.is_markdown(id).then(|| (crate::markdown::table_widths(&doc.blocks), crate::markdown::table_nowrap(&doc.blocks), crate::markdown::table_merges(&doc.blocks), crate::markdown::folds(&doc.blocks), crate::markdown::wrap_marks(&doc.blocks), crate::markdown::code_captions(&doc.blocks)));
+        let widths = self.is_markdown(id).then(|| MarkdownMeta::of(&doc.blocks));
         let m = self.index.get_mut(id).ok_or_else(|| anyhow::anyhow!("文档不存在"))?;
         m.modified = t;
-        // A column resized, a heading folded or code set to wrap in a Markdown file leaves its text as it was: they go here.
-        if let Some((w, n, merges, f, c, names)) = widths { m.table_widths = w; m.table_nowrap = n; (m.table_merges, m.table_merge_keys) = merges; m.folds = f; (m.wraps, m.unwraps) = c; m.code_captions = names; }
+        if let Some(w) = widths { w.put(m) }
         let m = m.clone();
         self.save_index()?;
         // What `list` read of it is stale (a link added, for `relocate`); it reads it again anyway.
@@ -4991,6 +5028,31 @@ mod tests {
     }
 
     /// A library in a fresh temporary folder, removed on drop.
+    /// Where an editor's save of a big Markdown page goes (the window's thread: `save_editor_since`):
+    /// `FDL_MD_SAVE=<a .md file> cargo test --profile quick -p fdl_core markdown_save_timings -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn markdown_save_timings() {
+        let Some(src) = std::env::var_os("FDL_MD_SAVE") else { return };
+        let lib = Lib::new("md-save-timings");
+        crate::vfs::copy(Path::new(&src), lib.0.join("Long.md")).unwrap();
+        let mut s = lib.open();
+        let id = s.list().into_iter().find(|e| s.is_markdown(&e.id)).unwrap().id;
+        let mut doc = s.load_for_edit(&id, false).unwrap();
+        let ms = |t: web_time::Instant| format!("{:.1}", t.elapsed().as_secs_f64() * 1e3);
+        println!("recording {} blocks {}", s.recording(), doc.blocks.len());
+        for round in 0..6 {
+            let at = doc.blocks.len() / 2;
+            doc.blocks[at].text.push("x", Default::default());
+            let disk = s.read_doc_text(&id).unwrap();
+            let t = web_time::Instant::now(); let (xml, _) = s.serialize_with_copies(&id, &doc, Some(&disk)); let ser = ms(t);
+            let t = web_time::Instant::now(); let was = s.parse_doc(&id, &disk).unwrap(); let parse = ms(t);
+            let t = web_time::Instant::now(); let again = s.serialize_doc(&id, &was, Some(&disk)); let ser2 = ms(t);
+            let t = web_time::Instant::now(); s.save_editor_since(&id, &doc, None).unwrap(); let total = ms(t);
+            println!("round {round}: save_editor_since {total} ms; in it: serialize {ser}, parse disk {parse}, serialize that again {ser2} (same as disk: {}, as new: {})", again == disk, again == xml);
+        }
+    }
+
     struct Lib(crate::vfs::TestDir);
 
     impl Lib {
