@@ -14,8 +14,9 @@
 //! copy of a million characters took 16 ms, a walk of it 5.
 //!
 //! A DocxXML page of a library in folders goes this way, and a Markdown page of one once this
-//! library wrote its file itself: whether a save changes the text at all is then a comparison, not a
-//! parse of the file (`Store::wrote_last`). A Markdown page's first save after it was read, one
+//! library wrote its file itself, or a big one opened (`ReadsAs`): whether a save changes the text
+//! at all is then a comparison, not a parse of the file (`Store::wrote_last`, `Store::reads_as`). A
+//! smaller Markdown page's first save after it was read, one
 //! with 评论 (their sidecar), one whose pictures are to be copied beside it, a 本机文件, a page
 //! with a 数据表 to bring up to date, the old layout, and anything [`SaveJob::run`] finds not as it
 //! was (changed outside, moved, gone) are saved on the window's thread as before
@@ -51,7 +52,7 @@ pub struct SaveJob {
 
 /// A Markdown page's `MdWrite`, owned: the library, its file, the copies made beside it, its folder
 /// (which mentions are relative to) and where each page it mentions is (`Store::save_job_ready`).
-struct MdJob { top: PathBuf, path: PathBuf, copied: Option<HashMap<PathBuf, String>>, from: String, mentions: HashMap<String, String> }
+struct MdJob { top: PathBuf, path: PathBuf, copied: Option<HashMap<PathBuf, String>>, mentions: HashMap<String, String>, reads_as: Option<std::sync::Arc<String>> }
 
 /// Where the text a save replaces is kept, and whether it was this library's own last save.
 struct Keep { quiet_dir: PathBuf, top: PathBuf, recording: bool, objects: Option<(crate::objects::Objects, String)>, limit: u32, ours: bool }
@@ -94,6 +95,8 @@ impl SavedRow {
 enum Outcome {
     /// `xml` is on disk.
     Wrote { xml: String, warnings: Vec<String> },
+    /// A Markdown page read from elsewhere that the save doesn't change (`ReadsAs`): its file left alone.
+    Same,
     /// Not as it was when handed over: saved on the window's thread instead.
     Again,
     Failed(anyhow::Error),
@@ -117,7 +120,7 @@ impl SaveJob {
         let title = self.row.as_ref().map(|r| r.title.trim().to_string()).unwrap_or_default();
         let outcome = match &self.doc { Some(doc) => self.write(doc), None => Outcome::Again };
         // what its editor holds that its text can't, for its `Meta` (`save_done`)
-        let md = (self.md.is_some() && matches!(outcome, Outcome::Wrote { .. })).then(|| self.doc.as_ref().map(|d| MarkdownMeta::of(&d.blocks))).flatten();
+        let md = (self.md.is_some() && matches!(outcome, Outcome::Wrote { .. } | Outcome::Same)).then(|| self.doc.as_ref().map(|d| MarkdownMeta::of(&d.blocks))).flatten();
         Written { id: self.id, title, outcome, row: self.row, doc: self.doc, md }
     }
 
@@ -142,6 +145,8 @@ impl SaveJob {
             let (text, files) = markdown_text(doc, Some(&disk), &MdWrite { top: &m.top, file: &m.path, base: None, name: None, copied: m.copied.as_ref(), mentions: Some(&mention) });
             // pictures to copy beside it first (an Obsidian vault's attachment folder): the window's thread
             if !files.is_empty() { return Outcome::Again }
+            // as the file read writes itself: unchanged, its formatting the user's (`write_doc_against`)
+            if disk != text && m.reads_as.as_ref().is_some_and(|r| **r == text) { return Outcome::Same }
             text
         } else if plain { docxml::serialize(doc) } else {
             let mut doc = doc.clone();
@@ -183,7 +188,9 @@ impl Store {
         if self.flat || self.batch.lock.is_some() || self.kind(id) != DocKind::Doc { return None }
         let markdown = self.is_markdown(id);
         // (a Markdown page: once this library wrote it, and without 评论: see the module)
-        if markdown && (self.written.borrow().get(id) != Some(&true) || self.comment_seen.borrow().get(id).is_some_and(|c| !c.is_empty())) { return None }
+        let ours = self.written.borrow().get(id) == Some(&true);
+        let reads_as = (markdown && !ours).then(|| self.loaded.borrow().get(id).and_then(|l| self.reads_as(id, l))).flatten();
+        if markdown && ((!ours && reads_as.is_none()) || self.comment_seen.borrow().get(id).is_some_and(|c| !c.is_empty())) { return None }
         let m = self.index.get(id)?;
         if m.local() || m.read_only_file() || self.ensure_unlocked(id).is_err() { return None }
         // (what another copy changed in the library meanwhile is read once the job is back: `save_done`)
@@ -200,7 +207,7 @@ impl Store {
         Some(SaveJob {
             id: id.to_string(), file, make: Some(Box::new(make)), doc: None, row: None, found: Found::default(), tops: self.library_tops(id), dir: self.doc_dir(id), links: HashMap::new(),
             base, locks, format: (self.internal().join("format.json"), self.v5, self.v6), noting: self.noting(), history,
-            md: markdown.then(|| MdJob { top: self.top_dir.clone(), path: self.path(id), copied: self.copied.borrow().get(id).cloned(), from: self.doc_dir(id), mentions: HashMap::new() }),
+            md: markdown.then(|| MdJob { top: self.top_dir.clone(), path: self.path(id), copied: self.copied.borrow().get(id).cloned(), mentions: HashMap::new(), reads_as }),
         })
     }
 
@@ -210,9 +217,7 @@ impl Store {
     pub fn save_job_ready(&mut self, job: &mut SaveJob) -> bool {
         let ready = job.doc.is_some() && !job.found.tables.iter().any(|t| self.updated_table_ref(t).is_some()) && !(job.md.is_some() && job.found.comments);
         if ready && let Some(md) = &mut job.md {
-            // as `serialize_with_copies`'s mentions: relative to its folder, a folder's with a closing `/`
-            md.mentions = job.found.links.iter().filter_map(|to| self.index.get(to).filter(|m| !m.local() && !m.rel.is_empty())
-                .map(|m| (to.clone(), format!("{}{}", crate::paths::relative(&md.from, &m.rel), if m.folder.is_some() { "/" } else { "" })))).collect();
+            md.mentions = self.mention_paths(&job.id, &job.found.links);
         } else if ready { job.links = job.found.links.iter().filter_map(|l| Some((l.clone(), self.link_path(l)?))).collect(); }
         else { self.job_gone(&job.id); }
         ready
@@ -229,7 +234,8 @@ impl Store {
         let (xml, warnings) = match w.outcome {
             Outcome::Again => return Ok(None),
             Outcome::Failed(e) => return Err(e),
-            Outcome::Wrote { xml, warnings } => (xml, warnings),
+            Outcome::Wrote { xml, warnings } => (Some(xml), warnings),
+            Outcome::Same => (None, vec![]),
         };
         let _lock = self.begin_write()?;
         self.warnings.extend(warnings);
@@ -245,8 +251,11 @@ impl Store {
         if let Some(md) = w.md { md.put(m) }
         let m = m.clone();
         self.save_index()?;
+        // left alone, as the window's save leaves a page it doesn't change: the text it read stays the baseline
+        let Some(xml) = xml else { self.written.borrow_mut().remove(id); return Ok(Some((m, due))) };
         self.parsed.remove(id);
         self.note_file(id);
+        self.reads_as_gone(id);
         self.loaded.borrow_mut().insert(id.to_string(), xml);
         self.written.borrow_mut().insert(id.to_string(), true);
         Ok(Some((m, due)))
@@ -446,5 +455,42 @@ mod tests {
         assert_eq!(a.versions(&na).len(), b.versions(&nb).len(), "versions kept alike");
         // and the next one goes off the thread again
         assert!(b.save_job(&nb, || None).is_some());
+    }
+
+    /// A big Markdown page opened goes off the thread from its first save, once what its file reads
+    /// as is known (`ReadsAs`): unchanged, its file is left alone as the window's save leaves it (a
+    /// picture it carries inline opens as an asset, which only a change writes); changed, it is
+    /// written as the window writes it, the text it replaces kept as a version (one read, not this
+    /// library's own).
+    #[test]
+    fn a_big_markdown_pages_first_save_goes_off_the_thread() {
+        let text = "# Head\n\n![](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==)\n\nkept  *as*   typed\n";
+        let (da, mut a) = lib("reads-a");
+        let (db, mut b) = lib("reads-b");
+        for d in [&da, &db] { crate::vfs::write(d.join("Note.md"), text).unwrap(); }
+        let id = |s: &mut Store| s.list().into_iter().find(|e| e.title == "Note").unwrap().id;
+        let (na, nb) = (id(&mut a), id(&mut b));
+        let (mut pa, mut pb) = (a.load_for_edit(&na, false).unwrap(), b.load_for_edit(&nb, false).unwrap());
+        assert!(b.save_job(&nb, || None).is_none(), "not known yet: the window's thread");
+        b.reads_as_job(&nb, text, &pb).expect("a page of the library")();
+        // unchanged
+        a.save_editor_naming_later(&na, &pa).unwrap();
+        let w = through(&mut b, &nb, pb.clone());
+        b.save_done(w).unwrap().expect("taken off the thread");
+        assert_eq!(crate::vfs::read_to_string(b.path(&nb)).unwrap(), text, "left alone");
+        assert_eq!(crate::vfs::read_to_string(a.path(&na)).unwrap(), text, "as the window leaves it");
+        assert!(b.written.borrow().get(&nb).is_none() && b.versions(&nb).is_empty());
+        // changed
+        pa.blocks.last_mut().unwrap().text.push(" more", Default::default());
+        pb.blocks.last_mut().unwrap().text.push(" more", Default::default());
+        a.save_editor_naming_later(&na, &pa).unwrap();
+        let w = through(&mut b, &nb, pb.clone());
+        b.save_done(w).unwrap().expect("written off the thread");
+        let (fa, fb) = (crate::vfs::read_to_string(a.path(&na)).unwrap(), crate::vfs::read_to_string(b.path(&nb)).unwrap());
+        assert!(fa == fb && fb.contains(".assets/") && fb.contains("kept  *as*   typed more"), "the same bytes as the window's save:\n{fa}\n---\n{fb}");
+        assert_eq!(a.versions(&na).len(), b.versions(&nb).len(), "the text read kept alike");
+        assert!(!b.versions(&nb).is_empty());
+        // from now on its own: off the thread as before, with nothing left of what it read as
+        assert!(b.reads_as.lock().unwrap().is_empty() && b.save_job(&nb, || None).is_some());
     }
 }

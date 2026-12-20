@@ -321,6 +321,8 @@ pub struct Store {
     /// Library images and attachments copied beside each 本机文件 this
     /// session, so autosaves reuse the copy instead of making another.
     copied: std::cell::RefCell<HashMap<String, HashMap<PathBuf, String>>>,
+    /// What big Markdown pages opened read as (`ReadsAs`), filled in on other threads.
+    reads_as: std::sync::Arc<std::sync::Mutex<HashMap<String, ReadsAs>>>,
     /// 评论 of each Markdown page as last read from every device's sidecar
     /// (`comment_sidecar::Sidecar`), what this device's next file is stamped against.
     comment_seen: std::cell::RefCell<HashMap<String, crate::comment_sidecar::Sidecar>>,
@@ -622,6 +624,17 @@ impl MarkdownLoad {
         Ok(ReadMarkdown { path: self.path, text, doc })
     }
 }
+
+/// A Markdown page as this library writes it (`markdown_text` of the page as it opened, against
+/// the text it was read from), worked out on another thread when a big page opens
+/// (`finish_markdown_load`). Whether a save changes the file at all is then a comparison, on the
+/// window's thread and a job's alike (`save_job`), where it was a parse and a serialization of
+/// the file on the window's: about half a second for a 3 MB page, its first save after opening.
+/// It holds while the file is the text it was read from, its mentions lead where they did and
+/// its copies are as they were (`Store::reads_as_same`).
+pub(super) struct ReadsAs { disk: u64, text: std::sync::Arc<String>, links: Vec<String>, mentions: HashMap<String, String>, copied: Option<HashMap<PathBuf, String>> }
+
+fn text_hash(t: &str) -> u64 { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); t.hash(&mut h); h.finish() }
 
 /// `load` of a document still in iCloud.
 pub const NOT_DOWNLOADED: &str = "这篇文档还在从 iCloud 下载，请稍后再打开";
@@ -1593,7 +1606,7 @@ impl Store {
         let trash = checked_trash(load_json(&base.join("trash").join("index.json"), "回收站索引", &mut warnings));
         let v5 = !flat && Self::format_at(&root) >= 5;
         let v6 = v5 && Self::format_at(&root) >= 6;
-        let mut store = Store { file_changes: vec![], top_dir: root, index: HashMap::new(), foreign: DiskIndex::new(), trash, flat, warnings, migrated: None, loaded: Default::default(), written: Default::default(), copied: Default::default(), comment_seen: Default::default(), parsed: Default::default(), checked: HashMap::new(), inodes: Default::default(), inodes_due: Default::default(), writes: Default::default(), batch: Default::default(), view: Default::default(),
+        let mut store = Store { file_changes: vec![], top_dir: root, index: HashMap::new(), foreign: DiskIndex::new(), trash, flat, warnings, migrated: None, loaded: Default::default(), written: Default::default(), copied: Default::default(), reads_as: Default::default(), comment_seen: Default::default(), parsed: Default::default(), checked: HashMap::new(), inodes: Default::default(), inodes_due: Default::default(), writes: Default::default(), batch: Default::default(), view: Default::default(),
             v5, me, clock: Default::default(), seen: Default::default(), merged: Default::default(), key: key.to_string(), place_by_hand: true, v6, seen_trash: Default::default(), purging: Default::default(), synced: Default::default(), tables_kept: Default::default(), name_later: Default::default(), saving: Default::default(), outside: Default::default(), marks: Default::default() , here: Default::default() , clean_due: None, v4_stars: Default::default() };
         if flat {
             store.index = load_json(&base.join("index.json"), "文档索引", &mut store.warnings);
@@ -2346,9 +2359,55 @@ impl Store {
     pub fn finish_markdown_load(&self, id: &str, read: ReadMarkdown, shared: bool) -> Result<Document> {
         anyhow::ensure!(self.index.contains_key(id) && self.path(id) == read.path, "文档在读取时被移动或删除了");
         let doc = self.markdown_after_parse(id, &read.text, read.doc);
-        if !shared { self.loaded.borrow_mut().insert(id.to_string(), read.text); self.written.borrow_mut().remove(id); }
+        if !shared {
+            #[cfg(not(target_family = "wasm"))]
+            if let Some(job) = self.reads_as_job(id, &read.text, &doc) { let _ = std::thread::Builder::new().name("reads-as".into()).spawn(job); }
+            self.loaded.borrow_mut().insert(id.to_string(), read.text); self.written.borrow_mut().remove(id);
+        }
         Ok(doc)
     }
+
+    /// Where the pages `links` names are, as `id`'s Markdown file writes its mentions: relative to
+    /// its folder, a folder's with a closing `/` (`serialize_with_copies`).
+    pub(super) fn mention_paths<'a>(&self, id: &str, links: impl IntoIterator<Item = &'a String>) -> HashMap<String, String> {
+        let from = self.doc_dir(id);
+        links.into_iter().filter_map(|to| self.index.get(to).filter(|m| !m.local() && !m.rel.is_empty())
+            .map(|m| (to.clone(), format!("{}{}", crate::paths::relative(&from, &m.rel), if m.folder.is_some() { "/" } else { "" })))).collect()
+    }
+
+    /// `ReadsAs` of Markdown page `id`, read as `disk` and opened as `doc`, for another thread to
+    /// work out; None where its file is written otherwise (outside the library, a flat library).
+    #[cfg_attr(target_family = "wasm", allow(dead_code))]
+    pub(crate) fn reads_as_job(&self, id: &str, disk: &str, doc: &Document) -> Option<impl FnOnce() + Send + 'static> {
+        let m = self.index.get(id)?;
+        if !self.is_markdown(id) || self.flat || m.local() || self.base(id).is_some() { return None }
+        let mut links = HashSet::new();
+        layout::each_inline_ref(doc, &mut |i| if let Some(l) = i.doc_link() { links.insert(l.id.clone()); });
+        let links: Vec<String> = links.into_iter().collect();
+        let mentions = self.mention_paths(id, &links);
+        let copied = self.copied.borrow().get(id).cloned();
+        let (doc, disk, top, file, slot, id) = (doc.clone(), disk.to_string(), self.top_dir.clone(), self.path(id), self.reads_as.clone(), id.to_string());
+        Some(move || {
+            let mention = |to: &str| mentions.get(to).cloned();
+            let (text, files) = markdown_text(&doc, Some(&disk), &MdWrite { top: &top, file: &file, base: None, name: None, copied: copied.as_ref(), mentions: Some(&mention) });
+            // (pictures to copy beside it: the window's save does that)
+            if !files.is_empty() { return }
+            let r = ReadsAs { disk: text_hash(&disk), text: std::sync::Arc::new(text), links, mentions, copied };
+            if let Ok(mut s) = slot.lock() { s.insert(id, r); }
+        })
+    }
+
+    /// What `id`'s file, read as `disk`, is as this library writes it, while that still holds (`ReadsAs`).
+    pub(super) fn reads_as(&self, id: &str, disk: &str) -> Option<std::sync::Arc<String>> {
+        let mut s = self.reads_as.lock().ok()?;
+        let r = s.get(id)?;
+        if r.disk == text_hash(disk) && r.copied.as_ref() == self.copied.borrow().get(id) && r.mentions == self.mention_paths(id, &r.links) { return Some(r.text.clone()) }
+        s.remove(id);
+        None
+    }
+
+    /// The file is written: what it read as no longer is.
+    pub(super) fn reads_as_gone(&self, id: &str) { if let Ok(mut s) = self.reads_as.lock() { s.remove(id); } }
 
     /// The libraries page `id` names its pictures from, innermost first: this one's top and every
     /// folder above the page holding a library of its own (`.quiet/`). One top-level folder nested
@@ -3779,7 +3838,11 @@ impl Store {
         // formatting is the user's. What this library wrote itself is already as it writes it (read
         // again, it serializes to itself): the same only if the text is (a 3 MB page: a parse and a
         // serialization less, about half the save, each save while typing).
-        let same = self.is_markdown(id) && disk.as_deref().is_some_and(|d| d == xml || (!self.wrote_last(id, d) && self.parse_doc(id, d).is_ok_and(|was| self.serialize_doc(id, &was, Some(d)) == xml)));
+        // A big page read and not yet written: what it reads as, worked out when it opened (`ReadsAs`).
+        let same = self.is_markdown(id) && disk.as_deref().is_some_and(|d| d == xml || (!self.wrote_last(id, d) && match self.reads_as(id, d) {
+            Some(t) => *t == xml,
+            None => self.parse_doc(id, d).is_ok_and(|was| self.serialize_doc(id, &was, Some(d)) == xml),
+        }));
         // Updating a database reference's id or fallback path on save is not an edit to the page.
         let table_refs_only = !self.is_markdown(id) && disk.as_deref().is_some_and(|d| d != xml && d.contains("<datatable")
             && docxml::parse(d).is_ok_and(|mut was| self.update_table_refs(&mut was) && docxml::serialize(&was) == xml));
@@ -3836,7 +3899,7 @@ impl Store {
         let m = m.clone();
         self.save_index()?;
         // What `list` read of it is stale (a link added, for `relocate`); it reads it again anyway.
-        if !same { self.parsed.remove(id); self.note_file(id); }
+        if !same { self.parsed.remove(id); self.note_file(id); self.reads_as_gone(id); }
         self.loaded.borrow_mut().insert(id.to_string(), if same { disk.unwrap_or(xml) } else { xml });
         if same { self.written.borrow_mut().remove(id); }
         else if !table_refs_only { self.written.borrow_mut().insert(id.to_string(), true); }
@@ -9138,7 +9201,7 @@ mod tests {
         let index = crate::vfs::read(trash.join("index.json")).unwrap();
         crate::vfs::rename(&trash, lib.0.join(".quiet/trash-away")).unwrap();
         crate::vfs::write(&trash, b"").unwrap();
-        let mut s = Store { file_changes: vec![], top_dir: lib.0.to_path_buf(), index: HashMap::new(), foreign: DiskIndex::new(), flat: false, migrated: None, trash: serde_json::from_slice(&index).unwrap(), warnings: vec![], loaded: Default::default(), written: Default::default(), copied: Default::default(), comment_seen: Default::default(), parsed: Default::default(), checked: HashMap::new(), inodes: Default::default(), inodes_due: Default::default(), writes: Default::default(), batch: Default::default(), view: Default::default(), v5: false, me: device(), clock: Default::default(), seen: Default::default(), merged: Default::default(), key: library_key(&lib.0), place_by_hand: true, v6: false, seen_trash: Default::default(), purging: Default::default(), synced: Default::default(), tables_kept: Default::default(), name_later: Default::default(), saving: Default::default(), outside: Default::default(), marks: Default::default() , here: Default::default() , clean_due: None, v4_stars: Default::default() };
+        let mut s = Store { file_changes: vec![], top_dir: lib.0.to_path_buf(), index: HashMap::new(), foreign: DiskIndex::new(), flat: false, migrated: None, trash: serde_json::from_slice(&index).unwrap(), warnings: vec![], loaded: Default::default(), written: Default::default(), copied: Default::default(), reads_as: Default::default(), comment_seen: Default::default(), parsed: Default::default(), checked: HashMap::new(), inodes: Default::default(), inodes_due: Default::default(), writes: Default::default(), batch: Default::default(), view: Default::default(), v5: false, me: device(), clock: Default::default(), seen: Default::default(), merged: Default::default(), key: library_key(&lib.0), place_by_hand: true, v6: false, seen_trash: Default::default(), purging: Default::default(), synced: Default::default(), tables_kept: Default::default(), name_later: Default::default(), saving: Default::default(), outside: Default::default(), marks: Default::default() , here: Default::default() , clean_due: None, v4_stars: Default::default() };
         assert_eq!(s.list_trash().len(), 1);
         assert_eq!(s.trash.len(), 1);
     }

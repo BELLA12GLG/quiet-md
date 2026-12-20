@@ -13,3 +13,5 @@ reports them (sida-m1-pro, a shipped build, medians of runs).
 | 2026-12-21 | 2 Input latency: a key to its frame, normal note (P95) | 47 ms | 26 ms | 97bcfb9d | Performance |
 | 2026-12-21 | 6 Hangs: keys waiting over 250 ms, 3 MB note (of 100) | 35 | 4 | 97bcfb9d | Performance |
 | 2026-12-21 | 4 Memory: five Mermaid diagrams, their note closed 5 s in, at 50 s | 137 MiB | 109 MiB | (this commit) | Performance |
+| 2026-12-21 | 2 Input latency: a key to its frame, 3 MB Markdown note (P50 / P95) | 14 / 247 ms | 2.4 / 23 ms | (this commit) | Performance |
+| 2026-12-21 | 6 Hangs: keys waiting over 250 ms, 3 MB note (of 100) | 4 | 0 | (this commit) | Performance |
