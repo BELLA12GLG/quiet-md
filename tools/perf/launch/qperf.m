@@ -4,17 +4,23 @@
 // Times are milliseconds since the process started (the kernel's exec time), written as
 // lines `qperf <event> t=<ms> ...` to $QPERF_LOG:
 //   order      the first window ordered on screen
-//   commit     a frame handed to the GPU (presentDrawable:)
+//   commit     a frame handed to the GPU (presentDrawable:); work= the main thread's time on it: since it
+//              last woke (a run-loop observer) or since the previous frame, whichever came later
 //   presented  that frame's presentedTime: when it reached the display (Metal's own clock)
 //   thumb      a downscaled copy of that frame, written to $QPERF_DIR (with QPERF_CAPTURE=<max frames>)
-//   probe      an input event sent (QPERF_PROBE=scroll|type), when it was queued and when the
-//              main thread ran it: a busy main thread delays it as it would the user's input.
+//   probe      an input event sent (QPERF_PROBE=scroll|type|drag|hover), when it was queued and when
+//              the main thread ran it: a busy main thread delays it as it would the user's input.
+//   tick       a display-link callback on the main thread (GPUI draws a frame in one when something
+//              changed): when it began and how long it took (ms=). A tick that drew is a frame's
+//              main-thread work; ticks that drew nothing are the display link left running.
 // Build: clang -dynamiclib -fobjc-arc -framework Cocoa -framework Metal -framework QuartzCore qperf.m -o qperf.dylib
 #import <Cocoa/Cocoa.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import <mach/mach_time.h>
+#import <mach/thread_policy.h>
+#import <mach/thread_act.h>
 #import <sys/sysctl.h>
 #import <fcntl.h>
 #import <unistd.h>
@@ -94,10 +100,19 @@ static void hook_display_link(void) {
     }));
 }
 
+static double last_wake, last_commit;
+static void watch_main_wakes(void) {
+    CFRunLoopObserverRef o = CFRunLoopObserverCreateWithHandler(NULL, kCFRunLoopAfterWaiting, true, 0, ^(CFRunLoopObserverRef _, CFRunLoopActivity a) {
+        last_wake = mach_s(); });
+    CFRunLoopAddObserver(CFRunLoopGetMain(), o, kCFRunLoopCommonModes);
+}
+
 static void on_present(id<MTLCommandBuffer> cb, id<CAMetalDrawable> drawable) {
     long n = ++frames;
     id<MTLTexture> tex = drawable.texture;
-    emit([NSString stringWithFormat:@"qperf commit n=%ld t=%.2f w=%lu h=%lu layer=%p", n, now_rel(), (unsigned long)tex.width, (unsigned long)tex.height, drawable.layer]);
+    double now = mach_s(), work = (now - MAX(last_wake, last_commit)) * 1e3;
+    last_commit = now;
+    emit([NSString stringWithFormat:@"qperf commit n=%ld t=%.2f w=%lu h=%lu layer=%p work=%.3f", n, rel(now), (unsigned long)tex.width, (unsigned long)tex.height, drawable.layer, work]);
     // Drawables a CAMetalDisplayLink hands out report no presentedTime (always 0 here), so the
     // frame's time is when the GPU finished it (`done`), and the display link's target time for it
     // (`target`) when it came from one: it is on the display at the first refresh after both.
@@ -111,6 +126,38 @@ static void on_present(id<MTLCommandBuffer> cb, id<CAMetalDrawable> drawable) {
                    : [NSString stringWithFormat:@"qperf unpresented n=%ld", n]);
     }];
     if (captured < capture_max) { captured++; capture(cb, drawable, n); }
+}
+
+/// GPUI paces frames with an NSView's CADisplayLink (macOS 14+): the target it hands the view is
+/// an object of its own class (`DisplayLinkTarget`), whose callback draws. That callback is timed.
+static NSMutableSet *tick_hooked;
+static void hook_tick_target(id target, SEL sel) {
+    Class cls = object_getClass(target);
+    NSString *key = [NSString stringWithFormat:@"%s %s", class_getName(cls), sel_getName(sel)];
+    if ([tick_hooked containsObject:key]) return;
+    [tick_hooked addObject:key];
+    Method m = class_getInstanceMethod(cls, sel);
+    if (!m) return;
+    typedef void (*Fn)(id, SEL, id);
+    Fn orig = (Fn)method_getImplementation(m);
+    class_replaceMethod(cls, sel, imp_implementationWithBlock(^(id self, id link) {
+        double t0 = mach_s();
+        orig(self, sel, link);
+        double t1 = mach_s();
+        emit([NSString stringWithFormat:@"qperf tick t=%.2f ms=%.3f", rel(t0), (t1 - t0) * 1e3]);
+    }), method_getTypeEncoding(m));
+}
+static void hook_ticks(void) {
+    tick_hooked = [NSMutableSet set];
+    SEL sel = NSSelectorFromString(@"displayLinkWithTarget:selector:");
+    Method m = class_getInstanceMethod([NSView class], sel);
+    if (!m) return;
+    typedef id (*Fn)(id, SEL, id, SEL);
+    Fn orig = (Fn)method_getImplementation(m);
+    method_setImplementation(m, imp_implementationWithBlock(^id(id self, id target, SEL s) {
+        hook_tick_target(target, s);
+        return orig(self, sel, target, s);
+    }));
 }
 
 static NSMutableSet *hooked;
@@ -321,6 +368,36 @@ static void send_probe(NSString *kind, long i, double queued) {
                                       windowNumber:w.windowNumber context:nil characters:@"x" charactersIgnoringModifiers:@"x" isARepeat:NO keyCode:7];
             [w sendEvent:e];
         }
+    } else if ([kind isEqualToString:@"drag"] || [kind isEqualToString:@"hover"]) {
+        // drag: press at (X, Y), move QPERF_PROBE_DELTA pt a step (down for the first half of the
+        // steps, back up for the second), let go on the last. QPERF_PROBE_XPT: X as points from the
+        // window's right edge (a scrollbar). hover: the pointer to (X, Y) and (X2, Y2) by turns.
+        long count = (long)env_num("QPERF_PROBE_COUNT", 10);
+        double x = getenv("QPERF_PROBE_XPT") ? f.size.width - env_num("QPERF_PROBE_XPT", 4) : f.size.width * fx;
+        double y = f.size.height * (1 - fy);
+        NSEventType type = NSEventTypeMouseMoved;
+        if ([kind isEqualToString:@"hover"]) {
+            if (i % 2) { x = f.size.width * env_num("QPERF_PROBE_X2", fx); y = f.size.height * (1 - env_num("QPERF_PROBE_Y2", fy)); }
+        } else {
+            // the pointer onto the page, then onto the thumb (a frame to show it), then pressed
+            static double at;
+            double dy = env_num("QPERF_PROBE_DELTA", 4);
+            long steps = count - 4;
+            if (i == 0) { x = f.size.width / 2; y = f.size.height / 2; }
+            else if (i == 1) at = y;
+            else if (i == 2) type = NSEventTypeLeftMouseDown;
+            else { at += i - 3 < steps / 2 ? -dy : dy; type = i == count - 1 ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDragged; }
+            if (i) y = at;
+        }
+        NSPoint loc = NSMakePoint(x, y);
+        NSView *root = w.contentView, *view = [root hitTest:[root.superview convertPoint:loc fromView:nil]] ?: root;
+        NSEvent *e = [NSEvent mouseEventWithType:type location:loc modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+                                    windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:type == NSEventTypeLeftMouseDown ? 1 : 0
+                                        pressure:type == NSEventTypeLeftMouseUp || type == NSEventTypeMouseMoved ? 0 : 1];
+        if (type == NSEventTypeLeftMouseDown) [view mouseDown:e];
+        else if (type == NSEventTypeLeftMouseDragged) [view mouseDragged:e];
+        else if (type == NSEventTypeLeftMouseUp) [view mouseUp:e];
+        else [view mouseMoved:e];
     } else {
         // GPUI scrolls what is under the pointer as it last saw it: move it there first, as a
         // real pointer resting over the window would be.
@@ -354,14 +431,19 @@ static void start_probes(void) {
     NSString *kind = @(k);
     double at = env_num("QPERF_PROBE_START_MS", 2000), every = env_num("QPERF_PROBE_INTERVAL_MS", 200);
     long count = (long)env_num("QPERF_PROBE_COUNT", 10);
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+    // A real-time thread of its own: macOS coalesces the timers of an app that isn't in front (by
+    // 100-200 ms here), and a probe must go out on time however the app is treated.
+    [[[NSThread alloc] initWithBlock:^{
+        thread_time_constraint_policy_data_t p = { .period = 0, .computation = (uint32_t)(0.0005 / tick_s),
+                                                   .constraint = (uint32_t)(0.001 / tick_s), .preemptible = 1 };
+        thread_policy_set(mach_thread_self(), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&p, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
         for (long i = 0; i < count; i++) {
             double due = at + i * every, wait = due - now_rel();
             if (wait > 0) mach_wait_until(mach_absolute_time() + (uint64_t)(wait / 1e3 / tick_s));
             double queued = now_rel();
             dispatch_async(dispatch_get_main_queue(), ^{ send_probe(kind, i, queued); });
         }
-    });
+    }] start];
 }
 
 /// QPERF_CMD=<fifo>: window states for idle measurements (idle_compare.py), one word per line:
@@ -465,7 +547,7 @@ __attribute__((constructor)) static void qperf_init(void) {
     pinning = getenv("QPERF_FRONT") != NULL;
     if (pinning) { hook_frames(); hook_activation(); }
     hook_order();
-    if (frame_hooks) hook_display_link();
+    if (frame_hooks) { hook_display_link(); hook_ticks(); watch_main_wakes(); }
     start_probes();
     // NSApp exists only once the app has started; commands arrive long after that.
     dispatch_async(dispatch_get_main_queue(), ^{ start_commands(); });
