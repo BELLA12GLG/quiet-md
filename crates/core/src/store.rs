@@ -980,7 +980,8 @@ impl Store {
     pub fn look_at(root: &Path) -> FolderLook {
         let internal = if crate::library_paths::flat_at(root) { root.to_path_buf() } else { root.join(INTERNAL) };
         if Self::format_at(root) >= 5 {
-            let o = meta::load(root, &device().id, &mut vec![]).root_object("look.");
+            // the root folder's item alone: its shard, not the library's every one (twice at launch)
+            let o = meta::load_item(root, &device().id, meta::FOLDER_ITEM, &mut vec![]).root_object("look.");
             if o.as_object().is_some_and(|o| !o.is_empty()) { return serde_json::from_value(o).unwrap_or_default(); }
         }
         #[derive(Deserialize, Default)]
@@ -8460,6 +8461,25 @@ mod tests {
         meta::commit(&lib.0, &dev("other"), &Default::default(), vec![(meta::FOLDER_ITEM.into(), "look.doc_family".into(), "黑体".into())], &mut vec![]).unwrap();
         let look = Store::look_at(&lib.0);
         assert_eq!((look.theme.as_deref(), look.doc_family.as_deref()), (Some("纸"), Some("黑体")));
+    }
+
+    /// The look is read from the root item's shard alone (twice at launch, without the library's
+    /// every shard): what it merges to is what the whole read says, other items in every shard,
+    /// from two devices, one of them a single older file.
+    #[test]
+    fn the_look_reads_the_root_items_shard_alone() {
+        let lib = Lib::new("look-shard");
+        lib.open();
+        let items: Vec<(String, String, serde_json::Value)> = (0..200).map(|n| (format!("页-{n}"), "title".into(), format!("第 {n} 篇").into())).collect();
+        meta::commit(&lib.0, &dev("other"), &Default::default(), items, &mut vec![]).unwrap();
+        Store::save_look_at(&lib.0, &FolderLook { theme: Some("纸".into()), ..Default::default() }).unwrap();
+        meta::commit(&lib.0, &dev("other"), &Default::default(), vec![(meta::FOLDER_ITEM.into(), "look.doc_family".into(), "宋体".into())], &mut vec![]).unwrap();
+        let whole = meta::load(&lib.0, &device().id, &mut vec![]);
+        let alone = meta::load_item(&lib.0, &device().id, meta::FOLDER_ITEM, &mut vec![]);
+        assert_eq!(alone.root_object("look."), whole.root_object("look."));
+        assert!(alone.items.len() < whole.items.len(), "only the root item's shard is read");
+        let look = Store::look_at(&lib.0);
+        assert_eq!((look.theme.as_deref(), look.doc_family.as_deref()), (Some("纸"), Some("宋体")));
     }
 
     /// The first look saved where the old preferences.json already says the same
