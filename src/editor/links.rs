@@ -124,6 +124,12 @@ const INIT_RENDER: usize = 10;
 const CARD: f32 = 5.;
 const ROW: f32 = 4.;
 
+/// Whether the panel's trigger is still before its query: the "@" typed, or nothing at all when
+/// 嵌入文档 opened it (#831: it asked for an "@" there too, so the panel shut as it opened).
+fn trigger_holds(text: &str, m: &Mention) -> bool {
+    (m.embed && m.trigger == m.start) || matches!(text.get(m.trigger..m.start), Some("@") | Some("＠"))
+}
+
 /// Folders and documents share the @ panel and the reference list; a folder
 /// gets the outline folder glyph on a blue tile, drawn in the page glyph's line color.
 fn folder_avatar(size: f32) -> Div { glyph_tile("folder", size) }
@@ -233,7 +239,7 @@ impl Editor {
             || sel.head.block != m.block
             || sel.head.offset < m.start
             || sel.head.offset > text.len()
-            || !matches!(text.get(m.trigger..m.start), Some("@") | Some("＠"))
+            || !trigger_holds(&text, &m)
             || query.contains('\n')
             || query.chars().count() > 40
             || (query.ends_with(' ') && self.mention_results().is_empty());
@@ -675,7 +681,17 @@ impl Editor {
 
 #[cfg(test)]
 mod tests {
-    use super::Tab;
+    use super::{Mention, Tab, trigger_holds};
+
+    /// 「/」 嵌入文档 opens the @ panel with no "@" before the query; one typed still needs its "@".
+    #[test]
+    fn the_embed_panel_needs_no_at_sign() {
+        let m = |trigger, start, embed| Mention { block: crate::model::BlockId(1), trigger, start, selected: 0, embed };
+        assert!(trigger_holds("插入目标", &m(6, 6, true)));
+        assert!(trigger_holds("插入@目标", &m(6, 7, false)));
+        assert!(!trigger_holds("插入目标", &m(6, 6, false)), "an @ panel whose @ is gone shuts");
+        assert!(!trigger_holds("插入x目标", &m(6, 7, true)));
+    }
 
     /// 子文档 comes first and is chosen when the page has children; without
     /// them it is not there and the old choice (反向引用 unless only 本文引用) holds.
