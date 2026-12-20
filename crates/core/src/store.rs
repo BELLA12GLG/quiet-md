@@ -2662,7 +2662,10 @@ impl Store {
                 dirty = true;
             }
             let stamp = md.as_ref().and_then(|m| Some((m.modified().ok()?, m.len())));
-            let parsed = match self.parsed.get(&id).filter(|c| stamp == Some((c.0, c.1))) {
+            // What was read of it before (last launch's cache, #833) is no longer what it holds: gone,
+            // whether or not it is read again now, so nothing goes by it (`relocate`, own folders).
+            if self.parsed.get(&id).is_some_and(|c| stamp != Some((c.0, c.1))) { self.parsed.remove(&id); }
+            let parsed = match self.parsed.get(&id) {
                 Some(c) => c.2.clone(),
                 // Still only in iCloud (#406): listed by its name, read once someone opens it.
                 None if crate::vfs::is_dataless(&p) => Parsed { title: self.index.get(&id).and_then(|m| m.name.clone()).unwrap_or_default(), ..Default::default() },
@@ -2785,7 +2788,8 @@ impl Store {
             let after = |id: &str| new_rel.get(id).or_else(|| self.index.get(id).map(|m| &m.rel));
             let mentions = !m.markdown && parsed.is_none_or(|p| p.links.iter().any(|l| self.index.get(&l.target).zip(after(&l.target)).is_some_and(|(t, now)| crate::paths::relative(dir, &t.rel) != crate::paths::relative(to, now))));
             // Links to files and the pictures not in `.assets` (`file_refs`), as paths from the file.
-            let files = parsed.is_none_or(|p| p.files.iter().any(|h| if here { layout::rebase_link(dir, to, h, &moved).is_some() } else { layout::link_path(dir, h).is_some_and(|t| moved(&t).is_some()) }));
+            // (A page that moves: what it points at that moves too, as its own folder, though read the same from there.)
+            let files = parsed.is_none_or(|p| p.files.iter().any(|h| (here && layout::rebase_link(dir, to, h, &moved).is_some()) || layout::link_path(dir, h).is_some_and(|t| moved(&t).is_some())));
             let wikis = m.markdown && parsed.is_none_or(|p| p.files.iter().filter_map(|h| h.strip_prefix("quiet-wiki:")).any(|raw| wiki_hit(raw, here))) && updates(k);
             if !mentions && !files && !wikis { continue; }
             let Ok(text) = crate::vfs::read_to_string(self.path(k)) else { continue };
@@ -2847,7 +2851,9 @@ impl Store {
                 let at = Path::new(src);
                 if !at.fs_is_absolute() { return None }
                 let new = crate::paths::portable_in(at, &self.top_dir).and_then(|rel| moved(&rel)).map(|rel| self.abs(&rel));
-                resourced |= if markdown { crate::paths::portable(at, &from) != crate::paths::portable(new.as_deref().unwrap_or(at), &to) } else { new.is_some() };
+                // (A Markdown file's path that reads the same from both places may still go through a
+                // folder that moved, as `../生活/x.png` written in 生活 itself: it is written again.)
+                resourced |= new.is_some() || (markdown && crate::paths::portable(at, &from) != crate::paths::portable(at, &to));
                 new.map(|p| p.to_string_lossy().into_owned())
             });
             let mentioned = !markdown && doc.doc_links().iter().any(|l| self.index.get(&l.target).is_some_and(|t| crate::paths::relative(&was, was_at.get(&l.target).unwrap_or(&t.rel)) != crate::paths::relative(&dir, &t.rel)));
@@ -3201,7 +3207,10 @@ impl Store {
             if !m.local() && let Some(md) = &md { marks.push((id.clone(), crate::vfs::lock_flag_of(md))); }
             if !m.local() && let Some(f) = md.as_ref().and_then(|md| crate::file_ids::look(self.inodes.get(&id), &m.rel, &p, md)) { inodes.insert(id.clone(), f); }
             let stamp = md.as_ref().and_then(|m| Some((m.modified().ok()?, m.len())));
-            let parsed = match self.parsed.get(&id).filter(|c| stamp == Some((c.0, c.1))) {
+            // What was read of it before (last launch's cache, #833) is no longer what it holds: gone,
+            // whether or not it is read again now, so nothing goes by it (`relocate`, own folders).
+            if self.parsed.get(&id).is_some_and(|c| stamp != Some((c.0, c.1))) { self.parsed.remove(&id); }
+            let parsed = match self.parsed.get(&id) {
                 Some(c) => c.2.clone(),
                 // Still only in iCloud (#406): listed by its name, read once
                 // someone opens it; reading it here would download the library.
@@ -3270,7 +3279,13 @@ impl Store {
         // (its `Drop` writes what it kept of the views).
         let old = (replace(&mut self.index, take(&mut from.index)), replace(&mut self.foreign, take(&mut from.foreign)), replace(&mut self.trash, take(&mut from.trash)));
         let mut spare = vec![];
-        for (id, c) in from.parsed.drain() { match self.parsed.entry(id) { std::collections::hash_map::Entry::Vacant(v) => { v.insert(c); } _ => spare.push(c) } }
+        // Of two reads of a file the later wins: what is here may be last launch's cache of it, from
+        // before its last save (#833: a page's own folder then left behind when it moved).
+        for (id, c) in from.parsed.drain() { match self.parsed.entry(id) {
+            std::collections::hash_map::Entry::Vacant(v) => { v.insert(c); }
+            std::collections::hash_map::Entry::Occupied(mut o) if (o.get().0, o.get().1) != (c.0, c.1) && o.get().0 <= c.0 => spare.push(o.insert(c)),
+            _ => spare.push(c),
+        } }
         self.checked.extend(from.checked.drain());
         self.inodes.extend(std::mem::take(&mut from.inodes));
         from.inodes_due.set(false);

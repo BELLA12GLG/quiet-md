@@ -124,7 +124,8 @@ impl Store {
     fn shows_files_in(&self, k: &str, prefix: &str) -> bool {
         let Some(m) = self.index.get(k).filter(|m| m.folder.is_none() && !m.local()) else { return false };
         let dir = parent_rel(&m.rel);
-        if let Some(p) = self.parsed.get(k) { return p.2.files.iter().any(|h| layout::link_path(dir, h).is_some_and(|t| t.starts_with(prefix))) }
+        let stamp = crate::vfs::metadata(self.path(k)).ok().and_then(|md| Some((md.modified().ok()?, md.len())));
+        if let Some(p) = self.parsed.get(k).filter(|p| stamp == Some((p.0, p.1))) { return p.2.files.iter().any(|h| layout::link_path(dir, h).is_some_and(|t| t.starts_with(prefix))) }
         // Not listed yet: its file naming the folder is taken as showing something in it (a file that
         // can't be read, as showing it too, to be safe).
         let name = base_name(prefix.trim_end_matches('/'));
@@ -287,6 +288,82 @@ mod tests {
     }
     fn shown(s: &Store, id: &str) -> Vec<PathBuf> { s.load(id).unwrap().asset_sources().iter().map(PathBuf::from).collect() }
     fn text(s: &Store, id: &str) -> String { crate::vfs::read_to_string(s.path(id)).unwrap() }
+    /// Whether page `id`'s file names picture `src` (absolute) where it is, as its format writes a
+    /// path (a Quiet document from the library, Markdown from itself): not found only by looking
+    /// in its own folder instead (`own_file_instead`).
+    fn names_it(s: &Store, id: &str, src: &Path) -> bool {
+        let Ok(rel) = src.strip_prefix(&s.top_dir) else { return false };
+        let rel = rel.to_string_lossy().replace('\\', "/");
+        let from = if s.is_markdown(id) { parent_rel(&s.index[id].rel) } else { "" };
+        let t = text(s, id);
+        // each path written: `src="…"` and `](…)` (`<…>` and `%20` as Markdown writes them)
+        let hrefs = t.split("src=\"").skip(1).filter_map(|r| r.split('"').next())
+            .chain(t.split("](").skip(1).filter_map(|r| r.split(')').next()).map(|h| h.trim_start_matches('<').trim_end_matches('>')));
+        hrefs.into_iter().any(|h| layout::link_path(from, h).is_some_and(|r| r == rel))
+    }
+
+    /// A Markdown file's picture written through its own folder's name (`../生活/x.png`, in 生活):
+    /// right until that folder is renamed, so it is written again then (seed 174).
+    #[test]
+    fn a_path_through_a_renamed_folder_is_written_again() {
+        let d = crate::vfs::TestDir::new("fdl-own-through");
+        let mut s = Store::open_at(d.to_path_buf()).unwrap();
+        let f = s.create_folder("生活", None).unwrap();
+        crate::vfs::create_dir_all(d.join("生活/图")).unwrap();
+        crate::vfs::write(d.join("生活/图/x.png"), b"x").unwrap();
+        crate::vfs::write(d.join("生活/记.md"), "![](../生活/图/x.png)\n").unwrap();
+        let _ = s.list();
+        let id = s.index.iter().find(|(_, m)| m.rel == "生活/记.md").map(|(k, _)| k.clone()).unwrap();
+        s.rename(&f, "工作").unwrap();
+        assert!(names_it(&s, &id, &d.join("工作/图/x.png")), "{}", text(&s, &id));
+    }
+
+    /// The window's way, as found on 0.2.14's release run: a page's picture saved after a listing
+    /// was cached, Quiet opened again (that cache read back), listed on a writer and taken over
+    /// (`adopt`), and each sidebar change made by a writer of its own and taken over too. The
+    /// own folder goes along each time: renamed, moved into a folder, into another top-level
+    /// folder, to the 回收站 and back, and gone when the 回收站 is emptied.
+    #[test]
+    fn the_windows_writers_take_the_folder_along() {
+        let d = crate::vfs::TestDir::new("fdl-own-window");
+        let open = |d: &Path| { let mut s = Store::open_at(d.to_path_buf()).unwrap(); let mut w = s.tree_writer(); w.list_with(None, true); s.adopt(w); s };
+        let with = |s: &mut Store, f: &mut dyn FnMut(&mut Store) -> Result<()>| { let mut w = s.tree_writer(); f(&mut w).unwrap(); w.list(); s.adopt(w); };
+        let mut s = Store::open_at(d.to_path_buf()).unwrap();
+        let id = s.create_from_in(&page("图文", vec![Block::text("x")]), None).unwrap();
+        let folder = s.create_folder("乙", None).unwrap();
+        let _ = s.list();
+        picture(&mut s, &id, "a.png");
+        drop(s);
+        let mut s = open(&d);
+        with(&mut s, &mut |w| w.rename(&id, "图文改").map(|_| ()));
+        assert!(d.join("图文改.assets/a.png").fs_is_file() && !d.join("图文.assets").fs_exists(), "renamed, its folder stayed");
+        assert_eq!(shown(&s, &id), vec![d.join("图文改.assets/a.png")]);
+        assert!(text(&s, &id).contains("src=\"图文改.assets/a.png"), "{}", text(&s, &id));
+        with(&mut s, &mut |w| w.move_in_tree(&id, Some(&folder), None));
+        assert!(d.join("乙/图文改.assets/a.png").fs_is_file() && !d.join("图文改.assets").fs_exists(), "moved, its folder stayed");
+        assert!(names_it(&s, &id, &d.join("乙/图文改.assets/a.png")), "{}", text(&s, &id));
+        with(&mut s, &mut |w| w.delete(&id, None));
+        assert!(!d.join("乙/图文改.assets").fs_exists(), "deleted, its folder stayed");
+        with(&mut s, &mut |w| w.restore(&id).map(|_| ()));
+        assert_eq!(shown(&s, &id), vec![d.join("乙/图文改.assets/a.png")]);
+        assert!(shown(&s, &id)[0].fs_is_file() && names_it(&s, &id, &d.join("乙/图文改.assets/a.png")), "{}", text(&s, &id));
+        // into another top-level folder, from the window's writers of both
+        let e = crate::vfs::TestDir::new("fdl-own-window-to");
+        drop(Store::open_at(e.to_path_buf()).unwrap());
+        let mut s = open(&d);
+        let mut t = open(&e);
+        let (mut a, mut b) = (s.tree_writer(), t.tree_writer());
+        a.move_across(&mut b, &id, None, super::super::Place::Before(None)).unwrap();
+        a.list(); b.list(); s.adopt(a); t.adopt(b);
+        assert!(e.join("图文改.assets/a.png").fs_is_file() && !d.join("乙/图文改.assets").fs_exists(), "across, its folder stayed");
+        assert_eq!(shown(&t, &id), vec![e.join("图文改.assets/a.png")]);
+        assert!(names_it(&t, &id, &e.join("图文改.assets/a.png")), "{}", text(&t, &id));
+        // to the 回收站 and emptied from there
+        with(&mut t, &mut |w| w.delete(&id, None));
+        assert!(!e.join("图文改.assets").fs_exists() && t.trashed_own_dir(&id).fs_is_dir());
+        with(&mut t, &mut |w| w.purge(&id));
+        assert!(!t.trashed_own_dir(&id).fs_exists(), "emptied, its folder stayed in the 回收站");
+    }
 
     /// #833: a page's pictures go beside it, named after it, written from the top-level folder, and
     /// its folder is no folder of notes; they move, are renamed and come back with it.
@@ -575,7 +652,10 @@ mod tests {
             let mut again = Store::open_at(d.to_path_buf()).unwrap();
             let _ = again.list();
             for id in pages.iter().filter(|p| again.index.contains_key(*p)) {
-                for src in shown(&again, id).into_iter().filter(|p| !stale.contains(&(id.clone(), file(p)))) { assert!(src.fs_is_file(), "{what}: {} shows {} ({:?})", again.index[id].rel, src.display(), crate::vfs::read_to_string(again.path(id)).ok()); }
+                for src in shown(&again, id).into_iter().filter(|p| !stale.contains(&(id.clone(), file(p)))) {
+                    assert!(src.fs_is_file(), "{what}: {} shows {} ({:?})", again.index[id].rel, src.display(), crate::vfs::read_to_string(again.path(id)).ok());
+                    assert!(names_it(&again, id, &src), "{what}: {} shows {} only by looking in its own folder ({:?})", again.index[id].rel, src.display(), crate::vfs::read_to_string(again.path(id)).ok());
+                }
             }
             s = again;
         }
