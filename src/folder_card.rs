@@ -61,7 +61,7 @@ impl FolderCards {
 /// each card's papers and count by (folder, front paper). Looking for a
 /// card's papers walked every entry once per folder under it, each frame.
 #[derive(Default)]
-pub(crate) struct Papers { pub(crate) key: Option<u64>, pub(crate) children: HashMap<String, Vec<usize>>, pub(crate) cards: HashMap<(String, Option<String>), (Vec<Entry>, usize)> }
+pub(crate) struct Papers { pub(crate) key: Option<u64>, pub(crate) children: HashMap<String, Vec<usize>>, pub(crate) cards: HashMap<(String, Option<String>), (Rc<[Entry]>, usize)> }
 
 pub(crate) struct FolderFx {
     /// Hover: the papers rise, the front leans back.
@@ -150,7 +150,7 @@ pub(crate) const CHIP_W: f32 = 260.;
 pub(crate) enum Face { Sketch, Titled, Content }
 
 /// One paper's pose in card coordinates: centre, size and tilt (radians).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Paper { pub(crate) cx: f32, pub(crate) cy: f32, pub(crate) w: f32, pub(crate) h: f32, pub(crate) rot: f32, pub(crate) seed: u64 }
 
 /// Everything both canvases need for one frame.
@@ -197,6 +197,22 @@ fn append_rounded(pb: &mut PathBuilder, o: Point<Pixels>, c: (f32, f32), w: f32,
     pb.close();
 }
 
+// Paths share their curves on clone. Keep the last geometry per sheet and translate
+// from its original position when scrolling, never from the previous frame.
+struct SheetPaths {
+    paper: Paper,
+    origin: Point<Pixels>,
+    face: Face,
+    rim: Option<Path>,
+    fill: Option<Path>,
+    heading: Option<Path>,
+    lines: Option<Path>,
+}
+
+thread_local! {
+    static SHEETS: RefCell<HashMap<u64, SheetPaths>> = RefCell::default();
+}
+
 impl Paper {
     /// A point on the paper, from its own top-left corner.
     fn at(&self, x: f32, y: f32) -> (f32, f32) {
@@ -210,16 +226,33 @@ impl Paper {
     pub(crate) fn paint(&self, o: Point<Pixels>, face: Face, window: &mut Window) {
         let b = Bounds::new(o + point(px(self.cx - self.w / 2.), px(self.cy - self.h / 2.)), size(px(self.w), px(self.h)));
         window.paint_drop_shadows(b, Corners::all(px(10.)), &[BoxShadow { color: theme::rgbaf(0, 0, 0, if theme::dark() { 0.3 } else { 0.07 }), offset: point(px(0.), px(3.)), blur_radius: px(10.), spread_radius: px(0.), inset: false }]);
-        if let Some(p) = rounded(o, (self.cx, self.cy), self.w + 1., self.h + 1., 10.5, self.rot) { window.paint_path(p, ca(craft::N1000, 0.08)); }
-        if let Some(p) = rounded(o, (self.cx, self.cy), self.w, self.h, 10., self.rot) { window.paint_path(p, theme::raised(Theme::bg_body())); }
+        SHEETS.with_borrow_mut(|cache| {
+            if cache.len() >= 128 && !cache.contains_key(&self.seed) { cache.clear(); }
+            let paths = cache.entry(self.seed).or_insert_with(|| self.paths(o, face));
+            if paths.paper != *self || paths.face != face { *paths = self.paths(o, face); }
+            let at = |p: &Path| if paths.origin == o { p.clone() } else { p.transformed(1., o - paths.origin) };
+            if let Some(p) = &paths.rim { window.paint_path(at(p), ca(craft::N1000, 0.08)); }
+            if let Some(p) = &paths.fill { window.paint_path(at(p), theme::raised(Theme::bg_body())); }
+            if let Some(p) = &paths.heading { window.paint_path(at(p), ca(craft::N900, 0.55)); }
+            if let Some(p) = &paths.lines { window.paint_path(at(p), ca(craft::N1000, 0.10)); }
+        });
+    }
+
+    fn paths(&self, o: Point<Pixels>, face: Face) -> SheetPaths {
+        let mut paths = SheetPaths {
+            paper: *self, origin: o, face,
+            rim: rounded(o, (self.cx, self.cy), self.w + 1., self.h + 1., 10.5, self.rot),
+            fill: rounded(o, (self.cx, self.cy), self.w, self.h, 10., self.rot),
+            heading: None, lines: None,
+        };
+        if face == Face::Content { return paths; }
         let mut rng = self.seed;
         let mut next = || { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; (rng % 1000) as f32 / 1000. };
-        if face == Face::Content { return; }
         let pad = 12.;
         let mut y = if face == Face::Titled { 36. } else {
             // An untitled paper still carries a heading.
             let len = (self.w - 2. * pad) * (0.42 + 0.3 * next());
-            if let Some(p) = rounded(o, self.at(pad + len / 2., 16.), len, 4., 2., self.rot) { window.paint_path(p, ca(craft::N900, 0.55)); }
+            paths.heading = rounded(o, self.at(pad + len / 2., 16.), len, 4., 2., self.rot);
             30.
         };
         let mut pb = PathBuilder::fill();
@@ -231,7 +264,8 @@ impl Paper {
             has_lines = true;
             y += 8.5;
         }
-        if has_lines && let Ok(p) = pb.build() { window.paint_path(p, ca(craft::N1000, 0.10)); }
+        if has_lines { paths.lines = pb.build().ok(); }
+        paths
     }
 }
 

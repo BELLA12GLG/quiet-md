@@ -189,6 +189,24 @@ static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 pub fn generation() -> u64 { GENERATION.load(std::sync::atomic::Ordering::Relaxed) }
 
 impl State {
+    fn remember(&mut self, block: u64, diagram: &Diagram, cx: &mut App) {
+        if self.last.get(&block).is_some_and(|old| Arc::ptr_eq(&old.image, &diagram.image)) { return; }
+        let Some(old) = self.last.insert(block, diagram.clone()) else { return };
+        // Keep the SVG for undo. GPUI caches its decoded pixels independently and
+        // the atlas owns another copy. Release both after this frame, unless shared.
+        cx.defer(move |cx| {
+            if STATE.with_borrow(|s| s.last.values().any(|d| d.image.id() == old.image.id())) { return; }
+            #[cfg(target_family = "wasm")]
+            if let Some(im) = old.raster { cx.drop_image(im, None); return; }
+            if let Some(w) = cx.windows().first()
+                && let Ok(Some(im)) = w.update(cx, |_, window, cx| old.image.clone().get_render_image(window, cx))
+            {
+                cx.drop_image(im, None);
+            }
+            old.image.remove_asset(cx);
+        });
+    }
+
     fn insert(&mut self, key: u64, d: Done) {
         if self.done.insert(key, d).is_none() {
             self.order.push_back(key);
@@ -214,7 +232,7 @@ pub fn look(block: u64, source: &str, width: f32, cx: &mut App) -> Look {
         match s.done.get(&key) {
             Some(Done::Ready(d)) => {
                 let d = d.clone();
-                s.last.insert(block, d.clone());
+                s.remember(block, &d, cx);
                 return Err(Look::Ready(d));
             }
             Some(Done::Failed(m)) => return Err(Look::Failed(m.clone(), last)),
@@ -247,16 +265,15 @@ pub fn look(block: u64, source: &str, width: f32, cx: &mut App) -> Look {
                     Ok(d) => Done::Ready(d),
                     Err(m) => Done::Failed(m),
                 };
-                STATE.with(|s| {
-                    let mut s = s.borrow_mut();
-                    s.drawing.remove(&block);
-                    if let Done::Ready(d) = &done {
-                        s.last.insert(block, d.clone());
-                    }
-                    s.insert(key, done);
+                cx.update(|cx| {
+                    STATE.with_borrow_mut(|s| {
+                        s.drawing.remove(&block);
+                        if let Done::Ready(d) = &done { s.remember(block, d, cx); }
+                        s.insert(key, done);
+                    });
+                    GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    cx.refresh_windows();
                 });
-                GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                cx.update(|cx| cx.refresh_windows());
             })
             .detach();
             Look::Pending(last)
