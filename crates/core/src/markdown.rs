@@ -1392,6 +1392,16 @@ pub fn resolve_wiki(name: &str, from: &Path, vault: &Path) -> Option<PathBuf> {
     None
 }
 
+/// The page `![[name]]` shows (嵌入, #831): `resolve_wiki`'s Markdown page, else a Quiet
+/// document (`name.xml`) or a drawing (`name.excalidraw`) by that name, as the library names a
+/// page's file by its title; a name that already says its file is just that.
+pub fn resolve_wiki_page(name: &str, from: &Path, vault: &Path) -> Option<PathBuf> {
+    resolve_wiki(name, from, vault).or_else(|| {
+        if Path::new(name.trim()).extension().is_some_and(|e| e.eq_ignore_ascii_case("md")) || name.trim().is_empty() { return None }
+        ["xml", "excalidraw"].into_iter().find_map(|ext| resolve_wiki(&format!("{}.{ext}", name.trim()), from, vault))
+    })
+}
+
 type Names = std::collections::HashMap<String, Vec<PathBuf>>;
 
 /// Every file in `vault` by lower-case name (folders starting with `.` skipped;
@@ -4054,6 +4064,29 @@ mod tests {
         let from = v.join("a/b/Only Here.md");
         assert_eq!(resolve_wiki("Same", &from, &v), Some(v.join("notes/Same.md")));
         assert_eq!(resolve_wiki("Page", &from, &v), Some(v.join("notes/Page.md")));
+        let _ = crate::vfs::remove_dir_all(&v);
+    }
+
+    /// 嵌入 (#831): `![[name]]` in a Markdown page finds a Markdown page first, then a Quiet
+    /// document or a drawing of that name; a link (`resolve_wiki`) still finds only Markdown.
+    #[test]
+    fn a_wiki_embed_finds_quiet_documents_too() {
+        let v = crate::vfs::TestDir::new("fdl-wiki-page");
+        for f in ["notes/Here.md", "notes/Plain.md", "Doc.xml", "work/周报.xml", "Both.md", "Both.xml", "Board.excalidraw"] {
+            let p = v.join(f);
+            crate::vfs::create_dir_all(p.parent().unwrap()).unwrap();
+            crate::vfs::write(&p, b"x").unwrap();
+        }
+        let from = v.join("notes/Here.md");
+        let r = |name: &str| resolve_wiki_page(name, &from, &v).map(|p| p.strip_prefix(&v).unwrap().to_string_lossy().replace('\\', "/"));
+        assert_eq!(r("Plain").as_deref(), Some("notes/Plain.md"), ".md embeds .md");
+        assert_eq!(r("Doc").as_deref(), Some("Doc.xml"), ".md embeds a Quiet document");
+        assert_eq!(r("周报").as_deref(), Some("work/周报.xml"));
+        assert_eq!(r("Both").as_deref(), Some("Both.md"), "Markdown first, as Obsidian");
+        assert_eq!(r("Board").as_deref(), Some("Board.excalidraw"));
+        assert_eq!(r("Doc.md"), None);
+        assert_eq!(r("Missing"), None);
+        assert_eq!(resolve_wiki("Doc", &from, &v), None, "a link is Obsidian's");
         let _ = crate::vfs::remove_dir_all(&v);
     }
 
