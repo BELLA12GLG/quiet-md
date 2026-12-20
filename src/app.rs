@@ -697,7 +697,7 @@ impl Workspace {
     }
 
     pub fn new_window(quick: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self::build_window(quick, None, None, window, cx)
+        fdl_core::perf::timed("workspace", || Self::build_window(quick, None, None, window, cx))
     }
 
     /// A window of its own for `document` (`None`: a new quick note); its sidebar as `opener`'s.
@@ -717,7 +717,7 @@ impl Workspace {
         if !cx.has_global::<SharedStore>() { cx.set_global(SharedStore::open()); }
         let mut store = cx.global::<SharedStore>().clone();
         // A big library's first listing goes on in the background (`loading`).
-        let listed = crate::app::loading::begin(&mut store, cx);
+        let listed = fdl_core::perf::timed("listing", || crate::app::loading::begin(&mut store, cx));
         let start_later = listed.is_none();
         let entries = listed.unwrap_or_default();
         let search = cx.new(|cx| {
@@ -2855,6 +2855,7 @@ impl Render for Workspace {
 impl Workspace {
     fn render_whole(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         crate::devtools::frame_begin();
+        fdl_core::perf::first("render.first");
         self.watch_versions(cx);
         // iOS, signed out: the sign-in page is the whole window (`cloud::ui::mobile`).
         if let Some(gate) = crate::cloud::ui::mobile::sign_in_gate(cx) && (gate || !crate::cloud::Cloud::ready(cx)) {

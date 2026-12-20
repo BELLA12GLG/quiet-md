@@ -59,6 +59,7 @@ fn start(store: &mut crate::shared_store::SharedStore, keys: Vec<String>, over: 
             let entries = finish(store, done);
             cx.global_mut::<Load>().done = Some(Instant::now());
             crate::devtools::mark("listed");
+            fdl_core::perf::mark_n("listed", entries.len());
             Some(entries)
         }
         Err(task) => {
@@ -76,6 +77,7 @@ fn start(store: &mut crate::shared_store::SharedStore, keys: Vec<String>, over: 
                         let _ = handle.update(cx, |ws, window, cx| ws.loaded(entries, window, cx));
                     }
                     crate::devtools::mark("listed");
+                    fdl_core::perf::mark_n("listed", entries.len());
                     crate::logging::write(&format!("library: listed {} entries in {:.2} s; taken over in {} ms, windows {} ms",
                         entries.len(), back.duration_since(started).as_secs_f32(), taken.as_millis(), back.elapsed().saturating_sub(taken).as_millis()));
                 });

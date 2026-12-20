@@ -249,7 +249,7 @@ pub fn look(block: u64, source: &str, width: f32, cx: &mut App) -> Look {
         Err(look) => look,
         Ok(last) => {
             #[cfg(not(target_family = "wasm"))]
-            let task = { let (source, renderer) = (source.to_string(), cx.svg_renderer()); cx.background_executor().spawn(async move { draw(&source, &style, frame, &renderer) }) };
+            let task = { let (source, renderer) = (source.to_string(), cx.svg_renderer()); cx.background_executor().spawn(async move { fdl_core::perf::timed("mermaid.layout", || draw(&source, &style, frame, &renderer)) }) };
             // the web: the renderer's own module, fetched with the first diagram (crate::web_parts)
             #[cfg(target_family = "wasm")]
             let task = { let source = source.to_string(); async move { crate::web_parts::mermaid(&source, &style, frame.core(false)).await.map(drawn).map_err(message) } };
@@ -272,6 +272,7 @@ pub fn look(block: u64, source: &str, width: f32, cx: &mut App) -> Look {
                         s.insert(key, done);
                     });
                     GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    fdl_core::perf::mark("mermaid.landed");
                     cx.refresh_windows();
                 });
             })
@@ -576,6 +577,55 @@ mod tests {
                 out.save(dir.join(format!("{look}-{name}.png"))).unwrap();
                 std::fs::write(dir.join(format!("{look}-{name}.svg")), &d.image.bytes).unwrap();
             }
+        }
+    }
+
+    /// A flowchart of `n` nodes in chains of five, with labels, Chinese among them (tools/perf: the
+    /// Mermaid timings, docs/performance/gate.md).
+    pub(crate) fn flowchart(n: usize) -> String {
+        let mut s = String::from("flowchart TD\n");
+        for i in 0..n {
+            let label = if i % 3 == 0 { format!("步骤 {i} 检查数据") } else { format!("Step {i}: process") };
+            s += &format!("  n{i}[\"{label}\"]\n");
+            if i % 5 != 0 { s += &format!("  n{} --> n{i}\n", i - 1) } else if i > 0 { s += &format!("  n{} -.-> n{i}\n", i / 2) }
+        }
+        s
+    }
+
+    /// A sequence diagram of `n` messages between five participants.
+    pub(crate) fn sequence(n: usize) -> String {
+        let mut s = String::from("sequenceDiagram\n");
+        for i in 0..n { s += &format!("  P{}->>P{}: message {i} 消息\n", i % 5, (i * 3 + 1) % 5) }
+        s
+    }
+
+    /// `cargo test --release --bin quiet_md mermaid::tests::timings -- --ignored --nocapture`: where a
+    /// diagram's time goes when it is first shown or redrawn after an edit, by size: Pele's layout
+    /// (text measured by resvg), resvg parsing the SVG, rasterizing it at 2× (what `img()` does
+    /// before the texture goes to the GPU). Median of 5, ms.
+    #[test]
+    #[ignore]
+    fn timings() {
+        let r = renderer();
+        let style = super::style();
+        let med = |mut v: Vec<f64>| { v.sort_by(f64::total_cmp); v[v.len() / 2] };
+        println!("case\tsource_bytes\tlayout_ms\tparse_ms\traster_ms\tpixels");
+        for (name, src) in [("flow-10", flowchart(10)), ("flow-50", flowchart(50)), ("flow-200", flowchart(200)), ("seq-10", sequence(10)), ("seq-60", sequence(60))] {
+            let (mut lay, mut parse, mut ras, mut px) = (vec![], vec![], vec![], 0);
+            for _ in 0..5 {
+                let t = std::time::Instant::now();
+                let d = super::draw(&src, &style, frame(), &r).unwrap();
+                lay.push(t.elapsed().as_secs_f64() * 1e3);
+                let t = std::time::Instant::now();
+                let p = r.parse_svg(&d.image.bytes).unwrap();
+                parse.push(t.elapsed().as_secs_f64() * 1e3);
+                let (w, h) = ((2. * d.size.0).ceil() as i32, (2. * d.size.1).ceil() as i32);
+                let t = std::time::Instant::now();
+                let _ = r.render_parsed(&p, gpui::SvgSize::ExactSize(gpui::size(gpui::DevicePixels(w), gpui::DevicePixels(h)))).unwrap();
+                ras.push(t.elapsed().as_secs_f64() * 1e3);
+                px = w * h;
+            }
+            println!("{name}\t{}\t{:.2}\t{:.2}\t{:.2}\t{px}", src.len(), med(lay), med(parse), med(ras));
         }
     }
 
