@@ -83,7 +83,7 @@ impl Editor {
             for n in names {
                 let found = source.as_ref().and_then(|src| {
                     let vault = crate::markdown::wiki_vault(src, store.folder_dir(None).as_deref(), &store.top_dirs());
-                    let path = crate::markdown::resolve_wiki(&n, src, &vault)?;
+                    let path = crate::markdown::resolve_wiki_page(&n, src, &vault)?;
                     let path = std::fs::canonicalize(&path).unwrap_or(path);
                     store.listed(|tops| tops.iter().flat_map(|r| &r.1).map(|e| e.id.clone()).collect::<Vec<_>>()).into_iter()
                         .find(|id| store.file_path(id).is_some_and(|p| p.file_name() == path.file_name() && std::fs::canonicalize(&p).is_ok_and(|p| p == path)))
