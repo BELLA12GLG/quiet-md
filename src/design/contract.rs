@@ -51,7 +51,7 @@
 //! - 9fb68633 keyboard menus: ↑↓ skip disabled and wrap, letters  test: menu::tests::arrows_skip_disabled_rows_and_wrap, letters_find_rows; Tab order and dialog traps: focus::tests::tab_wraps_round, from_outside_the_first_or_last
 //! - 4446a173 a focused hover-only button shows; Esc closes a keyboard menu first  shot: Tab onto a sidebar row's …, then Esc
 //! - (modal: a click outside only closes) .................. test: menu_ours::is_modal
-//! - (selects: the keys on the trigger, ↑↓ stop at the ends, ↩'s release doesn't reopen; opened by the pointer the list takes the keys)  test: select_ours::keys, select_ours::pointer; shot: 设置's dropdowns, light and dark
+//! - (selects: ↩ / space / ↑↓ open and the keys go into the list, ↑↓ stop at the ends, ↩'s release doesn't reopen; opened by the pointer the list takes the keys)  test: select_ours::keys, select_ours::pointer; shot: 设置's dropdowns, light and dark
 //!
 //! Dialogs, toasts, tooltips
 //! - cbbcf627 #472 a dialog's scrim takes the pointer ....... test: dialog_ours::scrim_takes_the_pointer
@@ -429,9 +429,10 @@ pub(crate) trait SelectDriver: Sized {
     fn before(&mut self) -> bool;
 }
 
-/// design/FOCUS.md: Tab reaches the trigger, ↩ opens it on the choice; ↑ ↓ light the rows (the
-/// ends stay put), the keyboard staying on the trigger; ↩ picks and closes, and its release doesn't
-/// click the trigger open again; Esc closes without picking.
+/// design/FOCUS.md, Base UI's: Tab reaches the trigger, ↩ opens it on the choice and the keyboard
+/// moves into the list; ↑ ↓ light the rows (the ends stay put); ↩ picks and closes, the keyboard
+/// back on the trigger, and its release doesn't click the trigger open again; Esc closes without
+/// picking; ↓ on a shut one opens it too.
 fn select_keys<S: SelectDriver>(cx: &mut TestAppContext) {
     let mut s = S::open(cx);
     assert!(!s.on_trigger());
@@ -447,10 +448,10 @@ fn select_keys<S: SelectDriver>(cx: &mut TestAppContext) {
     s.key("up");
     s.key("up");
     assert_eq!(s.lit(), Some("alpha"), "↑ stops at the first");
-    assert!(s.on_trigger(), "the keyboard stays on the trigger");
+    assert!(!s.on_trigger(), "the keyboard is in the list");
     s.key("enter");
     assert_eq!((s.is_open(), s.picked()), (false, "alpha"), "↩ picks and closes, and stays closed");
-    assert!(s.on_trigger());
+    assert!(s.on_trigger(), "the keyboard back on the trigger");
     s.key("space");
     assert!(s.is_open(), "space opens it");
     s.key("down");
@@ -461,6 +462,12 @@ fn select_keys<S: SelectDriver>(cx: &mut TestAppContext) {
     s.key("down");
     s.key("space");
     assert_eq!((s.is_open(), s.picked()), (false, "bravo"), "space picks too");
+    assert!(s.on_trigger());
+    s.key("down");
+    assert_eq!((s.is_open(), s.lit()), (true, Some("bravo")), "↓ opens a shut one on the choice");
+    assert!(!s.on_trigger(), "the keyboard in the list");
+    s.key("escape");
+    assert!(!s.is_open() && s.on_trigger());
 }
 
 /// The pointer: a click on the trigger opens it and another closes it; a row clicked is picked;
@@ -531,6 +538,7 @@ impl OurSelect {
 }
 impl SelectDriver for OurSelect {
     fn open(cx: &mut TestAppContext) -> Self {
+        cx.update(super::kit::init);
         let (host, vcx) = cx.add_window_view(|_, cx| SelectHost { before: cx.focus_handle().tab_stop(true), open: false, lit: None, picked: 1, at: None });
         let vcx = vcx.clone();
         vcx.simulate_window_resize(vcx.window_handle(), size(px(800.), px(600.)));
