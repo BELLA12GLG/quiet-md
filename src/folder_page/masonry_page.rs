@@ -129,7 +129,7 @@ impl FolderPage {
         let mut boxes = HashMap::new();
         let mut els: Vec<AnyElement> = Vec::with_capacity(shown.len());
         let mut fading = false;
-        let animate = crate::prefs::motion_high() && !crate::reduce_motion::on();
+        let animate = crate::folder_card::hover_motion();
         for (i, p) in shown {
             let c = &cards.list[i];
             let [x, y, w, h] = p;

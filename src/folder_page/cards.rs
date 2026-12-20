@@ -410,12 +410,9 @@ impl FolderPage {
         fx.open.to = if hot || over { 1. } else { 0. };
         fx.mouth.to = if over { 1. } else { 0. };
         for p in &mut fx.papers { p.to = fx.open.to + 0.35 * fx.mouth.to; }
-        // Low motion keeps the hover and drop cues, without a trail of settling springs.
-        let animate = crate::prefs::motion_high() && !crate::reduce_motion::on();
-        let mut moving = false;
-        for f in [&mut fx.open, &mut fx.mouth, &mut fx.dip].into_iter().chain(&mut fx.papers) {
-            if animate { moving |= f.step(dt); } else { f.p = f.to; f.v = 0.; }
-        }
+        // Reduce Motion keeps the hover and drop cues, without a trail of settling springs.
+        let animate = crate::folder_card::hover_motion();
+        let mut moving = fx.settle(dt, animate);
         let (o, m, dip) = (fx.open.p, fx.mouth.p, fx.dip.p);
         let lift = -5. * o - 2. * m + 3. * dip;
         let pose_of = |i: usize, r: f32| -> Paper {
