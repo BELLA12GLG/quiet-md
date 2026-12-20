@@ -146,8 +146,10 @@ pub fn start(window: &mut Window, cx: &mut App) {
     let Some(dir) = std::env::var_os(DIR_ENV).map(PathBuf::from) else { return };
     if STARTED.swap(true, std::sync::atomic::Ordering::Relaxed) { return }
     let any = window.window_handle();
-    let Some(ws) = crate::app::Win::of(any, cx) else { return };
     cx.spawn(async move |cx| {
+        // Called while the window is built, before its Workspace is (GPUI Kit's Root over it, 5d2195b7):
+        // asked for here, once the window is open, or the run never started and launch 1 hung.
+        let Some(ws) = cx.update(|cx| crate::app::Win::of(any, cx)) else { return };
         let mut run = Run { cx: cx.clone(), any, ws, file: dir.join(format!("phase-{phase}.json")), dir, report: PhaseReport::default(), carry: Carry::default() };
         if phase == 1 { run.phase1().await } else { run.phase2().await }
         run.report.done = true;
