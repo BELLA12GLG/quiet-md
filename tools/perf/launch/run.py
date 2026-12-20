@@ -54,6 +54,11 @@ SCENARIOS = {
     'mem-library': dict(fixture='guides', mode='warm', seconds=40, idle=30, capture=0, footprint=True),
     'mem-15k': dict(fixture='flat-15k', mode='warm', seconds=40, idle=30, capture=0, footprint=True),
     'mem-photos': dict(fixture='photos', mode='warm', seconds=40, idle=30, capture=0, footprint=True),
+    # Five Mermaid diagrams on show, and the same page closed (⌘W) at 5 s: what closing it gives back
+    # (a diagram's pixels go 30 s after the last frame that drew it, the sweep every 10 s).
+    'mem-mermaid': dict(fixture='mermaid', mode='warm', open='Diagrams.md', seconds=50, idle=20, capture=0, footprint=True),
+    'mem-mermaid-closed': dict(fixture='mermaid', mode='warm', open='Diagrams.md', seconds=50, idle=20, capture=0, footprint=True,
+                               probe=dict(QPERF_PROBE='keys', QPERF_PROBE_KEYS='cmd+w', QPERF_PROBE_START_MS=5000, QPERF_PROBE_COUNT=1)),
     # Idle: five minutes left alone on the guides, after a minute to settle.
     'idle-library': dict(fixture='guides', mode='warm', seconds=360, idle=300, capture=0),
     'idle-15k': dict(fixture='flat-15k', mode='warm', seconds=120, idle=90, capture=0),
@@ -330,8 +335,8 @@ def one(args, label, app, name, sc, lib, work, tools, usage, keep_png):
     env.update({k: str(v) for k, v in sc.get('probe', {}).items()})
     if args.allocs:
         env['QPERF_ALLOCS'] = '1'
-    if args.profile:  # the main thread's stacks from exec (qperf), for profile.py
-        env.update(QPERF_PROFILE=str(args.profile), QPERF_PROFILE_OUT=str(work / 'profile.txt'), QPERF_PROFILE_US=str(args.profile_us))
+    if args.profile:  # the main thread's stacks from exec (qperf), for profile.py; written when it ends, so within the run
+        env.update(QPERF_PROFILE=str(min(args.profile, int(sc['seconds'] * 1000) - 300)), QPERF_PROFILE_OUT=str(work / 'profile.txt'), QPERF_PROFILE_US=str(args.profile_us))
         if args.profile_all: env['QPERF_PROFILE_ALL'] = '1'
     if args.malloc_stacks:
         env['MallocStackLogging'] = '1'

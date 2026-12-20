@@ -19,11 +19,11 @@ P95 within a run where a metric says so. "Now" was measured 2026-12-21: main at 
 | # | Metric | Target (proposed) | Now | Status | Owner |
 |---|---|---|---|---|---|
 | 1 | Launch: exec to the first frame on the display, and to content | first frame ≤ 350 ms (guides), ≤ 450 ms (15,000 notes); content ≤ 600 ms (15,000) | first frame 375 ms (guides), 390 ms (15,000); content 684 ms (15,000) | ⚠️ | Performance, storage |
-| 2 | Input latency: a key to its frame handed to the GPU | P95 ≤ 16 ms in a normal note, ≤ 33 ms in a 3 MB one; the first key ≤ 600 ms after exec, none lost | normal note P95 31 ms; 3 MB note P95 1044 ms; first key 415 ms | ❌ | Editor, storage |
+| 2 | Input latency: a key to its frame handed to the GPU | P95 ≤ 16 ms in a normal note, ≤ 33 ms in a 3 MB one; the first key ≤ 600 ms after exec, none lost | normal note P95 26 ms; 3 MB note P50 14, P95 250 ms; first key 426 ms, 2 lost | ❌ | Editor, storage |
 | 3 | Frames and hitches while scrolling, dragging, hovering | main-thread work P95 ≤ 5 ms, ≤ 1 % of frames over 8.3 ms; hitch rate ≤ 10 ms/s | P95 scroll 6.8, drag 8.3, hover 12.8 ms; over 8.3 ms 2.4 %, 4.6 %, 96 %; hitch 7.7, 9.4, 109 ms/s | ❌ | Desktop UI, editor |
 | 4 | Memory (footprint) | blank ≤ 70 MiB, guides ≤ 100, 15,000 notes ≤ 250, photos ≤ 100; peak ≤ 1.3 × the settled value | blank 62, guides 93, 15,000 302, photos 86 MiB; peak 1.29 × (15,000) | ⚠️ | Performance, storage |
 | 5 | Opening a document: a click to its content drawn | P95 ≤ 100 ms for a note, ≤ 300 ms to the last of five Mermaid diagrams | five diagrams: 295 ms from exec; a click on a page not measured | ⚠️ | Editor, rich blocks |
-| 6 | Hangs: the main thread busy over 250 ms | 0 in every scenario | typing in the 3 MB note: 35 of 100 keys waited over 250 ms (up to 535 ms); 0 elsewhere | ❌ | Every module |
+| 6 | Hangs: the main thread busy over 250 ms | 0 in every scenario | typing in the 3 MB note: 4 of 100 keys waited over 250 ms (up to 490 ms); 0 elsewhere | ❌ | Every module |
 | 7 | Scale: a 15,000-note library, a 3 MB note | listed ≤ 1 s after exec; typing in a 3 MB note as in 2 and 3 | listed 582 ms; typing as in 2 | ⚠️ | Storage, editor |
 | 8 | Idle: CPU, wake-ups and frames with nothing to do | CPU ≤ 0.1 %, ≤ 1 wake-up a second, 0 frames | 0.05 % CPU, 0.84 wake-ups a second (guides), 0.12 % and 1.06 (15,000); 0 frames | ⚠️ | Performance |
 | 9 | Search: a query typed to its results drawn | P95 ≤ 100 ms on 15,000 notes | not measured | ❔ | Desktop UI, storage |
@@ -42,7 +42,7 @@ through `scripts/remote-ui.sh` ([gate.md](gate.md)).
 | 1 | `launch-blank`, `launch-library`, `launch-15k`: `first_present_ms`, `content_ms`; where it went: `mark.*`, `span.*`, and `run.py --profile` with tools/perf/launch/profile.py | — |
 | 2 | `type-normal` (a 3,000-word note) and `type-long` (3 MB): `input_to_frame.p95_ms`; `typeable-note`: `typeable_ms`, `keys_lost` | — |
 | 3 | `scroll-long`, `drag-long`, `hover-gallery`: `frame.p95_ms`, `frame.over_8ms_pct`, `frame.hitch_ms_per_s` | — |
-| 4 | `mem-blank`, `mem-library`, `mem-15k`, `mem-photos`: `footprint_mib`, `peak_mib`, `mem.*_mib` by category | memory after a long session: **to add** |
+| 4 | `mem-blank`, `mem-library`, `mem-15k`, `mem-photos`, `mem-mermaid` and `mem-mermaid-closed` (five diagrams, their note closed): `footprint_mib`, `peak_mib`, `mem.*_mib` by category | memory after a long session: **to add** |
 | 5 | `mermaid-open`: `last_landed_ms`; a note opened from the command line: `typeable-note` | a click on a page in the sidebar to its content: **to add** (`open-page`) |
 | 6 | every input scenario: `input_wait.hangs` (inputs the main thread took more than 250 ms to take up) and `frame.hangs` (frames whose work passed 250 ms) | stalls while no input arrives: **to add** (a main-thread watchdog in qperf) |
 | 7 | `launch-15k`: `mark.listed_ms`; `type-long`, `scroll-long` on the 3 MB note | renaming and moving in a big library: **to add** |
