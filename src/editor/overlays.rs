@@ -965,6 +965,17 @@ impl Editor {
             m = m.child(row("bm-color", "palette", crate::l10n::text("颜色"), true, sub == Some(BlockSub::Color)).on_mouse_move(set_sub(Some(BlockSub::Color))).on_mouse_down(MouseButton::Left, super::touch::tap_sub(cx, BlockSub::Color)));
         }
         let adding = matches!(sub, Some(BlockSub::Add(_)));
+        #[cfg(not(any(mobile, target_family = "wasm")))]
+        if super::picgo::local_source(&kind).is_some() {
+            m = m.child(row("bm-picgo", "export", crate::l10n::tr("上传到图床", "Upload Image"), false, false)
+                .on_mouse_move(set_sub(None)).on_mouse_down(MouseButton::Left, cx.listener(move |e, _, window, cx| {
+                    cx.stop_propagation();
+                    e.menu = None;
+                    e.core.clear_block_sel();
+                    e.upload_pictures(Some(block), window, cx);
+                    cx.notify();
+                })));
+        }
         m = m
             .child(separator_h().on_mouse_move(set_sub(None)))
             .child(row("bm-cut", "scissors", crate::l10n::text("剪切"), false, false).on_mouse_move(set_sub(None)).on_mouse_down(MouseButton::Left, act(BlockAct::Cut)))
@@ -1054,6 +1065,8 @@ impl Editor {
         // 剪切 / 复制 / 评论 / 删除 (and an attachment's 下载 on the web, a JSON or plain code block's
         // 格式化 JSON / 压缩 JSON) sit between two separators.
         let rows = 4. + if menu_downloads(&b.kind) { 1. } else { 0. } + if menu_json(&b.kind) { 2. } else { 0. };
+        #[cfg(not(any(mobile, target_family = "wasm")))]
+        let rows = rows + if super::picgo::local_source(&b.kind).is_some() { 1. } else { 0. };
         let tail = SEP_H + ROW_H * rows + SEP_H;
         if matches!(b.kind, BlockKind::Table(_)) {
             return PAD + ROW_H + tail + ROW_H * 3. + SEP_H;

@@ -2164,6 +2164,8 @@ impl Editor {
         }
         for b in &mut blocks { self.size_new_image(b) }
         let Some(last) = blocks.last().map(|b| b.id) else { return cx.notify() };
+        #[cfg(not(any(mobile, target_family = "wasm")))]
+        let upload = self.new_uploads(&blocks);
         let beside = match (target, side) {
             (Some((t, _)), Some(before)) if self.core.takes_images_beside(t) => Some((t, before)),
             _ => None,
@@ -2180,6 +2182,8 @@ impl Editor {
         self.core.clear_block_sel();
         self.core.cell_sel = None;
         self.core.sel = Selection::caret(Pos::new(last, 0));
+        #[cfg(not(any(mobile, target_family = "wasm")))]
+        self.upload_new(upload, window, cx);
         window.focus(&self.focus, cx);
         self.changed(window, cx);
     }

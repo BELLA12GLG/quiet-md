@@ -6234,6 +6234,8 @@ dependencies = [
  "sys-locale",
  "ttf-parser",
  "unicode-segmentation",
+ "ureq",
+ "url",
  "uuid",
  "vello_cpu",
  "wasm-bindgen",

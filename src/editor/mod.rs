@@ -28,6 +28,8 @@ pub mod menus;
 pub(crate) mod overlays;
 mod numbering;
 mod place;
+#[cfg(not(any(mobile, target_family = "wasm")))]
+pub(crate) mod picgo;
 mod proof;
 pub(crate) mod props;
 mod reading;

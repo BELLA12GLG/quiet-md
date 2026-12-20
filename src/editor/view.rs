@@ -436,6 +436,8 @@ pub struct Editor {
     pub board_file: bool,
     /// The library id of the document shown (set by `Workspace::try_open`; empty for a scratch editor).
     pub doc_id: String,
+    #[cfg(not(any(mobile, target_family = "wasm")))]
+    pub(super) uploading: std::collections::HashSet<BlockId>,
     pub(super) ro_doc: Option<crate::model::Document>,
     /// 版本历史 preview: this snapshot is not the live document. Only the
     /// hint text differs from 阅读模式.
@@ -811,6 +813,8 @@ impl Editor {
             markdown: false,
             board_file: false,
             doc_id: String::new(),
+            #[cfg(not(any(mobile, target_family = "wasm")))]
+            uploading: Default::default(),
             ro_doc: None,
             preview: false,
             locked: false,
@@ -2924,9 +2928,13 @@ impl Editor {
             if !blocks.is_empty() {
                 // Split at the caret, replace the selection and keep a typing
                 // position after the images, all in one undo step.
+                #[cfg(not(any(mobile, target_family = "wasm")))]
+                let upload = self.new_uploads(&blocks);
                 let mut blocks = self.gallery(blocks, Some(self.core.sel.head.block));
                 blocks.push(Block::text(""));
                 self.core.paste_blocks(blocks);
+                #[cfg(not(any(mobile, target_family = "wasm")))]
+                self.upload_new(upload, window, cx);
             }
         } else {
             let files = if !rich_target {
@@ -2948,9 +2956,13 @@ impl Editor {
                     }
                 }
                 if !blocks.is_empty() {
+                    #[cfg(not(any(mobile, target_family = "wasm")))]
+                    let upload = originals.then(|| self.new_uploads(&blocks)).flatten();
                     let mut blocks = self.gallery(blocks, Some(self.core.sel.head.block));
                     blocks.push(Block::text(""));
                     self.core.paste_blocks(blocks);
+                    #[cfg(not(any(mobile, target_family = "wasm")))]
+                    self.upload_new(upload, window, cx);
                 }
             } else if let Some(s) = text.filter(|s| !s.is_empty()) {
                 self.core.paste_markdown(&s);

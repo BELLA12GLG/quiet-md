@@ -81,6 +81,8 @@ pub(crate) struct SettingsView {
     pub(crate) quick_path_field: Entity<TextField>,
     pub(crate) quick_name_field: Entity<TextField>,
     /// 设置 › 网络与隐私 › 网络代理, saved as typed once it reads as a proxy's address.
+    #[cfg(not(any(mobile, target_family = "wasm")))]
+    picgo_field: Entity<TextField>,
     pub(crate) sync_proxy_field: Entity<TextField>,
     /// 你的资料 › 昵称.
     pub(crate) profile_name_field: Entity<TextField>,
@@ -115,6 +117,8 @@ impl SettingsView {
         });
         let p = prefs();
         let (quick_path_field, quick_name_field) = (quick_field("YYYY/MM", &p.quick_note_path, cx), quick_field("YYYYMMDD", &p.quick_note_name, cx));
+        #[cfg(not(any(mobile, target_family = "wasm")))]
+        let picgo_field = quick_field(crate::editor::picgo::DEFAULT, &p.picgo_endpoint, cx);
         let sync_proxy_field = quick_field(tr("跟随系统", "System"), &p.sync_proxy, cx);
         let profile_name_field = quick_field(Box::leak(fdl_core::comments::system_author().into_boxed_str()), &p.profile_name, cx);
         HISTORY_LIMIT.store(store.history_limit(), std::sync::atomic::Ordering::Relaxed);
@@ -123,6 +127,11 @@ impl SettingsView {
             cx.subscribe(&quick_path_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { let t = f.read(cx).text.clone(); w.set_pref(|p| p.quick_note_path = t, cx); }),
             cx.subscribe(&quick_name_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { let t = f.read(cx).text.clone(); w.set_pref(|p| p.quick_note_name = t, cx); }),
             cx.subscribe(&profile_name_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { let t = f.read(cx).text.trim().to_string(); w.set_pref(|p| p.profile_name = t, cx); crate::profile::sync_person(); }),
+            #[cfg(not(any(mobile, target_family = "wasm")))]
+            cx.subscribe(&picgo_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) {
+                let endpoint = f.read(cx).text.trim().to_string();
+                w.set_pref(|p| p.picgo_endpoint = endpoint, cx);
+            }),
             cx.subscribe(&sync_proxy_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { w.proxy_typed(f.read(cx).text.trim().to_string(), cx) }),
             cx.observe_global::<crate::font_downloads::Tick>(|w, cx| if w.font_menu.is_some() { cx.notify() }),
         ];
@@ -130,6 +139,8 @@ impl SettingsView {
             settings_page: Default::default(), settings_index: true, settings_phone: std::cell::Cell::new(false), settings_scroll: ScrollHandle::new(),
             theme_menu: None, lang_menu: None,
             pref_menu: None, pref_anchors: Default::default(), font_menu: None, font_anchors: Default::default(),
+            #[cfg(not(any(mobile, target_family = "wasm")))]
+            picgo_field,
             settings_filter, quick_path_field, quick_name_field, sync_proxy_field, profile_name_field, avatar_crop: None,
             shortcut_recording: None, shortcut_strokes: vec![], shortcut_error: None,
             store, focus, window: window.window_handle(), host, _subs,
@@ -986,6 +997,24 @@ impl SettingsView {
                     switch("pref-paragraph-focus", p.paragraph_focus).on_click(|_, window, cx| crate::typewriter::set_paragraph_focus(!paragraph_focus(), false, window, cx))).into_any_element(),
             ]))
             .child(group("group-images", Some(tr("图片", "Pictures")), vec![
+                #[cfg(not(any(mobile, target_family = "wasm")))]
+                row(tr("自动上传图片", "Upload images automatically"), desc(tr("默认保存在本地。开启后，新粘贴的截图和拖入的图片会交给本机的 PicGo 或 PicList 上传。", "Images stay local by default. Turn on to upload new pasted screenshots and dropped images via PicGo or PicList on this computer.")),
+                    switch("pref-picgo", p.picgo_auto).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.picgo_auto = !p.picgo_auto, cx)))).into_any_element(),
+                #[cfg(not(any(mobile, target_family = "wasm")))]
+                row(tr("图床接口", "Upload URL"), desc(tr("仅限本机，留空使用默认地址。", "Loopback only. Leave blank for the default.")),
+                    Field::new("picgo-url").sized(FieldSize::Sm).w(px(252.)).child(div().flex_1().min_w_0().child(self.picgo_field.clone()))).into_any_element(),
+                #[cfg(not(any(mobile, target_family = "wasm")))]
+                row("PicGo / PicList", desc(tr("仅检测连接，不上传图片。", "Checks the connection without uploading an image.")),
+                    Button::outline("picgo-check").sized(ButtonSize::Sm).label(tr("检测连接", "Check connection")).on_click(cx.listener(|_, _, _, cx| {
+                        let raw = prefs().picgo_endpoint;
+                        cx.spawn(async move |this, cx| {
+                            let ok = cx.background_spawn(async move { crate::editor::picgo::reachable(&raw) }).await;
+                            let _ = this.update(cx, |w, cx| {
+                                if ok { w.show_toast_kind(ui::ToastKind::Success, tr("图床服务已连接", "Image server connected"), cx) }
+                                else { w.show_toast_kind(ui::ToastKind::Error, tr("请检查图床的本机接口地址", "Check the local image server URL"), cx) }
+                            });
+                        }).detach();
+                    }))).into_any_element(),
                 row(tr("插入图片的默认宽度", "Width of new pictures"), desc(tr("拖入、粘贴或选取的图片插入时的宽度。之后仍可拖动图片边缘调整；把图片拖到另一张图片的左右两侧，可以并排放在一行。", "How wide a dropped, pasted or picked picture comes in. You can still drag its edges later; drag a picture to the left or right of another to put them side by side.")), {
                     // the toolbar's steps (#639, #640); "fit" and "half" are 100% and 50% as they were
                     let sel = match p.image_width.as_str() { "25" => 1, "half" | "50" => 2, "75" => 3, "fit" | "100" => 4, _ => 0 };

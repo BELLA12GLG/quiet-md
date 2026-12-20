@@ -72,6 +72,10 @@ icu_locale_core = "2.4.0"
 # platform; its frames are shown with GPUI's `Window::paint_pixels`.
 vello_cpu = { version = "=0.3.0", default-features = false, features = ["std", "u8_pipeline", "multithreading"] }
 
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+ureq = { version = "=3.5.2", default-features = false }
+url = "2.5.8"
+
 [dev-dependencies]
 # GPUI's headless test window, for the components' behaviour contracts (`design::contract`).
 gpui = { version = "=0.3.0", features = ["test-support"] }
