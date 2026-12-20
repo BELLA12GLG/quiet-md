@@ -29,8 +29,12 @@ pub fn init(cx: &mut App) {
 /// Opens a window whose root is `Root` over the view `build` makes.
 pub fn open<V: Render + 'static>(options: WindowOptions, build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static, cx: &mut App) -> Task<anyhow::Result<WindowHandle<Root>>> {
     cx.open_window(options, move |window, cx| {
+        // the kind first, so `shows` (`app::Win::of`) knows the window from inside `build` (the
+        // self-test and the script driver start there); the view once it is made
+        let id = window.window_handle().window_id();
+        SHOWS.with(|m| m.borrow_mut().insert(id, (std::any::TypeId::of::<V>(), None)));
         let view = build(window, cx);
-        SHOWS.with(|m| m.borrow_mut().insert(window.window_handle().window_id(), (std::any::TypeId::of::<V>(), AnyView::from(view.clone()).downgrade())));
+        SHOWS.with(|m| m.borrow_mut().insert(id, (std::any::TypeId::of::<V>(), Some(AnyView::from(view.clone()).downgrade()))));
         cx.new(|cx| Root::new(view, window, cx))
     })
 }
@@ -38,7 +42,7 @@ pub fn open<V: Render + 'static>(options: WindowOptions, build: impl FnOnce(&mut
 thread_local! {
     /// The kind of view each window `open` made shows, by window: told without reading the window,
     /// which can't be read while it is being updated (a click in it asking for "the window").
-    static SHOWS: std::cell::RefCell<std::collections::HashMap<WindowId, (std::any::TypeId, AnyWeakView)>> = Default::default();
+    static SHOWS: std::cell::RefCell<std::collections::HashMap<WindowId, (std::any::TypeId, Option<AnyWeakView>)>> = Default::default();
 }
 
 /// Whether `window` shows a `V` under its `Root` (`open`); works from inside that window's update too.
@@ -49,7 +53,7 @@ pub fn shows<V: 'static>(window: AnyWindowHandle) -> bool {
 /// The view a window shows under its `Root` (`open`), if it is a `V`; from inside that window's
 /// update too.
 pub fn content<V: 'static>(window: AnyWindowHandle, _: &App) -> Option<Entity<V>> {
-    SHOWS.with(|m| m.borrow().get(&window.window_id())?.1.upgrade())?.downcast::<V>().ok()
+    SHOWS.with(|m| m.borrow().get(&window.window_id())?.1.as_ref()?.upgrade())?.downcast::<V>().ok()
 }
 
 /// The view under a window's root view `root` (the `AnyView` a window's `update` hands over), if it
