@@ -41,7 +41,7 @@ For refactors that only move code, compare before-and-after screenshots with `to
 
 To check every commit automatically, run `git config core.hooksPath scripts/hooks`.
 
-Update all three Cargo.toml version numbers together when releasing (root, crates/core, crates/cli). Create commits only when the user explicitly requests one.
+Create commits only when the user explicitly requests one.
 
 ## CI
 
@@ -49,6 +49,10 @@ Update all three Cargo.toml version numbers together when releasing (root, crate
 - The full jobs (macOS tests, packages and self-test; Windows installer; Linux build and checks) run every night at 07:00 UTC, skipped when main has not moved. Pull requests still run them in full.
 - Before a release, or whenever you need it, run the full jobs by hand: `gh workflow run ci.yml --ref main` (workflow_dispatch).
 - An agent loop on the maintainer's side follows up the nightly result and prepares fixes on `fix/nightly-<date>` branches.
+
+## Releasing
+
+The whole release process, from picking the commit to publishing and the AUR, is in docs/RELEASE.md; follow it step by step. Releases are cut from a `release/<version>` branch, never by pushing a version bump to main. Prepare a release only when the maintainer asks, and stop at the draft GitHub release unless told to publish.
 
 ## Protect user data
 
