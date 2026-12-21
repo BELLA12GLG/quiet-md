@@ -18,7 +18,7 @@ P95 within a run where a metric says so. "Now" was measured 2026-12-21: main at 
 
 | # | Metric | Target (proposed) | Now | Status | Owner |
 |---|---|---|---|---|---|
-| 1 | Launch: exec to the first frame on the display, and to content | first frame ≤ 350 ms (guides), ≤ 450 ms (15,000 notes); content ≤ 600 ms (15,000) | first frame 375 ms (guides), 390 ms (15,000); content 684 ms (15,000) | ⚠️ | Performance, storage |
+| 1 | Launch: exec to the window shown with its first frame, and to content | warm: blank shown ≤ 250 ms; content ≤ 320 ms (500 Markdown notes), ≤ 450 ms (15,000); cold: 300, 360, 500 ([launch-floor.md](launch-floor.md): floors 240, 290, 400) | warm: blank 273; 500 notes content 375–391; 15,000 content 651–672; cold: 325, 438, 708 | ⚠️ | Performance, storage |
 | 2 | Input latency: a key to its frame handed to the GPU | P95 ≤ 16 ms in a normal note, ≤ 33 ms in a 3 MB one; the first key ≤ 600 ms after exec, none lost | normal note P95 17–26 ms (run to run); 3 MB note P50 2.4, P95 23 ms; first key 409 ms, 2 lost | ⚠️ | Editor, storage |
 | 3 | Frames and hitches while scrolling, dragging, hovering | main-thread work P95 ≤ 5 ms, ≤ 1 % of frames over 8.3 ms; hitch rate ≤ 10 ms/s | P95 scroll 6.8, drag 8.3, hover 12.8 ms; over 8.3 ms 2.4 %, 4.6 %, 96 %; hitch 7.7, 9.4, 109 ms/s | ❌ | Desktop UI, editor |
 | 4 | Memory (footprint) | blank ≤ 70 MiB, guides ≤ 100, 15,000 notes ≤ 250, photos ≤ 100; peak ≤ 1.3 × the settled value | blank 62, guides 93, 15,000 302, photos 86 MiB; peak 1.29 × (15,000) | ⚠️ | Performance, storage |
@@ -39,7 +39,7 @@ through `scripts/remote-ui.sh` ([gate.md](gate.md)).
 
 | # | Scenario and metric (`suite.py summary`) | Missing |
 |---|---|---|
-| 1 | `launch-blank`, `launch-library`, `launch-15k`: `first_present_ms`, `content_ms`; where it went: `mark.*`, `span.*`, and `run.py --profile` with tools/perf/launch/profile.py | — |
+| 1 | `launch-blank`, `launch-md500`, `launch-library`, `launch-15k` and their `-cold` runs (`run.py`): `shown_ms`, `content_ms`; the floor apps in tools/perf/launch/control/; where it went: `mark.*`, `span.*`, and `run.py --profile` with tools/perf/launch/profile.py | `launch-md500` and the cold runs in the gate's set: **to add** |
 | 2 | `type-normal` (a 3,000-word note) and `type-long` (3 MB): `input_to_frame.p95_ms`; `typeable-note`: `typeable_ms`, `keys_lost` | — |
 | 3 | `scroll-long`, `drag-long`, `hover-gallery`: `frame.p95_ms`, `frame.over_8ms_pct`, `frame.hitch_ms_per_s` | — |
 | 4 | `mem-blank`, `mem-library`, `mem-15k`, `mem-photos`, `mem-mermaid` and `mem-mermaid-closed` (five diagrams, their note closed): `footprint_mib`, `peak_mib`, `mem.*_mib` by category | memory after a long session: **to add** |

@@ -15,3 +15,5 @@ reports them (sida-m1-pro, a shipped build, medians of runs).
 | 2026-12-21 | 4 Memory: five Mermaid diagrams, their note closed 5 s in, at 50 s | 137 MiB | 109 MiB | 14f0557b | Performance |
 | 2026-12-21 | 2 Input latency: a key to its frame, 3 MB Markdown note (P50 / P95) | 14 / 247 ms | 2.4 / 23 ms | 6c23e61b | Performance |
 | 2026-12-21 | 6 Hangs: keys waiting over 250 ms, 3 MB note (of 100) | 4 | 0 | 6c23e61b | Performance |
+| 2026-12-21 | 1 Launch: 500 Markdown notes, content (warm) | 415–422 ms | 375–391 ms | 4fe7ecec | Performance |
+| 2026-12-21 | 1 Launch: the floor measured (minimal AppKit, SwiftUI and GPUI apps), cold runs added; blank / 500 notes / 15,000, warm and cold: [launch-floor.md](launch-floor.md) | — | — | f811eb92, 7aa8b6e5 | Performance |
