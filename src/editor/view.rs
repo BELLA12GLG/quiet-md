@@ -482,6 +482,9 @@ pub struct Editor {
     /// 阅读位置: where to put the page once this document's rows are laid out
     /// (item index, offset in item). Applied by the next render, then dropped.
     pub restore_top: Option<(usize, f32)>,
+    /// A big Markdown page opened from its first part: the whole on its way, and the first part's
+    /// blocks as they opened (`take_rest`).
+    pub(crate) rest: Option<(crate::store::MarkdownRest, Vec<crate::model::Block>)>,
     /// Vim 编辑模式 (设置 › 编辑): its mode, pending keys and register (src/editor/vim.rs).
     pub(super) vim: fdl_core::editor::vim::VimState,
     /// 拼写和语法检查: what was found per paragraph, what waits to be checked (editor/proof.rs).
@@ -846,6 +849,7 @@ impl Editor {
             info: Default::default(),
             info_bounds: Default::default(),
             restore_top: None,
+            rest: None,
             cd,
             boards: Default::default(),
             datatables: Default::default(),
@@ -987,6 +991,31 @@ impl Editor {
         self.receive_document(&core, cx);
         self.core.sel = sel;
         self.core.fix_selection();
+    }
+
+    /// The whole of a page opened from its first part (`rest`), as the library opens it: its blocks
+    /// after the first part's go on after the page here, typed in or not. Where the first part
+    /// doesn't read as the whole file's start (a construct split across the parts), the page is the
+    /// whole file's if nothing was typed yet.
+    pub(crate) fn take_rest(&mut self, whole: crate::model::Document, cx: &mut Context<Self>) {
+        let Some((_, first)) = self.rest.take() else { return };
+        let n = first.len();
+        let same = |a: &crate::model::Block, b: &crate::model::Block| crate::model::same_but_ids(a, b);
+        let starts = whole.blocks.len() >= n && whole.blocks.iter().zip(&first).all(|(a, b)| same(a, b));
+        let untouched = self.core.doc.blocks == first;
+        let mut blocks = whole.blocks;
+        if !starts && untouched {
+            self.core.doc.blocks.clear();
+        } else {
+            if !starts { crate::logging::write("a big page's first part didn't read as the start of the whole: its rest goes on after it"); }
+            blocks.drain(..n.min(blocks.len()));
+        }
+        self.core.append_loaded(blocks);
+        if !starts && untouched { self.core.fix_selection(); }
+        if self.read_only { self.ro_doc = Some(self.core.doc.clone()); }
+        self.cat_generation = None;
+        self.refresh_find(false, cx);
+        cx.notify();
     }
 
     /// Call after every command: emits Changed, keeps menus consistent,

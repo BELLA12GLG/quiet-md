@@ -541,8 +541,8 @@ impl SharedStore {
     pub fn preview_load(&self, id: &str) -> Option<crate::store::PreviewLoad> { self.on(id, |s| s.preview_load(id)).flatten() }
     pub fn finish_preview(&self, id: &str, read: crate::store::ReadPreview) -> Result<Document> { self.on_res(id, |s| s.finish_preview(id, read)) }
     pub fn markdown_load(&self, id: &str) -> Option<crate::store::MarkdownLoad> { self.on(id, |s| s.markdown_load(id)).flatten() }
-    pub fn finish_markdown_load(&self, id: &str, read: crate::store::ReadMarkdown, shared: bool) -> Result<Document> {
-        self.on_res(id, |s| s.finish_markdown_load(id, read, shared))
+    pub fn finish_markdown_load(&self, id: &str, read: crate::store::ReadMarkdown, shared: bool, wait: bool) -> Result<(Document, Option<crate::store::MarkdownRest>)> {
+        self.on_res(id, |s| s.finish_markdown_load(id, read, shared, wait))
     }
     pub fn forget_loaded(&self, id: &str) { self.on(id, |s| s.forget_loaded(id)); }
     pub fn recover_later(&self, doc: &Document) -> Result<()> { self.put(None, |s, _| s.recover_later(doc)) }

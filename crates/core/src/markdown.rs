@@ -1528,6 +1528,46 @@ fn file_blocks(body: &str) -> (Vec<Block>, Vec<(usize, usize)>) {
     (out, ranges)
 }
 
+/// Where a big Markdown file can be read in two parts (the first to show at once, the rest
+/// parsed meanwhile), at least `min` bytes in: the start of a `#` heading after a blank line,
+/// outside code fences, `$$` blocks and HTML, past the front matter. None where the file has link
+/// or footnote definitions (they reach back to links before them) or no such place: read whole.
+/// The parts are checked against the whole file once it is parsed (`Editor::take_rest`).
+pub fn split_point(text: &str, min: usize) -> Option<usize> {
+    let front = text.len() - front_matter(text.trim_start_matches('\u{feff}')).1.len();
+    // (`html`: in an HTML block, which this reader keeps whole across blank lines until its closing tag)
+    let (mut at, mut fence, mut math, mut blank, mut html, mut closed, mut found) = (0usize, None::<(u8, usize)>, false, true, false, false, None);
+    for line in text.split_inclusive('\n') {
+        let start = at;
+        at += line.len();
+        let l = line.trim_end_matches(['\n', '\r']);
+        let t = l.trim_start_matches(' ');
+        let indent = l.len() - t.len();
+        // a definition anywhere: the whole file at once
+        if indent <= 3 && t.starts_with('[') && t.contains("]:") { return None }
+        if found.is_some() { continue }
+        if let Some((c, n)) = fence {
+            let run = t.bytes().take_while(|b| *b == c).count();
+            if run >= n && t[run..].trim().is_empty() { fence = None }
+            blank = false;
+            continue
+        }
+        let run = |c: u8| t.bytes().take_while(|b| *b == c).count();
+        let (bt, tl) = (run(b'`'), run(b'~'));
+        if bt >= 3 || tl >= 3 { fence = Some(if bt >= 3 { (b'`', bt) } else { (b'~', tl) }); blank = false; continue }
+        if t.starts_with("$$") { if !(t.len() > 2 && t.trim_end().ends_with("$$")) { math = !math } blank = false; continue }
+        if math { continue }
+        if t.is_empty() { blank = true; if closed { html = false } continue }
+        if blank && !html && t.starts_with('<') { (html, closed) = (true, false) }
+        if html && t.starts_with("</") { closed = true }
+        if blank && !html && indent == 0 && start >= min.max(front) && t.starts_with('#') && t.trim_start_matches('#').starts_with(' ') && t.len() - t.trim_start_matches('#').len() <= 6 {
+            found = Some(start);
+        }
+        blank = false;
+    }
+    found
+}
+
 /// A Markdown file as a page: `title` is its name (a Markdown file has no
 /// title of its own), the body every line after the front matter. `base`:
 /// the folder of a file outside the library, which relative images resolve
@@ -4503,5 +4543,32 @@ mod html_blocks {
         let once = write_file(&Document { blocks: vec![item], ..Default::default() }, "", None);
         assert!(once.starts_with("1. <img src=\"p.png\"") && once.contains("\n    ```rust\n"), "{once}");
         assert_eq!(write_file(&parse_file(&once, "t", None), "", None), once);
+    }
+}
+
+#[cfg(test)]
+mod split_point_tests {
+    use super::*;
+
+    fn same(a: &[Block], b: &[Block]) -> bool { a.len() <= b.len() && a.iter().zip(b).all(|(x, y)| crate::model::same_but_ids(x, y)) }
+
+    /// A file's first part (`split_point`) reads as the start of the whole file, at a heading
+    /// past `min`, never inside a fence or a `$$` block; with a link definition, nowhere.
+    #[test]
+    fn first_part_reads_as_the_start_of_the_whole() {
+        let chunk = "# Section\n\nSome *text* and a [link](https://x.y).\n\n- a\n- b\n\n  continued\n\n```rust\n# not a heading\n\nfn f() {}\n```\n\n$$\n\n# x\n$$\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n<div>\n\n# in html\n</div>\n\n> quote\n> # quoted\n\n";
+        let text = format!("---\ntitle: t\n---\n{}", chunk.repeat(200));
+        for min in [0, 100, 1000, 5000, 20000] {
+            let at = split_point(&text, min).expect("a place to split");
+            assert!(at >= min && text[at..].starts_with("# Section\n"), "{min}: {:?}", &text[at..at + 20]);
+            let (first, whole) = (parse_file(&text[..at], "t", None), parse_file(&text, "t", None));
+            assert!(same(&first.blocks, &whole.blocks), "{min}");
+            assert_eq!(first.props, whole.props);
+        }
+        assert_eq!(split_point(&format!("{text}[ref]: https://x.y\n"), 100), None);
+        assert_eq!(split_point(&format!("[^1]: note\n\n{text}"), 100), None);
+        assert_eq!(split_point(&format!("```\n{}", "\n# in code\n".repeat(50)), 0), None);
+        assert_eq!(split_point(&format!("$$\n{}", "\n# in math\n".repeat(50)), 0), None);
+        assert_eq!(split_point(&text, text.len()), None);
     }
 }

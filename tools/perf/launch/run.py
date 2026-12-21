@@ -442,6 +442,8 @@ def one(args, label, app, name, sc, lib, work, tools, usage, keep_png):
     ev = parse(work / 'qperf.log')
     res = dict(build=label, scenario=name, **analyse(ev, work, tools['thumbdiff'], keep_png))
     res['load_avg'] = load
+    # The file typed into, as it was saved: a page opened from its first part must be saved whole.
+    if sc.get('open') and (lib / sc['open']).exists(): res['open_bytes'] = (lib / sc['open']).stat().st_size
     if waited: res['waited_for_quiet_s'] = waited
     start = None
     for line in (work / 'qperf.log').read_text().splitlines():

@@ -1256,6 +1256,18 @@ impl Core {
     /// Take in a whole revision of the document (written outside the editor, or the merge a save
     /// made with such a change) as one step of the undo history: ⌘Z puts back what was there.
     /// The caret stays in the block of the same text nearest where it was.
+    /// The rest of a page opened in two parts (a big Markdown file, `markdown::split_point`): its
+    /// blocks after those already here, as if they had always been. No step of the history: every
+    /// step gets them too, so undoing back to the page as it opened keeps them.
+    pub fn append_loaded(&mut self, blocks: Vec<Block>) {
+        if blocks.is_empty() { return }
+        let kept: Vec<std::sync::Arc<Block>> = if self.undo.is_empty() && self.redo.is_empty() { vec![] } else { blocks.iter().cloned().map(std::sync::Arc::new).collect() };
+        for s in self.undo.iter_mut().chain(self.redo.iter_mut()) { unshared(s).doc.blocks.extend(kept.iter().cloned()) }
+        self.doc.blocks.extend(blocks);
+        self.generation += 1;
+        self.break_coalescing();
+    }
+
     pub fn take_revision(&mut self, next: Document) {
         if next == self.doc { return }
         let old_units = self.units();

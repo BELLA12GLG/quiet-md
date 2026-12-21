@@ -1189,6 +1189,29 @@ impl Workspace {
         cx.notify();
     }
 
+    /// A page opened from its first part (`MarkdownRest`): the rest goes in once it is parsed.
+    fn take_rest_later(&mut self, id: &str, editor: &Entity<Editor>, rest: crate::store::MarkdownRest, window: &mut Window, cx: &mut Context<Self>) {
+        let first = editor.read(cx).core.doc.blocks.clone();
+        editor.update(cx, |e, _| e.rest = Some((rest, first)));
+        let (id, ed) = (id.to_string(), editor.downgrade());
+        cx.spawn_in(window, async move |this, cx| loop {
+            cx.background_executor().timer(Duration::from_millis(15)).await;
+            let Ok(done) = this.update(cx, |w, cx| match ed.upgrade() { Some(ed) => w.take_rest(&id, &ed, false, cx), None => true }) else { return };
+            if done { return }
+        }).detach();
+    }
+
+    /// The rest of `ed`'s page, if it was opened from its first part and the rest is parsed
+    /// (`wait`: parsed now if it isn't yet, as before a save). False while it is still on its way.
+    pub(crate) fn take_rest(&mut self, id: &str, ed: &Entity<Editor>, wait: bool, cx: &mut Context<Self>) -> bool {
+        let Some(whole) = (match &ed.read(cx).rest { Some((r, _)) => r.take(wait), None => return true }) else { return false };
+        let _s = crate::devtools::span("take_rest");
+        let mut raw = Some(whole);
+        let whole = match self.store.with(Some(id), |s| Ok(s.finish_markdown_rest(id, raw.take().unwrap_or_default()))) { Ok(d) => d, Err(_) => raw.unwrap_or_default() };
+        ed.update(cx, |e, cx| e.take_rest(whole, cx));
+        true
+    }
+
     /// An editor's word about the library, whichever tab it is in: a 数据库's 笔记 cells
     /// (`table::notes`) work on the library directly, and the lists follow.
     fn library_event(&mut self, ev: &EditorEvent, cx: &mut Context<Self>) {
@@ -1268,8 +1291,21 @@ impl Workspace {
             .any(|w| w.update(cx, |ws, _, _| ws.current.as_deref() == Some(id) || !ws.parked_editors(id).is_empty()).unwrap_or(false))
             || !self.parked_editors(id).is_empty()
             || !crate::editor::linked::editors(id, None).is_empty();
-        let loaded = match preloaded { Some(r) => r.and_then(|read| self.store.finish_markdown_load(id, read, shared)), None => self.store.load_for_edit(id, shared) };
-        let doc = match loaded {
+        // A big page opened from its first part (`MarkdownRest`) unless it is to come back further on
+        // than that (阅读位置).
+        let top = self.store.scroll_top(id);
+        let loaded = match preloaded {
+            Some(r) => r.and_then(|read| {
+                let wait = read.first_part().is_some_and(|n| top.is_some_and(|(ix, _)| ix + 64 >= n));
+                self.store.finish_markdown_load(id, read, shared, wait)
+            }),
+            None => self.store.load_for_edit(id, shared).map(|d| (d, None)),
+        };
+        let (doc, rest) = match loaded {
+            Ok((d, r)) => (Ok(d), r),
+            Err(e) => (Err(e), None),
+        };
+        let doc = match doc {
             Ok(d) => d,
             Err(e) => {
                 self.show_toast_with(crate::design::Toast::new(ToastKind::Error, crate::l10n::tr("打开文档失败", "Opening the document failed")).description(crate::l10n::diagnostic(&e.to_string())), cx);
@@ -1306,12 +1342,14 @@ impl Workspace {
             e
         });
         // Reuse the live state, including unsaved edits and undo history.
-        if let Some(peer) = self.document_peers(id, window, cx).first() {
+        if let Some(peer) = self.document_peers(id, window, cx).first().cloned() {
+            // (one opened from its first part takes its rest first: this one would never get it)
+            self.take_rest(id, &peer, true, cx);
             let core = peer.read(cx).core.clone();
             editor.update(cx, |e, cx| e.receive_document(&core, cx));
         }
+        if let Some(rest) = rest { self.take_rest_later(id, &editor, rest, window, cx); }
         // 阅读位置: back to where this document was left, on its first frame.
-        let top = self.store.scroll_top(id);
         let caret = self.saved_caret(id);
         editor.update(cx, |e, _| { e.restore_top = top; if let Some(c) = caret { e.put_caret(c) } });
         self.editor_sub = Some(cx.subscribe_in(&editor, window, |this, ed, ev: &EditorEvent, window, cx| match ev {
@@ -2088,6 +2126,8 @@ impl Workspace {
             self.unsaved = false;
             return None;
         };
+        // A page opened from its first part is saved whole: its rest goes in first.
+        self.take_rest(&id, &ed, true, cx);
         // A rename or move on its way lands first: this save then goes where the file is.
         self.settle_tree_writes(cx);
         if links { self.follow_moved_links(cx); }
