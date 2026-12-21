@@ -28,6 +28,10 @@ pub(crate) enum SortAct {
     CloseView,
     /// A phone: a folder's own sort, in a sheet (`open_folder_sort`).
     Sheet(String),
+    /// The sidebar's 排序 menu shut.
+    CloseSortMenu,
+    /// Every folder sorted on its own (these) follows the global order again.
+    FollowGlobal(Vec<String>),
 }
 
 pub(crate) type OnSort = Rc<dyn Fn(SortAct, &mut Window, &mut App)>;
@@ -243,5 +247,28 @@ impl FolderPage {
             .child(MenuSeparator::new())
             .child(MenuLabel::new(tr("排序", "Sort by")));
         self.sort_rows(menu, folder, entries, set, sheet, to)
+    }
+}
+
+impl FolderPage {
+    /// The sidebar header's 排序 menu: the global order every folder follows (显示 › 排序 on a
+    /// top-level folder's page sets the same), and, when some folders sort on their own, how many
+    /// and a way to hand them all back. A folder's own sort still wins over the global one.
+    pub(crate) fn global_sort_menu(&self, entries: &[Entry], to: &OnSort) -> Popover {
+        let (out, keys) = (to.clone(), to.clone());
+        let menu = Popover::new("sidebar-sort-menu").menu().w(px(crate::design::menu_w::SM))
+            .on_mouse_down_out(move |_: &MouseDownEvent, window, cx| out(SortAct::CloseSortMenu, window, cx))
+            .keyboard(move |window, cx| keys(SortAct::CloseSortMenu, window, cx))
+            .child(MenuLabel::new(tr("排序", "Sort by")));
+        let none: SubSet = Rc::new(|_, _, _| false);
+        let mut menu = self.sort_rows(menu, None, entries, none, None, to);
+        let own = self.own_sorted(entries);
+        if !own.is_empty() {
+            let n = own.len();
+            menu = menu.child(MenuSeparator::new())
+                .child(MenuLabel::new(if n == 1 { crate::localized_format!("{} 个文件夹单独排序", "{} folder sorts on its own", n) } else { crate::localized_format!("{} 个文件夹单独排序", "{} folders sort on their own", n) }))
+                .child(MenuItem::new("sidebar-sort-follow").label(tr("全部改回跟随全局", "All follow global")).on_click(ask(to, SortAct::FollowGlobal(own))));
+        }
+        menu
     }
 }

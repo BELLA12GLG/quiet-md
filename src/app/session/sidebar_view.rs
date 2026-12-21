@@ -13,6 +13,9 @@ use gpui::{prelude::FluentBuilder, *};
 use std::rc::Rc;
 use crate::sidebar::{Check, DOC_ROW_H, GROUP_GAP, INDENT, ROW_GAP, ROW_ICON, ROW_ITEMS, ROW_DIVIDERS, ROW_R, SB_X, SECTION_TOP, checkbox, row_menu_height};
 
+/// The sidebar header's 排序 button's slot in `more_bounds`.
+const SORT_SLOT: &str = "sidebar-sort";
+
 impl Workspace {
     /// Estimate the open menu the same way for the pointer, the keyboard and both ⋯ buttons.
     pub(crate) fn row_menu_h(&self, id: &str) -> f32 {
@@ -29,6 +32,22 @@ impl Workspace {
         RowMenu { id, pos, corner, sub: false, batch, from: None }
     }
 
+    /// The sidebar header's 排序 button: opens the global order's menu (`sidebar_sort_menu`) under it.
+    fn sidebar_sort_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let open = self.folder_page.read(cx).sort_menu.is_some();
+        let (record, lookup) = (self.more_bounds.clone(), self.more_bounds.clone());
+        crate::ui::header_icon("sidebar-sort", "sort-down").relative().selected(open)
+            .tip(crate::l10n::tr("排序", "Sort by"), None)
+            .children(crate::devtools::anchor_probe(SORT_SLOT))
+            .child(canvas(move |b, _, _| { record.borrow_mut().insert(SORT_SLOT.into(), b); }, |_, _, _, _| {}).absolute().inset_0())
+            .on_mouse_down(MouseButton::Left, cx.listener(move |w, _: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                let b = if open { None } else { lookup.borrow().get(SORT_SLOT).copied() };
+                w.folder_page.update(cx, |p, _| p.sort_menu = b);
+                cx.notify();
+            }))
+    }
+
     pub(crate) fn render_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let lit = self.tree_ring(window, cx);
         self.sidebar.update(cx, |s, _| s.lit = lit);
@@ -39,8 +58,9 @@ impl Workspace {
         // Not in a phone's drawer: folders aren't added there.
         let add = (!self.drawer(window) && !crate::cloud::sync_first()).then(|| crate::ui::header_icon("section-add", "folder-plus").tip(if cfg!(target_family = "wasm") { crate::l10n::tr("新建文件夹", "New Folder") } else { crate::l10n::tr("添加文件夹", "Add Folder") }, Some(crate::shortcuts::hint("workspace::OpenFolder", "⌘ + ⇧ + O")))
             .on_click(cx.listener(|w, _: &ClickEvent, window, cx| w.open_folder_dialog(window, cx))));
-        // 排序 has no button here: the top-level folders follow the folder pages' 显示 › 排序 (one setting).
-        let header = self.sidebar_header(add, cx);
+        // 排序 beside it: the global order (显示 › 排序 on a top-level folder's page, one setting). Not in a phone's drawer.
+        let sort = (!self.drawer(window)).then(|| self.sidebar_sort_button(cx));
+        let header = self.sidebar_header(Some(div().flex().items_center().gap(px(crate::design::HEADER_ACTIONS_GAP)).children(sort).children(add)), cx);
 
         let nav = div().flex_none();
 
@@ -116,6 +136,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(header)
+            .children(self.sidebar_sort_menu(cx))
             .child(nav)
             .child(fixed)
             .child(self.sidebar_drop_zone(div().id("doc-list")

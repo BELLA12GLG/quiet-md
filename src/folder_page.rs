@@ -520,6 +520,8 @@ pub struct FolderPage {
     pub(crate) sort_sheet: Option<String>,
     /// The header's 显示 menu (view and sort) is open.
     pub view_menu: bool,
+    /// The sidebar header's 排序 menu (the global order), open: its button's bounds (`hang`).
+    pub(crate) sort_menu: Option<Bounds<Pixels>>,
     pub(crate) thumbs: RefCell<HashMap<String, (u64, Thumb, web_time::Instant)>>,
     /// Last-frame bounds of the controls the popovers hang from.
     anchors: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>,
@@ -564,6 +566,7 @@ impl Default for FolderPage {
             sort_sub: false,
             sort_sheet: None,
             view_menu: false,
+            sort_menu: None,
             thumbs: Default::default(),
             anchors: Default::default(),
             folders: Default::default(),
@@ -775,6 +778,12 @@ impl FolderPage {
 
     /// 文件夹级排序 as loaded, and saved again as it is (`save_page_view`).
     pub(crate) fn overrides(&self) -> &Rc<FolderSorts> { &self.overrides }
+
+    /// The folders in `entries` that sort on their own (文件夹级排序), for the sidebar's 排序 menu.
+    pub(crate) fn own_sorted(&self, entries: &[Entry]) -> Vec<String> {
+        if self.overrides.is_empty() { return vec![] }
+        entries.iter().filter(|e| e.meta.folder.is_some() && self.overrides.contains_key(&e.id)).map(|e| e.id.clone()).collect()
+    }
 
     /// The sort `folder` set for itself, if it set one.
     pub(crate) fn own_sort(&self, folder: &str) -> Option<SortSpec> { self.overrides.get(folder).copied() }
@@ -1195,6 +1204,22 @@ mod sort_tests {
         // 跟随全局 again: the hand order, as it was arranged (nothing was written while it sorted)
         fp.set_override("a", None);
         assert_eq!(fp.effective_order(Some("a"), &entries).field, PageSort::Manual);
+    }
+
+    #[test]
+    fn the_sidebar_sort_menu_counts_and_hands_back_folder_sorts() {
+        let (entries, mut fp) = tree_fixture();
+        // A sort saved for a folder no longer in the library is not counted (nor dropped).
+        fp.set_override("gone", Some(SortSpec { field: PageSort::Title, dir: SortDir::Asc }));
+        let own = fp.own_sorted(&entries);
+        assert_eq!(own, ["a", "b"], "the folders here that sort on their own, in the library's order");
+        // 全部改回跟随全局: each follows the global order again, which stays as it was
+        let global = fp.order();
+        for f in &own { fp.set_override(f, None); }
+        assert!(fp.own_sorted(&entries).is_empty());
+        assert_eq!(fp.order(), global);
+        for parent in [Some("a"), Some("c")] { assert_eq!(fp.effective_order(parent, &entries), global); }
+        assert!(fp.saved_sorts.contains_key("gone"), "another library's folder keeps its sort");
     }
 
     #[test]
