@@ -497,8 +497,17 @@ impl Editor {
         let mut was = std::mem::take(&mut self.cat_text_w.1);
         if self.cat_text_w.0 != family { was.clear() }
         let mut now = rustc_hash::FxHashMap::default();
-        let widest = self.cat_entries.iter().map(|e| {
-            let size = if e.id == TITLE { 14. } else { 13. };
+        // Rows longest first, by what they could be at most (no glyph is wider than 3 em, ﷽ included):
+        // once the widest row measured fills the outline, or none left could be wider, the rest
+        // can't change its width (a 50 MB page's 22,000 headings took ~300 ms to measure).
+        let size_of = |e: &CatEntry| if e.id == TITLE { 14. } else { 13. };
+        let most = |e: &CatEntry| INDENT * (e.level - 1) as f32 + if e.rich.is_some() { e.w.1 } else { 3. * size_of(e) * e.text.chars().count() as f32 };
+        let mut order: Vec<(f32, &CatEntry)> = self.cat_entries.iter().map(|e| (most(e), e)).collect();
+        order.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut widest = 0f32;
+        for (most, e) in order {
+            if most <= widest || cat_width(widest + 33.) >= UNFOLD { break }
+            let size = size_of(e);
             let w = if e.rich.is_some() { e.w.1 } else {
                 let key = (e.text.clone(), f32::to_bits(size));
                 let w = was.get(&key).or_else(|| now.get(&key)).copied().unwrap_or_else(|| {
@@ -508,8 +517,8 @@ impl Editor {
                 now.insert(key, w);
                 w
             };
-            INDENT * (e.level - 1) as f32 + w
-        }).fold(0., f32::max);
+            widest = widest.max(INDENT * (e.level - 1) as f32 + w);
+        }
         self.cat_text_w = (family, now);
         // the 4 inset, the 16 fold arrow, the list's 11 trailing, and 2 to spare the ellipsis
         cat_width(widest + 33.)
