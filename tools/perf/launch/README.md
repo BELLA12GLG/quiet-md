@@ -64,7 +64,7 @@ A dist binary of another tag: `git archive <tag> | tar -x -C <dir>`, then in it 
 | `scroll-normal` | the 3,000-word note | 4 s of wheel events at 250 Hz: frames shown against the display's refreshes. |
 | `scroll-list-sidebar` | one folder of 10,000 notes | The same over the sidebar's list. |
 
-"Warm" scenarios open their library once (not counted) before the measured runs. The OS file cache is warm in them; the `-cold` scenarios push the files out of it first (`evict.py`), without `sudo purge`. A binary new to the system can stay a third cached for a minute or two after its first launch whatever the pressure: `run.py` tries again for up to two minutes, and the run's `evicted` says what stayed.
+"Warm" scenarios open their library once (not counted) before the measured runs. The OS file cache is warm in them; the `-cold` scenarios push the files out of it first (`evict.py`), without `sudo purge`. The pressure pushes out what every app shares too, and a launch right after it took about a second for anything (the AppKit control as well): a cold run waits 25 s for the system to take its own pages back, then checks the app's files are still out (`evicted.settled_pct`). A binary launched many times can stay a third cached whatever the pressure (`run.py` tries four times); compare builds whose `settled_pct` is 0.
 
 ## What the numbers mean
 

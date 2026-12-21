@@ -330,11 +330,18 @@ def evict(files):
     # A binary new to the system stays partly cached for a while after its first launch, whatever
     # the pressure (a third of Quiet's, copied here minutes before: the system's own look at it):
     # tried again for up to two minutes.
-    for _ in range(7):
-        out = json.loads(subprocess.run([sys.executable, str(HERE / 'evict.py'), str(total - 1.5), *map(str, files)], capture_output=True, text=True, check=True).stdout)
+    run = lambda cap: json.loads(subprocess.run([sys.executable, str(HERE / 'evict.py'), str(cap), *map(str, files)], capture_output=True, text=True, check=True).stdout)
+    for _ in range(4):
+        out = run(total - 1.5)
         if not any(out['cached_pct'].values()): break
         time.sleep(20)
-    time.sleep(2)
+    # The pressure also pushed out what every app shares (AppKit, Metal, the window server's): a launch
+    # right after it measured that too, ~1 s for anything (the AppKit control as well). The system
+    # takes it back in a few seconds of its own work; the files named, which nothing else touches,
+    # stay out. What is measured is this app cold on a running system, as after a restart.
+    time.sleep(25)
+    settled = run(0)
+    out['settled_pct'] = settled['cached_pct']
     return out
 
 
