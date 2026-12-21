@@ -5,8 +5,9 @@ and how the industry measures each: [industry-metrics.md](industry-metrics.md)).
 work on one of them adds a line to [log.md](log.md). The nightly gate ([gate.md](gate.md)) keeps
 what has been reached from slipping back; this page says where to go.
 
-**The targets below are proposals awaiting the maintainer's decision** (2026-12-21). Until then,
-work toward them, but don't present them as settled.
+**The targets are settled** (2026-12-21): launch at 150 ms is the maintainer's; the 50 MB file's
+(7b) the coordinator's, agreed by the maintainer; the rest as proposed then. What has been reached is
+the floor: the nightly gate's baseline only moves the better way ([gate.md](gate.md)).
 
 ## Summary
 
@@ -16,9 +17,9 @@ work toward them, but don't present them as settled.
 All on sida-m1-pro (M1 Pro, 16 GB, 120 Hz), a shipped (`dist`) build, the suite's median of runs;
 P95 within a run where a metric says so. "Now" was measured 2026-12-21: main at 70e33fbb with the launch and idle changes after it (log.md).
 
-| # | Metric | Target (proposed) | Now | Status | Owner |
+| # | Metric | Target | Now | Status | Owner |
 |---|---|---|---|---|---|
-| 1 | Launch: exec to the window shown with its first frame, and to content | **blank: shown ≤ 150 ms, warm (the maintainer, 2026-12-21)**; a few hundred Markdown notes: content ≤ 150 ms too, or how far off and why; 15,000: content ≤ 450 ms (proposed); cold: 300, 360, 500 (proposed) | warm: blank 273; 500 notes content 375–391; 15,000 content 651–672; cold: 325, 438, 708 | ❌ | Performance, storage |
+| 1 | Launch: exec to the window shown with its first frame, and to content | **blank: shown ≤ 150 ms, warm (the maintainer, 2026-12-21)**, on hold on sida-m1-pro: no AppKit window shows there before ~240 ms, whatever the app (launch-floor.md); the M5 Pro's floor to be added once measured. A few hundred Markdown notes: content ≤ 150 ms too, or how far off and why; 15,000: content ≤ 450 ms; cold: 300, 360, 500 | warm: blank 273; 500 notes content 375–391; 15,000 content 651–672; cold: 325, 438, 708 | ❌ | Performance, storage |
 | 2 | Input latency: a key to its frame handed to the GPU | P95 ≤ 16 ms in a normal note, ≤ 33 ms in a 3 MB one; the first key ≤ 600 ms after exec, none lost | normal note P95 17–26 ms (run to run); 3 MB note P50 2.4, P95 23 ms; first key 409 ms, 2 lost | ⚠️ | Editor, storage |
 | 3 | Frames and hitches while scrolling, dragging, hovering | main-thread work P95 ≤ 5 ms, ≤ 1 % of frames over 8.3 ms; hitch rate ≤ 10 ms/s | P95 scroll 6.8, drag 8.3, hover 12.8 ms; over 8.3 ms 2.4 %, 4.6 %, 96 %; hitch 7.7, 9.4, 109 ms/s | ❌ | Desktop UI, editor |
 | 4 | Memory (footprint) | blank ≤ 70 MiB, guides ≤ 100, 15,000 notes ≤ 250, photos ≤ 100; peak ≤ 1.3 × the settled value | blank 62, guides 93, 15,000 302, photos 86 MiB; peak 1.29 × (15,000) | ⚠️ | Performance, storage |
