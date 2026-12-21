@@ -1782,9 +1782,15 @@ impl Editor {
         self.spell_kick(cx);
         let a = self.item_opacity(ix);
         let top = self.tables.row_top.clone();
-        let padded = div().w_full().pl(px(self.layout.ml)).pr(px(self.layout.mr)).when(a < 1., |d| d.opacity(a))
+        // The column is `content` wide, not what the margins leave of the row: the margins come
+        // from the pane's width as last drawn, so while the window is resized every other frame's
+        // column was narrower by the step, and a paragraph that only just fits wrapped differently
+        // in it, its second line flickering. A page narrower than the pane now keeps its width and
+        // lags a frame behind by its centring alone (a pane's share of a resize is not known
+        // before it is laid out: a split takes part of it).
+        let padded = div().w_full().when(a < 1., |d| d.opacity(a))
             .when(matches!(self.items.get(ix), Some(Item::Block { .. })), |d| d.child(canvas(move |b, _, _| top.set(Some(b.top())), |_, _, _, _| {}).absolute().top_0().left_0()))
-            .child(content);
+            .child(div().ml(px(self.layout.ml)).w(px(self.layout.content)).child(content));
         match cover {
             // The cover spans the whole pane, above the padded header.
             Some(c) => div().w_full().child(c).child(padded).into_any_element(),
@@ -3491,5 +3497,40 @@ mod splice_tests {
             }
         }
         assert!(spliced > 200, "only {spliced} edits spliced");
+    }
+}
+
+#[cfg(test)]
+mod resize_tests {
+    use crate::editor::view::Editor;
+    use crate::model::*;
+    use gpui::{px, size, AppContext, TestAppContext};
+
+    /// While the window is resized a point at a time, a paragraph in a page narrower than the pane
+    /// keeps the page's width in every frame drawn, the first one after each step included: its rows
+    /// break where they did, so none of them flickers (user report, 2026-12-21: a paragraph's second
+    /// line flickered while the window was dragged wider or narrower; the column took its margins from
+    /// the pane as last drawn, a frame late, and was the step narrower or wider in every frame a step drew first).
+    #[gpui::test]
+    fn a_page_keeps_its_width_in_every_frame_while_the_window_is_resized(cx: &mut TestAppContext) {
+        let p = Block::new(BlockKind::Text, RichText::plain("你也可以把值设置为 space-between，把元素排列好之后的剩余空间拿出来，平均分配到元素之间，所以元素之间间隔相等。"));
+        let id = p.id;
+        let doc = Document { title: RichText::plain("flex"), blocks: vec![p], ..Default::default() };
+        let (editor, mut vcx) = crate::design::kit::test_window(cx, move |window, cx| cx.new(|cx| Editor::new(doc, 0, None, window, cx)));
+        vcx.simulate_resize(size(px(1300.), px(900.)));
+        vcx.run_until_parked();
+        let drawn = |vcx: &mut gpui::VisualTestContext| vcx.update(|_, cx| { let e = editor.read(cx); (e.cache.borrow().get(&id).map(|l| (f32::from(l.bounds.size.width), f32::from(l.bounds.left()))), e.content_width()) });
+        let (p, page) = drawn(&mut vcx);
+        assert_eq!(p.map(|p| p.0), Some(page), "the paragraph is the page's width");
+        assert!(page < 1000., "a page narrower than the pane: {page}");
+        for step in (1..=40).map(|i| if i <= 20 { 1300. - i as f32 } else { 1280. + (i - 20) as f32 * 1.5 }) {
+            vcx.simulate_resize(size(px(step), px(900.)));
+            vcx.update(|window, cx| { window.refresh(); let a = window.draw(cx); a.clear(cx); });
+            assert_eq!(drawn(&mut vcx).0.map(|p| p.0), Some(page), "the first frame at a window {step} wide");
+            vcx.run_until_parked();
+            vcx.update(|window, cx| { window.refresh(); let a = window.draw(cx); a.clear(cx); });
+            let left = drawn(&mut vcx).0.map_or(0., |p| p.1);
+            assert!((left - (step - page) / 2.).abs() <= 0.5, "centred in a window {step} wide: {left}");
+        }
     }
 }
