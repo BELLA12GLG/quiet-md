@@ -1882,14 +1882,33 @@ fn match_pieces(old: &[&str], new: &[&str]) -> Vec<Option<usize>> {
 fn table(t: &Table, file: bool, files: &mut impl FnMut(&InlineKind) -> Option<String>) -> String {
     let cols = t.rows.iter().map(|r| r.len()).max().unwrap_or(0).max(1);
     let mut cell = |c: &TableCell| {
-        // Its paragraphs are lines of one (`<br>` between), as read back: written as one, escaped alike.
-        let mut text = RichText::default();
-        for b in c.blocks.iter().filter(|b| !inline(&b.text, files).is_empty()) {
-            if !text.is_empty() { text.push("\n", Marks::default()) }
-            text.append(&b.text);
-        }
+        let s = if c.blocks.iter().any(|b| matches!(b.kind, BlockKind::Todo { .. })) {
+            // A cell with a to-do: a block a line, `<br>` between, a to-do's marked `[ ]` / `[x]`, an
+            // empty line an empty paragraph; each line written alone, as it is read back (a block's
+            // own line breaks start blocks then: Loss::LineBreaks).
+            let mut lines = vec![];
+            for b in &c.blocks {
+                let mut at = 0;
+                for (n, line) in b.text.text.split('\n').enumerate() {
+                    let s = inline(&b.text.slice(at..at + line.len()), files);
+                    at += line.len() + 1;
+                    lines.push(match b.kind {
+                        BlockKind::Todo { done } if n == 0 => format!("{}{}{s}", if done { "[x]" } else { "[ ]" }, if s.is_empty() { "" } else { " " }),
+                        _ => s,
+                    });
+                }
+            }
+            lines.join("<br>").replace('|', "\\|")
+        } else {
+            // Its paragraphs are lines of one (`<br>` between), as read back: written as one, escaped alike.
+            let mut text = RichText::default();
+            for b in c.blocks.iter().filter(|b| !inline(&b.text, files).is_empty()) {
+                if !text.is_empty() { text.push("\n", Marks::default()) }
+                text.append(&b.text);
+            }
+            inline(&text, files).replace('|', "\\|")
+        };
         // A reader drops the spaces around a cell's words: a file holds them (`&#32;`).
-        let s = inline(&text, files).replace('|', "\\|");
         if file { hold_end(hold_lead(s, true)) } else { s }
     };
     let mut row = |r: &Vec<TableCell>| {
@@ -2292,9 +2311,11 @@ fn lost_in(bs: &[Block], cell: bool, out: &mut std::collections::BTreeSet<Loss>)
             BlockKind::Callout { .. } => add(Loss::Callout),
             BlockKind::Grid | BlockKind::Column { .. } => add(Loss::Grid),
             BlockKind::Table(t) => {
+                // (a cell with a to-do keeps its paragraphs and to-dos, a line each)
+                let todo = |c: &TableCell| c.blocks.iter().any(|b| matches!(b.kind, BlockKind::Todo { .. }));
                 let rich = |c: &TableCell| c.colspan > 1 || c.rowspan > 1 || c.bg.is_some() || c.valign.is_some()
-                    || c.blocks.iter().filter(|b| !b.text.text.trim().is_empty() || !matches!(b.kind, BlockKind::Text)).count() > 1
-                    || c.blocks.iter().any(|b| !matches!(b.kind, BlockKind::Text) || !b.children.is_empty());
+                    || !todo(c) && c.blocks.iter().filter(|b| !b.text.text.trim().is_empty() || !matches!(b.kind, BlockKind::Text)).count() > 1
+                    || c.blocks.iter().any(|b| !matches!(b.kind, BlockKind::Text | BlockKind::Todo { .. }) || !b.children.is_empty());
                 if t.header_rows != 1 || t.header_col || t.rows.iter().flatten().any(rich) { add(Loss::Table); }
                 for c in t.rows.iter().flatten() { lost_in(&c.blocks, true, out); }
             }
@@ -3253,6 +3274,29 @@ mod tests {
         let md = write_file(&doc, "", None);
         assert_eq!(md, "| **\\$**<br>$<br>a |\n| --- |\n\n\\$\u{a0}\\![é\\*1.$](#标题)\n");
         assert_eq!(write_file(&parse_file(&md, "", None), "", None), md);
+    }
+
+    /// #793: a cell's to-dos are written `[ ]` / `[x]`, a block a line, and read back as to-dos, so
+    /// a table read as Markdown and written back keeps them; words that look like one stay words.
+    /// A to-do whose first line is empty is `[x]<br>…` (the format fuzzer's seeds 20, 84, 123, 242).
+    #[test]
+    fn a_cells_todos_round_trip() {
+        let doc = crate::docxml::parse("<title></title><table><thead><tr><th><p>Task</p></th><th><p>[ ] words</p></th></tr></thead>\
+            <tbody><tr><td><checkbox done=\"false\">open</checkbox><checkbox done=\"true\">done</checkbox><p>a note</p><p></p></td><td><checkbox done=\"true\"></checkbox></td></tr></tbody></table>").unwrap();
+        assert!(losses(&doc).is_empty(), "{:?}", losses(&doc));
+        let md = write_file(&doc, "", None);
+        assert_eq!(md, "| Task | \\[ \\] words |\n| --- | --- |\n| [ ] open<br>[x] done<br>a note<br> | [x] |\n");
+        let back = parse_file(&md, "", None);
+        let cells = |d: &Document| { let BlockKind::Table(t) = &d.blocks[0].kind else { panic!() }; t.rows.iter().flatten().map(|c| c.blocks.iter().map(|b| (b.kind.clone(), b.text.text.clone())).collect::<Vec<_>>()).collect::<Vec<_>>() };
+        assert_eq!(cells(&back), cells(&doc));
+        assert_eq!(write_file(&back, "", None), md);
+        let mut first_empty = doc.clone();
+        let BlockKind::Table(t) = &mut first_empty.blocks[0].kind else { panic!() };
+        t.rows[1][0].blocks[0].text = RichText::plain("\nnext");
+        let md = write_file(&first_empty, "", None);
+        assert!(md.contains("| [ ]<br>next<br>[x] done"), "{md}");
+        assert_eq!(write_file(&parse_file(&md, "", None), "", None), md);
+        assert!(losses(&first_empty).contains(&Loss::LineBreaks) && !losses(&first_empty).contains(&Loss::Table));
     }
 
     /// Found by the format fuzzer: a `$` before a line break in a table's cell (`$<br>**$**`).
