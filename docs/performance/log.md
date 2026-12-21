@@ -19,3 +19,4 @@ reports them (sida-m1-pro, a shipped build, medians of runs).
 | 2026-12-21 | 1 Launch: the floor measured (minimal AppKit, SwiftUI and GPUI apps), cold runs added; blank / 500 notes / 15,000, warm and cold: [launch-floor.md](launch-floor.md) | — | — | f811eb92, 7aa8b6e5 | Performance |
 | 2026-12-21 | 7b A 50 MB Markdown file: its text on screen | 1,902 ms | 1,575 ms | 6698d229 | Performance |
 | 2026-12-21 | 1 Launch: other apps timed the same way (TextEdit, Notes, Sublime Text, Typora; blank and a 50 MB file); a window shows no earlier than ~240 ms here: [launch-floor.md](launch-floor.md) | — | — | b6707732 | Performance |
+| 2026-12-21 | 7b A 50 MB Markdown file: its text on screen (opened from its first part) | 1,329 ms | 472 ms | 8bd8d75a | Performance |
