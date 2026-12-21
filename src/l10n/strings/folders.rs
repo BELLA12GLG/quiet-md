@@ -72,7 +72,6 @@ pub(super) const STRINGS: &[super::Row] = &[
     ("退出批量操作", ["結束選取模式", "複数選択を終了", "여러 문서 선택 종료", "Quitter la sélection", "Salir de la selección", "الخروج من وضع التحديد", "Seçim modundan çık", "Thoát chế độ chọn"]),
     ("点击展开", ["按一下以展開", "クリックして展開", "클릭하여 펼치기", "Cliquer pour développer", "Haz clic para expandir", "انقر للتوسيع", "Genişletmek için tıklayın", "Nhấp để mở rộng"]),
     ("点击折叠", ["按一下以收合", "クリックして折りたたむ", "클릭하여 접기", "Cliquer pour réduire", "Haz clic para contraer", "انقر للطي", "Daraltmak için tıklayın", "Nhấp để thu gọn"]),
-    ("无法选中，选择的页面数已到达上限", ["已達選取上限", "これ以上選択できません。選択できるページ数の上限に達しました", "더 선택할 수 없습니다. 선택할 수 있는 페이지 수가 최대에 도달했습니다", "Limite de sélection atteinte", "Has alcanzado el límite de selección", "تم بلوغ الحد الأقصى للتحديد", "Seçim sınırına ulaşıldı", "Đã đạt giới hạn số mục có thể chọn"]),
     ("搜索目标位置", ["搜尋目標位置", "移動先を検索", "대상 위치 검색", "Rechercher une destination", "Buscar destino", "البحث عن الوجهة", "Hedef ara", "Tìm kiếm vị trí đích"]),
     ("移动成功", ["移動成功", "移動しました", "이동했습니다", "Déplacé", "Movido", "تم النقل بنجاح", "Taşındı", "Đã di chuyển"]),
     ("无搜索结果", ["沒有結果", "検索結果なし", "검색 결과 없음", "Aucun résultat", "Sin resultados", "لا توجد نتائج", "Sonuç bulunamadı", "Không có kết quả"]),

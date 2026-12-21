@@ -614,6 +614,24 @@ pub const OFF_THREAD_BYTES: u64 = 1 << 20;
 /// A big Markdown page to read and parse on another thread: `run` needs nothing of the `Store`.
 pub struct MarkdownLoad { path: PathBuf, title: String, base: Option<PathBuf> }
 
+/// A grid card reads its file without borrowing the library or establishing an editor baseline.
+pub struct PreviewLoad { path: PathBuf, title: String, base: Option<PathBuf>, kind: DocKind, markdown: bool, html: bool }
+pub struct ReadPreview { path: PathBuf, text: String, doc: Document }
+
+impl PreviewLoad {
+    pub fn run(self) -> Result<ReadPreview> {
+        let text = Store::read_page_text(&self.path)?;
+        let doc = if self.kind == DocKind::Board { crate::whiteboard::parse_file(&text, &self.title)? }
+            else if self.html {
+                let mut doc = crate::html_page::read(&text, "", self.path.parent());
+                doc.title = crate::model::RichText::plain(self.title);
+                doc
+            } else if self.markdown { crate::markdown::parse_file(&text, &self.title, self.base.as_deref()) }
+            else { docxml::parse(&text)? };
+        Ok(ReadPreview { path: self.path, text, doc })
+    }
+}
+
 /// What `MarkdownLoad::run` read: the text, as the baseline, and the parsed page.
 pub struct ReadMarkdown { path: PathBuf, text: String, doc: Document }
 
@@ -2302,14 +2320,30 @@ impl Store {
             return Ok(doc);
         }
         if !self.is_markdown(id) {
-            let mut doc = docxml::parse(text)?;
-            if text.contains("href=") { self.links_to_ids(&self.doc_dir(id), &mut doc); }
-            self.sources_here(id, &mut doc, false);
-            if text.contains("<datatable") { self.update_table_refs(&mut doc); }
-            return Ok(doc);
+            return Ok(self.xml_after_parse(id, text, docxml::parse(text)?));
         }
         let doc = crate::markdown::parse_file(text, &self.markdown_title(id), self.base(id).as_deref());
         Ok(self.markdown_after_parse(id, text, doc))
+    }
+
+    fn xml_after_parse(&self, id: &str, text: &str, mut doc: Document) -> Document {
+        if text.contains("href=") { self.links_to_ids(&self.doc_dir(id), &mut doc); }
+        self.sources_here(id, &mut doc, false);
+        if text.contains("<datatable") { self.update_table_refs(&mut doc); }
+        doc
+    }
+
+    pub fn preview_load(&self, id: &str) -> Option<PreviewLoad> {
+        let m = self.index.get(id)?;
+        if m.kind == DocKind::Table || m.obsidian_base() { return None }
+        Some(PreviewLoad { path: self.path(id), title: self.markdown_title(id), base: self.base(id), kind: m.kind, markdown: m.markdown, html: self.is_html(id) })
+    }
+
+    pub fn finish_preview(&self, id: &str, read: ReadPreview) -> Result<Document> {
+        anyhow::ensure!(self.index.contains_key(id) && self.path(id) == read.path, "文档在读取时被移动或删除了");
+        if self.kind(id) == DocKind::Board || self.is_html(id) { return Ok(read.doc) }
+        if self.is_markdown(id) { return Ok(self.markdown_after_parse(id, &read.text, read.doc)) }
+        Ok(self.xml_after_parse(id, &read.text, read.doc))
     }
 
     /// What a parsed Markdown page takes from the library: the rest of `parse_doc`, also run on
@@ -3535,11 +3569,15 @@ impl Store {
         let p = self.path(id);
         // a 数据表 is not text: the table reads its own file
         if self.kind(id) == DocKind::Table { anyhow::ensure!(p.fs_exists(), "数据库文件已不在原处，可能已被移动或删除"); return Ok(String::new()); }
-        anyhow::ensure!(!crate::vfs::is_dataless(&p), NOT_DOWNLOADED);
-        anyhow::ensure!(!links::broken(&p), links::GONE);
-        match crate::vfs::read_to_string(&p) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && crate::disk::placeholder(&p).is_some_and(|ph| ph.fs_exists()) => {
-                if let Some(ph) = crate::disk::placeholder(&p) { layout::download(&ph); }
+        Self::read_page_text(&p)
+    }
+
+    fn read_page_text(p: &Path) -> Result<String> {
+        anyhow::ensure!(!crate::vfs::is_dataless(p), NOT_DOWNLOADED);
+        anyhow::ensure!(!links::broken(p), links::GONE);
+        match crate::vfs::read_to_string(p) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && crate::disk::placeholder(p).is_some_and(|ph| ph.fs_exists()) => {
+                if let Some(ph) = crate::disk::placeholder(p) { layout::download(&ph); }
                 anyhow::bail!(NOT_DOWNLOADED)
             }
             r => Ok(r?),
@@ -4046,8 +4084,22 @@ impl Store {
     fn place_new(&mut self, id: &str, parent: Option<&str>) -> Result<()> {
         // 自动排序 must not rewrite the hand order: the page stays unplaced,
         // and 手动排序 shows it at the top.
-        if parent.is_some() { self.move_in_tree_with(id, parent, None, self.place_by_hand)?; }
+        if parent.is_some() && (self.place_by_hand || self.flat) { self.move_in_tree_with(id, parent, None, self.place_by_hand)?; }
         Ok(())
+    }
+
+    /// Apply the window's manual new-item position to the actual parent (a child
+    /// page may just have wrapped its parent in a folder). Creation already succeeded.
+    pub fn position_new(&mut self, id: &str, first: bool) {
+        let Some(m) = self.index.get(id) else { return };
+        let parent = m.parent.clone();
+        let before = if first {
+            self.index.iter().filter(|(k, m)| k.as_str() != id && m.parent == parent)
+                .min_by_key(|(k, m)| (m.place(), *k)).map(|(k, _)| k.clone())
+        } else { None };
+        if let Err(e) = self.move_in_tree(id, parent.as_deref(), before.as_deref()) {
+            self.warnings.push(format!("未能排列新建项：{e}"));
+        }
     }
 
     /// A Markdown document's front matter, as on disk.

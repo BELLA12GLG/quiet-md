@@ -321,8 +321,6 @@ pub(super) const STRINGS: &[super::Row] = &[
     ("编辑回复", ["編輯回覆", "返信を編集", "답글 편집", "Modifier la réponse", "Editar respuesta", "تعديل الرد", "Yanıtı düzenle", "Sửa trả lời"]),
     ("评论的原文已删除", ["評論的原文已刪除", "コメント先のテキストが削除されました", "댓글을 단 텍스트가 삭제되었습니다", "Le texte commenté a été supprimé", "Se eliminó el texto comentado", "تم حذف النص المعلَّق عليه", "Yorum yapılan metin silindi", "Đoạn văn được bình luận đã bị xóa"]),
     ("评论仍保留，在文件夹「…」菜单的「查看评论」里。", ["評論仍保留，在資料夾「…」選單的「查看評論」裡。", "コメントは残っています。フォルダの「…」メニューの「コメント」にあります。", "댓글은 남아 있으며, 폴더의 「…」 메뉴 「댓글」에서 볼 수 있습니다.", "Le commentaire est conservé, sous Commentaires dans le menu … du dossier.", "El comentario se conserva, en Comentarios del menú … de la carpeta.", "التعليق محفوظ، تحت التعليقات في قائمة … الخاصة بالمجلد.", "Yorum duruyor; klasörün … menüsündeki Yorumlar'da.", "Bình luận vẫn được giữ, trong mục Bình luận của menu … của thư mục."]),
-    ("上一条", ["上一則", "前へ", "이전", "Précédent", "Anterior", "السابق", "Önceki", "Trước"]),
-    ("下一条", ["下一則", "次へ", "다음", "Suivant", "Siguiente", "التالي", "Sonraki", "Tiếp"]),
     ("先选中文字或块", ["先選取文字或區塊", "先にテキストかブロックを選択してください", "먼저 텍스트나 블록을 선택하세요", "Sélectionnez d’abord du texte ou un bloc", "Selecciona primero un texto o un bloque", "حدّد نصًا أو كتلة أولًا", "Önce bir metin ya da blok seçin", "Hãy chọn văn bản hoặc khối trước"]),
     ("删除评论", ["刪除評論", "コメントを削除", "댓글 삭제", "Supprimer le commentaire", "Eliminar comentario", "حذف التعليق", "Yorumu sil", "Xóa bình luận"]),
     ("原文已删除", ["原文已刪除", "元のテキストは削除されました", "원문이 삭제됨", "Texte supprimé", "Texto eliminado", "تم حذف النص", "Metin silindi", "Văn bản đã bị xóa"]),

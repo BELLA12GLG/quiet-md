@@ -63,7 +63,6 @@ pub(crate) mod native {
     use objc::declare::ClassDecl;
     use objc::runtime::{BOOL, Class, NO, Object, Sel, YES};
     use objc::{class, msg_send, sel, sel_impl};
-    use std::sync::atomic::{AtomicU8, Ordering};
 
     #[link(name = "WebKit", kind = "framework")]
     unsafe extern "C" {}
@@ -148,22 +147,21 @@ pub(crate) mod native {
     const PX_PER_PT: f64 = 96. / 72.;
     const LOAD_TIMEOUT: Duration = Duration::from_secs(20);
 
-    /// 0 running, 1 done, 2 cancelled or failed.
-    static STATE: AtomicU8 = AtomicU8::new(0);
-
-    extern "C" fn did_run(_: &Object, _: Sel, _op: *mut Object, success: BOOL, _ctx: *mut std::ffi::c_void) {
-        STATE.store(if success == YES { 1 } else { 2 }, Ordering::SeqCst);
+    /// AppKit calls the sheet's own delegate on the main thread. Two windows can export at once.
+    extern "C" fn did_run(delegate: &mut Object, _: Sel, _op: *mut Object, success: BOOL, _ctx: *mut std::ffi::c_void) {
+        unsafe { delegate.set_ivar("result", if success == YES { 1u8 } else { 2u8 }) }
     }
 
     fn delegate_class() -> &'static Class {
-        if let Some(c) = Class::get("FDLPrintDelegate") {
+        if let Some(c) = Class::get("FDLPrintJobDelegate") {
             return c;
         }
-        let mut decl = ClassDecl::new("FDLPrintDelegate", class!(NSObject)).expect("FDLPrintDelegate");
+        let mut decl = ClassDecl::new("FDLPrintJobDelegate", class!(NSObject)).expect("FDLPrintJobDelegate");
+        decl.add_ivar::<u8>("result");
         unsafe {
             decl.add_method(
                 sel!(printOperationDidRun:success:contextInfo:),
-                did_run as extern "C" fn(&Object, Sel, *mut Object, BOOL, *mut std::ffi::c_void),
+                did_run as extern "C" fn(&mut Object, Sel, *mut Object, BOOL, *mut std::ffi::c_void),
             );
         }
         decl.register()
@@ -221,7 +219,8 @@ pub(crate) mod native {
         if !numbers { return lay_out(html, title, job, ns_view, cx).await }
         let print = matches!(job, Job::Print);
         let fail = || crate::l10n::text(if print { "打印失败，请重试" } else { "导出失败，请重试" }).to_string();
-        let temp = |s: &str| fdl_core::vfs::temp_dir().join(format!("quiet-md-print-{}-{s}.pdf", fdl_core::vfs::process_id()));
+        let id = uuid::Uuid::new_v4();
+        let temp = |s: &str| fdl_core::vfs::temp_dir().join(format!("quiet-md-print-{id}-{s}.pdf"));
         let (bare, numbered) = (temp("bare"), temp("numbered"));
         let to = match &job { Job::Pdf(path) => path.clone(), Job::Print => numbered.clone() };
         let res = match lay_out(html, title.clone(), Job::Pdf(bare.clone()), ns_view, cx).await {
@@ -251,7 +250,7 @@ pub(crate) mod native {
         }
         // Let images decode and the page settle before it is paginated.
         cx.background_executor().timer(Duration::from_millis(300)).await;
-        STATE.store(0, Ordering::SeqCst);
+        let ok;
         let print = matches!(job, Job::Print);
         unsafe {
             let shared: *mut Object = msg_send![class!(NSPrintInfo), sharedPrintInfo];
@@ -280,15 +279,15 @@ pub(crate) mod native {
             // WebKit paginates its print view at this frame's width.
             let view: *mut Object = msg_send![op, view];
             let _: () = msg_send![view, setFrame: rect(0., 0., width_px, 1000.)];
-            operate(op, if ns_view != 0 { msg_send![ns_view as *mut Object, window] } else { holder }, cx).await;
+            ok = operate(op, if ns_view != 0 { msg_send![ns_view as *mut Object, window] } else { holder }, cx).await;
         }
         cleanup();
-        Ok(STATE.load(Ordering::SeqCst) == 1)
+        Ok(ok)
     }
 
     /// The system print panel over a finished PDF of A4 pages.
     async fn print_pdf(path: &std::path::Path, title: &str, ns_view: usize, cx: &mut AsyncApp) -> Result<bool, String> {
-        STATE.store(0, Ordering::SeqCst);
+        let ok;
         unsafe {
             let url: *mut Object = msg_send![class!(NSURL), fileURLWithPath: ns_string(&path.to_string_lossy())];
             let doc: *mut Object = msg_send![class!(PDFDocument), alloc];
@@ -315,14 +314,15 @@ pub(crate) mod native {
             let _: () = msg_send![op, setShowsPrintPanel: YES];
             let _: () = msg_send![op, setShowsProgressPanel: NO];
             let _: () = msg_send![op, setJobTitle: ns_string(title)];
-            operate(op, msg_send![ns_view as *mut Object, window], cx).await;
+            ok = operate(op, msg_send![ns_view as *mut Object, window], cx).await;
             let _: () = msg_send![doc, release];
         }
-        Ok(STATE.load(Ordering::SeqCst) == 1)
+        Ok(ok)
     }
 
-    /// Runs `op` as a sheet of `parent` until it is done or cancelled (`STATE`).
-    async unsafe fn operate(op: *mut Object, parent: *mut Object, cx: &mut AsyncApp) {
+    /// Runs `op` as a sheet of `parent` until it is done or cancelled.
+    async unsafe fn operate(op: *mut Object, parent: *mut Object, cx: &mut AsyncApp) -> bool {
+        if op.is_null() || parent.is_null() { return false }
         unsafe {
             let delegate: *mut Object = msg_send![delegate_class(), new];
             let _: () = msg_send![op,
@@ -332,13 +332,13 @@ pub(crate) mod native {
                 contextInfo: std::ptr::null_mut::<std::ffi::c_void>()];
             // The operation keeps no strong reference to its delegate.
             let keep = delegate as usize;
-            loop {
+            let result = loop {
                 cx.background_executor().timer(Duration::from_millis(100)).await;
-                if STATE.load(Ordering::SeqCst) != 0 {
-                    break;
-                }
-            }
+                let status = (*(keep as *mut Object)).get_ivar::<u8>("result");
+                if *status != 0 { break *status }
+            };
             let _: () = msg_send![keep as *mut Object, release];
+            result == 1
         }
     }
 
@@ -592,7 +592,7 @@ pub(crate) mod webview2 {
             },
             Job::Pdf(_) => None,
         };
-        let page = fdl_core::vfs::temp_dir().join(format!("quiet-md-print-{}.html", fdl_core::vfs::process_id()));
+        let page = fdl_core::vfs::temp_dir().join(format!("quiet-md-print-{}.html", uuid::Uuid::new_v4()));
         std::fs::write(&page, html).map_err(|_| fail())?;
         let host = unsafe {
             CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("STATIC"), PCWSTR::null(), WS_POPUP, -20000, -20000, 800, 1000, (parent != 0).then_some(owner), None, None, None)
@@ -727,7 +727,8 @@ pub(crate) mod webview2 {
                     )
                     .map_err(|_| None)?;
                 }
-                Ok(wait(&done, None, cx).await.unwrap_or(false))
+                wait(&done, Some(Duration::from_secs(120)), cx).await
+                    .ok_or_else(|| Some(crate::l10n::text("打印超时，请稍后重试").to_string()))
             }
             Job::Print => {
                 let c = choice.ok_or(None)?;
@@ -755,7 +756,12 @@ pub(crate) mod webview2 {
                         )
                         .map_err(|_| None)?;
                 }
-                if wait(&done, None, cx).await.unwrap_or(false) { Ok(true) } else { Err(None) }
+                // The user has already closed the printer dialog. Only the driver is pending.
+                match wait(&done, Some(Duration::from_secs(120)), cx).await {
+                    Some(true) => Ok(true),
+                    Some(false) => Err(None),
+                    None => Err(Some(crate::l10n::text("打印超时，请稍后重试").to_string())),
+                }
             }
         }
     }

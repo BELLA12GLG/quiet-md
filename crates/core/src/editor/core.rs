@@ -1124,12 +1124,15 @@ impl Core {
         self.range_in(pos.block, &us).is_some_and(|r| pos.offset >= r.start && pos.offset <= r.end)
     }
 
-    pub fn selected_text(&self) -> String {
+    pub fn selected_text(&self) -> String { self.selection_text(false) }
+
+    fn selection_text(&self, copying: bool) -> String {
         let us = self.units();
         let (s, e) = self.ordered_in(&us);
         let si = self.unit_index(&us, s.block).unwrap_or(0);
         let ei = self.unit_index(&us, e.block).unwrap_or(0);
         let index = block_index(&self.doc);
+        let mut markers = None;
         let mut out = String::new();
         for u in us[si..=ei.max(si)].iter().filter(|u| u.text) {
             let Some(t) = (if u.id == TITLE { Some(&self.doc.title) } else { index.get(&u.id).map(|b| &b.text) }) else { continue };
@@ -1137,6 +1140,11 @@ impl Core {
             let b = if u.id == e.block { e.offset } else { t.len() };
             if !out.is_empty() {
                 out.push('\n');
+            }
+            // Copy the marker of a whole list item, never part of a word (#861).
+            if copying && a == 0 && b == t.len() && index.get(&u.id).is_some_and(|b| matches!(b.kind, BlockKind::Ordered { .. }))
+                && let Some(&marker) = markers.get_or_insert_with(|| copy_markers(&self.doc.blocks)).get(&u.id) {
+                out.push_str(&marker.text());
             }
             // Equations as their LaTeX source (#69): copied text keeps them.
             out.push_str(&t.slice(a.min(b)..b).plain_text());
@@ -1228,11 +1236,17 @@ impl Core {
         let cells = self.cell_sel.is_some();
         let blocks = if cells { self.selected_cells_content() } else { self.selected_blocks_content() };
         let text = if self.in_block_mode() || cells || self.caret_on_atomic() {
-            Document { blocks: blocks.clone(), ..Default::default() }.plain_text()
+            let mut plain = Document { blocks: blocks.clone(), ..Default::default() };
+            let mut markers = None;
+            plain.for_each_block_mut(|b| if matches!(b.kind, BlockKind::Ordered { .. })
+                && let Some(&marker) = markers.get_or_insert_with(|| copy_markers(if cells { &blocks } else { &self.doc.blocks })).get(&b.id) {
+                b.text.insert_plain(0, &marker.text(), Marks::default());
+            });
+            plain.plain_text()
         } else if self.sel.is_collapsed() {
             return None;
         } else {
-            self.selected_text()
+            self.selection_text(true)
         };
         Some((text, blocks))
     }
@@ -2455,6 +2469,7 @@ impl Core {
             self.insert_after(after, nb);
         }
         self.sel = Selection::caret(Pos::new(nid, if indent { PARA_INDENT.len() } else { 0 }));
+        if block.folded && matches!(block.kind, BlockKind::Heading { .. }) { self.continue_md_heading(nid); }
     }
 
     fn parent_is_text_block(&self, id: BlockId) -> bool {
@@ -2956,6 +2971,9 @@ impl Core {
             for id in &ids {
                 self.turn_one(*id, kind.clone());
             }
+            if let [id] = ids.as_slice() && self.sel.head.block == *id && matches!(kind, BlockKind::Heading { .. }) {
+                self.continue_md_heading(*id);
+            }
         }
         self.normalize();
         self.fix_selection();
@@ -3058,6 +3076,31 @@ impl Core {
             let mut rest = Block::new(kind, RichText::default());
             rest.children = after_kids;
             list.insert(at + 1, rest);
+        }
+    }
+
+    /// Markdown stores the number as editable text. Only a newly made, empty
+    /// heading continues a sequence; never rewrite an existing heading on load.
+    fn continue_md_heading(&mut self, id: BlockId) {
+        if !self.markdown || !self.sel.is_collapsed() { return; }
+        let Some(b) = self.block(id) else { return };
+        let BlockKind::Heading { level, seq_auto: false } = b.kind else { return };
+        if !b.text.is_empty() { return; }
+        let Some((siblings, i)) = self.path(id).and_then(|p| siblings_at(&self.doc.blocks, &p)) else { return };
+        let Some(previous) = siblings[..i].iter().rev().find(|b| matches!(b.kind, BlockKind::Heading { level: l, .. } if l <= level)) else { return };
+        if !matches!(previous.kind, BlockKind::Heading { level: l, .. } if l == level) { return; }
+        let Some((marker, _)) = previous.text.text.split_once([' ', '\t']) else { return };
+        let digits = marker.trim_end_matches(['.', '。']);
+        let suffix = &marker[digits.len()..];
+        if !matches!(suffix, "." | "。") && !(suffix.is_empty() && digits.contains('.')) { return; }
+        if !digits.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) { return; }
+        let last = digits.rsplit('.').next().unwrap_or_default();
+        let Some(next) = last.parse::<u32>().ok().and_then(|n| n.checked_add(1)) else { return };
+        let width = last.len();
+        let prefix = format!("{}{next:0width$}{suffix} ", &digits[..digits.len() - width]);
+        if let Some(text) = self.text_mut(id) {
+            text.insert_plain(0, &prefix, Marks::default());
+            self.sel = Selection::caret(Pos::new(id, prefix.len()));
         }
     }
 
@@ -4702,6 +4745,7 @@ impl Core {
         }
         let prefix = self.text_of(p.block).unwrap().text[..p.offset].to_string();
         let Some(kind) = self.block_trigger(p.block, &prefix, enter) else { return false };
+        let heading = matches!(kind, BlockKind::Heading { .. });
         // The trigger character was its own undo step; the conversion is
         // another, so the first ⌘Z restores the literal prefix.
         self.checkpoint(EditKind::Other);
@@ -4720,6 +4764,7 @@ impl Core {
         }
         self.normalize();
         self.sel = Selection::caret(Pos::new(p.block, 0));
+        if heading { self.continue_md_heading(p.block); }
         true
     }
 
@@ -5460,6 +5505,36 @@ impl BlockKind {
             k => k,
         }
     }
+}
+
+#[derive(Clone, Copy)]
+struct CopyMarker { n: u32, depth: usize }
+
+impl CopyMarker {
+    fn text(self) -> String { format!("{}{} ", "  ".repeat(self.depth), ordered_marker(self.n, self.depth)) }
+}
+
+/// Number in the original sibling run, even when the copy starts partway through it.
+/// One pass so that copying a long list doesn't walk back to its start for every item.
+fn copy_markers(blocks: &[Block]) -> HashMap<BlockId, CopyMarker> {
+    fn walk(blocks: &[Block], depth: usize, out: &mut HashMap<BlockId, CopyMarker>) {
+        let mut n = 0u32;
+        for b in blocks {
+            if let BlockKind::Ordered { seq } = b.kind {
+                n = seq.unwrap_or_else(|| n.saturating_add(1));
+                out.insert(b.id, CopyMarker { n, depth });
+            } else {
+                n = 0;
+            }
+            walk(&b.children, depth + usize::from(b.kind.nests()), out);
+            if let BlockKind::Table(t) = &b.kind {
+                for (_, _, cell) in t.cells() { walk(&cell.blocks, 0, out); }
+            }
+        }
+    }
+    let mut out = HashMap::default();
+    walk(blocks, 0, &mut out);
+    out
 }
 
 /// Ordered list numbering: number for each Ordered block given its siblings.

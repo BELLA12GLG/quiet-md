@@ -31,7 +31,16 @@ impl FolderPage {
                 s.reading = true;
                 let dir = key.0.clone();
                 // a document's pictures are its own, not the folder's
-                let used = store.pictures_used_under(&dir);
+                // Sibling cards in one render share the same set of referenced pictures.
+                // Include every enclosing library, even when top-level folders overlap.
+                let roots: Vec<_> = store.top_dirs().into_iter().filter(|root| dir.starts_with(root)).collect();
+                let mut refs = self.picture_refs.borrow_mut();
+                if refs.is_empty() {
+                    let refs = self.picture_refs.clone();
+                    cx.defer(move |_| refs.borrow_mut().clear());
+                }
+                let used = refs.entry(roots).or_insert_with(|| std::sync::Arc::new(store.pictures_used_under(&dir))).clone();
+                drop(refs);
                 let read = cx.background_executor().spawn(async move {
                     let _s = crate::devtools::span("masonry-scan");
                     let mut pics = scan::scan(&dir, deep);
@@ -43,14 +52,15 @@ impl FolderPage {
                     let pics = read.await;
                     let _ = this.update(cx, |w, cx| {
                         let mut scans = w.masonry.scans.borrow_mut();
-                        if let Some(s) = scans.get_mut(&key) {
+                        let changed = if let Some(s) = scans.get_mut(&key) {
                             s.reading = false;
                             let same = s.pics.as_ref().is_some_and(|old| old.len() == pics.len() && old.iter().zip(&pics).all(|(a, b)| a.path == b.path && (a.w, a.h, a.modified) == (b.w, b.h, b.modified)));
                             if !same { s.pics = Some(Rc::new(pics)); }
                             s.stamp = stamp;
-                        }
+                            !same
+                        } else { false };
                         drop(scans);
-                        cx.notify();
+                        if changed { cx.notify(); }
                     });
                 }).detach();
             }

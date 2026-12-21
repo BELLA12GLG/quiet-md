@@ -87,7 +87,7 @@ a { color: $a.color|inherit:#0f5492$; text-decoration: $a.underline:underline$; 
 "#;
 
 /// The document as a standalone page, always in the light colours (it is printed or opened elsewhere).
-pub fn to_html(doc: &Document, opts: &Options) -> String { crate::theme::light(|| page(doc, opts)) }
+pub fn to_html(doc: &Document, opts: &Options) -> String { crate::theme::light(|| page(doc, opts, &Default::default())) }
 
 fn html_lang(lang: crate::l10n::Lang) -> &'static str {
     match lang { crate::l10n::Lang::Zh => "zh-CN", l => l.code() }
@@ -101,7 +101,34 @@ fn container_rtl(children: &[Block]) -> bool {
     children.first().is_some_and(|c| first_line_rtl(&c.text.text))
 }
 
-fn page(doc: &Document, opts: &Options) -> String {
+type Diagrams = rustc_hash::FxHashMap<BlockId, crate::mermaid::Diagram>;
+
+/// Draw on a worker, from the export snapshot (never a stale editor preview).
+pub async fn print_html(doc: &Document, opts: &Options<'_>, cx: &mut gpui::AsyncApp) -> String {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let mut sources = Vec::new();
+        doc.for_each_block(|b| {
+            if matches!(&b.kind, BlockKind::Code { lang, show_code: false, .. } if lang == crate::mermaid::LANG) {
+                sources.push((b.id, b.text.text.clone()));
+            }
+        });
+        if !sources.is_empty() {
+            let renderer = cx.update(|cx| cx.svg_renderer());
+            let style = crate::theme::light(crate::mermaid::style);
+            let frame = crate::mermaid::Frame::new(640.);
+            let diagrams: Diagrams = cx.background_executor().spawn(async move {
+                sources.into_iter().filter_map(|(id, src)| crate::mermaid::draw(&src, &style, frame, &renderer).ok().map(|d| (id, d))).collect()
+            }).await;
+            return crate::theme::light(|| page(doc, opts, &diagrams));
+        }
+    }
+    #[cfg(target_family = "wasm")]
+    let _ = cx;
+    to_html(doc, opts)
+}
+
+fn page(doc: &Document, opts: &Options, diagrams: &Diagrams) -> String {
     let title = crate::l10n::display_title(&doc.title.text);
     let sheet = sheet(opts.style);
     let lang = html_lang(crate::l10n::lang());
@@ -116,7 +143,7 @@ fn page(doc: &Document, opts: &Options) -> String {
         let _ = write!(out, "<div class=\"icon\">{}</div>", esc(i));
     }
     let _ = write!(out, "<h1 class=\"title\" dir=\"auto\">{}</h1>", esc(&title));
-    let w = Writer { opts, headings: fdl_core::editor::core::heading_orders(&doc.blocks), toc: crate::editor::catalogue::entries(doc) };
+    let w = Writer { opts, diagrams, headings: fdl_core::editor::core::heading_orders(&doc.blocks), toc: crate::editor::catalogue::entries(doc) };
     w.blocks(&doc.blocks, 0, &mut out);
     out.push_str("</body></html>\n");
     out
@@ -184,6 +211,7 @@ impl Values<'_> {
 
     /// Values `CSS` leaves to the browser (or sets once for every level), written out where the theme or the reader's settings differ from craft's.
     fn extra(&self, out: &mut String) {
+        if themes::first_line_indent() { out.push_str(".indent { text-indent: 2em; } .quote .indent, .callout .indent, table .indent { text-indent: 0; }\n"); }
         let (st, base) = (self.st, self.base);
         let len = |k: &str| themes::doc_len_in(st, st.num(k));
         let body = themes::doc_font_in(st, "page.font");
@@ -250,6 +278,7 @@ fn stack_with(f: &str, mono: bool, second: Option<&str>) -> String {
 
 struct Writer<'a> {
     opts: &'a Options<'a>,
+    diagrams: &'a Diagrams,
     headings: rustc_hash::FxHashMap<BlockId, String>,
     toc: Vec<crate::editor::catalogue::CatEntry>,
 }
@@ -291,7 +320,8 @@ impl Writer<'_> {
                     // `[TOC]`: the page's headings, as the page shows them
                     for h in self.toc.iter().skip(1) { let _ = write!(out, "<div class=\"b\" dir=\"auto\" style=\"padding-inline-start:{}em\">{}</div>", css_num((h.level.max(1) - 1) as f32 * 1.5), esc(&h.text)); }
                 } else {
-                    let _ = write!(out, "<div class=\"b\" dir=\"auto\"{align}>{}</div>", inline(&b.text, self.opts.style));
+                    let indent = if depth == 0 && themes::indent_body(b) { " indent" } else { "" };
+                    let _ = write!(out, "<div class=\"b{indent}\" dir=\"auto\"{align}>{}</div>", inline(&b.text, self.opts.style));
                 }
                 self.kids(b, depth, out);
             }
@@ -323,12 +353,19 @@ impl Writer<'_> {
                 out.push_str("</div></div>");
             }
             BlockKind::Code { lang, caption, .. } => {
-                out.push_str("<pre dir=\"ltr\">");
-                if lang != "Plain Text" {
-                    let _ = write!(out, "<div class=\"lang\">{}</div>", esc(lang));
+                if let Some(d) = self.diagrams.get(&b.id) {
+                    use base64::Engine as _;
+                    // Only SVG produced by Pele, isolated as an image, never user markup.
+                    let svg = base64::engine::general_purpose::STANDARD.encode(d.image.bytes());
+                    let _ = write!(out, r#"<div class="img" style="text-align:center;break-inside:avoid"><img alt="Mermaid" style="width:{}px;max-height:240mm;object-fit:contain" src="data:image/svg+xml;base64,{svg}"></div>"#, d.size.0);
+                } else {
+                    out.push_str("<pre dir=\"ltr\">");
+                    if lang != "Plain Text" {
+                        let _ = write!(out, "<div class=\"lang\">{}</div>", esc(lang));
+                    }
+                    out.push_str(&code(lang, &b.text.text));
+                    out.push_str("</pre>");
                 }
-                out.push_str(&code(lang, &b.text.text));
-                out.push_str("</pre>");
                 if let Some(c) = caption.as_ref().filter(|c| !c.is_empty()) {
                     let _ = write!(out, "<div class=\"cap\" dir=\"auto\">{}</div>", esc(c));
                 }

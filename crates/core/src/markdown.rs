@@ -1437,18 +1437,44 @@ const INTERNAL_FOLDERS: [&str; 5] = [".obsidian", ".trash", ".git", ".quiet", ".
 /// `vault` by name. `hidden`: go into the dot-folders the first pass skips,
 /// an app's own ones aside. A file whose own name starts with `.` is not a
 /// picture anyone wrote, in either pass.
-fn walk_names(vault: &Path, hidden: bool) -> Names {
+fn walk_names(vault: &Path, hidden: bool) -> Names { scan_names(vault, hidden).0 }
+
+/// Clicked bare links need every candidate, not the shortest or a minute-old index.
+/// An incomplete walk cannot establish that a match is unique.
+pub fn link_files(name: &str, vault: &Path, wiki: bool) -> Option<Vec<PathBuf>> {
+    let mut keys = vec![];
+    if !wiki || Path::new(name).extension().is_some() { keys.push(name.to_lowercase()); }
+    if wiki {
+        keys.push(format!("{name}.md").to_lowercase());
+        keys.push(format!("{}.md", crate::library_paths::file_name_for(name)).to_lowercase());
+    }
+    for hidden in [false, true] {
+        let (names, complete) = scan_names(vault, hidden);
+        if !complete { return None }
+        let mut paths: Vec<_> = keys.iter().filter_map(|k| names.get(k)).flatten().cloned().collect();
+        if !paths.is_empty() {
+            paths.sort();
+            paths.dedup();
+            return Some(paths)
+        }
+    }
+    Some(vec![])
+}
+
+fn scan_names(vault: &Path, hidden: bool) -> (Names, bool) {
     // `inside`: this folder sits below a hidden one, so what it holds is that
     // folder's content and is walked whatever its own name.
     let (mut out, mut stack, mut seen) = (Names::new(), vec![(vault.to_path_buf(), false)], 0);
+    let mut complete = true;
     while let Some((d, inside)) = stack.pop() {
-        let Ok(rd) = crate::vfs::read_dir(&d) else { continue };
-        for e in rd.flatten() {
+        let Ok(rd) = crate::vfs::read_dir(&d) else { complete = false; continue };
+        for e in rd {
+            let Ok(e) = e else { complete = false; continue };
             seen += 1;
-            if seen > 50_000 { return out; }
+            if seen > 50_000 { return (out, false); }
             let name = e.file_name().to_string_lossy().into_owned();
             let dotted = name.starts_with('.');
-            let Ok(kind) = e.file_type() else { continue };
+            let Ok(kind) = e.file_type() else { complete = false; continue };
             if kind.fs_is_dir() {
                 let enter = inside || if dotted { hidden && !INTERNAL_FOLDERS.contains(&name.to_ascii_lowercase().as_str()) } else { !hidden };
                 if enter { stack.push((e.path(), inside || dotted)); }
@@ -1457,7 +1483,7 @@ fn walk_names(vault: &Path, hidden: bool) -> Names {
             }
         }
     }
-    out
+    (out, complete)
 }
 
 /// A Markdown file as a page: `title` is its name (a Markdown file has no

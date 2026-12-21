@@ -2731,6 +2731,19 @@ impl Editor {
         self.changed(window, cx);
     }
 
+    pub(super) fn accessible_selection(&self) -> Option<String> {
+        if !self.core.extra.is_empty() { return self.core.multi_text() }
+        if self.core.in_block_mode() || self.core.cell_sel.is_some() {
+            return self.core.copied().map(|(text, _)| text)
+        }
+        if self.core.sel.is_collapsed() { return None }
+        if let Some(src) = &self.source_index {
+            let (a, b) = self.core.ordered();
+            return src.text.get(src.offset(&self.core, a)..src.offset(&self.core, b)).map(str::to_owned)
+        }
+        Some(self.core.selected_text())
+    }
+
     fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.core.extra.is_empty() {
             let Some(text) = self.core.multi_text() else { return false };
@@ -3867,13 +3880,15 @@ impl Editor {
         if matches!(self.menu, Some(Menu::CalloutColor { .. })) {
             return;
         }
-        if ev.pressed_button.is_none() { self.comment_peek_hover(Some(p), cx) }
+        if ev.pressed_button.is_none() {
+            self.comment_peek_hover(Some(p), cx);
+            self.link_hover(Some(p), cx);
+        }
         if self.read_only {
             return;
         }
         if ev.pressed_button.is_none() {
             self.image_hover(p, cx);
-            self.link_hover(Some(p), cx);
             self.button_hover(Some(p), cx);
         }
         if ev.pressed_button.is_some() || matches!(self.menu, Some(Menu::Block { .. }) | Some(Menu::Add { .. })) {
@@ -4231,6 +4246,24 @@ impl EntityInputHandler for Editor {
         let t = self.head_text()?;
         let (r, reversed) = self.reported_range(&t);
         Some(UTF16Selection { range: to16(&t, r.start)..to16(&t, r.end), reversed })
+    }
+
+    // UIKit's selection is relative to the head block, like selected_text_range. Within
+    // a composition it can move without committing or discarding the marked text.
+    #[cfg(target_os = "ios")]
+    fn set_selected_text_range(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.multi_ime.is_some() || !self.core.extra.is_empty() || self.core.cell_sel.is_some() { return }
+        let Some(t) = self.head_text() else { return };
+        let r = clamp_range(&t, from16(&t, range.start)..from16(&t, range.end));
+        if r == self.reported_range(&t).0 || (to16(&t, r.start)..to16(&t, r.end)) != range { return }
+        let head = self.core.sel.head.block;
+        let marked = self.marked.take().filter(|(b, m)| *b == head && m.start <= r.start && r.end <= m.end);
+        self.set_caret(Pos::new(head, r.start), false);
+        self.core.sel.head = Pos::new(head, r.end);
+        self.marked = marked;
+        self.autoscroll = true;
+        self.restart_blink(window, cx);
+        cx.notify();
     }
 
     fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
