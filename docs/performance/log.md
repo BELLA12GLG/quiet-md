@@ -17,3 +17,5 @@ reports them (sida-m1-pro, a shipped build, medians of runs).
 | 2026-12-21 | 6 Hangs: keys waiting over 250 ms, 3 MB note (of 100) | 4 | 0 | 6c23e61b | Performance |
 | 2026-12-21 | 1 Launch: 500 Markdown notes, content (warm) | 415–422 ms | 375–391 ms | 4fe7ecec | Performance |
 | 2026-12-21 | 1 Launch: the floor measured (minimal AppKit, SwiftUI and GPUI apps), cold runs added; blank / 500 notes / 15,000, warm and cold: [launch-floor.md](launch-floor.md) | — | — | f811eb92, 7aa8b6e5 | Performance |
+| 2026-12-21 | 7b A 50 MB Markdown file: its text on screen | 1,902 ms | 1,575 ms | 6698d229 | Performance |
+| 2026-12-21 | 1 Launch: other apps timed the same way (TextEdit, Notes, Sublime Text, Typora; blank and a 50 MB file); a window shows no earlier than ~240 ms here: [launch-floor.md](launch-floor.md) | — | — | b6707732 | Performance |
