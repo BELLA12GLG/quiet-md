@@ -517,7 +517,7 @@ impl Workspace {
     pub(crate) fn render_strip(&self, pane: u64, corner: bool, cx: &mut Context<Self>) -> AnyElement {
         // under the caption buttons (Windows, Linux) the strip keeps their room: the tabs and "+" end before them
         let right = if self.tabs.top_right() == pane { crate::ui::WINDOW_CONTROLS_W.max(8.) } else { 8. };
-        let left = if corner { theme::traffic_lights_w() + 28. } else { 0. };
+        let left = if corner { theme::traffic_lights_w() + 4. + 28. } else { 0. };
         let Some(p) = self.tabs.pane_ix(pane).map(|i| &self.tabs.panes[i]) else { return div().into_any_element() };
         let focused = pane == self.tabs.focus;
         let page = if p.tabs.get(p.active).is_some_and(|t| t.state.is_none() && self.view == View::Doc) { crate::editor_theme::Theme::bg_body() } else { Theme::bg_body() };
@@ -672,7 +672,7 @@ impl Workspace {
             .bg(strip_bg)
             .title_bar()
             .when(corner, |d| d.child(div().self_start().flex_none().h(px(crate::design::HEADER_H - 2. * STRIP_TOP)).flex().items_center().child(
-                crate::ui::sidebar_opener("open-sidebar-tabs").icon(crate::sidebar::toggle_glyph(false))
+                crate::ui::sidebar_opener("open-sidebar-tabs").ml(px(4.)).icon(crate::sidebar::toggle_glyph(false))
                     .on_click(cx.listener(|w, _, _, cx| w.set_sidebar(true, cx))))))
             // the tabs take what they want up to the room there is, then scroll; "+" right after the last
             // (Chrome's: 6 from its face, as two faces stand), so it stays at the right end once they scroll
