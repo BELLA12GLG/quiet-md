@@ -38,7 +38,7 @@ def metrics(r):
     sc, out = r['scenario'], {}
     put = lambda k, v: v is not None and out.__setitem__(f'{sc}.{k}', v)
     if sc.startswith('launch-'):
-        for k in ('window', 'first_present', 'content'): put(k + '_ms', r.get(k))
+        for k in ('window', 'shown', 'first_present', 'content'): put(k + '_ms', r.get(k))
         put('instructions_to_first_frame_m', (r.get('to_first_frame') or {}).get('instructions_m'))
         put('cpu_to_first_frame_s', (r.get('to_first_frame') or {}).get('cpu_s'))
         for k, v in (r.get('marks') or {}).items(): put(f'mark.{k}_ms', v)
