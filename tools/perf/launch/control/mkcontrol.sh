@@ -6,7 +6,7 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd); out=$1; [ -n "$out" ] || { echo "usage: $0 <out>"; exit 2; }
 gpui=$2
-for kind in metal appkit swiftui ${gpui:+gpui}; do
+for kind in metal appkit early swiftui ${gpui:+gpui}; do
   app=$out/$kind.app; rm -rf "$app"; mkdir -p "$app/Contents/MacOS"
   if [ $kind = gpui ]; then
     cp "$gpui" "$app/Contents/MacOS/quiet_md"

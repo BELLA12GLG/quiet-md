@@ -18,13 +18,14 @@ P95 within a run where a metric says so. "Now" was measured 2026-12-21: main at 
 
 | # | Metric | Target (proposed) | Now | Status | Owner |
 |---|---|---|---|---|---|
-| 1 | Launch: exec to the window shown with its first frame, and to content | warm: blank shown ≤ 250 ms; content ≤ 320 ms (500 Markdown notes), ≤ 450 ms (15,000); cold: 300, 360, 500 ([launch-floor.md](launch-floor.md): floors 240, 290, 400) | warm: blank 273; 500 notes content 375–391; 15,000 content 651–672; cold: 325, 438, 708 | ⚠️ | Performance, storage |
+| 1 | Launch: exec to the window shown with its first frame, and to content | **blank: shown ≤ 150 ms, warm (the maintainer, 2026-12-21)**; a few hundred Markdown notes: content ≤ 150 ms too, or how far off and why; 15,000: content ≤ 450 ms (proposed); cold: 300, 360, 500 (proposed) | warm: blank 273; 500 notes content 375–391; 15,000 content 651–672; cold: 325, 438, 708 | ❌ | Performance, storage |
 | 2 | Input latency: a key to its frame handed to the GPU | P95 ≤ 16 ms in a normal note, ≤ 33 ms in a 3 MB one; the first key ≤ 600 ms after exec, none lost | normal note P95 17–26 ms (run to run); 3 MB note P50 2.4, P95 23 ms; first key 409 ms, 2 lost | ⚠️ | Editor, storage |
 | 3 | Frames and hitches while scrolling, dragging, hovering | main-thread work P95 ≤ 5 ms, ≤ 1 % of frames over 8.3 ms; hitch rate ≤ 10 ms/s | P95 scroll 6.8, drag 8.3, hover 12.8 ms; over 8.3 ms 2.4 %, 4.6 %, 96 %; hitch 7.7, 9.4, 109 ms/s | ❌ | Desktop UI, editor |
 | 4 | Memory (footprint) | blank ≤ 70 MiB, guides ≤ 100, 15,000 notes ≤ 250, photos ≤ 100; peak ≤ 1.3 × the settled value | blank 62, guides 93, 15,000 302, photos 86 MiB; peak 1.29 × (15,000) | ⚠️ | Performance, storage |
 | 5 | Opening a document: a click to its content drawn | P95 ≤ 100 ms for a note, ≤ 300 ms to the last of five Mermaid diagrams | five diagrams: 295 ms from exec; a click on a page not measured | ⚠️ | Editor, rich blocks |
 | 6 | Hangs: the main thread busy over 250 ms | 0 in every scenario | 0 in every input scenario; stalls while no input arrives not measured yet | ⚠️ | Every module |
 | 7 | Scale: a 15,000-note library, a 3 MB note | listed ≤ 1 s after exec; typing in a 3 MB note as in 2 and 3 | listed 582 ms; typing as in 2 | ⚠️ | Storage, editor |
+| 7b | A 50 MB Markdown file (the maintainer asked for it to be pushed hard, 2026-12-21; targets set by the coordinator) | first, above all: opened to its first screen drawn ≤ 250 ms, typeable then; scrollable to the end (scrollbar right, no blank when dragged to the bottom) ≤ 1 s, no frame over 250 ms meanwhile; typing P95 ≤ 16 ms, scrolling without dropped frames, saving off the typing; memory settled ≤ 4 × the file (≤ 200 MB), peak ≤ 6 × | being measured | ❔ | Editor, storage |
 | 8 | Idle: CPU, wake-ups and frames with nothing to do | CPU ≤ 0.1 %, ≤ 1 wake-up a second, 0 frames | 0.05 % CPU, 0.84 wake-ups a second (guides), 0.12 % and 1.06 (15,000); 0 frames | ⚠️ | Performance |
 | 9 | Search: a query typed to its results drawn | P95 ≤ 100 ms on 15,000 notes | not measured | ❔ | Desktop UI, storage |
 | 10 | Visual stability: content that moves after it is first drawn | no shift after content is settled (images, diagrams, cards land in a reserved box) | not measured | ❔ | Editor, rich blocks, desktop UI |
@@ -46,6 +47,7 @@ through `scripts/remote-ui.sh` ([gate.md](gate.md)).
 | 5 | `mermaid-open`: `last_landed_ms`; a note opened from the command line: `typeable-note` | a click on a page in the sidebar to its content: **to add** (`open-page`) |
 | 6 | every input scenario: `input_wait.hangs` (inputs the main thread took more than 250 ms to take up) and `frame.hangs` (frames whose work passed 250 ms) | stalls while no input arrives: **to add** (a main-thread watchdog in qperf) |
 | 7 | `launch-15k`: `mark.listed_ms`; `type-long`, `scroll-long` on the 3 MB note | renaming and moving in a big library: **to add** |
+| 7b | `open-50mb` (`md-50mb`: 50 MB of ordinary notes, headings, lists, code, tables, long paragraphs, opened on the command line); other apps on the same file: tools/perf/launch/other.py `--file` | first screen, typeable, scrolled to the end, memory: **to add** to the scenario |
 | 8 | `idle-15k`, `idle-library`: `idle.cpu_pct`, `idle.wakeups_per_s`, `idle.frames_per_s`, `idle.ticks_per_s` | — |
 | 9 | `search-15k`: ⌘J, then a query typed a key every 300 ms on 15,000 notes: `input_to_frame.p95_ms` (each key's frame carries its results) | search in a note's text (⌘F): **to add** |
 | 10 | — | screenshots each frame from first content to settled, compared: **to add** |

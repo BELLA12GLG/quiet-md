@@ -34,6 +34,45 @@ An app built on GPUI cannot be shown before about 240 ms warm, 265 cold, without
 or AppKit's own start-up. (Cold medians of 4 move more than warm ones: the GPUI control's ran from 219
 to 432.)
 
+### Can a window show earlier than that?
+
+A third control, `early`, makes the same window and hands its frame to the GPU in `main`, before
+the app runs (before `finishLaunching`). Its frame is committed at 161 ms, 47 ms before `metal`'s,
+and the window still shows at 244 against `metal`'s 243 (10 runs each). The window server doesn't show the window
+until AppKit has finished launching, whatever the app draws before. On this machine, then, **no
+AppKit app's window is on screen before about 240 ms from exec**, and the earliest any frame can
+be ready is about 160. A target of 150 ms for the window on screen is under that floor. Quiet can
+come down to it (≈ 240), not below it.
+
+## Other apps, timed the same way
+
+tools/perf/launch/other.py times any app from outside, with nothing injected (appwatch.m): launched
+through Launch Services as a double-click is, from the exec the kernel records to the window on
+screen (the window server), to the first capture of it that isn't a flat colour, and to the capture
+from which nothing changes (which includes the window's opening animation, about 200 ms). Warm,
+medians of 10 (2026-12-21, sida-m1-pro). The same apps opening a 50 MB Markdown file (`md-50mb`,
+medians of 5), and cold (the app's binary and biggest files out of the page cache, medians of 4):
+
+| App | Window, empty | Settled, empty | Window, cold | 50 MB: window | 50 MB: settled | 50 MB: memory |
+|---|---|---|---|---|---|---|
+| AppKit + Metal control | 248 | 552 | 376 | | | |
+| AppKit label control | 261 | 556 | | | | |
+| SwiftUI control | 275 | 585 | | | | |
+| GPUI control | 285 | 617 | | | | |
+| **Quiet** (a blank library) | **327** | **654** | **454** | **332** | **1,619** | **725 MiB** |
+| TextEdit 1.21 | 417 | 661 | 853 | 695 | 1,004 | 245 MiB |
+| Notes 4.13 | 460 | 606 | | | | |
+| Typora 1.14.18 | 448 | 2,538 | 1,091 | 636 | 4,308 | 646 MiB |
+| Sublime Text 4215 | 499 | 757 | 793 | 513 | 1,975 | 296 MiB |
+
+Launched through Launch Services, Quiet's window shows ≈ 55 ms later than run.py's exec-and-inject
+measure gives (273): both are kept, each compared only with itself. VS Code 1.132 and ZCode 3.11 are
+not in the table yet: Code read the `-ApplePersistenceIgnoreState` argument as `--status` and quit
+(fixed in other.py, to be run again). iA's published figures (M2 Air, from screen recordings;
+industry-metrics.md) are lower for every app they share with this table: Sublime Text 0.32 s,
+TextEdit 0.35, Notes 0.42, Typora 0.63. They time from a different start and on another machine, so
+the two sets aren't comparable figure for figure, only in their order.
+
 ## The blank library, step by step
 
 Warm, from the launch marks (`QUIET_PERF_MARKS`) and a sampling profile of the main thread

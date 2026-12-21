@@ -36,6 +36,16 @@ SCENARIOS = {
     'launch-flat-15k': dict(fixture='flat-15k', mode='warm', seconds=30),
     'launch-flat-15k-3s': dict(fixture='flat-15k', mode='warm', seconds=3),
     'open-50mb': dict(fixture='md-50mb', mode='warm', open='Big.md', seconds=30),
+    # A 50 MB Markdown file (goals.md 7b): an x every 25 ms from 100 ms (typeable), then typing, the
+    # scrollbar dragged down and back, and memory once it settles. The typing scenarios write the file.
+    'typeable-50mb': dict(fixture='md-50mb', mode='warm', open='Big.md', seconds=12, typed=True,
+                          probe=dict(QPERF_PROBE='type', QPERF_PROBE_START_MS=100, QPERF_PROBE_INTERVAL_MS=25, QPERF_PROBE_COUNT=200)),
+    'type-50mb': dict(fixture='md-50mb', mode='warm', open='Big.md', seconds=20, capture=0, typed=True,
+                      probe=dict(QPERF_PROBE='type', QPERF_PROBE_START_MS=8000, QPERF_PROBE_INTERVAL_MS=60, QPERF_PROBE_COUNT=100)),
+    'drag-50mb': dict(fixture='md-50mb', mode='warm', open='Big.md', seconds=22, capture=0,
+                      probe=dict(QPERF_PROBE='drag', QPERF_PROBE_START_MS=8000, QPERF_PROBE_INTERVAL_MS=16, QPERF_PROBE_COUNT=362,
+                                 QPERF_PROBE_DELTA=2, QPERF_PROBE_XPT=4, QPERF_PROBE_Y=0.08)),
+    'mem-50mb': dict(fixture='md-50mb', mode='warm', open='Big.md', seconds=40, idle=30, capture=0, footprint=True),
     # The sidebar's list: All notes (10,000 rows) expanded, wheel at 250 Hz.
     'scroll-list-sidebar': dict(fixture='flat-10k', mode='warm', seconds=10, capture=0,
                                 probe=dict(QPERF_PROBE='scroll', QPERF_PROBE_START_MS=4000, QPERF_PROBE_INTERVAL_MS=4, QPERF_PROBE_COUNT=1000,

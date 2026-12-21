@@ -3,6 +3,8 @@
 //   metal   an NSWindow of Quiet's size whose view is a CAMetalLayer, one white frame handed to the GPU
 //           (presentDrawable:, as GPUI does) as soon as the app has launched: a GPU-drawn app's first frame
 //   appkit  the same window with an AppKit label in it, drawn by the system (winguard's `window` only)
+//   early   metal's window and frame, made in main before the app runs (before finishLaunching): how early
+//           AppKit lets a window show at all
 // mkcontrol.sh builds them into bundles run.py takes (the binary is called quiet_md, as it expects).
 #import <Cocoa/Cocoa.h>
 #import <Metal/Metal.h>
@@ -13,7 +15,10 @@
 @end
 @implementation Delegate
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
-    BOOL metal = strcmp(CONTROL_KIND, "metal") == 0;
+    if (strcmp(CONTROL_KIND, "early") != 0) [self show];
+}
+- (void)show {
+    BOOL metal = strcmp(CONTROL_KIND, "appkit") != 0;
     self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1280, 800)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
         backing:NSBackingStoreBuffered defer:NO];
@@ -56,6 +61,7 @@ int main(int argc, const char **argv) {
         app.activationPolicy = NSApplicationActivationPolicyRegular;
         Delegate *d = [Delegate new];
         app.delegate = d;
+        if (strcmp(CONTROL_KIND, "early") == 0) [d show];
         [app run];
     }
     return 0;
