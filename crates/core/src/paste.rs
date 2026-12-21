@@ -2375,7 +2375,7 @@ fn table_cells(line: &str) -> Vec<String> {
 }
 
 /// GFM pipe table at the start of `lines`: (table, lines used).
-fn pipe_table(lines: &[&str]) -> Option<(Block, usize)> {
+pub(crate) fn pipe_table(lines: &[&str]) -> Option<(Block, usize)> {
     let head = lines.first()?;
     let sep = lines.get(1)?;
     if !head.contains(['|', '\u{ff5c}']) {

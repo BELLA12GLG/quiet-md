@@ -14,6 +14,8 @@ pub const SUPPORTED: bool = cfg!(any(target_os = "macos", target_os = "windows",
 
 #[cfg(target_os = "linux")]
 pub mod webkit;
+#[cfg(target_os = "macos")]
+mod pdf_links;
 
 pub enum Job {
     #[cfg_attr(not(any(target_os = "macos", target_os = "windows", target_os = "linux")), allow(dead_code))] // No backend elsewhere.
@@ -90,13 +92,28 @@ pub(crate) mod native {
 
     /// `src` written to `dst` with each page's number in its bottom margin: WebKit leaves the margins empty
     /// and knows no `@page` boxes. The pages are drawn as they are, their links made again.
+    #[cfg(test)]
     pub(super) fn number_pages(src: &std::path::Path, dst: &std::path::Path) -> Option<usize> {
+        finish_pdf(src, dst, true, &Default::default())
+    }
+
+    fn finish_pdf(src: &std::path::Path, dst: &std::path::Path, numbers: bool, anchors: &pdf_links::Anchors) -> Option<usize> {
         unsafe {
             let pool: *mut Object = msg_send![class!(NSAutoreleasePool), new];
             let url = |p: &std::path::Path| -> *mut Object { msg_send![class!(NSURL), fileURLWithPath: ns_string(&p.to_string_lossy())] };
             let doc: *mut Object = msg_send![class!(PDFDocument), alloc];
             let doc: *mut Object = msg_send![doc, initWithURL: url(src)];
             let pages: usize = if doc.is_null() { 0 } else { msg_send![doc, pageCount] };
+            let missing = pdf_links::missing(doc, pages, anchors);
+            if !numbers && pages > 0 {
+                // Preserve the original text mapping and annotations. Drawing
+                // a second copy of a page can change its extracted CJK text.
+                let ok = if missing.iter().all(Vec::is_empty) { std::fs::copy(src, dst).is_ok() }
+                    else { pdf_links::save(doc, &missing, url(dst)) };
+                let _: () = msg_send![doc, release];
+                let _: () = msg_send![pool, drain];
+                return ok.then_some(pages)
+            }
             let c = if pages == 0 { std::ptr::null_mut() } else { CGPDFContextCreateWithURL(url(dst), std::ptr::null(), std::ptr::null_mut()) };
             if !c.is_null() {
                 let font: *mut Object = msg_send![class!(NSFont), systemFontOfSize: 9f64];
@@ -105,7 +122,7 @@ pub(crate) mod native {
                 let _: () = msg_send![look, setObject: font forKey: ns_string("NSFont")];
                 let _: () = msg_send![look, setObject: ink forKey: ns_string("NSColor")];
                 let graphics: *mut Object = msg_send![class!(NSGraphicsContext), graphicsContextWithCGContext: c flipped: NO];
-                for i in 0..pages {
+                for (i, add) in missing.iter().enumerate() {
                     let page: *mut Object = msg_send![doc, pageAtIndex: i];
                     let sheet: CGRect = msg_send![page, boundsForBox: 0isize]; // kPDFDisplayBoxMediaBox
                     let data: *mut Object = msg_send![class!(NSData), dataWithBytes: &sheet as *const CGRect length: std::mem::size_of::<CGRect>()];
@@ -117,10 +134,11 @@ pub(crate) mod native {
                     let n: usize = msg_send![notes, count];
                     for k in 0..n {
                         let note: *mut Object = msg_send![notes, objectAtIndex: k];
-                        let link: *mut Object = msg_send![note, URL];
+                        let link = pdf_links::link(note);
                         let at: CGRect = msg_send![note, bounds];
                         if !link.is_null() { CGPDFContextSetURLForRect(c, link, at) }
                     }
+                    for &(at, url) in add { CGPDFContextSetURLForRect(c, url, at); }
                     let _: () = msg_send![class!(NSGraphicsContext), saveGraphicsState];
                     let _: () = msg_send![class!(NSGraphicsContext), setCurrentContext: graphics];
                     let text = ns_string(&(i + 1).to_string());
@@ -216,7 +234,14 @@ pub(crate) mod native {
     /// With `numbers` the pages are laid out into a PDF beside the rest of the temporary files first,
     /// numbered, then saved where asked or printed from there.
     pub async fn run(html: String, title: String, job: Job, numbers: bool, ns_view: usize, cx: &mut AsyncApp) -> Result<bool, String> {
-        if !numbers { return lay_out(html, title, job, ns_view, cx).await }
+        let links = matches!(job, Job::Pdf(_)) && html.contains("<a href=");
+        if !numbers && !links { return lay_out(html, title, job, ns_view, cx).await }
+        let (html, anchors) = if links {
+            cx.background_executor().spawn(async move {
+                let anchors = pdf_links::Anchors::read(&html);
+                (html, anchors)
+            }).await
+        } else { (html, Default::default()) };
         let print = matches!(job, Job::Print);
         let fail = || crate::l10n::text(if print { "打印失败，请重试" } else { "导出失败，请重试" }).to_string();
         let id = uuid::Uuid::new_v4();
@@ -224,8 +249,11 @@ pub(crate) mod native {
         let (bare, numbered) = (temp("bare"), temp("numbered"));
         let to = match &job { Job::Pdf(path) => path.clone(), Job::Print => numbered.clone() };
         let res = match lay_out(html, title.clone(), Job::Pdf(bare.clone()), ns_view, cx).await {
-            Ok(true) if number_pages(&bare, &to).is_none() => Err(fail()),
-            Ok(true) if print => print_pdf(&to, &title, ns_view, cx).await,
+            Ok(true) => {
+                let (src, dst) = (bare.clone(), to.clone());
+                let pages = cx.background_executor().spawn(async move { finish_pdf(&src, &dst, numbers, &anchors) }).await;
+                if pages.is_none() { Err(fail()) } else if print { print_pdf(&to, &title, ns_view, cx).await } else { Ok(true) }
+            }
             other => other,
         };
         for p in [bare, numbered] { let _ = std::fs::remove_file(p); }
@@ -279,7 +307,8 @@ pub(crate) mod native {
             // WebKit paginates its print view at this frame's width.
             let view: *mut Object = msg_send![op, view];
             let _: () = msg_send![view, setFrame: rect(0., 0., width_px, 1000.)];
-            ok = operate(op, if ns_view != 0 { msg_send![ns_view as *mut Object, window] } else { holder }, cx).await;
+            let parent = if print && ns_view != 0 { msg_send![ns_view as *mut Object, window] } else { holder };
+            ok = operate(op, parent, !print, cx).await;
         }
         cleanup();
         Ok(ok)
@@ -314,28 +343,38 @@ pub(crate) mod native {
             let _: () = msg_send![op, setShowsPrintPanel: YES];
             let _: () = msg_send![op, setShowsProgressPanel: NO];
             let _: () = msg_send![op, setJobTitle: ns_string(title)];
-            ok = operate(op, msg_send![ns_view as *mut Object, window], cx).await;
+            ok = operate(op, msg_send![ns_view as *mut Object, window], false, cx).await;
             let _: () = msg_send![doc, release];
         }
         Ok(ok)
     }
 
     /// Runs `op` as a sheet of `parent` until it is done or cancelled.
-    async unsafe fn operate(op: *mut Object, parent: *mut Object, cx: &mut AsyncApp) -> bool {
+    async unsafe fn operate(op: *mut Object, parent: *mut Object, saving: bool, cx: &mut AsyncApp) -> bool {
         if op.is_null() || parent.is_null() { return false }
         unsafe {
+            // AppKit does not retain this delegate. Keep it alive with the
+            // operation even if a timed-out PDF finishes after we return.
+            unsafe extern "C" {
+                fn objc_setAssociatedObject(object: *mut Object, key: *const u8, value: *mut Object, policy: usize);
+            }
+            static DELEGATE: u8 = 0;
             let delegate: *mut Object = msg_send![delegate_class(), new];
+            objc_setAssociatedObject(op, &DELEGATE, delegate, 1); // OBJC_ASSOCIATION_RETAIN_NONATOMIC
             let _: () = msg_send![op,
                 runOperationModalForWindow: parent
                 delegate: delegate
                 didRunSelector: sel!(printOperationDidRun:success:contextInfo:)
                 contextInfo: std::ptr::null_mut::<std::ffi::c_void>()];
-            // The operation keeps no strong reference to its delegate.
+            let started = web_time::Instant::now();
             let keep = delegate as usize;
             let result = loop {
                 cx.background_executor().timer(Duration::from_millis(100)).await;
                 let status = (*(keep as *mut Object)).get_ivar::<u8>("result");
                 if *status != 0 { break *status }
+                // Match the WebView2 and WebKitGTK PDF deadline. A person
+                // choosing a printer can leave the panel open indefinitely.
+                if saving && started.elapsed() >= Duration::from_secs(120) { break 2 }
             };
             let _: () = msg_send![keep as *mut Object, release];
             result == 1

@@ -3712,12 +3712,10 @@ impl Store {
     /// A live Markdown editor writes its current body even after an external save.
     pub fn save_editor(&mut self, id: &str, doc: &Document) -> Result<Meta> { self.save_editor_since(id, doc, None) }
 
-    /// `save_editor` for edits made since `since` (the oldest unsaved one): the last editor wins only
-    /// over a change made while it was edited. One already on disk before (#497: written while a big
-    /// page was read, a window that missed the system's report) was never taken in: it is not
-    /// written over, as a DocxXML page's is not (保存失败: 重试, 另存副本, 重新载入).
+    /// A live window can show the two versions and let the user resolve the conflict.
+    /// Non-interactive saves without an edit session keep the previous version in history.
     pub fn save_editor_since(&mut self, id: &str, doc: &Document, since: Option<web_time::SystemTime>) -> Result<Meta> {
-        let _ = since;
+        let interactive = since.is_some() || self.name_later.get().is_some();
         let _lock = self.begin_write()?;
         self.ensure_unlocked(id)?;
         // Changed outside since the editor read it (an agent, a script, another app): neither side
@@ -3725,32 +3723,46 @@ impl Store {
         // where both changed the same blocks the editor's stay and a conflict record keeps theirs
         // for the bar (用对方的 / 都保留); the text on disk is kept as a version, as is the base.
         // The editor takes up the merge from `take_outside_merge`.
-        if let Some(meta) = self.merge_outside(id, doc)? { return Ok(meta) }
+        if let Some(meta) = self.merge_outside(id, doc, interactive)? { return Ok(meta) }
         if !self.is_markdown(id) { return self.save_now(id, doc) }
         let disk = self.read_doc_text(id)?;
         self.write_doc_against(id, doc, Some(disk), true)
     }
 
     /// `save_editor_since`'s merge, when the file changed outside since it was read.
-    fn merge_outside(&mut self, id: &str, doc: &Document) -> Result<Option<Meta>> {
+    fn merge_outside(&mut self, id: &str, doc: &Document, interactive: bool) -> Result<Option<Meta>> {
         if self.kind(id) != DocKind::Doc || self.is_read_only_file(id) { return Ok(None) }
         let Some(base) = self.loaded.borrow().get(id).cloned() else { return Ok(None) };
         let disk = self.read_doc_text(id)?;
         if base == disk || self.serialize_doc(id, doc, Some(&disk)) == disk { return Ok(None) }
-        let (Ok(b), Ok(t)) = (self.parse_doc(id, &base), self.parse_doc(id, &disk)) else { return Ok(None) };
+        // A truncated or unreadable external write cannot be safely merged.
+        let b = self.parse_doc(id, &base)?;
+        let t = self.parse_doc(id, &disk)?;
         let (merged, regions) = match crate::merge::merge3(&b, doc, &t) {
             crate::merge::Merge::Clean(d) => (d, vec![]),
             crate::merge::Merge::Conflicts { merged, regions } => (merged, regions),
         };
+        // A second external write during the merge invalidates its result.
+        anyhow::ensure!(self.read_doc_text(id)? == disk, "文件已在别处被修改，未覆盖磁盘内容。请另存副本或重新打开文件");
         self.keep_version(id, &base, true, false);
         self.loaded.borrow_mut().insert(id.to_string(), disk.clone());
         self.written.borrow_mut().insert(id.to_string(), false);
         let by = self.outside_author(id);
-        // Nobody known (another Quiet on this computer, an editor): one person's edits one after the
-        // other, the later — this save — taking the blocks both changed, no bar (cloud-sync.md §6.5.1);
-        // the text it replaces is a version to take back. An agent's change is the person's to weigh.
-        let regions = if !regions.is_empty() && by == "另一个程序" { self.record_previous(id, disk.as_bytes(), true); vec![] } else { regions };
-        let meta = self.write_doc_against(id, &merged, Some(disk.clone()), false)?;
+        // A file watcher cannot rule out concurrent writes (#834). Keep the
+        // external text in history even if the conflict is subsequently dismissed.
+        let mut regions = regions;
+        if !regions.is_empty() && by == "另一个程序" {
+            self.record_previous(id, disk.as_bytes(), true);
+            if !interactive { regions.clear(); }
+        }
+        let meta = match self.write_doc_against(id, &merged, Some(disk.clone()), false) {
+            Ok(meta) => meta,
+            Err(e) => {
+                // A retry still has to merge against the editor's original base.
+                self.loaded.borrow_mut().insert(id.to_string(), base);
+                return Err(e)
+            }
+        };
         #[cfg(not(target_family = "wasm"))]
         if !regions.is_empty() {
             let rel = self.index.get(id).map(|m| m.rel.clone()).unwrap_or_default();

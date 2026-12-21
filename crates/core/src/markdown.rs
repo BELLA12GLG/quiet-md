@@ -1486,6 +1486,48 @@ fn scan_names(vault: &Path, hidden: bool) -> (Names, bool) {
     (out, complete)
 }
 
+// Explicit breaks (a trailing backslash or an inline <br>) carry their
+// own line structure. Don't reinterpret them while inferring text groups.
+fn group_line(b: &Block, span: (usize, usize)) -> bool {
+    b.kind == BlockKind::Text && !b.text.is_empty() && span.1 == span.0 + 1
+        && !b.text.text.contains('\n') && !b.text.text.ends_with('\\')
+}
+
+/// A blank between two runs of consecutive text lines separates the groups (#676).
+/// Give it its own editable row and source line. Ordinary single-paragraph spacing,
+/// lists, code, and gaps containing invisible link definitions stay as they were.
+fn file_blocks(body: &str) -> (Vec<Block>, Vec<(usize, usize)>) {
+    let (blocks, spans) = crate::paste::markdown_to_blocks_with_lines(body, crate::paste::Off { file: true, alt: true, ..Default::default() });
+    if blocks.len() < 4 || spans.len() != blocks.len() { return (blocks, spans) }
+    let words = |i: usize| group_line(&blocks[i], spans[i]);
+    let pair = |i: usize| spans[i].1 == spans[i + 1].0 && words(i) && words(i + 1);
+    let mut gaps = (2..blocks.len() - 1).filter(|&i| spans[i - 1].1 < spans[i].0 && pair(i - 2) && pair(i)).peekable();
+    if gaps.peek().is_none() { return (blocks, spans) }
+    let norm = body.contains('\r').then(|| body.replace("\r\n", "\n").replace('\r', "\n"));
+    let lines: Vec<_> = norm.as_deref().unwrap_or(body).split('\n').collect();
+    let mut extra = vec![0; blocks.len()];
+    for i in gaps {
+        // Obsidian saves an extra separator when adjacent text would
+        // otherwise become a pipe table. It isn't an editable blank row.
+        if crate::paste::pipe_table(&[lines[spans[i - 1].0], lines[spans[i].0]]).is_some() { continue }
+        let gap = &lines[spans[i - 1].1..spans[i].0];
+        // A huge whitespace run must not allocate one Block per byte. The
+        // unrepresented part stays in the original gap on disk.
+        if gap.iter().all(|l| l.trim().is_empty()) { extra[i] = gap.len().min(8); }
+    }
+    let mut out = Vec::with_capacity(blocks.len());
+    let mut ranges = Vec::with_capacity(blocks.len());
+    for ((b, span), n) in blocks.into_iter().zip(spans).zip(extra) {
+        for line in span.0 - n..span.0 {
+            out.push(Block::text(""));
+            ranges.push((line, line + 1));
+        }
+        out.push(b);
+        ranges.push(span);
+    }
+    (out, ranges)
+}
+
 /// A Markdown file as a page: `title` is its name (a Markdown file has no
 /// title of its own), the body every line after the front matter. `base`:
 /// the folder of a file outside the library, which relative images resolve
@@ -1493,7 +1535,7 @@ fn scan_names(vault: &Path, hidden: bool) -> (Names, bool) {
 pub fn parse_file(text: &str, title: &str, base: Option<&Path>) -> Document {
     let text = text.trim_start_matches('\u{feff}');
     let (front, body) = front_matter(text);
-    let mut blocks = crate::paste::markdown_to_blocks(body, crate::paste::Off { file: true, alt: true, ..Default::default() });
+    let mut blocks = file_blocks(body).0;
     if let Some(dir) = base {
         resolve_images(&mut blocks, dir);
     }
@@ -1506,6 +1548,53 @@ pub fn parse_file(text: &str, title: &str, base: Option<&Path>) -> Document {
 /// `doc` written back as a Markdown file, after the file's `front` matter.
 pub fn write_file(doc: &Document, front: &str, base: Option<&Path>) -> String {
     write_file_with(doc, front, &Options { in_place: true, base, ..Default::default() }).text
+}
+
+/// In a new file, write groups of short lines with real blank rows (#846).
+/// In an existing file only remove a spacer marker when both runs are already
+/// tight. Never reflow unrelated paragraphs to make an empty row fit.
+fn grouped_lines(body: &str, opts: &Options) -> Option<String> {
+    if !body.contains(BLANK) || opts.attach.is_some_and(|a| !a.lines) { return None }
+    // An existing spacer is the author's spelling. Don't migrate it on an unrelated save.
+    if opts.original.is_some_and(|o| o.lines().any(|l| l.trim() == BLANK)) { return None }
+    let fresh = opts.original.is_none_or(|o| front_matter(o.trim_start_matches('\u{feff}')).1.trim().is_empty());
+    let (blocks, spans) = crate::paste::markdown_to_blocks_with_lines(body, crate::paste::Off { file: true, alt: true, ..Default::default() });
+    if blocks.len() < 5 || blocks.len() != spans.len() { return None }
+    let lines: Vec<_> = body.split_inclusive('\n').collect();
+    if lines.iter().any(|l| l.strip_suffix("\r\n").unwrap_or(l).contains('\r')) { return None }
+    let plain = |i: usize| group_line(&blocks[i], spans[i]);
+    let mut remove = vec![false; lines.len()];
+    let mut changed = false;
+    let spacer = |i: usize| blocks[i].kind == BlockKind::Text && blocks[i].text.is_empty() && lines[spans[i].0].trim_end() == BLANK;
+    let mut i = 2;
+    while i + 2 < blocks.len() {
+        if !spacer(i) { i += 1; continue }
+        let start = i;
+        while i < blocks.len() && spacer(i) { i += 1; }
+        if i + 1 >= blocks.len() { break }
+        if ![start - 2, start - 1, i, i + 1].into_iter().all(plain) { continue }
+        if !fresh && (spans[start - 2].1 != spans[start - 1].0 || spans[i].1 != spans[i + 1].0) { continue }
+        let mut a = start - 2;
+        let mut b = i + 1;
+        if fresh {
+            while a > 0 && plain(a - 1) { a -= 1; }
+            while b + 1 < blocks.len() && plain(b + 1) { b += 1; }
+        }
+        for j in a..b {
+            for k in spans[j].1..spans[j + 1].0 {
+                if lines[k].trim().is_empty() { remove[k] = true; }
+            }
+        }
+        for span in &spans[start..i] { remove[span.0] = true; }
+        changed = true;
+    }
+    if !changed { return None }
+    let mut out = String::with_capacity(body.len());
+    for (line, strip) in lines.into_iter().zip(remove) {
+        if !strip { out.push_str(line); }
+        else if let Some(rest) = line.strip_prefix(BLANK) { out.push_str(rest); }
+    }
+    Some(out)
 }
 
 /// `write_file` with the copies to make beside a 本机文件 (`Export::files`,
@@ -1538,6 +1627,7 @@ pub fn write_file_with(doc: &Document, front: &str, opts: &Options) -> Export {
             .unwrap_or_else(|| if reads_as(&canonical, &canonical, &opts) { canonical } else { preserve(original, &pieces, &opts, false, true) }),
         None => canonical,
     };
+    let body = grouped_lines(&body, &opts).filter(|s| reads_as(s, &joined(&pieces), &opts)).unwrap_or(body);
     let body = if front.is_empty() { not_front_matter(body) } else { body };
     // (front matter whose closing `---` ends the file has no line break after it to start the body on)
     let text = if body.trim().is_empty() { front.to_string() } else if front.is_empty() || front.ends_with('\n') { format!("{front}{body}") } else { format!("{front}\n{body}") };
@@ -1575,7 +1665,7 @@ fn preserve(original: &str, pieces: &[Piece], opts: &Options, strict: bool, leas
 /// the lines an edited item's children were written in, dedented (`nested_kept`).
 fn preserve_body(norm: &str, pieces: &[Piece], opts: &Options, strict: bool, least: bool) -> String {
     let norm = norm.to_string();
-    let (mut blocks, mut spans) = crate::paste::markdown_to_blocks_with_lines(&norm, crate::paste::Off { file: true, alt: true, ..Default::default() });
+    let (mut blocks, mut spans) = file_blocks(&norm);
     if blocks.len() != spans.len() { return joined(pieces); }
     // A fence left open runs to the end of the file, past its last line break into the nothing after
     // it: its lines end with the file's (which its ending below gives again), not with one more.
@@ -1677,6 +1767,9 @@ fn preserve_body(norm: &str, pieces: &[Piece], opts: &Options, strict: bool, lea
                 out.push_str(words);
                 hold_next = t[words.len()..].to_string();
             }
+            // A group shortened to a single line can no longer carry a real
+            // spacer. The strict retry keeps the row without rewriting the file.
+            Some(k) if strict && p.text == BLANK && lines[old[k].1.0].trim().is_empty() => out.push_str(BLANK),
             Some(k) => out.push_str(&text_of(old[k].1)),
             None => {
                 let was = at[j].map(|k| text_of(old[k].1)).unwrap_or_default();
@@ -1866,7 +1959,7 @@ fn joined(pieces: &[Piece]) -> String {
 
 /// Whether `body` reads back as the blocks that were written as `canonical`.
 fn reads_as(body: &str, canonical: &str, opts: &Options) -> bool {
-    let read = || crate::paste::markdown_to_blocks(body, crate::paste::Off { file: true, alt: true, ..Default::default() });
+    let read = || file_blocks(body).0;
     let mut blocks = match opts.refs { Some(r) => crate::paste::with_refs(r, read), None => read() };
     if let Some(dir) = opts.base { resolve_images(&mut blocks, dir); }
     if let Some(dir) = opts.dir { resolve_present(&mut blocks, dir); }

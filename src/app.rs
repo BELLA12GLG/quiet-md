@@ -747,6 +747,12 @@ impl Workspace {
             cx.observe_window_activation(window, |this, window, cx| {
                 let _s = crate::devtools::span("activate");
                 if window.is_window_active() {
+                    // Returning from another app can leave the key dispatch path
+                    // empty (or pointing at a dismissed field). Keep any live focus.
+                    #[cfg(not(mobile))]
+                    if window.focused(cx).is_none_or(|f| !f.is_rendered(window)) && this.focus.is_rendered(window) {
+                        window.focus(&this.focus, cx);
+                    }
                     crate::app::settings::reread(this, cx);
                     if let Some(id) = &this.current { crate::quick_note::used(id, cx); }
                     // Several windows share one top-level folder in front: the one coming forward
@@ -1960,8 +1966,8 @@ impl Workspace {
     /// `on_stack`: the window being updated, if any (it can't be read now; it is this one).
     /// False when the file wasn't settled (unreadable or half written, a 画板
     /// mid-gesture): the 2 s poll looks again even if the file stays as it is.
-    /// Edits here go first, as a save: one that finds the file changed refuses
-    /// to write over it (保存失败: 重试, 另存副本, 重新载入), a document and a 画板 alike.
+    /// Unsaved edits go through the normal save path, which merges document
+    /// changes and records overlapping edits for the conflict bar.
     pub(crate) fn refresh_external(&mut self, on_stack: Option<gpui::WindowId>, cx: &mut Context<Self>) -> bool {
         if self.previewing(cx) || self.store.file_task_busy() || self.tree_writes_pending() || matches!(self.confirm, Some(Confirm::SaveFailed)) { return false }
         let Some(id) = self.current.clone() else { return true };
