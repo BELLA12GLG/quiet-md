@@ -86,6 +86,8 @@ pub(crate) struct SettingsView {
     pub(crate) sync_proxy_field: Entity<crate::design::Input>,
     /// 你的资料 › 昵称.
     pub(crate) profile_name_field: Entity<crate::design::Input>,
+    /// 设置 › 编辑 › 自定义词典 › 添加单词 (created in new() so render never mutates entity graph).
+    pub(crate) spelling_field: Entity<crate::design::Input>,
     /// 你的资料 › 头像: the picture being cut (`profile_ui::AvatarCrop`).
     pub(crate) avatar_crop: Option<crate::profile_ui::AvatarCrop>,
     pub(crate) shortcut_recording: Option<String>,
@@ -117,9 +119,15 @@ impl SettingsView {
         let picgo_field = quick_field(crate::editor::picgo::DEFAULT, &p.picgo_endpoint, cx);
         let sync_proxy_field = quick_field(tr("跟随系统", "System"), &p.sync_proxy, cx);
         let profile_name_field = quick_field(Box::leak(fdl_core::comments::system_author().into_boxed_str()), &p.profile_name, cx);
+        let spelling_field = quick_field(tr("添加单词", "Add a word"), "", cx);
         HISTORY_LIMIT.store(store.history_limit(), std::sync::atomic::Ordering::Relaxed);
         let _subs = vec![
             cx.subscribe(&settings_filter, |_, _, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { cx.notify(); }),
+            cx.subscribe(&spelling_field, |w, _, ev: &TextFieldEvent, cx| match ev {
+                TextFieldEvent::Submit => w.add_spelling_word(cx),
+                TextFieldEvent::Changed => cx.notify(),
+                _ => {}
+            }),
             cx.subscribe(&quick_path_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { let t = f.read(cx).text.clone(); w.set_pref(|p| p.quick_note_path = t, cx); }),
             cx.subscribe(&quick_name_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { let t = f.read(cx).text.clone(); w.set_pref(|p| p.quick_note_name = t, cx); }),
             cx.subscribe(&profile_name_field, |w, f, ev: &TextFieldEvent, cx| if matches!(ev, TextFieldEvent::Changed) { let t = f.read(cx).text.trim().to_string(); w.set_pref(|p| p.profile_name = t, cx); crate::profile::sync_person(); }),
@@ -137,7 +145,7 @@ impl SettingsView {
             pref_menu: None, pref_anchors: Default::default(), font_menu: None, font_anchors: Default::default(),
             #[cfg(not(any(mobile, target_family = "wasm")))]
             picgo_field,
-            settings_filter, quick_path_field, quick_name_field, sync_proxy_field, profile_name_field, avatar_crop: None,
+            settings_filter, quick_path_field, quick_name_field, sync_proxy_field, profile_name_field, spelling_field, avatar_crop: None,
             shortcut_recording: None, shortcut_strokes: vec![], shortcut_error: None,
             store, focus, window: window.window_handle(), host, _subs,
         }
@@ -775,7 +783,8 @@ impl SettingsView {
         // A phone's browser: 同步 is where it signs in (src/sidebar.rs), and 网络与隐私 is the web's too.
         if crate::cloud::sync_first() || crate::platform::web_client() { main.push(item(Some(Page::Sync), cx)); }
         if crate::platform::web_client() { main.push(item(Some(Page::Privacy), cx)); }
-        let more = vec![item(None, cx), item(Some(Page::Changelog), cx), item(Some(Page::About), cx)];
+        let mut more = vec![item(None, cx), item(Some(Page::Changelog), cx)];
+        if !cfg!(target_os = "android") { more.push(item(Some(Page::About), cx)); }
         div().flex_1().min_w_0().h_full().flex().flex_col().bg(Theme::bg_body()).text_color(Theme::text()).font_family(theme::ui_family())
             .child(div().h(px(crate::design::HEADER_H)).flex_none().flex().items_center().title_bar()
                 .when_some((self.host.nav)(window, cx), |d, nav| d.pl(px(theme::traffic_lights_w())).child(nav)))
@@ -797,12 +806,13 @@ impl SettingsView {
         let body = match page {
             Page::General => self.general_page(cx),
             Page::Appearance => self.appearance_page(cx),
-            Page::Editing => self.editing_page(window, cx),
+            Page::Editing => self.editing_page(cx),
             Page::Privacy => self.privacy_page(cx),
             Page::Shortcuts => self.shortcut_settings(cx),
             Page::Sync => self.sync_page(cx),
             Page::Agents => super::agent::page(cx),
             Page::Changelog => crate::releases::page(self.store.library_format(), &self.settings_scroll, { let me = cx.entity().downgrade(); std::rc::Rc::new(move |v, _, cx| { let _ = me.update(cx, |_, cx| cx.emit(SettingsAsk::Rollback(v.to_string()))); }) }, cx),
+            Page::About if cfg!(target_os = "android") => self.general_page(cx),
             Page::About => self.about_page(cx),
         };
         // A phone's bar takes the page's title over as it scrolls under it, with a hairline below, as
@@ -883,15 +893,17 @@ impl SettingsView {
                         cx.notify();
                     }))).into_any_element()),
             ].into_iter().flatten().collect()))
-            .child(group("group-links", Some(tr("链接与搜索", "Links and search")), links.into_iter().chain([
-                // 网页搜索 opens the selection in the browser; which site is the
-                // user's habit, so it is a preference rather than a constant.
-                row(tr("网页搜索", "Web search"), desc(tr("选中文字后「网页搜索」用哪个网站。", "Which site “Web search” opens the selected text in.")), {
-                    let sel = match p.search_engine.as_str() { "baidu" => 1, "bing" => 2, "duckduckgo" => 3, _ => 0 };
-                    self.select("search-engine", vec!["Google", tr("百度", "Baidu"), "Bing", "DuckDuckGo"], sel,
-                        |w, i, cx| w.set_pref(|p| p.search_engine = ["", "baidu", "bing", "duckduckgo"][i].into(), cx), cx)
-                }).into_any_element(),
-            ]).collect()))
+            .when(!cfg!(target_os = "android") || !links.is_empty(), |d| {
+                let mut link_rows = links;
+                if !cfg!(target_os = "android") {
+                    link_rows.push(row(tr("网页搜索", "Web search"), desc(tr("选中文字后「网页搜索」用哪个网站。", "Which site “Web search” opens the selected text in.")), {
+                        let sel = match p.search_engine.as_str() { "baidu" => 1, "bing" => 2, "duckduckgo" => 3, _ => 0 };
+                        self.select("search-engine", vec!["Google", tr("百度", "Baidu"), "Bing", "DuckDuckGo"], sel,
+                            |w, i, cx| w.set_pref(|p| p.search_engine = ["", "baidu", "bing", "duckduckgo"][i].into(), cx), cx)
+                    }).into_any_element());
+                }
+                d.child(group("group-links", Some(tr("链接与搜索", "Links and search")), link_rows))
+            })
             .into_any_element()
     }
 
@@ -918,7 +930,7 @@ impl SettingsView {
 
     /// 编辑: how typing behaves, what ⌘N makes, quick notes and the snapshots kept (split off 通用,
     /// 2026-12-04).
-    fn editing_page(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn editing_page(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = prefs();
         let new_key = crate::shortcuts::hint("workspace::NewDoc", "⌘N");
         let vim_key = crate::shortcuts::hint("workspace::ToggleVim", "⌘ + Shift + J");
@@ -951,7 +963,7 @@ impl SettingsView {
             })).chain((!ios).then(|| {
                 row(tr("Vim 编辑模式", "Vim mode"), Some(tr("在正文里使用 Vim 的按键：普通、插入和可视模式，按 Esc 回到普通模式。按 ⌘⇧J 随时开关。", "Use Vim keys in the document: Normal, Insert and Visual modes; Esc returns to Normal. ⌘⇧J turns it on and off.").replace("⌘⇧J", vim_key).into()),
                     switch("pref-vim", p.vim).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.vim = !p.vim, cx)))).into_any_element()
-            })).chain((p.vim && !ios && !cfg!(target_os = "linux")).then(|| {
+            })).chain((p.vim && !ios && !cfg!(any(target_os = "linux", target_os = "android"))).then(|| {
                 row(tr("自动切换输入法", "Switch input method automatically"), desc(tr("离开插入模式时切到英文输入，回到插入模式时切回来。", "Switches to English input outside Insert mode and back when you insert.")),
                     switch("pref-vim-ime", p.vim_ime).on_click(cx.listener(|w, _, _, cx| w.set_pref(|p| p.vim_ime = !p.vim_ime, cx)))).into_any_element()
             })).collect()))
@@ -963,8 +975,8 @@ impl SettingsView {
                         |w, i, cx| w.set_pref(|p| p.new_default = ["", "doc", "markdown"][i].into(), cx), cx)
                 }).into_any_element(),
             ]))
-            // the web has no note windows and no global shortcut
-            .when(!cfg!(target_family = "wasm"), |d| d.child(group("group-quick-notes", Some(tr("快速笔记", "Quick notes")), self.quick_notes(cx)))))
+            // Desktop-only floating quick note window & global shortcut (Android uses Quick Settings Tile / App Shortcut)
+            .when(!cfg!(any(mobile, target_family = "wasm")), |d| d.child(group("group-quick-notes", Some(tr("快速笔记", "Quick notes")), self.quick_notes(cx)))))
             .child(group("group-code", Some(tr("代码块", "Code blocks")), vec![
                 // @zhijunio on X, 2026-12-12.
                 row(tr("代码块自动换行", "Wrap code blocks"), desc(tr("新建和粘贴的代码块把长行折到下一行显示，Markdown 文件里的代码块也是。单个代码块仍可在它的菜单里改。", "New and pasted code blocks show long lines wrapped, as do those in Markdown files. Each block can still change it from its menu.")),
@@ -1029,7 +1041,7 @@ impl SettingsView {
                         |w, i, cx| w.set_pref(|p| p.comment_pane = if i == 1 { "demand".into() } else { String::new() }, cx), cx)).into_any_element(),
             ]))
             .child(group("group-history", Some(tr("版本历史", "Version history")), self.history_rows(cx)))
-            .child(self.spelling_group(window, cx))
+            .child(self.spelling_group(cx))
             .into_any_element()
     }
 

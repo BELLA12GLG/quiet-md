@@ -14,7 +14,7 @@
 //! handler; on Windows an unhandled exception filter. Those two write with no allocation they can
 //! avoid and then let the crash go on as it would have.
 
-#![cfg_attr(any(target_family = "wasm", target_os = "ios"), allow(dead_code))]
+#![cfg_attr(any(target_family = "wasm", target_os = "ios", target_os = "android"), allow(dead_code))]
 
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -41,7 +41,7 @@ fn version() -> String {
 
 /// Whether records may be sent: the switch on, and a real copy in real use.
 pub(crate) fn on() -> bool {
-    if cfg!(any(target_family = "wasm", target_os = "ios")) { return false }
+    if cfg!(any(target_family = "wasm", target_os = "ios", target_os = "android")) { return false }
     let set = |k: &str| std::env::var(k).is_ok_and(|v| !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"));
     if set("DO_NOT_TRACK") || set("QUIET_NO_TELEMETRY") || set("QUIET_NO_CRASH_REPORTS") || set("CI") { return false }
     if !testing() {
@@ -492,7 +492,7 @@ pub(crate) fn payload(record: &Value, id: &str) -> Value {
 
 /// Reads the system's reports, sends what is not sent yet (renamed `….sent.json` once accepted),
 /// and keeps the newest `KEEP` records. Off the main thread.
-#[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+#[cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))]
 fn send_all() {
     #[cfg(target_os = "macos")]
     import_ips();

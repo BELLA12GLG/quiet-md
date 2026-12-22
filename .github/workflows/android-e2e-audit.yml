@@ -1,0 +1,92 @@
+name: Android E2E Audit & Retest
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - android-port
+    paths:
+      - "src/**"
+      - "crates/**"
+      - "vendor/**"
+      - "packaging/android/**"
+      - "scripts/android-e2e-audit.sh"
+      - ".github/workflows/android-e2e-audit.yml"
+
+jobs:
+  e2e-audit:
+    name: Clippy + Offline Compliance + Emulator E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: aarch64-linux-android,x86_64-linux-android
+          components: clippy
+
+      - name: Install zsh and Android SDK/NDK
+        run: |
+          sudo apt-get update && sudo apt-get install -y zsh
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;27.1.12297006" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" > /dev/null
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: android-e2e-x86_64
+          cache-on-failure: true
+
+      - name: Clippy (Android aarch64, -D warnings)
+        run: |
+          zsh -c 'source packaging/android/env.sh; cargo clippy --locked --target aarch64-linux-android -p quiet_md -p fdl_core --features embed-xiaolai -- -D warnings'
+
+      - name: Build x86_64 libquiet_md.so & Debug APK
+        run: |
+          ABIS="x86_64" PROFILE="release" CARGO_BUILD_JOBS=4 packaging/android/build-rust.sh
+          (cd packaging/android && ./gradlew --no-daemon -q assembleDebug)
+          APK="packaging/android/app/build/outputs/apk/debug/app-debug.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$APK"
+          echo "=== APK PERMISSIONS ==="
+          PERMS=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "$APK")
+          echo "$PERMS"
+          if echo "$PERMS" | grep -qE "android\.permission\.(INTERNET|ACCESS_NETWORK_STATE)"; then
+            echo "ERROR: Forbidden network permission found in offline APK!"
+            exit 1
+          fi
+
+      - name: Enable KVM for Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Android Emulator E2E Audit
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim
+          disable-animations: true
+          script: bash scripts/android-e2e-audit.sh packaging/android/app/build/outputs/apk/debug/app-debug.apk e2e-audit-out
+
+      - name: Upload E2E screenshots & logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-e2e-audit-artifacts
+          path: e2e-audit-out/
+          retention-days: 14
