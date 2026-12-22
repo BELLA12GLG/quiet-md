@@ -724,12 +724,12 @@ impl Editor {
                 let q = e.core.selected_text();
                 cx.emit(super::view::EditorEvent::Search(q));
             })))
-            .child(menu_item("tm-web", "globe", crate::l10n::text("网页搜索")).on_click(cx.listener(|e, _, _, cx| {
+            .when(!cfg!(target_os = "android"), |d| d.child(menu_item("tm-web", "globe", crate::l10n::text("网页搜索")).on_click(cx.listener(|e, _, _, cx| {
                 e.menu = None;
                 let q = e.core.selected_text();
                 open(cx, &web_search_url(&q));
                 cx.notify();
-            })))
+            }))))
     }
 }
 

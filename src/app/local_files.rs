@@ -336,7 +336,7 @@ impl Incoming {
     pub fn push_urls(&self, urls: Vec<String>) {
         // `deliver` hands over what a copy sent (often nothing) on each pass: only news wakes it.
         if urls.is_empty() { return }
-        let (links, files): (Vec<String>, Vec<String>) = urls.into_iter().partition(|u| is_link(u) || crate::home_shortcuts::is_shortcut(u));
+        let (links, files): (Vec<String>, Vec<String>) = urls.into_iter().partition(|u| is_link(u) || crate::home_shortcuts::is_shortcut(u) || u.starts_with("quiet-local-import:"));
         let paths = files.iter().filter_map(|u| u.strip_prefix("file://")).map(|p| PathBuf::from(fdl_core::paths::percent_decode(p.trim_end_matches('/'))));
         let mut q = self.0.borrow_mut();
         let paths: Vec<PathBuf> = paths.filter(|p| is_markdown_path(p) || p.fs_is_dir()).collect();
