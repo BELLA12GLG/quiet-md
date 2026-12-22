@@ -11,6 +11,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.inputmethod.EditorInfo
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -20,7 +21,8 @@ import java.io.File
 /**
  * Quiet's offline Android Activity: GPUI draws the whole app (vendor/gpui_android's GpuiActivity
  * hosts it); this adds local-only system integration (src/android.rs): device name, system spell
- * checking, local FileProvider sharing, launcher shortcuts, and the app-private Documents folder.
+ * checking, local FileProvider sharing, launcher shortcuts, ACTION_VIEW/ACTION_SEND local import,
+ * and the app-private Documents folder.
  */
 class QuietActivity : GpuiActivity() {
     override fun nativeLibraryName() = "quiet_md"
@@ -41,6 +43,76 @@ class QuietActivity : GpuiActivity() {
         if (debuggable) runCatching { unregisterReceiver(testIme) }
         super.onDestroy()
     }
+
+    override fun takeUrl(i: Intent?) {
+        if (i == null) return
+        when (i.action) {
+            Intent.ACTION_VIEW -> {
+                val uri = i.data ?: return
+                val scheme = uri.scheme?.lowercase()
+                if (scheme == "quietmd" || scheme == "quiet-shortcut") {
+                    enqueueUrl(uri.toString())
+                } else if (scheme == "content" || scheme == "file") {
+                    copyUriToIncoming(uri, i.type)?.let { enqueueUrl("quiet-local-import:$it") }
+                }
+            }
+            Intent.ACTION_SEND -> {
+                val stream: Uri? = if (Build.VERSION.SDK_INT >= 33) {
+                    i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    i.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                if (stream != null) {
+                    copyUriToIncoming(stream, i.type)?.let { enqueueUrl("quiet-local-import:$it") }
+                } else {
+                    val sharedText = i.getStringExtra(Intent.EXTRA_TEXT) ?: return
+                    val subject = i.getStringExtra(Intent.EXTRA_SUBJECT)
+                    writeSharedTextToIncoming(subject, sharedText)?.let { enqueueUrl("quiet-local-import:$it") }
+                }
+            }
+        }
+    }
+
+    private fun incomingDir(): File = File(cacheDir, "incoming").apply { mkdirs() }
+
+    private fun copyUriToIncoming(uri: Uri, mimeType: String?): String? = runCatching {
+        val rawName = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "imported"
+        val clean = rawName.replace(Regex("[/\\\\:*?\"<>|]"), "_").ifBlank { "imported" }
+        val ext = clean.substringAfterLast('.', "").lowercase()
+        val finalName = if (ext in setOf("md", "markdown", "xml", "txt")) {
+            clean
+        } else {
+            val guessed = when {
+                mimeType?.contains("xml", ignoreCase = true) == true -> "xml"
+                else -> "md"
+            }
+            "$clean.$guessed"
+        }
+        val dest = File(incomingDir(), "${System.currentTimeMillis()}_$finalName")
+        contentResolver.openInputStream(uri)?.use { input ->
+            dest.outputStream().use { output -> input.copyTo(output) }
+        } ?: return null
+        dest.absolutePath
+    }.onFailure { android.util.Log.w("Quiet", "import uri failed: $it") }.getOrNull()
+
+    private fun writeSharedTextToIncoming(subject: String?, text: String): String? = runCatching {
+        val firstLine = (subject?.takeIf { it.isNotBlank() } ?: text.lineSequence().firstOrNull { it.isNotBlank() } ?: "Shared Note")
+            .trim()
+            .take(40)
+            .replace(Regex("[/\\\\:*?\"<>|]"), "_")
+            .ifBlank { "Shared Note" }
+        val dest = File(incomingDir(), "${System.currentTimeMillis()}_$firstLine.md")
+        val content = if (!subject.isNullOrBlank() && !text.startsWith("#")) "# ${subject.trim()}\n\n$text" else text
+        dest.writeText(content, Charsets.UTF_8)
+        dest.absolutePath
+    }.onFailure { android.util.Log.w("Quiet", "import shared text failed: $it") }.getOrNull()
+
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
 
     /**
      * A debug build's stand-in input method for automated tests (docs/testing/android-e2e.md).

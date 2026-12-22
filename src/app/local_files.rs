@@ -101,6 +101,15 @@ impl Workspace {
         crate::logging::write(&format!("link {url}"));
         // The Home Screen's long-press menu (`home_shortcuts`), which no link can name.
         if let Some(kind) = url.strip_prefix(crate::home_shortcuts::PREFIX) { return self.home_shortcut(kind, window, cx) }
+        // Offline Android ACTION_VIEW / ACTION_SEND local file & shared text import (not a registered scheme).
+        if let Some(path) = url.strip_prefix("quiet-local-import:") {
+            let p = PathBuf::from(path);
+            if p.exists() {
+                self.import_paths(&[p], None, true, window, cx);
+                cx.notify();
+            }
+            return;
+        }
         let missing = |w: &mut Self, msg: &str, cx: &mut Context<Self>| { w.show_toast_kind(ToastKind::Error, msg, cx); cx.notify(); };
         match Target::parse(url) {
             Err(e) => missing(self, &crate::localized_format!("无法打开链接：{}", "Could not open the link: {}", e), cx),

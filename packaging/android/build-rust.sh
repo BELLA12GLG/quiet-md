@@ -16,7 +16,7 @@ for abi in $abis; do
     x86_64) target=x86_64-linux-android ;;
     *) echo "unknown ABI $abi" >&2; exit 1 ;;
   esac
-  CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-6} nice -n 10 cargo rustc -p quiet_md --bin quiet_md --target $target --profile $profile --locked -- \
+  CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-6} nice -n 10 cargo rustc -p quiet_md --bin quiet_md --features embed-xiaolai --target $target --profile $profile --locked -- \
     -C link-arg=-shared -C 'link-arg=-Wl,--export-dynamic-symbol=Java_*' -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384 -C link-arg=-Wl,-soname,libquiet_md.so -C link-arg=-Wno-unused-command-line-argument
   dir=target/$target/$profile
   lib=$dir/quiet_md

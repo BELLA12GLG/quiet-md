@@ -66,7 +66,8 @@ open class GpuiActivity : Activity(), Choreographer.FrameCallback {
     private val ime get() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     // quiet.md: links from ACTION_VIEW intents (the launch's, then onNewIntent's), kept until GPUI has started.
     private val pendingUrls = mutableListOf<String>()
-    private fun takeUrl(i: Intent?) { if (i?.action == Intent.ACTION_VIEW) i.dataString?.let { pendingUrls += it } }
+    protected fun enqueueUrl(url: String) { pendingUrls += url }
+    protected open fun takeUrl(i: Intent?) { if (i?.action == Intent.ACTION_VIEW) i.dataString?.let { pendingUrls += it } }
     private fun deliverUrls() { if (!started) return; val urls = pendingUrls.toList(); pendingUrls.clear(); urls.forEach { GpuiNative.openUrl(it) }; if (urls.isNotEmpty()) wake() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); takeUrl(intent); deliverUrls() }
     override fun onCreate(savedInstanceState: Bundle?) {
