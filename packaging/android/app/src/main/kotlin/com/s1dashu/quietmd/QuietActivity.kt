@@ -9,32 +9,18 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.net.Uri
-import android.net.ConnectivityManager
-import android.net.Network
 import android.os.Build
 import android.os.Bundle
 import android.view.inputmethod.EditorInfo
-import android.os.CancellationSignal
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.GetCredentialResponse
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.GetCredentialException
-import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import org.holool.gpui.GpuiActivity
 import java.io.File
-import java.util.concurrent.Executors
 
 /**
- * Quiet's Activity: GPUI draws the whole app (vendor/gpui_android's GpuiActivity hosts it); this
- * adds what the Rust side asks the system for (src/android.rs): the device's name, debug launch
- * variables, and Sign in with Google through the system's account sheet (Credential Manager),
- * whose id token goes to Quiet's service as the desktop's does.
+ * Quiet's offline Android Activity: GPUI draws the whole app (vendor/gpui_android's GpuiActivity
+ * hosts it); this adds local-only system integration (src/android.rs): device name, system spell
+ * checking, local FileProvider sharing, launcher shortcuts, and the app-private Documents folder.
  */
 class QuietActivity : GpuiActivity() {
     override fun nativeLibraryName() = "quiet_md"
@@ -43,26 +29,21 @@ class QuietActivity : GpuiActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (debuggable) androidx.core.content.ContextCompat.registerReceiver(this, testIme, IntentFilter(TEST_IME), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
-        getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
-    }
-
-    /** Back online (or onto another network): sync at once rather than at the next retry, which may be minutes away. */
-    private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(n: Network) { QuietNative.online(); wake() }
+        if (debuggable) androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            testIme,
+            IntentFilter(TEST_IME),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+        )
     }
 
     override fun onDestroy() {
-        runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(network) }
         if (debuggable) runCatching { unregisterReceiver(testIme) }
         super.onDestroy()
     }
 
     /**
-     * A debug build's stand-in input method for automated tests (docs/testing/android-e2e.md):
-     * `adb shell am broadcast -a com.s1dashu.quietmd.TEST_IME --es op compose --es text 你好` calls
-     * the focused view's InputConnection as a keyboard would (compose, commit, finish, delete,
-     * action), where an emulator has no Chinese input method that works.
+     * A debug build's stand-in input method for automated tests (docs/testing/android-e2e.md).
      */
     private val testIme = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -78,62 +59,21 @@ class QuietActivity : GpuiActivity() {
         }
     }
 
-    /** "Pixel 9", "Xiaomi 14": what other devices' conflict copies and the device list call this one. */
+    /** "Pixel 9", "Xiaomi 14": local device label. */
     fun deviceName(): String {
         val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
         val model = Build.MODEL
         return if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model"
     }
 
-    /** A debug build's `--es env "KEY=value\n…"` (automated runs: staging and its test sign-in); never a release's. */
+    /** A debug build's `--es env "KEY=value\n…"`; never a release's. */
     fun launchEnv(): String? = if (debuggable) intent?.getStringExtra("env") else null
 
     /** 拼写检查 (Spelling.kt): whether the system's spell checker is on, and a paragraph's misspellings. */
     fun spellAvailable(): Boolean = Spelling.available(applicationContext)
     fun spellCheck(text: String): Array<String> = Spelling.check(applicationContext, text)
 
-    /** End-to-end encryption's recovery key in Block Store (BlockStore.kt), for src/android.rs's `BlockStore`. */
-    fun escrowGet(service: String, account: String): String? = if (hasPlayServices()) BlockStore.get(applicationContext, service, account) else null
-    fun escrowPut(service: String, account: String, text: String): Boolean = hasPlayServices() && BlockStore.put(applicationContext, service, account, text)
-    fun escrowAvailable(): Boolean = hasPlayServices() && BlockStore.available(applicationContext)
-
-    fun hasPlayServices(): Boolean = runCatching { packageManager.getPackageInfo("com.google.android.gms", 0); true }.getOrDefault(false)
-
-    private var signIn: CancellationSignal? = null
-
-    /**
-     * Opens the system's Google account sheet; the answer comes back through QuietNative.google:
-     * the id token, or an error ("cancelled", "unavailable" when there is no Google account
-     * provider on this device, e.g. without Google Play services).
-     */
-    fun googleSignIn(nonce: String) {
-        runOnUiThread {
-            signIn?.cancel()
-            val cancel = CancellationSignal().also { signIn = it }
-            val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_SERVER_CLIENT_ID).setNonce(nonce).build()
-            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-            CredentialManager.create(this).getCredentialAsync(this, request, cancel, Executors.newSingleThreadExecutor(),
-                object : androidx.credentials.CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
-                    override fun onResult(result: GetCredentialResponse) {
-                        val c = result.credential
-                        if (c is CustomCredential && c.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                            QuietNative.google(GoogleIdTokenCredential.createFrom(c.data).idToken, null)
-                        } else QuietNative.google(null, "unexpected credential ${c.type}")
-                        wake()
-                    }
-                    override fun onError(e: GetCredentialException) {
-                        QuietNative.google(null, when (e) {
-                            is GetCredentialCancellationException -> "cancelled"
-                            is NoCredentialException -> "unavailable"
-                            else -> if (e.type.contains("NO_CREDENTIAL") || e.type.contains("PROVIDER_CONFIGURATION")) "unavailable" else (e.message ?: e.type)
-                        })
-                        wake()
-                    }
-                })
-        }
-    }
-
-    /** 分享…: a document (or an export) to the system's share sheet, as iOS's share sheet. */
+    /** 分享…: a document (or an export) to the system's share sheet. */
     override fun openWithSystem(path: String) {
         runOnUiThread {
             runCatching {
@@ -151,9 +91,7 @@ class QuietActivity : GpuiActivity() {
     }
 
     /**
-     * The launcher's long-press items (src/home_shortcuts.rs): type and title, one item per two
-     * lines. Each opens this Activity with ACTION_VIEW and the type as its data, which
-     * GpuiActivity hands to the app as a link is, at launch or while running.
+     * The launcher's long-press items (src/home_shortcuts.rs): type and title, one item per two lines.
      */
     fun setHomeShortcuts(items: String) {
         runCatching {
@@ -170,13 +108,6 @@ class QuietActivity : GpuiActivity() {
 
     /** Where the top-level folders are (LibraryPlace), made if missing: src/android.rs makes it the Documents folder. */
     fun documentsDir(): String = LibraryPlace.documents(this).apply { mkdirs() }.absolutePath
-
-    fun cancelGoogleSignIn() { runOnUiThread { signIn?.cancel(); signIn = null } }
 }
 
 private const val TEST_IME = "com.s1dashu.quietmd.TEST_IME"
-
-object QuietNative {
-    @JvmStatic external fun google(idToken: String?, error: String?)
-    @JvmStatic external fun online()
-}

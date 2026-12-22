@@ -2449,6 +2449,7 @@ const FETCH_FOR: std::time::Duration = std::time::Duration::from_secs(90);
 
 /// `url` into `dest`, with each of `refs` in turn until one works or `within` is over.
 fn fetch(url: &str, dest: &Path, refs: &[Option<String>], within: std::time::Duration) -> bool {
+    if cfg!(target_os = "android") { return false }
     let until = Instant::now() + within;
     if !cfg!(target_os = "ios") && refs.iter().any(|r| Instant::now() < until && download(url, dest, r.as_deref(), until)) { return true }
     // (#756: curl can fail where the browser didn't — missing on an older Windows 10, Schannel unable to

@@ -65,17 +65,22 @@ pub(crate) fn foot(f: Foot, slots: &Slots, to: &OnFoot, batch: &OnBatch) -> Div 
         .flex_none()
         .flex()
         .flex_col()
-        // A phone's drawer has 设置 over who is signed in too: one tap rather than two through the menu
-        // (#624). The two are rows of one list, as close as the tree's, down by the screen's end.
-        .when(!on && cfg!(mobile), |d| {
+        // iOS drawer has 设置 over who is signed in too: one tap rather than two through the menu (#624).
+        .when(!on && cfg!(target_os = "ios"), |d| {
             d.child(div().pt(px(6.)).pb(px(footer_pad(f.inset))).px(px(SB_X)).flex().flex_col().gap(px(ROW_GAP))
                 .child(settings())
                 .child(account_row(f.who.clone(), f.menu.is_some(), slots, to)))
                 .children(menu())
         })
-        .when(!on && !f.nav_user, |d| d.child(footer_slot(settings())))
+        .when(!on && !f.nav_user && !cfg!(target_os = "ios"), |d| {
+            d.child(if cfg!(target_os = "android") {
+                div().pt(px(6.)).pb(px(footer_pad(f.inset))).px(px(SB_X)).child(settings())
+            } else {
+                footer_slot(settings())
+            })
+        })
         // The web client: who is signed in (设置 is in their menu), or 登录.
-        .when(!on && f.nav_user && !cfg!(mobile), |d| d.child(footer_slot(account_row(f.who.clone(), f.menu.is_some(), slots, to))).children(menu()))
+        .when(!on && f.nav_user && !cfg!(target_os = "ios"), |d| d.child(footer_slot(account_row(f.who.clone(), f.menu.is_some(), slots, to))).children(menu()))
         // 批量操作 toolbar: 创建副本 | 移动到 | 删除, minus the cloud ones.
         .when(on, |d| {
             d.child(

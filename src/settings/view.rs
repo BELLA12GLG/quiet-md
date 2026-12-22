@@ -1358,8 +1358,8 @@ impl SettingsView {
             .child(div().text_size(px(theme::ui_font())).line_height(px(theme::ui_font() + 7.)).text_color(Theme::text_caption()).text_center()
                 // the same line on every platform (the user, 2026-12-18)
                 .child(tr("轻量、美观、高性能的本地笔记，为人与 Agent 协作而生。", "Beautiful, lightweight, high-performance local notes, made for people and agents to work together."))))
-            // the web is always the latest build, iOS updates through the App Store / TestFlight: nothing to update here
-            .when(!cfg!(any(target_family = "wasm", target_os = "ios")), |d| d.child(group("group-update", None, vec![update_row(cx).into_any_element()])))
+            // the web is always the latest build, iOS updates through the App Store / TestFlight, Android is offline: nothing to update here
+            .when(!cfg!(any(target_family = "wasm", target_os = "ios", target_os = "android")), |d| d.child(group("group-update", None, vec![update_row(cx).into_any_element()])))
             // The guides of this version beside the ones there are (a first launch's, maybe older).
             .child(group("group-guide", None, vec![row(tr("开始指南", "Getting started"), desc(tr("把这个版本的开始指南放进一个新文件夹，已有的指南和文档不变。", "Puts this version’s guide in a new folder; your existing guides and documents stay as they are.")),
                 button("import-guide", tr("重新导入", "Re-import")).on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsAsk::ImportGuides)))).into_any_element()]))

@@ -320,7 +320,8 @@ impl Workspace {
         let sub = crate::app::session::row_sort_sub();
         // cloud sync: on, off (the files stay), or the cloud's copy removed (asked first)
         let mut cloud = vec![];
-        if let Some(synced) = cx.try_global::<crate::cloud::Cloud>().map(|_| crate::cloud::Cloud::folder(key, cx).is_some()) {
+        if crate::cloud::enabled(cx) {
+            let synced = crate::cloud::Cloud::folder(key, cx).is_some();
             use crate::cloud::ui::Act;
             let row = |id: &'static str, glyph: &'static str, label: &'static str| crate::design::MenuItem::new(id).icon(glyph).label(label);
             let (k, n) = (key.to_string(), name.clone());
@@ -345,7 +346,7 @@ impl Workspace {
             copy: if missing { vec![] } else { crate::copy_path::items(&m.id, false, self.closes_row_menu(cx)) },
             lock: crate::lock_ui::lock_row("rr-lock", &m.id, &self.store, self.window),
             cloud,
-            rule: !missing && cx.try_global::<crate::cloud::Cloud>().is_some(),
+            rule: !missing && crate::cloud::enabled(cx),
             held: crate::cloud::sync_first() && cx.try_global::<crate::cloud::Cloud>().is_some_and(|_| crate::cloud::Cloud::folder(key, cx).is_some()),
             pos: m.pos, corner: m.corner,
         };

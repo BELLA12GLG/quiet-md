@@ -63,7 +63,7 @@ pub(crate) fn menu(m: &Shown, to: &OnAct) -> Vec<AnyElement> {
         crate::design::sub_hover(move |hovered: &bool, window, cx| if *hovered && sub != s { to(Act::Sub(s), window, cx) })
     };
     let sub_bounds = m.sub_bounds.clone();
-    let child = matches!(page, Page::Doc | Page::Board) && !cfg!(mobile) && m.takes_children;
+    let child = matches!(page, Page::Doc | Page::Board) && !cfg!(target_os = "ios") && m.takes_children;
     let read_only_file = m.read_only_file;
     let list: Vec<Item> = items(page, child).into_iter().filter(|i| !(read_only_file && (matches!(i, Item::History) || matches!(page, Page::Doc) && matches!(i, Item::View))) && !((read_only_file || reading) && matches!(i, Item::UploadPictures))).collect();
     // → opens a row's submenu from the keyboard, as the pointer resting on it does
@@ -311,7 +311,7 @@ pub(crate) fn sheet(m: &Shown, to: &OnAct) -> AnyElement {
         .on_click(ask(to, Act::Move(mv_id))).into_any_element());
     let mut make = vec![];
     // 新建子文档 is the desktop's (child pages kept low-key, for Feishu's documents)
-    if !board_file && !cfg!(mobile) && m.takes_children {
+    if !board_file && !cfg!(target_os = "ios") && m.takes_children {
         make.push(row("ds-child", "plus", crate::l10n::tr("新建子文档", "New child page").into(), false)
             .on_click(ask(to, Act::Child(child_id))).into_any_element());
     }

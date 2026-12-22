@@ -135,6 +135,7 @@ fn backoff(failures: u32) -> Duration {
 /// Starts the periodic check, and shows a package an earlier launch staged.
 pub fn init(cx: &mut App) {
     cx.set_global(Updater { state: State::Idle, last: None, next: None, failures: 0, busy: false, forced: None, policy_last: None, policy_busy: false });
+    if cfg!(target_os = "android") { return }
     let staged = cx.background_executor().spawn(async { if !supported() { return None } tidy(); staged() });
     cx.spawn(async move |cx| {
         let Some((m, path)) = staged.await else { return };
@@ -211,6 +212,7 @@ fn due(cx: &mut App) -> bool {
 /// soon after it is out.
 /// Not while failures back off: the timer has those.
 pub fn check_if_stale(cx: &mut App) {
+    if cfg!(target_os = "android") { return }
     let Some(u) = cx.try_global::<Updater>() else { return };
     // Before the first check (10s after launch) the timer has it.
     if !crate::prefs::prefs().auto_update || u.busy || u.failures > 0 || !stale(u.last.map(|t| t.elapsed())) { return }
@@ -221,6 +223,7 @@ pub fn check_if_stale(cx: &mut App) {
 /// `manual` (检查更新…) also reports failures and an up-to-date copy and goes
 /// ahead on a metered connection; the automatic check says nothing at all.
 pub fn check(manual: bool, cx: &mut App) {
+    if cfg!(target_os = "android") { return }
     match state(cx) {
         State::Checking | State::Downloading(_) | State::Installing(_) => return,
         // A staged package waits for its pill; the automatic check still looks for a newer one.

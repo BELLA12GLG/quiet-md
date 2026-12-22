@@ -107,7 +107,7 @@ pub fn trials_shown() -> bool {
 }
 
 /// The document fonts 设置 offers, in catalog order.
-pub fn listed() -> impl Iterator<Item = &'static Entry> { catalog().iter().filter(|e| !e.trial || trials_shown()) }
+pub fn listed() -> impl Iterator<Item = &'static Entry> { catalog().iter().filter(|e| !cfg!(target_os = "android") && (!e.trial || trials_shown())) }
 
 /// The file's bytes are this file: size and SHA-256 match.
 pub fn verified(f: &File, bytes: &[u8]) -> bool { bytes.len() as u64 == f.size && hex(&Sha256::digest(bytes)) == f.sha256 }
@@ -380,13 +380,10 @@ fn fetch(url: &str, part: &Path, testing: bool) -> Result<(), String> {
     got
 }
 
-/// Android has no curl either: the sync's HTTP client (ureq), the whole file at once.
+/// Offline Android build never fetches remote fonts.
 #[cfg(target_os = "android")]
-fn fetch(url: &str, part: &Path, _testing: bool) -> Result<(), String> {
-    use fdl_core::remote::Http as _;
-    let r = fdl_core::remote::UreqHttp::new(None).send(fdl_core::remote::Request { method: "GET".into(), url: url.into(), headers: vec![], body: None }).map_err(|e| e.to_string())?;
-    if r.status != 200 { return Err(format!("HTTP {}", r.status)); }
-    std::fs::write(part, &r.body).map_err(|e| e.to_string())
+fn fetch(_url: &str, _part: &Path, _testing: bool) -> Result<(), String> {
+    Err("offline build".into())
 }
 
 /// What has arrived of the fetches into these part files (iOS).

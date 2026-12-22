@@ -519,7 +519,7 @@ fn send_all() {
 
 /// Twenty seconds after launch: the crashes of earlier runs go out.
 pub fn init(cx: &mut gpui::App) {
-    #[cfg(not(any(target_family = "wasm", target_os = "ios")))]
+    #[cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))]
     cx.spawn(async |cx| {
         cx.background_executor().timer(std::time::Duration::from_secs(if testing() { 3 } else { 20 })).await;
         let _ = cx.background_executor().spawn(async { send_all() }).await;

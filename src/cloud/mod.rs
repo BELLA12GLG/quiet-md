@@ -170,14 +170,18 @@ pub fn ask(a: Ask, cx: &mut App) -> bool { ANSWER.get().is_some_and(|f| f(a, cx)
 pub fn init(cx: &mut App) {
     let fake = std::env::var("QUIET_CLOUD_FAKE").ok();
     let status = fake.as_deref().map(fake_status).unwrap_or_default();
-    let off = cfg!(target_family = "wasm") && !crate::platform::web_client();
+    let off = cfg!(target_os = "android") || (cfg!(target_family = "wasm") && !crate::platform::web_client());
     cx.set_global(Cloud { status, fake: fake.is_some(), conflicts: HashMap::new(), conflicted: Default::default(), off, view: Default::default(), pairs: Default::default(), pop: None });
     if fake.is_none() && !off { backend::init(cx) }
 }
 
+/// Whether cloud sync is active in this build (false on offline Android and the wasm demo).
+pub fn enabled(cx: &App) -> bool { cx.try_global::<Cloud>().is_some_and(|c| !c.off) }
+
 /// Nothing works without sync here (iOS, as the web client): the app opens on signing in, then on
 /// the account's folders (`ui::mobile`), and holds only folders from the cloud.
-pub fn sync_first() -> bool { cfg!(mobile) }
+/// Android runs offline-first with local folders.
+pub fn sync_first() -> bool { cfg!(target_os = "ios") }
 
 /// The phone apps are offered (12-14, the user: 「下个版本帮我把移动端的入口暂时隐藏掉吧，我们再迭代迭代再放出来」):
 /// off, the desktop and the web send no one to a phone — no QR codes to scan, no 「在电脑或手机上」; 添加设备

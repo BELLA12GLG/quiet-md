@@ -1,7 +1,5 @@
-// The Android app: a thin host (QuietActivity, vendor/gpui_android's GpuiActivity) around the Rust
-// library packaging/android/build-rust.sh puts in jniLibs. Version from the root Cargo.toml.
-// Release signing comes from the environment (packaging/android/apk.sh reads the keystore out of
-// the keychain); without it the release APK is left unsigned.
+// The Android app: a thin offline host (QuietActivity, vendor/gpui_android's GpuiActivity) around
+// the Rust library packaging/android/build-rust.sh puts in jniLibs. Version from the root Cargo.toml.
 plugins { id("com.android.application") }
 
 val cargoVersion: String = rootDir.resolve("../../Cargo.toml").readLines()
@@ -19,8 +17,6 @@ android {
         targetSdk = 36
         versionCode = versionNumber
         versionName = cargoVersion
-        // Sign in with Google: the web client, the audience the service accepts (cloud/api wrangler.jsonc).
-        buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"314653000605-98hl6bdas5pa6t4ad6molvkcujpq9set.apps.googleusercontent.com\"")
     }
     buildFeatures { buildConfig = true }
     signingConfigs {
@@ -44,12 +40,6 @@ android {
 }
 
 dependencies {
-    // FileProvider: a document handed to another app through the share sheet.
+    // FileProvider & WindowInsetsCompat: local document sharing and system bar/keyboard insets.
     implementation("androidx.core:core:1.17.0")
-    // Sign in with Google through the system's account sheet (Credential Manager).
-    implementation("androidx.credentials:credentials:1.6.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.0")
-    // End-to-end encryption's escrow key, read on a new phone on the same Google account to make old encrypted folders plaintext (BlockStore.kt).
-    implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
 }
