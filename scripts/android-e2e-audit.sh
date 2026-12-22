@@ -62,15 +62,15 @@ adb logcat -c
 
 echo "=== 3. Cold launch (must bypass sign-in and open local folder home) ==="
 adb shell am start -W -n "$ACT"
-sleep 5
+sleep 8
 check_alive "01-cold-home"
 
 echo "=== 4. Open drawer sidebar (measured hamburger center: 10%, 8%) ==="
 tap_pct 10 8
 check_alive "02-drawer"
 
-echo "=== 5. Open Settings index (bottom footer of drawer) ==="
-tap_pct 30 91
+echo "=== 5. Open Settings index (measured footer center: 16%, 92%) ==="
+tap_pct 20 92
 check_alive "03-settings-index"
 
 echo "=== 6. Open Settings -> General ==="

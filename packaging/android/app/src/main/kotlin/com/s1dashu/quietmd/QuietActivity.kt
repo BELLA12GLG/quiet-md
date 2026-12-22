@@ -89,7 +89,8 @@ class QuietActivity : GpuiActivity() {
             }
             "$clean.$guessed"
         }
-        val dest = File(incomingDir(), "${System.currentTimeMillis()}_$finalName")
+        val batch = File(incomingDir(), "${System.currentTimeMillis()}").apply { mkdirs() }
+        val dest = File(batch, finalName)
         contentResolver.openInputStream(uri)?.use { input ->
             dest.outputStream().use { output -> input.copyTo(output) }
         } ?: return null
@@ -102,9 +103,9 @@ class QuietActivity : GpuiActivity() {
             .take(40)
             .replace(Regex("[/\\\\:*?\"<>|]"), "_")
             .ifBlank { "Shared Note" }
-        val dest = File(incomingDir(), "${System.currentTimeMillis()}_$firstLine.md")
-        val content = if (!subject.isNullOrBlank() && !text.startsWith("#")) "# ${subject.trim()}\n\n$text" else text
-        dest.writeText(content, Charsets.UTF_8)
+        val batch = File(incomingDir(), "${System.currentTimeMillis()}").apply { mkdirs() }
+        val dest = File(batch, "$firstLine.md")
+        dest.writeText(text, Charsets.UTF_8)
         dest.absolutePath
     }.onFailure { android.util.Log.w("Quiet", "import shared text failed: $it") }.getOrNull()
 
