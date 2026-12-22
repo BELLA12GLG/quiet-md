@@ -1,0 +1,152 @@
+name: Android APK Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Rust build profile (release = faster build, dist = fat LTO stripped)"
+        required: false
+        default: "release"
+        type: choice
+        options:
+          - release
+          - dist
+      abi:
+        description: "Target ABI"
+        required: false
+        default: "arm64-v8a"
+        type: choice
+        options:
+          - arm64-v8a
+          - x86_64
+      publish_release:
+        description: "Publish direct APK to GitHub Releases"
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches:
+      - android-port
+    paths:
+      - "src/**"
+      - "crates/**"
+      - "vendor/**"
+      - "packaging/android/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Android APK (${{ inputs.abi || 'arm64-v8a' }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      QUIET_GOOGLE_DESKTOP_SECRET: ${{ secrets.QUIET_GOOGLE_DESKTOP_SECRET }}
+      QUIET_COMMIT: ${{ github.sha }}
+      BUILD_PROFILE: ${{ inputs.profile || 'release' }}
+      BUILD_ABI: ${{ inputs.abi || 'arm64-v8a' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: aarch64-linux-android,x86_64-linux-android
+          components: clippy
+
+      - name: Install zsh and Android SDK/NDK
+        run: |
+          sudo apt-get update && sudo apt-get install -y zsh
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;27.1.12297006" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" > /dev/null
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: android-${{ env.BUILD_ABI }}-${{ env.BUILD_PROFILE }}
+          cache-on-failure: true
+
+      - name: Build libquiet_md.so
+        run: |
+          ABIS="$BUILD_ABI" PROFILE="$BUILD_PROFILE" CARGO_BUILD_JOBS=4 \
+            packaging/android/build-rust.sh
+
+      - name: Assemble and verify APK
+        id: apk
+        env:
+          KEYSTORE_B64: ${{ secrets.QUIET_ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.QUIET_ANDROID_KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.QUIET_ANDROID_KEY_ALIAS }}
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          OUT_DIR="$GITHUB_WORKSPACE/dist-apk"
+          mkdir -p "$OUT_DIR"
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "Signing release APK from GitHub Secrets..."
+            KEY_FILE="$RUNNER_TEMP/quiet-release.p12"
+            echo "$KEYSTORE_B64" | base64 -d > "$KEY_FILE"
+            export QUIET_ANDROID_KEYSTORE="$KEY_FILE"
+            export QUIET_ANDROID_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
+            export QUIET_ANDROID_KEY_ALIAS="${KEYSTORE_ALIAS:-quiet}"
+            (cd packaging/android && ./gradlew --no-daemon -q assembleRelease)
+            rm -f "$KEY_FILE"
+            SRC_APK="packaging/android/app/build/outputs/apk/release/app-release.apk"
+            APK_NAME="quiet-md-v${VERSION}-${SHORT_SHA}-${BUILD_ABI}-release.apk"
+          else
+            echo "No release keystore secret configured; building debug-signed APK..."
+            (cd packaging/android && ./gradlew --no-daemon -q assembleDebug)
+            SRC_APK="packaging/android/app/build/outputs/apk/debug/app-debug.apk"
+            APK_NAME="quiet-md-v${VERSION}-${SHORT_SHA}-${BUILD_ABI}-debug.apk"
+          fi
+
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$SRC_APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$SRC_APK" | grep -E 'Signer #1 certificate (DN|SHA-256)' || true
+
+          cp "$SRC_APK" "$OUT_DIR/$APK_NAME"
+          (cd "$OUT_DIR" && sha256sum "$APK_NAME" > "${APK_NAME}.sha256")
+          ls -lh "$OUT_DIR"
+          cat "$OUT_DIR/${APK_NAME}.sha256"
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_path=$OUT_DIR/$APK_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.apk_name }}
+          path: |
+            dist-apk/${{ steps.apk.outputs.apk_name }}
+            dist-apk/${{ steps.apk.outputs.apk_name }}.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-v${{ steps.apk.outputs.version }}-${{ steps.apk.outputs.short_sha }}"
+          gh release create "$TAG" \
+            "dist-apk/${{ steps.apk.outputs.apk_name }}" \
+            "dist-apk/${{ steps.apk.outputs.apk_name }}.sha256" \
+            --title "Quiet Android v${{ steps.apk.outputs.version }} (${{ steps.apk.outputs.short_sha }})" \
+            --notes "Built by GitHub Actions (ABI: ${BUILD_ABI}, profile: ${BUILD_PROFILE}, 16 KB aligned)." \
+            --latest
