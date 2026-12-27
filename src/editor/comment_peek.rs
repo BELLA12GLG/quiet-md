@@ -135,7 +135,7 @@ impl Editor {
         let (who, words) = (first.author.clone(), Self::shown_text(&first.text).0);
         let more = t.replies.len() - 1;
         let (i1, i2, i3) = (id.clone(), id.clone(), id.clone());
-        let el = Popover::new("cm-peek").w(px(W)).p(px(12.)).flex().flex_col().gap(px(8.)).cursor_pointer()
+        let el = Popover::new("cm-peek").w(px(if crate::design::touch() { 280. } else { W })).p(px(12.)).flex().flex_col().gap(px(8.)).cursor_pointer()
             .on_hover(cx.listener(|e, on: &bool, _, cx| { e.cm.peek.over = *on; e.sync_peek(cx) }))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |e, _, window, cx| e.open_peeked(&i1, false, window, cx)))
@@ -148,9 +148,9 @@ impl Editor {
             .child(div().flex().items_center().gap(px(4.))
                 .child(div().flex_1().text_size(px(12.)).text_color(color::muted_foreground())
                     .when(more > 0, |d| d.child({ let n = more; crate::localized_count!(n, "{n} 条回复", "{n} reply", "{n} replies") })))
-                .child(Button::ghost("cm-peek-reply").sized(ButtonSize::Xs).label(tr("回复", "Reply"))
+                .child(Button::ghost("cm-peek-reply").sized(if crate::design::touch() { ButtonSize::Sm } else { ButtonSize::Xs }).label(tr("回复", "Reply"))
                     .on_click(cx.listener(move |e, _, window, cx| { cx.stop_propagation(); e.open_peeked(&i2, true, window, cx) })))
-                .child(Button::ghost("cm-peek-solve").sized(ButtonSize::Xs).label(tr("解决", "Resolve"))
+                .child(Button::ghost("cm-peek-solve").sized(if crate::design::touch() { ButtonSize::Sm } else { ButtonSize::Xs }).label(tr("解决", "Resolve"))
                     .on_click(cx.listener(move |e, _, window, cx| { cx.stop_propagation(); e.hide_peek(cx); e.solve_comment(&i3, true, window, cx) }))))
             .children(crate::devtools::anchor_probe("cm-peek"))
             .with_animation(("cm-peek-fade", self.cm.peek.n), Animation::new(Duration::from_millis(150)), |el, k| el.opacity(k));

@@ -561,7 +561,7 @@ impl SearchDialog {
             .text_color(Theme::text_caption())
             .whitespace_nowrap()
             .overflow_hidden()
-            .child(div().flex_1().min_w_0().overflow_hidden().child(ui_text(crate::l10n::tr("支持 ↑↓ 键选择、Enter 键打开", "Use ↑↓ to select, Enter to open"))))
+            .child(div().flex_1().min_w_0().overflow_hidden().when(!crate::design::touch(), |d| d.child(ui_text(crate::l10n::tr("支持 ↑↓ 键选择、Enter 键打开", "Use ↑↓ to select, Enter to open")))))
             // 搜索范围 (#744): every top-level folder, or the one in front; with one there is no choice.
             .children(self.search_scopes().map(|name| {
                 let here = o.here;
@@ -606,7 +606,7 @@ impl SearchDialog {
         let size = window.viewport_size();
         let insets = window.insets();
         let (vw, vh) = (f32::from(size.width), f32::from(size.height));
-        let (top, bottom, keyboard) = (f32::from(insets.safe_area.top), f32::from(insets.safe_area.bottom), f32::from(insets.ime.bottom));
+        let (top, bottom, left, right, keyboard) = (f32::from(insets.safe_area.top), f32::from(insets.safe_area.bottom), f32::from(insets.safe_area.left), f32::from(insets.safe_area.right), f32::from(insets.ime.bottom));
         let (q, o) = (self.search_query(cx), self.search_options());
         let has_text = !self.field.read(cx).text.is_empty();
         // Thousands of hits read no better on a phone; the first ones are what is looked at.
@@ -649,7 +649,7 @@ impl SearchDialog {
                         .child(ui_text(line))))));
         }
         // To the window's bottom edge, behind the keyboard too (its round corners show the page).
-        let page = div().id("search-page").w(px(vw)).h(px(vh)).pt(px(top)).pb(px(keyboard)).flex().flex_col().bg(Theme::bg_body())
+        let page = div().id("search-page").w(px(vw)).h(px(vh)).pt(px(top)).pb(px(keyboard)).pl(px(left)).pr(px(right)).flex().flex_col().bg(Theme::bg_body())
             .font_family(theme::ui_family())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(div().flex_none().px(px(16.)).py(px(8.)).flex().items_center().child(field).child(cancel))
