@@ -55,7 +55,7 @@ impl R<'_> {
             .children(self.ed.cat_entries.iter().filter(|e| e.id != TITLE).enumerate().map(|(i, h)| {
                 let to = h.id;
                 div().pl(px((h.level.max(1) - 1) as f32 * INDENT * size)).flex().child(
-                    div().id(("toc-row", (id.0 << 16) ^ i as u64)).min_w_0().cursor_pointer().text_color(Theme::link()).hover(|s| s.text_color(Theme::link_hover()).underline())
+                    div().id(("toc-row", (id.0 << 16) ^ i as u64)).min_w_0().when(crate::design::touch(), |d| d.py(px(6.))).cursor_pointer().text_color(Theme::link()).hover(|s| s.text_color(Theme::link_hover()).underline())
                         .child(h.text.clone())
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |e, _, _, cx| e.go_to_heading(to, cx))))
