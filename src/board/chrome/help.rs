@@ -147,7 +147,7 @@ fn island_rows(caption: &'static str, rows: Vec<Row>) -> Div {
 /// The scrim over the board and the dialog in it; a press outside closes a dialog but not an
 /// alert (`outside`: Radix's AlertDialog closes by its buttons and Esc only).
 pub(super) fn modal(id: &'static str, dialog: Dialog, outside: bool, on_close: impl Fn(&mut BoardView, &mut Context<BoardView>) + 'static, cx: &mut Context<BoardView>) -> impl IntoElement {
-    deferred(design::scrim().id((id, 1usize)).occlude().p(px(40.))
+    deferred(design::scrim().id((id, 1usize)).occlude().p(px(if crate::design::touch() { 12. } else { 40. }))
         .on_mouse_down(MouseButton::Left, cx.listener(move |me, _, _, cx| { if outside { on_close(me, cx) } else { cx.stop_propagation() } }))
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
         .on_scroll(|_, _, cx| cx.stop_propagation())

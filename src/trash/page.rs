@@ -66,14 +66,19 @@ impl Render for TrashPage {
 
 impl TrashPage {
     fn render_trash(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let narrow = f32::from(window.viewport_size().width) < crate::design::dialog::NARROW;
         // 清空回收站: a labelled button, only when there is something to empty.
-        let empty = (!self.rows.is_empty()).then(|| Button::ghost("trash-empty").no_drag().mr(px(8.)).icon("bin").label(crate::l10n::text("清空回收站"))
-            .on_click(cx.listener(|w, _, _, cx| { w.menu = None; cx.emit(TrashAsk::Empty); cx.notify(); })));
+        let empty = (!self.rows.is_empty()).then(|| {
+            let b = Button::ghost("trash-empty").no_drag().mr(px(if narrow { 2. } else { 8. })).icon("bin");
+            let b = if narrow { b } else { b.label(crate::l10n::text("清空回收站")) };
+            b.on_click(cx.listener(|w, _, _, cx| { w.menu = None; cx.emit(TrashAsk::Empty); cx.notify(); }))
+        });
         // 自动删除: how long a page waits, a dropdown beside 清空回收站 (#410).
         let days = self.store.trash_days();
         let open = self.days_menu;
-        let auto = Button::ghost("trash-days").no_drag().mr(px(4.)).has_popup().selected(open)
-            .label(crate::localized_count!(days, "{} 天后自动删除", "Delete after {} day", "Delete after {} days", days)).icon_end("chevron-down")
+        let auto_label = if narrow { crate::localized_count!(days, "{} 天", "{}d", "{}d", days) } else { crate::localized_count!(days, "{} 天后自动删除", "Delete after {} day", "Delete after {} days", days) };
+        let auto = Button::ghost("trash-days").no_drag().mr(px(if narrow { 2. } else { 4. })).has_popup().selected(open)
+            .label(auto_label).icon_end("chevron-down")
             .relative().child(self.track("trash-days"))
             .on_mouse_down(MouseButton::Left, cx.listener(move |w, _, _, cx| { cx.stop_propagation(); w.menu = None; w.days_menu = !open; cx.notify(); }))
             .on_click(crate::design::focus::keyboard_click(cx.listener(move |w, _, _, cx| { w.menu = None; w.days_menu = !open; cx.notify(); })))
@@ -104,7 +109,7 @@ impl TrashPage {
             self.hover.as_ref().is_some_and(|h| *h == format!("trash-row-{}", t.id))
                 || self.menu.as_ref().is_some_and(|(m, _, _)| *m == t.id)
         });
-        let table_header = div()
+        let table_header = (!narrow).then(|| div()
             .h(px(33.))
             .flex_none()
             .mx(px(24.))
@@ -115,9 +120,9 @@ impl TrashPage {
             .child(col(None, "标题"))
             .child(col(Some(168.), "位置"))
             .child(col(Some(168.), "剩余时间"))
-            .child(div().w(px(48.)).flex_none());
+            .child(div().w(px(48.)).flex_none()));
         let scroll = crate::design::scroll::handle("trash-list");
-        let mut list = div().id("trash-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&scroll).px(px(24.)).pb(px(24.));
+        let mut list = div().id("trash-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&scroll).px(px(if narrow { 12. } else { 24. })).pb(px(24.));
         for (i, (t, location)) in self.rows.iter().enumerate() {
             let (id, id2) = (t.id.clone(), t.id.clone());
             let menu_open = self.menu.as_ref().is_some_and(|(m, _, _)| *m == t.id);
@@ -125,7 +130,7 @@ impl TrashPage {
             let slot = format!("trash-more-{}", t.id);
             let (record, lookup, slot2) = (self.more_bounds.clone(), self.more_bounds.clone(), slot.clone());
             let more = Button::ghost(SharedString::from(slot.clone()))
-                .sized(ButtonSize::Xs)
+                .sized(if crate::design::touch() { ButtonSize::Sm } else { ButtonSize::Xs })
                 .icon("ellipsis")
                 .has_popup().selected(menu_open)
                 .relative()
@@ -139,27 +144,51 @@ impl TrashPage {
                     cx.notify();
                 }));
             let key = SharedString::from(format!("trash-row-{}", t.id));
-            list = list.child(
-                div()
-                    .id(key.clone())
-                    .h(px(56.))
-                    .flex()
-                    .items_center()
-                    .when(i > 0, |d| d.border_t_1().border_color(row_line(lit(i - 1) || lit(i))))
-                    .hover(row_hover)
-                    .on_hover(cx.listener(move |w, on: &bool, _, cx| {
-                        let was = w.hover.clone();
-                        if *on { w.hover = Some(key.clone()) } else if w.hover.as_ref() == Some(&key) { w.hover = None }
-                        if was != w.hover { cx.notify() }
-                    }))
-                    .when(menu_open, |d| d.bg(Theme::fill_hover()).rounded(px(ROW_RADIUS)))
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
-                            w.menu = Some((id2.clone(), crate::design::menu::at_pointer(ev.position), Anchor::TopLeft));
-                            cx.notify();
-                        }),
+            let rem = remaining(t.deleted, days);
+            let mut row_el = div()
+                .id(key.clone())
+                .when(!narrow, |d| d.h(px(56.)))
+                .when(narrow, |d| d.min_h(px(64.)).py(px(8.)))
+                .flex()
+                .items_center()
+                .when(i > 0, |d| d.border_t_1().border_color(row_line(lit(i - 1) || lit(i))))
+                .hover(row_hover)
+                .on_hover(cx.listener(move |w, on: &bool, _, cx| {
+                    let was = w.hover.clone();
+                    if *on { w.hover = Some(key.clone()) } else if w.hover.as_ref() == Some(&key) { w.hover = None }
+                    if was != w.hover { cx.notify() }
+                }))
+                .when(menu_open, |d| d.bg(Theme::fill_hover()).rounded(px(ROW_RADIUS)))
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |w, ev: &MouseDownEvent, _, cx| {
+                        w.menu = Some((id2.clone(), crate::design::menu::at_pointer(ev.position), Anchor::TopLeft));
+                        cx.notify();
+                    }),
+                );
+            if narrow {
+                row_el = row_el
+                    .child(
+                        div().flex_1().min_w_0().pl(px(8.)).flex().items_center()
+                            .child(match row_icon(t) {
+                                RowIcon::Emoji(e) => div().size(px(24.)).mr(px(10.)).flex_none().flex().items_center().justify_center().text_size(px(18.)).child(e.to_string()),
+                                RowIcon::Glyph(g) => doc_icon_named(g),
+                            })
+                            .child(
+                                div().flex_1().min_w_0().flex().flex_col().gap(px(2.))
+                                    .child(div().min_w_0().text_size(px(15.)).line_height(px(22.)).overflow_hidden().whitespace_nowrap().text_ellipsis().child(ui_text(title)))
+                                    .child(
+                                        div().flex().items_center().gap(px(6.)).text_size(px(12.)).text_color(Theme::text_caption())
+                                            .child(icon("folder", 13., Theme::icon()))
+                                            .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(ui_text(location.clone())))
+                                            .child(div().flex_none().child("·"))
+                                            .child(div().flex_none().child(rem)),
+                                    ),
+                            ),
                     )
+                    .child(div().w(px(44.)).flex_none().flex().justify_end().pr(px(4.)).child(more));
+            } else {
+                row_el = row_el
                     .child(
                         div()
                             .flex_1()
@@ -184,12 +213,13 @@ impl TrashPage {
                             .child(icon("folder", 16., Theme::icon()))
                             .child(div().min_w_0().text_size(px(13.)).text_color(Theme::text_caption()).overflow_hidden().whitespace_nowrap().text_ellipsis().child(ui_text(location.clone()))),
                     )
-                    .child(div().w(px(168.)).flex_none().pl(px(20.)).text_size(px(13.)).text_color(Theme::text_caption()).child(remaining(t.deleted, days)))
-                    .child(div().w(px(48.)).flex_none().flex().justify_end().pr(px(12.)).child(more)),
-            );
+                    .child(div().w(px(168.)).flex_none().pl(px(20.)).text_size(px(13.)).text_color(Theme::text_caption()).child(rem))
+                    .child(div().w(px(48.)).flex_none().flex().justify_end().pr(px(12.)).child(more));
+            }
+            list = list.child(row_el);
         }
         // the shared scrollbar, down to the window's corner (the rows keep 24 from the side: room enough)
-        page = page.child(table_header).child(list.child(crate::design::scroll::bar_corners("trash-list", &scroll, 0., crate::design::scroll::WINDOW_R)));
+        page = page.children(table_header).child(list.child(crate::design::scroll::bar_corners("trash-list", &scroll, 0., crate::design::scroll::WINDOW_R)));
         page.into_any_element()
     }
 
