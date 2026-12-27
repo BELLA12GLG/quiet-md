@@ -43,13 +43,13 @@ class QuietActivity : GpuiActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (debuggable) androidx.core.content.ContextCompat.registerReceiver(this, testIme, IntentFilter(TEST_IME), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
-        getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
+        if (debuggable) runCatching { androidx.core.content.ContextCompat.registerReceiver(this, testIme, IntentFilter(TEST_IME), androidx.core.content.ContextCompat.RECEIVER_EXPORTED) }
+        runCatching { getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network) }
     }
 
     /** Back online (or onto another network): sync at once rather than at the next retry, which may be minutes away. */
     private val network = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(n: Network) { QuietNative.online(); wake() }
+        override fun onAvailable(n: Network) { runCatching { if (!isDestroyed) { QuietNative.online(); wake() } } }
     }
 
     override fun onDestroy() {
@@ -100,6 +100,7 @@ class QuietActivity : GpuiActivity() {
     fun hasPlayServices(): Boolean = runCatching { packageManager.getPackageInfo("com.google.android.gms", 0); true }.getOrDefault(false)
 
     private var signIn: CancellationSignal? = null
+    private val signInExecutor by lazy { Executors.newSingleThreadExecutor() }
 
     /**
      * Opens the system's Google account sheet; the answer comes back through QuietNative.google:
@@ -108,28 +109,33 @@ class QuietActivity : GpuiActivity() {
      */
     fun googleSignIn(nonce: String) {
         runOnUiThread {
+            if (isDestroyed || isFinishing) { QuietNative.google(null, "cancelled"); return@runOnUiThread }
             signIn?.cancel()
             val cancel = CancellationSignal().also { signIn = it }
-            val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_SERVER_CLIENT_ID).setNonce(nonce).build()
-            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-            CredentialManager.create(this).getCredentialAsync(this, request, cancel, Executors.newSingleThreadExecutor(),
-                object : androidx.credentials.CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
-                    override fun onResult(result: GetCredentialResponse) {
-                        val c = result.credential
-                        if (c is CustomCredential && c.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                            QuietNative.google(GoogleIdTokenCredential.createFrom(c.data).idToken, null)
-                        } else QuietNative.google(null, "unexpected credential ${c.type}")
-                        wake()
-                    }
+            runCatching {
+                val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_SERVER_CLIENT_ID).setNonce(nonce).build()
+                val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                CredentialManager.create(this).getCredentialAsync(this, request, cancel, signInExecutor,
+                    object : androidx.credentials.CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
+                        override fun onResult(result: GetCredentialResponse) {
+                            val c = result.credential
+                            if (c is CustomCredential && c.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                                runCatching { GoogleIdTokenCredential.createFrom(c.data).idToken }
+                                    .onSuccess { QuietNative.google(it, null) }
+                                    .onFailure { QuietNative.google(null, it.message ?: "invalid credential") }
+                            } else QuietNative.google(null, "unexpected credential ${c.type}")
+                            wake()
+                        }
                     override fun onError(e: GetCredentialException) {
                         QuietNative.google(null, when (e) {
                             is GetCredentialCancellationException -> "cancelled"
                             is NoCredentialException -> "unavailable"
                             else -> if (e.type.contains("NO_CREDENTIAL") || e.type.contains("PROVIDER_CONFIGURATION")) "unavailable" else (e.message ?: e.type)
                         })
-                        wake()
-                    }
-                })
+                            wake()
+                        }
+                    })
+            }.onFailure { QuietNative.google(null, it.message ?: "unavailable"); wake() }
         }
     }
 
