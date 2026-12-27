@@ -85,15 +85,16 @@ pub(crate) fn closing(v: &mut TableView, cx: &mut Context<TableView>) {
     v.edit_view(cx, |view| { for i in empty.into_iter().rev() { if i < view.opts.colors.len() { view.opts.colors.remove(i); } } });
 }
 
-pub(crate) fn render(v: &TableView, _base: &Base, t: &Table, view: &View, panel: &Panel, cx: &Context<TableView>) -> AnyElement {
+pub(crate) fn render(v: &TableView, _base: &Base, t: &Table, view: &View, panel: &Panel, window: &Window, cx: &Context<TableView>) -> AnyElement {
     // the panel's height kept to the window's room under (or over) its button
     let room = v.popup_room();
+    let vw = f32::from(window.viewport_size().width);
     match panel.kind {
-        Kind::Fields => field_list(t, view, panel, room, cx),
-        Kind::Filter => filter_panel(t, view, panel, room, cx),
-        Kind::Group | Kind::Sort => order_panel(t, view, panel.kind, room, cx),
-        Kind::RowHeight => height_panel(view, room, cx),
-        Kind::Color => color_panel(t, view, panel, room, cx),
+        Kind::Fields => field_list(t, view, panel, room, vw, cx),
+        Kind::Filter => filter_panel(t, view, panel, room, vw, cx),
+        Kind::Group | Kind::Sort => order_panel(t, view, panel.kind, room, vw, cx),
+        Kind::RowHeight => height_panel(view, room, vw, cx),
+        Kind::Color => color_panel(t, view, panel, room, vw, cx),
     }
 }
 
@@ -242,7 +243,8 @@ fn pick_options(v: &mut TableView, kind: Kind, i: usize, from: Bounds<Pixels>, c
 
 // ---- parts ----
 
-fn shell(id: &'static str, w: f32, room: f32, cx: &Context<TableView>) -> crate::design::Popover {
+fn shell(id: &'static str, w: f32, room: f32, vw: f32, cx: &Context<TableView>) -> crate::design::Popover {
+    let w = w.min((vw - 16.).max(240.));
     crate::design::Popover::new(id).occlude().w(px(w)).fit(room).flex().flex_col().text_size(px(text_sm()))
         .on_mouse_down_out(cx.listener(|v, _, window, cx| if v.dropdown.is_none() { v.close_popup(window, cx) }))
 }
@@ -283,15 +285,16 @@ fn order_words(ty: Option<FieldType>) -> (&'static str, &'static str) {
 }
 
 /// A condition's controls: field, operator, value by the field's type. 筛选's lines and 填色's rules are both this.
-fn cond_controls(t: &Table, kind: Kind, i: usize, c: &Cond, panel: &Panel, field_w: f32, cx: &Context<TableView>) -> Div {
+fn cond_controls(t: &Table, kind: Kind, i: usize, c: &Cond, panel: &Panel, field_w: f32, narrow: bool, cx: &Context<TableView>) -> Div {
     let f = t.field(c.field);
-    let row = div().flex_1().min_w_0().flex().items_center().gap(px(8.))
+    let field_w = if narrow { field_w.min(120.) } else { field_w };
+    let row = div().flex_1().min_w_0().flex().when(narrow, |d| d.flex_wrap()).items_center().gap(px(8.))
         .child({ let (mk, at) = TableView::mark(); pick_box(("tb-pc-field", i), field_body(f)).child(mk).flex_none().w(px(field_w)).on_click(cx.listener(move |v, _: &ClickEvent, _, cx| {
             let cur = peek(v, cx, |_, view| cond(view, kind, i).map(|c| c.field)).flatten();
             pick_field(v, at.get(), cur, vec![], cx, move |v, fid, window, cx| set_cond_field(v, kind, i, fid, window, cx));
         })) });
     let Some(f) = f else { return row };
-    let typed = |row: Div| row.child(input_box(("tb-pc-input", i)).flex_1().min_w_0().children(panel.inputs.get(i).map(|(e, _)| div().flex_1().min_w_0().child(e.clone()))));
+    let typed = |row: Div| row.child(input_box(("tb-pc-input", i)).flex_1().min_w(px(if narrow { 120. } else { 0. })).children(panel.inputs.get(i).map(|(e, _)| div().flex_1().min_w_0().child(e.clone()))));
     if f.ty == FieldType::Checkbox {
         let on = !field::parse(f, &c.value).is_empty();
         return row.child({ let (mk, at) = TableView::mark(); select_box(("tb-pc-check", i), label(if on { "已勾选" } else { "未勾选" })).child(mk).flex_1().min_w_0().on_click(cx.listener(move |v, _: &ClickEvent, _, cx| {
@@ -316,7 +319,7 @@ fn cond_controls(t: &Table, kind: Kind, i: usize, c: &Cond, panel: &Panel, field
         let mut body = div().flex().items_center().gap(px(4.));
         if names.is_empty() { body = body.text_color(Theme::text_placeholder()).child(label("请选择选项")); }
         for n in &names { body = body.child(tag(n, f.option_named(n).map_or(9, |o| o.color))); }
-        return row.child({ let (mk, at) = TableView::mark(); pick_box(("tb-pc-opts", i), body).child(mk).flex_1().min_w_0().on_click(cx.listener(move |v, _: &ClickEvent, _, cx| pick_options(v, kind, i, at.get(), cx))) });
+        return row.child({ let (mk, at) = TableView::mark(); pick_box(("tb-pc-opts", i), body).child(mk).flex_1().min_w(px(if narrow { 120. } else { 0. })).on_click(cx.listener(move |v, _: &ClickEvent, _, cx| pick_options(v, kind, i, at.get(), cx))) });
     }
     if f.ty.is_date() {
         let (days, near) = (c.days().is_some(), matches!(c.op, FilterOp::Before | FilterOp::After));
@@ -341,7 +344,7 @@ fn cond_controls(t: &Table, kind: Kind, i: usize, c: &Cond, panel: &Panel, field
 
 // ---- 字段配置 ----
 
-fn field_list(t: &Table, view: &View, panel: &Panel, room: f32, cx: &Context<TableView>) -> AnyElement {
+fn field_list(t: &Table, view: &View, panel: &Panel, room: f32, vw: f32, cx: &Context<TableView>) -> AnyElement {
     let query = panel.search.as_ref().map(|(e, _)| e.read(cx).query().trim().to_lowercase()).unwrap_or_default();
     let primary = t.fields.first().map(|f| f.id);
     let mut list = crate::design::scroll::make_room(div().id("tb-pl-list").max_h(px(420.)).overflow_y_scroll().track_scroll(&crate::design::scroll::handle("tb-pl-list")).flex().flex_col(), "tb-pl-list", crate::design::menu::PAD)
@@ -394,7 +397,7 @@ fn field_list(t: &Table, view: &View, panel: &Panel, room: f32, cx: &Context<Tab
         v.edit_view(cx, |view| view.opts.hidden = ids.into_iter().collect());
         if hide { v.col_sel.clear(); }
     }));
-    shell("tb-panel-fields", 280., room, cx).py(px(6.))
+    shell("tb-panel-fields", 280., room, vw, cx).py(px(6.))
         .children(panel.search.as_ref().map(|(e, _)| div().flex_none().h(px(36.)).px(px(12.)).mb(px(4.)).flex().items_center().gap(px(6.)).border_b_1().border_color(Theme::line_divider())
             .child(icon("search", 14., Theme::text_placeholder())).child(div().flex_1().min_w_0().child(e.clone()))))
         .child(list.child(crate::design::scroll::bar("tb-pl-list", &crate::design::scroll::handle("tb-pl-list"), 0.)))
@@ -414,9 +417,10 @@ fn field_list(t: &Table, view: &View, panel: &Panel, room: f32, cx: &Context<Tab
 /// A condition panel with nothing in it yet: only its title and an add button, so narrow.
 const EMPTY_W: f32 = 280.;
 
-fn filter_panel(t: &Table, view: &View, panel: &Panel, room: f32, cx: &Context<TableView>) -> AnyElement {
+fn filter_panel(t: &Table, view: &View, panel: &Panel, room: f32, vw: f32, cx: &Context<TableView>) -> AnyElement {
     let f = &view.opts.filter;
-    let mut p = shell("tb-panel-filter", if f.conds.is_empty() { EMPTY_W } else { 560. }, room, cx).p(px(crate::design::geo().popover_pad)).gap(px(crate::design::geo().panel_gap)).child(title("设置筛选条件"));
+    let narrow = vw < crate::design::dialog::NARROW;
+    let mut p = shell("tb-panel-filter", if f.conds.is_empty() { EMPTY_W } else { 560. }, room, vw, cx).p(px(crate::design::geo().popover_pad)).gap(px(crate::design::geo().panel_gap)).child(title("设置筛选条件"));
     if f.conds.len() >= 2 {
         let all = f.all;
         // One sentence with the 所有/任一 box where its placeholder falls.
@@ -433,7 +437,7 @@ fn filter_panel(t: &Table, view: &View, panel: &Panel, room: f32, cx: &Context<T
     }
     for (i, c) in f.conds.iter().enumerate() {
         p = p.child(div().flex().items_center().gap(px(8.))
-            .child(cond_controls(t, Kind::Filter, i, c, panel, 148., cx))
+            .child(cond_controls(t, Kind::Filter, i, c, panel, 148., narrow, cx))
             .child(x_btn(("tb-pf-del", i)).on_click(cx.listener(move |v, _, window, cx| remove_cond(v, Kind::Filter, i, window, cx)))));
     }
     p.child(div().flex().child(text_btn("tb-pf-add", "plus", "添加条件").on_click(cx.listener(|v, _, window, cx| {
@@ -450,16 +454,17 @@ fn filter_panel(t: &Table, view: &View, panel: &Panel, room: f32, cx: &Context<T
 /// 分组 nests this deep.
 const GROUP_LEVELS: usize = 3;
 
-fn order_panel(t: &Table, view: &View, kind: Kind, room: f32, cx: &Context<TableView>) -> AnyElement {
+fn order_panel(t: &Table, view: &View, kind: Kind, room: f32, vw: f32, cx: &Context<TableView>) -> AnyElement {
     let (list, group) = (sorts(view, kind), kind == Kind::Group);
-    let mut p = shell(if group { "tb-panel-group" } else { "tb-panel-sort" }, if list.is_empty() { EMPTY_W } else { 400. }, room, cx).p(px(crate::design::geo().popover_pad)).gap(px(crate::design::geo().panel_gap)).child(title(if group { "设置分组条件" } else { "设置排序条件" }));
+    let narrow = vw < crate::design::dialog::NARROW;
+    let mut p = shell(if group { "tb-panel-group" } else { "tb-panel-sort" }, if list.is_empty() { EMPTY_W } else { 400. }, room, vw, cx).p(px(crate::design::geo().popover_pad)).gap(px(crate::design::geo().panel_gap)).child(title(if group { "设置分组条件" } else { "设置排序条件" }));
     for (i, s) in list.iter().enumerate() {
         let f = t.field(s.field);
         let (asc, desc) = order_words(f.map(|f| f.ty));
         let seg = |k: usize, text: &str, on: bool| segment(("tb-po-seg", i * 2 + k), on, label(text))
             .on_click(cx.listener(move |v, _, _, cx| v.edit_view(cx, |view| if let Some(s) = sorts_mut(view, kind).get_mut(i) { s.desc = k == 1; })));
-        p = p.child(div().flex().items_center().gap(px(8.))
-            .child({ let (mk, at) = TableView::mark(); pick_box(("tb-po-field", i), field_body(f)).child(mk).flex_none().w(px(140.)).on_click(cx.listener(move |v, _: &ClickEvent, _, cx| {
+        p = p.child(div().flex().when(narrow, |d| d.flex_wrap()).items_center().gap(px(8.))
+            .child({ let (mk, at) = TableView::mark(); pick_box(("tb-po-field", i), field_body(f)).child(mk).flex_none().w(px(if narrow { 120. } else { 140. })).on_click(cx.listener(move |v, _: &ClickEvent, _, cx| {
                 // a field sorts (groups) once
                 let Some((cur, used)) = peek(v, cx, |_, view| { let l = sorts(view, kind); (l.get(i).map(|s| s.field), l.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, s)| s.field).collect::<Vec<_>>()) }) else { return };
                 pick_field(v, at.get(), cur, used, cx, move |v, fid, _, cx| v.edit_view(cx, |view| {
@@ -498,10 +503,10 @@ fn order_panel(t: &Table, view: &View, kind: Kind, room: f32, cx: &Context<Table
 
 // ---- 行高 ----
 
-fn height_panel(view: &View, room: f32, cx: &Context<TableView>) -> AnyElement {
+fn height_panel(view: &View, room: f32, vw: f32, cx: &Context<TableView>) -> AnyElement {
     let cur = view.opts.row_height;
     // the menu's heading, not one of its rows: shadcn's DropdownMenuLabel (text-xs, muted)
-    let mut p = shell("tb-panel-height", crate::design::menu_w::SM, room, cx).py(px(8.)).child(crate::design::MenuLabel::new(label("设置行高")));
+    let mut p = shell("tb-panel-height", crate::design::menu_w::SM, room, vw, cx).py(px(8.)).child(crate::design::MenuLabel::new(label("设置行高")));
     for (i, h) in RowHeight::ALL.iter().copied().enumerate() {
         p = p.child(menu_item(("tb-ph", i), "", label(h.label()), false).when(h == cur, |d| d.text_color(crate::design::color::foreground()).child(icon("check", 14., crate::design::color::foreground())))
             .on_click(cx.listener(move |v, _, window, cx| { v.edit_view(cx, |view| view.opts.row_height = h); v.close_popup(window, cx); })));
@@ -511,8 +516,9 @@ fn height_panel(view: &View, room: f32, cx: &Context<TableView>) -> AnyElement {
 
 // ---- 填色 ----
 
-fn color_panel(t: &Table, view: &View, panel: &Panel, room: f32, cx: &Context<TableView>) -> AnyElement {
-    let mut p = shell("tb-panel-color", 560., room, cx).p(px(crate::design::geo().popover_pad)).gap(px(crate::design::geo().panel_gap)).child(title("设置填色条件"));
+fn color_panel(t: &Table, view: &View, panel: &Panel, room: f32, vw: f32, cx: &Context<TableView>) -> AnyElement {
+    let narrow = vw < crate::design::dialog::NARROW;
+    let mut p = shell("tb-panel-color", 560., room, vw, cx).p(px(crate::design::geo().popover_pad)).gap(px(crate::design::geo().panel_gap)).child(title("设置填色条件"));
     for (i, rule) in view.opts.colors.iter().enumerate() {
         let cur = rule.color % 10;
         p = p.child(div().flex().items_center().gap(px(8.))
@@ -521,13 +527,14 @@ fn color_panel(t: &Table, view: &View, panel: &Panel, room: f32, cx: &Context<Ta
                     if let Some(p) = panel_mut(v) { p.palette = if p.palette == Some(i) { None } else { Some(i) }; }
                     cx.notify();
                 })))
-            .child(match rule.filter.conds.first() { Some(c) => cond_controls(t, Kind::Color, i, c, panel, 120., cx), None => div().flex_1() })
+            .child(match rule.filter.conds.first() { Some(c) => cond_controls(t, Kind::Color, i, c, panel, 120., narrow, cx), None => div().flex_1() })
             .child(x_btn(("tb-pk-del", i)).on_click(cx.listener(move |v, _, window, cx| remove_cond(v, Kind::Color, i, window, cx)))));
         if panel.palette != Some(i) { continue; }
-        let mut row = div().flex().items_center().gap(px(8.));
+        let sw = if crate::design::touch() { 30. } else { 22. };
+        let mut row = div().flex().flex_wrap().items_center().gap(px(8.));
         for slot in 0..10u8 {
             let (bg, fg) = tag_colors(slot);
-            row = row.child(swatch(("tb-pk-color", slot as usize), bg, 22., slot == cur).flex().items_center().justify_center()
+            row = row.child(swatch(("tb-pk-color", slot as usize), bg, sw, slot == cur).flex().items_center().justify_center()
                 .when(slot == cur, |d| d.child(icon("check", 12., fg)))
                 .on_click(cx.listener(move |v, _, _, cx| {
                     v.edit_view(cx, |view| if let Some(r) = view.opts.colors.get_mut(i) { r.color = slot; });

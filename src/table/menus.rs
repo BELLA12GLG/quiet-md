@@ -194,7 +194,7 @@ fn shell(id: &'static str, w: f32, room: f32, cx: &Context<TableView>) -> crate:
 }
 
 /// The open popup, hung at its position.
-pub(crate) fn popup(v: &TableView, base: &Base, t: &Table, view: &View, _window: &mut Window, cx: &Context<TableView>) -> Option<AnyElement> {
+pub(crate) fn popup(v: &TableView, base: &Base, t: &Table, view: &View, window: &mut Window, cx: &Context<TableView>) -> Option<AnyElement> {
     let (pos, p) = v.popup.as_ref()?;
     let el = match p {
         Popup::FieldMenu(f) => field_menu(v, t, view, *f, *pos, cx),
@@ -205,7 +205,7 @@ pub(crate) fn popup(v: &TableView, base: &Base, t: &Table, view: &View, _window:
         Popup::Links { rec, field } => editors::links_popup(v, base, t, *rec, *field, cx),
         Popup::Files { rec, field } => editors::files_popup(v, t, *rec, *field, cx),
         Popup::NotePick { rec, field, new } => notes::pick_popup(v, *rec, *field, *new, cx),
-        Popup::Panel(panel) => panels::render(v, base, t, view, panel, cx),
+        Popup::Panel(panel) => panels::render(v, base, t, view, panel, window, cx),
         Popup::More => more_menu(v, cx),
         Popup::Fill => fill_menu(v, cx),
     };

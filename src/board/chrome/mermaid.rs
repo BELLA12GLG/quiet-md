@@ -114,7 +114,10 @@ pub(crate) fn render(me: &mut BoardView, window: &mut Window, cx: &mut Context<B
     me.mermaid_focus.get_or_insert_with(|| design::DialogFocus::new(cx)).sync(open, window, cx);
     let d = me.mermaid.as_ref()?;
     let g = design::geo();
-    let h = px((f32::from(window.viewport_size().height) - 320.).clamp(200., 480.));
+    let vp = window.viewport_size();
+    let narrow = f32::from(vp.width) < design::dialog::NARROW;
+    let ime_h = f32::from(window.insets().ime.bottom);
+    let h = if narrow { px(((f32::from(vp.height) - ime_h - 260.) * 0.45).clamp(140., 260.)) } else { px((f32::from(vp.height) - 320.).clamp(200., 480.)) };
     let fh = d.field.read(cx).focus_handle(cx);
     design::focus::autofocus(&fh);
     let focus = fh.clone();
@@ -139,9 +142,9 @@ pub(crate) fn render(me: &mut BoardView, window: &mut Window, cx: &mut Context<B
             .children(crate::devtools::anchor_probe("board-mermaid-insert"))
             .on_click(cx.listener(|me, _, _, cx| insert(me, cx))))
         .child(KbdGroup::new(vec![vec![shortcut("CtrlOrCmd"), shortcut("Enter")]]));
-    let panels = div().flex().gap(px(16.))
-        .child(div().flex_1().min_w_0().child(input))
-        .child(div().flex_1().min_w_0().flex().flex_col().gap(px(12.)).child(output).child(actions));
+    let panels = div().id("board-mermaid-body").flex().when(narrow, |d| d.flex_col().max_h(px((f32::from(vp.height) - ime_h - 150.).max(220.))).overflow_y_scroll()).gap(px(if narrow { 12. } else { 16. }))
+        .child(div().when(!narrow, |d| d.flex_1().min_w_0()).when(narrow, |d| d.w_full()).child(input))
+        .child(div().when(!narrow, |d| d.flex_1().min_w_0()).when(narrow, |d| d.w_full()).flex().flex_col().gap(px(12.)).child(output).child(actions));
     let board = cx.entity().downgrade();
     let scope = me.mermaid_focus.as_ref().unwrap();
     let dialog = Dialog::new("board-mermaid").title(tr("Mermaid 至 Excalidraw", "Mermaid to Excalidraw"))
