@@ -74,7 +74,7 @@ impl Toast {
     fn life(&self) -> f32 { if self.lasting { LIFE_LASTING } else if self.action.is_some() { LIFE_ACTION - if super::touch() { 2. } else { 0. } } else { LIFE - if super::touch() { 1. } else { 0. } } }
 
     /// The card. `close` closes it (the ✕, and after the action); `id` keeps its buttons apart.
-    fn card(&self, id: u64, close: Option<Run>, _: &Window) -> Stateful<Div> {
+    fn card(&self, id: u64, close: Option<Run>, window: &Window) -> Stateful<Div> {
         let g = geo();
         let mark = match self.tone { ToastTone::Success => "circle-check", ToastTone::Error => "octagon-x", ToastTone::Info => "info" };
         // wrapping as long as it runs, as Sonner's does
