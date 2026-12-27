@@ -705,6 +705,8 @@ impl Editor {
         let check = Checkbox::new(notify);
         let footer = div()
             .flex()
+            .flex_wrap()
+            .gap(px(12.))
             .items_center()
             .justify_between()
             .child(

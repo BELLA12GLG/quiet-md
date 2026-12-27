@@ -166,7 +166,7 @@ pub(crate) fn drawer(h: &HistoryView, renaming: Option<(String, Entity<Input>)>,
                 })
                 .when(!editing, |d| d.child(
                     Button::ghost(("history-rename", i)).sized(ButtonSize::Xs).icon("pen-line")
-                        .invisible().group_hover(group.clone(), |s| s.visible())
+                        .when(!crate::design::touch(), |d| d.invisible().group_hover(group.clone(), |s| s.visible()))
                         .on_click(ask(to, Act::Rename(name))),
                 ))
                 .into_any_element(),

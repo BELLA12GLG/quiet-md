@@ -1181,7 +1181,7 @@ impl Editor {
                 .on_click(cx.listener(move |e, _, window, cx| e.react(&t2, &r2, &e2, window, cx)))
                 .child(emoji.clone()).child(who.join("、")));
         }
-        let tools = div().relative().flex().items_center().gap(px(2.)).invisible().group_hover(group.clone(), |s| s.visible()).when(menu_open || picking, |d| d.visible())
+        let tools = div().relative().flex().items_center().gap(px(2.)).when(!crate::design::touch() && !menu_open && !picking, |d| d.invisible().group_hover(group.clone(), |s| s.visible()))
             .child({
                 // 飞书: 👍 at a click; the pointer resting on it opens the other emoji
                 let k = (tid.clone(), rid.clone());
@@ -1325,8 +1325,8 @@ impl Editor {
             }
             list = list.child(item);
         }
-        let _ = window;
-        let p = Popover::new("cm-history-pop").w(px(360.)).p_0()
+        let pop_w = 360f32.min((f32::from(window.viewport_size().width) - 24.).max(240.));
+        let p = Popover::new("cm-history-pop").w(px(pop_w)).p_0()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(div().h(px(48.)).px(px(16.)).flex().items_center().gap(px(6.)).border_b_1().border_color(color::border())
                 .child(div().flex_1().text_size(px(15.)).font_weight(FontWeight::MEDIUM).text_color(color::foreground()).child(tr("历史评论", "Comment history")))

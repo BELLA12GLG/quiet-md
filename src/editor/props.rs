@@ -266,7 +266,7 @@ impl Editor {
                 .on_click(cx.listener(|e, _, _, cx| { e.props_ui.folded = !e.props_ui.folded; cx.notify() })))
             .child(div().flex_1())
             .when(!ro, |d| d.child(Button::ghost("props-source").sized(ButtonSize::Xs).icon("code").label(crate::l10n::text(if source { "完成" } else { "源码" })).text_color(muted)
-                .when(!source, |b| b.opacity(0.).group_hover("props-panel", |s| s.opacity(1.)))
+                .when(!source && !crate::design::touch(), |b| b.opacity(0.).group_hover("props-panel", |s| s.opacity(1.)))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |e, _, window, cx| if source { e.commit_prop_edit(window, cx); e.refocus_page(window, cx) } else { let s = e.props_src(); e.start_prop_edit(PropEdit::Source, &s, window, cx) }))));
         let mut panel = div().group("props-panel").relative().mt(px(4.)).pb(px(8.)).flex().flex_col().child(head)

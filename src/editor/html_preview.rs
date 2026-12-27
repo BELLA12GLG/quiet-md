@@ -295,7 +295,7 @@ impl R<'_> {
                 e.click_html(id, w, cx);
             }));
         let boxes = self.ed.file.boxes.clone();
-        let frame = frame.when(card, |d| d.w(px(400.)).bg(Theme::bg_body()).shadow(crate::design::shadow::rest()))
+        let frame = frame.when(card, |d| d.w(px(400.)).max_w_full().bg(Theme::bg_body()).shadow(crate::design::shadow::rest()))
             .when(!self.ghost, |d| d.child(canvas(move |bounds, _, _| { boxes.borrow_mut().insert(id, bounds); }, |_, _, _, _| {}).absolute().inset_0()))
             .when(html.view.embeds_page(), |d| {
                 if !cfg!(target_os = "macos") || self.ghost {

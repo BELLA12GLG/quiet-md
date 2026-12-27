@@ -33,10 +33,11 @@ impl Render for CommentsPage {
                 .on_click(cx.listener(move |p, _, _, cx| { p.filter = i; p.scroll.set_offset(point(px(0.), px(0.))); cx.notify() })));
         }
         let title = if p.name.is_empty() { tr("所有评论", "All comments").to_string() } else { format!("{} · {}", tr("所有评论", "All comments"), p.name) };
-        let head = div().flex_none().px(px(24.)).pt(px(20.)).pb(px(12.)).flex().flex_col().gap(px(12.))
+        let narrow = f32::from(window.viewport_size().width) < crate::design::dialog::NARROW;
+        let head = div().flex_none().px(px(if narrow { 16. } else { 24. })).pt(px(20.)).pb(px(12.)).flex().flex_col().gap(px(12.))
             .child(div().pr(px(40.)).text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(color::foreground())
                 .overflow_hidden().text_ellipsis().whitespace_nowrap().child(title))
-            .child(tabs.w(px(300.)));
+            .child(tabs.when(narrow, |d| d.w_full()).when(!narrow, |d| d.w(px(300.))));
         let mut list = div().id("cp-list").flex_1().min_h_0().px(px(12.)).pb(px(12.)).flex().flex_col().overflow_y_scroll().track_scroll(&p.scroll);
         let mut any = false;
         for d in &p.docs {

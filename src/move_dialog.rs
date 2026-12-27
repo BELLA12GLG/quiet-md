@@ -56,8 +56,13 @@ impl MoveDialog {
 
 impl Render for MoveDialog {
     /// Quiet selection fills, a 30pt search field, the modal buttons.
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dlg = &*self;
+        let vp = window.viewport_size();
+        let narrow = f32::from(vp.width) < crate::design::dialog::NARROW;
+        let touch = crate::design::touch();
+        let row_h = if touch { 44. } else { 30. };
+        let body_h = if narrow { (f32::from(vp.height) - f32::from(window.insets().ime.bottom) - 220.).clamp(220., 512.) } else { 512. };
         let tree = Tree::new(&dlg.rows);
         let from = dlg.from.clone();
         let hidden: HashSet<String> = dlg.ids.iter().flat_map(|id| tree.subtree(id)).collect();
@@ -74,17 +79,17 @@ impl Render for MoveDialog {
         // The location column reads like a sidebar: a grey surface and
         // a quiet pill for the selected location.
         let left = div()
-            .w(px(240.))
+            .when(narrow, |d| d.w_full().pb(px(8.)).rounded_t(px(9.)))
+            .when(!narrow, |d| d.w(px(240.)).rounded_l(px(9.)))
             .flex_none()
             .flex()
             .flex_col()
             .bg(Theme::bg_overlay())
-            .rounded_l(px(9.))
             .child(search)
             .children(from.clone().map(|name|
                 div()
                     .mx(px(8.))
-                    .h(px(30.))
+                    .h(px(row_h))
                     .pl(px(10.))
                     .pr(px(10.))
                     .flex()
@@ -97,7 +102,7 @@ impl Render for MoveDialog {
         let row = |key: String, selected: bool| {
             div()
                 .id(SharedString::from(key))
-                .h(px(30.))
+                .h(px(row_h))
                 .mb(px(2.))
                 .pr(px(5.))
                 .flex()
@@ -130,9 +135,11 @@ impl Render for MoveDialog {
                         .child(
                             div()
                                 .id(SharedString::from(format!("move-arrow-{}", e.id)))
-                                .size(px(20.))
-                                .p(px(5.))
-                                .mr(px(8.))
+                                .size(px(if touch { 36. } else { 20. }))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .mr(px(if touch { 4. } else { 8. }))
                                 .flex_none()
                                 .rounded(px(5.))
                                 .when(kids, |d| {
@@ -186,14 +193,15 @@ impl Render for MoveDialog {
             .closable(cx.listener(|_, _, _, cx| cx.emit(MoveAsk::Close)))
             .child(
                 div()
-                    .h(px(512.))
+                    .h(px(body_h))
                     .flex()
+                    .when(narrow, |d| d.flex_col())
                     .border_1()
                     .border_color(border)
                     .rounded(px(crate::design::geo().button_r))
                     .overflow_hidden()
                     .child(left)
-                    .child(Separator::new().vertical())
+                    .child(if narrow { Separator::new() } else { Separator::new().vertical() })
                     .child(list.child(crate::design::scroll::bar("move-tree", &dlg.scroll, crate::design::geo().button_r))),
             )
             .footer(

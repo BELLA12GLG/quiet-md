@@ -451,7 +451,7 @@ fn unit(me: &BoardView, n: usize, id: Option<&str>, name: Option<&str>, els: &[E
     let group = SharedString::from(format!("{key}-g"));
     let (toggle_id, click_id, drag_id) = (id.clone(), id.clone(), id.clone());
     let drag = LibraryDrag { ids: me.library.as_ref().map(|p| targets(p, &drag_id)).unwrap_or_default(), thumb: pic };
-    let check = div().absolute().top(px(2.)).right(px(2.)).cursor_pointer().when(!selected, |d| d.invisible().group_hover(group.clone(), |s| s.visible()))
+    let check = div().absolute().top(px(2.)).right(px(2.)).when(crate::design::touch(), |d| d.p(px(4.))).cursor_pointer().when(!selected && !crate::design::touch(), |d| d.invisible().group_hover(group.clone(), |s| s.visible()))
         .child(Checkbox::new(selected).size(px(16.)))
         .on_mouse_down(MouseButton::Left, cx.listener(move |me, ev: &MouseDownEvent, _, cx| { cx.stop_propagation(); toggle_item(me, &toggle_id, ev.modifiers.shift, cx) }));
     cell.group(group)

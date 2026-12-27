@@ -356,7 +356,7 @@ impl Editor {
             .right(px(self.layout.mr))
             .flex()
             .items_center()
-            .when(drag.is_none() && !menu_open, |d| d.opacity(0.).group_hover("doc-cover", |s| s.opacity(1.)))
+            .when(drag.is_none() && !menu_open && !crate::design::touch(), |d| d.opacity(0.).group_hover("doc-cover", |s| s.opacity(1.)))
             .map(|d| match drag {
                 Some(_) => d
                     .child(toolbar_button("cover-cancel", crate::l10n::text("取消"), false).on_click(cx.listener(|e, _, _, cx| e.finish_cover_drag(false, cx))))
@@ -572,8 +572,9 @@ impl Editor {
                 .into_any_element()
         };
         // The second-level panel.
+        let panel_w = PANEL_W.min((f32::from(window.viewport_size().width) - 24.).max(260.));
         let el = Popover::new("cover-panel")
-            .w(px(PANEL_W))
+            .w(px(panel_w))
             .h(px(h))
             .flex()
             .flex_col()

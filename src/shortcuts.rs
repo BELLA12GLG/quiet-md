@@ -587,7 +587,8 @@ pub fn rows(cx: &App) -> Vec<(String, String, String)> {
 /// shortcut is off and its keys read 未设置.
 pub(crate) fn clear_button(id: SharedString) -> crate::design::Button {
     use crate::ui::TipExt;
-    crate::design::Button::ghost(id).icon("bin").invisible().group_hover("shortcut-row", |s| s.visible()).tip(tr("移除", "Remove"), None)
+    use gpui::prelude::FluentBuilder;
+    crate::design::Button::ghost(id).icon("bin").when(!crate::design::touch(), |d| d.invisible().group_hover("shortcut-row", |s| s.visible())).tip(tr("移除", "Remove"), None)
 }
 pub fn pretty(key: &str) -> String {
     if key.is_empty() { return tr("未设置", "Not set").into(); }

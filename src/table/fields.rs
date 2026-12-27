@@ -322,7 +322,7 @@ fn options(f: &FieldForm, cx: &Context<TableView>) -> Div {
     for (i, (o, row)) in f.opts.options.iter().zip(&f.rows).enumerate() {
         let (bg, fg) = tag_colors(o.color);
         list = list.child(div().flex_none().flex().items_center().gap(px(6.))
-            .when(!person, |d| d.child(div().id(("tb-ff-opt-color", i)).flex_none().size(px(18.)).rounded_full().bg(bg).flex().items_center().justify_center().cursor_control()
+            .when(!person, |d| d.child(div().id(("tb-ff-opt-color", i)).flex_none().size(px(if crate::design::touch() { 32. } else { 18. })).rounded_full().bg(bg).flex().items_center().justify_center().cursor_control()
                 .child(icon("triangle-down", 8., fg))
                 .on_click(cx.listener(move |v, _, _, cx| with(v, cx, |f| f.palette = if f.palette == Some(i) { None } else { Some(i) })))))
             .child(text_input(row).flex_1().min_w_0())
@@ -332,7 +332,7 @@ fn options(f: &FieldForm, cx: &Context<TableView>) -> Div {
             let mut swatches = div().flex_none().p(px(8.)).rounded(px(crate::design::geo().menu_row_r)).bg(Theme::bg_body()).border_1().border_color(Theme::line_border()).flex().flex_wrap().gap(px(6.));
             for slot in 0..SLOTS as u8 {
                 let (bg, fg) = tag_colors(slot);
-                swatches = swatches.child(div().id(("tb-ff-swatch", slot as usize)).size(px(20.)).rounded(px(crate::design::geo().tool_r)).bg(bg).flex().items_center().justify_center().cursor_control()
+                swatches = swatches.child(div().id(("tb-ff-swatch", slot as usize)).size(px(if crate::design::touch() { 32. } else { 20. })).rounded(px(crate::design::geo().tool_r)).bg(bg).flex().items_center().justify_center().cursor_control()
                     .when(o.color == slot, |d| d.child(icon("check", 12., fg)))
                     .on_click(cx.listener(move |v, _, _, cx| with(v, cx, |f| { if let Some(o) = f.opts.options.get_mut(i) { o.color = slot; } f.palette = None; }))));
             }
@@ -453,12 +453,12 @@ fn legacy_note() -> Div {
 pub(crate) fn render(_v: &TableView, base: &Base, t: &Table, form: &FieldForm, cx: &Context<TableView>) -> AnyElement {
     let problem = form.problem(base, t, cx);
     let bounds = form.bounds.clone();
-    let body = div().id("tb-ff-body").max_h(px(560.)).overflow_y_scroll().track_scroll(&crate::design::scroll::handle("tb-ff-body")).px(px(PAD)).pb(px(4.)).flex().flex_col().gap(px(crate::design::geo().popover_gap))
+    let body = div().id("tb-ff-body").max_h(px(if crate::design::touch() { 360. } else { 560. })).overflow_y_scroll().track_scroll(&crate::design::scroll::handle("tb-ff-body")).px(px(PAD)).pb(px(4.)).flex().flex_col().gap(px(crate::design::geo().popover_gap))
         .child(block("标题", text_input(&form.name)))
         .child(type_box(form, cx))
         .children(settings(form, base, t, &problem, cx));
     let ok = problem.is_none();
-    crate::design::Popover::new("tb-field-form").occlude().relative().w(px(W)).pt(px(PAD)).flex().flex_col().text_size(px(text_sm()))
+    crate::design::Popover::new("tb-field-form").occlude().relative().w(px(W)).max_w_full().pt(px(PAD)).flex().flex_col().text_size(px(text_sm()))
         .on_mouse_down_out(cx.listener(|v, _, window, cx| if v.dropdown.is_none() { v.close_popup(window, cx) }))
         .child(canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {}).absolute().size_full())
         .child(body.child(crate::design::scroll::bar("tb-ff-body", &crate::design::scroll::handle("tb-ff-body"), 0.)))
