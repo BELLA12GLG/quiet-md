@@ -584,7 +584,7 @@ impl Workspace {
                     .when(!titled, |d| d.justify_between())
                     // a pinned tab's close button is a pin, always shown, that unpins it
                     .when(pinned, |d| d
-                        .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().rounded(px(4.))
+                        .child(div().flex_none().size(px(if crate::design::touch() { 28. } else { 20. })).flex().items_center().justify_center().rounded(px(4.))
                             .id(("tab-pin", id))
                             .hover(|s| s.bg(Theme::fill_hover_strong()))
                             .child(icon("pin", 12., Theme::icon()))
@@ -592,9 +592,9 @@ impl Workspace {
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(cx.listener(move |w, _, _, cx| { cx.stop_propagation(); w.toggle_tab_pin(id, cx) }))))
                     .when(!pinned, |d| d
-                        .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().rounded(px(4.))
+                        .child(div().flex_none().size(px(if crate::design::touch() { 28. } else { 20. })).flex().items_center().justify_center().rounded(px(4.))
                             .id(("tab-x", id))
-                            .when(!active, |d| d.invisible().group_hover("tab", |s| s.visible()))
+                            .when(!active && !crate::design::touch(), |d| d.invisible().group_hover("tab", |s| s.visible()))
                             .hover(|s| s.bg(Theme::fill_hover_strong()))
                             .child(icon("x", 12., Theme::icon()))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

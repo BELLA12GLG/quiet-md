@@ -701,10 +701,10 @@ pub(crate) fn render(v: &TableView, base: &Base, t: &Table, view: &View, window:
                             v.drag = Some(Drag::RowMove { ids, to: pos, y0: y, y, off, moved: false });
                         }))))
                     // its number at rest, across the whole start; hovered, the handle, the checkbox and 展开 (a ticked one keeps its box)
-                    .when(!checked, |d| d.child(div().absolute().left_0().right_0().top_0().bottom_0().flex().items_center().justify_center().group_hover("tb-row", |s| s.invisible())
+                    .when(!checked && !crate::design::touch(), |d| d.child(div().absolute().left_0().right_0().top_0().bottom_0().flex().items_center().justify_center().group_hover("tb-row", |s| s.invisible())
                         .text_size(px(12.)).text_color(Theme::text_caption()).child(format!("{number}"))))
                     .child(div().id(("tb-check", rid as usize)).absolute().left(px(CHECK_X)).top_0().bottom_0().w(px(NUM_W)).flex().items_center().justify_center().cursor_control()
-                        .when(!checked, |d| d.invisible().group_hover("tb-row", |s| s.visible())).child(checkbox(checked))
+                        .when(!checked && !crate::design::touch(), |d| d.invisible().group_hover("tb-row", |s| s.visible())).child(checkbox(checked))
                         .on_mouse_down(MouseButton::Left, cx.listener(move |v, ev: &MouseDownEvent, window, cx| { cx.stop_propagation(); v.tick_row(rid, ev.modifiers.shift, window, cx); })))
 
                     // 展开: the record, in 记录详情 (as Supabase's row ⤢; 飞书 hangs a 查看 on the title cell, over its text)

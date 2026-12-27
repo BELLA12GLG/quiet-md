@@ -1192,9 +1192,9 @@ impl Editor {
                         e.apply_color(Some(t.clone()), Some(b.clone()), window, cx);
                     }))
                     .child(
-                        div().id(("mc-x", i)).absolute().top(px(-5.)).right(px(-5.)).size(px(14.)).rounded_full()
+                        div().id(("mc-x", i)).absolute().top(px(-5.)).right(px(-5.)).size(px(if crate::design::touch() { 18. } else { 14. })).rounded_full()
                             .flex().items_center().justify_center()
-                            .bg(Theme::text_caption()).invisible().group_hover(group, |s| s.visible())
+                            .bg(Theme::text_caption()).when(!crate::design::touch(), |d| d.invisible().group_hover(group, |s| s.visible()))
                             .cursor_control()
                             .child(icon("x", 10., Theme::bg_body()))
                             .on_mouse_down(MouseButton::Left, cx.listener(move |_, _, _, cx| {
