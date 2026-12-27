@@ -222,8 +222,10 @@ pub(crate) fn render(me: &mut BoardView, window: &mut Window, cx: &mut Context<B
     let g = design::geo();
     let muted = design::color::muted_foreground();
     let has_sel = !me.app.selected_element_ids.is_empty();
+    let vp = window.viewport_size();
+    let narrow = f32::from(vp.width) < design::dialog::NARROW;
     // the picture on a checkerboard-free well (`ImageExportModal__preview__canvas`)
-    let preview = div().flex_1().min_w_0().h(px(360.)).rounded(px(design::R)).bg(design::color::muted()).p(px(16.)).flex().items_center().justify_center()
+    let preview = div().when(!narrow, |d| d.flex_1().min_w_0().h(px(360.))).when(narrow, |d| d.w_full().h(px(180.)).flex_none()).rounded(px(design::R)).bg(design::color::muted()).p(px(16.)).flex().items_center().justify_center()
         .children(crate::devtools::anchor_probe("board-export-preview"))
         .child(match &d.preview {
             Some(i) => img(i.clone()).max_w_full().max_h_full().object_fit(ObjectFit::Contain).into_any_element(),
@@ -242,7 +244,7 @@ pub(crate) fn render(me: &mut BoardView, window: &mut Window, cx: &mut Context<B
     for s in 1..=3u8 {
         scale = scale.child(Segment::new(("board-export-scale", s as usize), format!("{s}×")).selected(c.scale == s).on_click(cx.listener(move |me, _, _, cx| set_choices(me, |c| c.scale = s, cx))));
     }
-    let settings = div().w(px(260.)).flex_none().flex().flex_col().gap(px(8.))
+    let settings = div().when(!narrow, |d| d.w(px(260.)).flex_none()).when(narrow, |d| d.w_full()).flex().flex_col().gap(px(8.))
         .child(name)
         .when(has_sel, |el| el.child(row("board-export-selected", tr("仅导出所选", "Only selected"), None, d.only_selected, |me, cx| { if let Some(d) = &mut me.export { d.only_selected = !d.only_selected; d.shown = 0; } cx.notify(); })))
         .child(row("board-export-background", tr("背景", "Background"), None, c.background, |me, cx| set_choices(me, |c| c.background = !c.background, cx)))
@@ -259,7 +261,7 @@ pub(crate) fn render(me: &mut BoardView, window: &mut Window, cx: &mut Context<B
     let dialog = Dialog::new("board-export").title(tr("导出图片", "Export image")).w(px(820.)).max_w_full().max_h_full()
         .keys(scope, move |_, cx| { let _ = board.update(cx, close); }, None::<fn(&mut Window, &mut App)>)
         .closable(cx.listener(|me, _, _, cx| close(me, cx)))
-        .child(div().flex().gap(px(20.)).text_size(px(g.text)).child(preview).child(settings));
+        .child(div().id("board-export-body").flex().when(narrow, |d| d.flex_col().max_h(px((f32::from(vp.height) - 140.).max(240.))).overflow_y_scroll()).gap(px(if narrow { 12. } else { 20. })).text_size(px(g.text)).child(preview).child(settings));
     Some(help::modal("board-export", dialog, true, close, cx).into_any_element())
 }
 

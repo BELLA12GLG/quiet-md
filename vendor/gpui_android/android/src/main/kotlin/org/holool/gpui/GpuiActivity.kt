@@ -144,8 +144,8 @@ open class GpuiActivity : Activity(), Choreographer.FrameCallback {
     override fun doFrame(frameTimeNanos:Long){scheduled=false;if(!started||!surfaceLive||!resumed)return;GpuiNative.frame();firstFrame=true;refreshInput()}
     // quiet.md: the system's light/dark, the status and navigation bars' icons, haptics, the language, font scale.
     private fun isNight()=(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES
-    override fun onConfigurationChanged(config:Configuration){super.onConfigurationChanged(config);if(started){GpuiNative.appearance(isNight());GpuiNative.resize(view.width.coerceAtLeast(1),view.height.coerceAtLeast(1),resources.displayMetrics.density)};wake()}
-    open fun languageTag():String=resources.configuration.locales[0].toLanguageTag()
+    override fun onConfigurationChanged(config:Configuration){super.onConfigurationChanged(config);if(started){GpuiNative.appearance(isNight());view.post{if(started&&!isDestroyed){GpuiNative.resize(view.width.coerceAtLeast(1),view.height.coerceAtLeast(1),resources.displayMetrics.density);view.requestApplyInsets();wake()}}};wake()}
+    open fun languageTag():String=if(!resources.configuration.locales.isEmpty)resources.configuration.locales[0].toLanguageTag() else java.util.Locale.getDefault().toLanguageTag()
     fun fontScale():Float=resources.configuration.fontScale
     // quiet.md: COLRv1 emoji rasterizer for glyphs swash cannot draw (Android 15+ removed NotoColorEmojiLegacy.ttf, #702).
     // Returns [left, top_above_baseline, width, height, ...unpremultiplied ARGB pixels].
@@ -337,23 +337,25 @@ internal class GpuiView(private val host:GpuiActivity):SurfaceView(host),Surface
         val marked=next.optJSONObject("composing")
         ime.updateSelection(this,selection.optInt("start"),selection.optInt("end"),marked?.optInt("start")?:-1,marked?.optInt("end")?:-1)
         connection?.update(next)
-        if(previous.optBoolean("enabled")!=next.optBoolean("enabled")&&next.optBoolean("enabled")){ime.restartInput(this);host.showKeyboard()}
+        if(previous.optBoolean("enabled")!=next.optBoolean("enabled")){if(next.optBoolean("enabled")){ime.restartInput(this);host.showKeyboard()}else{host.hideKeyboard()}}
     }
     fun snapshotValue():JSONObject=snapshot
-    fun edit(command:JSONObject):Boolean {val result=GpuiNative.edit(command.toString());host.refreshInput();host.wake();return result}
+    fun edit(command:JSONObject):Boolean {val result=GpuiNative.edit(command.toString());if(connection?.isBatchEditing()!=true)host.refreshInput();host.wake();return result}
     override fun onTouchEvent(event:MotionEvent):Boolean {
-        requestFocus()
         val action=event.actionMasked
+        if(action==MotionEvent.ACTION_DOWN)requestFocus()
         if(action==MotionEvent.ACTION_CANCEL){GpuiNative.touch(3,0,0f,0f,0f)}
         else if(action==MotionEvent.ACTION_MOVE){for(i in 0 until event.pointerCount)GpuiNative.touch(2,event.getPointerId(i),event.getX(i),event.getY(i),event.getPressure(i))}
-        else if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){val i=event.actionIndex;GpuiNative.touch(if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN)0 else 1,event.getPointerId(i),event.getX(i),event.getY(i),event.getPressure(i))}
-        host.refreshInput();host.wake();return true
+        else if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){val i=event.actionIndex;if(i in 0 until event.pointerCount)GpuiNative.touch(if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN)0 else 1,event.getPointerId(i),event.getX(i),event.getY(i),event.getPressure(i))}
+        if(action!=MotionEvent.ACTION_MOVE)host.refreshInput()
+        host.wake();return true
     }
     internal fun key(event:KeyEvent):Boolean {
         val names=mapOf(KeyEvent.KEYCODE_DEL to "backspace",KeyEvent.KEYCODE_FORWARD_DEL to "delete",KeyEvent.KEYCODE_ENTER to "enter",KeyEvent.KEYCODE_TAB to "tab",KeyEvent.KEYCODE_ESCAPE to "escape",KeyEvent.KEYCODE_DPAD_LEFT to "left",KeyEvent.KEYCODE_DPAD_RIGHT to "right",KeyEvent.KEYCODE_DPAD_UP to "up",KeyEvent.KEYCODE_DPAD_DOWN to "down",KeyEvent.KEYCODE_MOVE_HOME to "home",KeyEvent.KEYCODE_MOVE_END to "end")
         val name=names[event.keyCode]
         if(name==null&&event.action==KeyEvent.ACTION_DOWN&&event.unicodeChar!=0&&!event.isCtrlPressed&&!event.isAltPressed&&!event.isMetaPressed){return edit(JSONObject().put("op","commit").put("text",String(Character.toChars(event.unicodeChar))).put("cursor",1))}
-        if(name!=null){GpuiNative.key(event.action==KeyEvent.ACTION_DOWN,name,event.isShiftPressed,event.isCtrlPressed,event.isAltPressed,event.isMetaPressed);host.refreshInput();return true}
+        val mapped=name?:if(event.isCtrlPressed||event.isAltPressed||event.isMetaPressed){val ch=event.getUnicodeChar(0);if(ch in 0x20..0x7E)ch.toChar().lowercaseChar().toString() else null}else null
+        if(mapped!=null){GpuiNative.key(event.action==KeyEvent.ACTION_DOWN,mapped,event.isShiftPressed,event.isCtrlPressed,event.isAltPressed,event.isMetaPressed);host.refreshInput();host.wake();return true}
         return false
     }
     override fun onKeyDown(code:Int,event:KeyEvent):Boolean=key(event)||super.onKeyDown(code,event)
@@ -366,7 +368,7 @@ internal class GpuiView(private val host:GpuiActivity):SurfaceView(host),Surface
     private var hovered=View.NO_ID
     private fun virtualId(id:String):Int=virtualIds.getOrPut(id){val next=nextVirtualId++;nativeIds[next]=id;next}
     private fun nodes():Map<Int,JSONObject>{
-        val data=JSONArray(GpuiNative.accessibility())
+        val data=runCatching{JSONArray(GpuiNative.accessibility())}.getOrDefault(JSONArray())
         return (0 until data.length()).map{data.getJSONObject(it)}.associateBy{virtualId(it.getString("id"))}
     }
     private fun event(id:Int,type:Int){
@@ -428,7 +430,8 @@ internal class GpuiInputConnection(private val view:GpuiView,private val host:Gp
     private var state=view.snapshotValue()
     private var monitored:ExtractedTextRequest?=null
     private var batch=0
-    fun update(value:JSONObject){state=value;monitored?.let{request->(view.context.getSystemService(Context.INPUT_METHOD_SERVICE)as InputMethodManager).updateExtractedText(view,request.token,extracted())}}
+    fun isBatchEditing():Boolean=batch>0
+    fun update(value:JSONObject){state=value;monitored?.let{request->(view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.updateExtractedText(view,request.token,extracted())}}
     private val text get()=state.optString("text")
     private val offset get()=state.optInt("offset")
     private val selection get()=state.optJSONObject("selection")?:JSONObject()
@@ -450,7 +453,7 @@ internal class GpuiInputConnection(private val view:GpuiView,private val host:Gp
     override fun getExtractedText(request:ExtractedTextRequest?,flags:Int):ExtractedText{if(flags and InputConnection.GET_EXTRACTED_TEXT_MONITOR!=0)monitored=request;return extracted()}
     override fun beginBatchEdit():Boolean{batch++;return true}
     override fun endBatchEdit():Boolean{batch=(batch-1).coerceAtLeast(0);if(batch==0)host.refreshInput();return true}
-    override fun performEditorAction(action:Int):Boolean{GpuiNative.key(true,"enter",false,false,false,false);GpuiNative.key(false,"enter",false,false,false,false);if(action==EditorInfo.IME_ACTION_DONE)host.hideKeyboard();host.refreshInput();return true}
+    override fun performEditorAction(action:Int):Boolean{GpuiNative.key(true,"enter",false,false,false,false);GpuiNative.key(false,"enter",false,false,false,false);if(action==EditorInfo.IME_ACTION_DONE)host.hideKeyboard();host.refreshInput();host.wake();return true}
     override fun sendKeyEvent(event:KeyEvent)=view.key(event)
     override fun performContextMenuAction(id:Int):Boolean=when(id){android.R.id.selectAll->setSelection(offset,offset+text.length);android.R.id.copy->{host.setClipboardText(getSelectedText(0)?.toString()?:"");true};android.R.id.cut->{host.setClipboardText(getSelectedText(0)?.toString()?:"");commitText("",1)};android.R.id.paste->commitText(host.clipboardText()?:"",1);else->false}
     override fun closeConnection(){monitored=null;super.closeConnection()}

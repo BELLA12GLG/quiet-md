@@ -235,7 +235,7 @@ impl R<'_> {
         let gone = info.is_none();
         let board = doc.as_deref().zip(store(cx)).is_some_and(|(d, s)| s.kind(d) == crate::doc_kind::DocKind::Board);
         let rim = if selected { Theme::primary() } else { Theme::button_border() };
-        let switch = (!self.ghost).then(|| div().invisible().group_hover(group.clone(), |s| s.visible()).when(selected, |d| d.visible()).child(ed.embed_switch(id, view, cx)));
+        let switch = (!self.ghost).then(|| div().when(!selected && !crate::design::touch(), |d| d.invisible().group_hover(group.clone(), |s| s.visible())).child(ed.embed_switch(id, view, cx)));
         let open = move |e: &mut Editor, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Editor>| {
             if ev.modifiers.shift || ev.click_count > 1 { return }
             cx.stop_propagation();
@@ -255,7 +255,8 @@ impl R<'_> {
             Some(editor) => {
                 let dragging = ed.embeds.resize.filter(|r| r.0 == id).map(|r| r.3);
                 let h = dragging.or(height).unwrap_or(START_H).clamp(MIN_H, MAX_H);
-                let grip = div().id(("emb-grip", id.0 as usize)).absolute().left_0().right_0().bottom(px(-5.)).h(px(10.)).flex().justify_center().items_center()
+                let grip_h = if crate::design::touch() { 24. } else { 10. };
+                let grip = div().id(("emb-grip", id.0 as usize)).absolute().left_0().right_0().bottom(px(-grip_h / 2.)).h(px(grip_h)).flex().justify_center().items_center()
                     .cursor(CursorStyle::ResizeUpDown)
                     .child(div().w(px(36.)).h(px(4.)).rounded_full().when(dragging.is_some(), |d| d.bg(Theme::primary())).when(dragging.is_none(), |d| d.group_hover(group.clone(), |s| s.bg(Theme::line_border()))))
                     .on_mouse_down(MouseButton::Left, cx.listener(move |e, ev: &MouseDownEvent, window, cx| {

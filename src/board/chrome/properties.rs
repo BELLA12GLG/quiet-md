@@ -794,7 +794,9 @@ pub(crate) fn render(me: &BoardView, window: &mut Window, cx: &mut Context<Board
     }
 
     // `appState.height - 166`
-    let max_h = f32::from((me.bounds.get().size.height - px(166.)).max(px(120.)));
+    let insets = window.insets();
+    let extra_b = if cfg!(mobile) { insets.safe_area.bottom.max(insets.ime.bottom) } else { px(0.) };
+    let max_h = f32::from((me.bounds.get().size.height - px(166.) - extra_b).max(px(120.)));
     Some(div().absolute().left(px(style::PADDING)).top(px(top()))
         .child(panel("board-props").fit(max_h).inset(PAD).w(px(PANEL_W)).child(div().p(px(PAD)).child(body)))
         .into_any_element())

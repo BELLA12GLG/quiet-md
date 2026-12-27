@@ -203,7 +203,7 @@ pub(crate) fn render(me: &BoardView, window: &mut Window, cx: &mut Context<Board
     let input = |p: StatsProperty, window: &mut Window, cx: &mut Context<BoardView>| shown(me, &sel, p).map(|v| drag_input(me, p, p.label(), v, window, cx).into_any_element());
     let title = div().flex().items_center().justify_between().mb(px(12.))
         .child(div().text_size(px(g.text + 2.)).font_weight(FontWeight::SEMIBOLD).child(tr("属性", "Properties")))
-        .child(Button::ghost("board-stats-close").sized(ButtonSize::Xs).icon("x").on_click(cx.listener(|me, _, window, cx| me.run(BoardAction::ToggleStats, window, cx))));
+        .child(Button::ghost("board-stats-close").sized(if design::touch() { ButtonSize::Sm } else { ButtonSize::Xs }).icon("x").on_click(cx.listener(|me, _, window, cx| me.run(BoardAction::ToggleStats, window, cx))));
     // 概况
     let general_open = a.stats.panels & STATS_GENERAL != 0;
     let mut body = div().flex().flex_col().text_size(px(g.text_xs)).child(title).child(section("board-stats-general", tr("概况", "General"), general_open, STATS_GENERAL, cx));
@@ -245,8 +245,10 @@ pub(crate) fn render(me: &BoardView, window: &mut Window, cx: &mut Context<Board
     }
     // the fields not shown go (a hidden field keeps no stale text or focus)
     FIELDS.with(|m| m.borrow_mut().retain(|k, _| k.0 != id || used.contains(&k.1)));
-    let max_h = f32::from((me.bounds.get().size.height - px(166.)).max(px(120.)));
+    let bottom = if cfg!(mobile) { let ins = window.insets(); ins.safe_area.bottom.max(ins.ime.bottom) } else { px(0.) };
+    let max_h = f32::from((me.bounds.get().size.height - px(166.) - bottom).max(px(120.)));
+    let w = W.min((f32::from(window.viewport_size().width) - 16.).max(180.));
     Some(div().absolute().right(px(style::PADDING)).top(px(style::TOP_PADDING + design::toolbar::TOOLBAR_H + g.popover_gap))
-        .child(panel("board-stats").fit(max_h).inset(12.).w(px(W)).child(div().p(px(12.)).child(body)))
+        .child(panel("board-stats").fit(max_h).inset(12.).w(px(w)).child(div().p(px(12.)).child(body)))
         .into_any_element())
 }

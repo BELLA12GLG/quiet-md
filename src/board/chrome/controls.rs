@@ -45,7 +45,8 @@ pub(crate) fn footer(me: &BoardView, bottom: Pixels, cx: &mut Context<BoardView>
 pub(crate) fn scroll_back(bottom: Pixels, cx: &mut Context<BoardView>) -> impl IntoElement {
     let b = bar("board-scroll-back-bar").child(Button::ghost("board-scroll-back").sized(ButtonSize::Sm).label(tr("滚动回到内容", "Scroll back to content"))
         .on_click(cx.listener(|me, _, _, cx| me.scroll_back_to_content(cx))));
-    div().absolute().left_0().right_0().bottom(px(style::PADDING) + bottom).flex().justify_center().child(b)
+    let lift = if crate::design::touch() { px(48.) } else { px(0.) };
+    div().absolute().left_0().right_0().bottom(px(style::PADDING) + bottom + lift).flex().justify_center().child(b)
 }
 
 /// The selection as an agent's context quotes it: each element's kind and id, and its words (a text's, the

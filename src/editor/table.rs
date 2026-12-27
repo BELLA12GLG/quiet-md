@@ -542,7 +542,7 @@ fn fill_knob(table: BlockId, filled: Option<Filled>, cx: &mut Context<Editor>) -
     let opts = filled.map(|f| {
         let item = |id: &'static str, glyph: &'static str, name: &str, mode: Fill| crate::design::MenuItem::new(id).icon(glyph.to_string()).label(crate::l10n::label(name)).checked(f.mode == mode)
             .on_click(cx.listener(move |e, _, window, cx| e.table_refill(mode, window, cx)));
-        div().absolute().right(px(-30.)).bottom(px(-28.)).size(px(22.))
+        div().absolute().right(px(if crate::design::touch() { -18. } else { -30. })).bottom(px(if crate::design::touch() { -38. } else { -28. })).size(px(if crate::design::touch() { 36. } else { 22. }))
             .child(div().id(("table-fill-opts", table.0)).size_full().rounded(px(crate::design::geo().tool_r)).flex().items_center().justify_center()
                 .bg(Theme::bg_body()).shadow(crate::design::shadow::popover()).cursor_pointer().hover(|s| s.bg(Theme::fill_hover()))
                 .child(crate::ui::icon("copy", 13., Theme::icon())).tip(&crate::l10n::label("填充选项"), None)
@@ -581,7 +581,7 @@ fn grip(cols: bool, on: bool, group: SharedString, id: (&'static str, u64)) -> S
     let card = div().id(id).flex().items_center().justify_center().gap(px(2.)).when(cols, |d| d.flex_col()).w(px(w)).h(px(h))
         .rounded(px(3.)).bg(Theme::bg_body()).border_1().border_color(Theme::table_line()).cursor(CursorStyle::OpenHand)
         .child(dots(3)).child(dots(3))
-        .when(!on, |d| d.invisible().group_hover(group, |s| s.visible()));
+        .when(!on && !crate::design::touch(), |d| d.invisible().group_hover(group, |s| s.visible()));
     // its own row: across the bar, the card's middle on the bar's
     div().id((id.0, id.1 ^ 1)).absolute().flex().items_center().justify_center()
         .map(|d| if cols { d.left_0().right_0().top(px((BAR - h) / 2.)).h(px(h)) } else { d.top_0().bottom_0().left(px((BAR - w) / 2.)).w(px(w)) })

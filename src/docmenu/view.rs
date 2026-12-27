@@ -86,7 +86,7 @@ pub(crate) fn menu(m: &Shown, to: &OnAct) -> Vec<AnyElement> {
         // a row that opens a submenu: lit while it is open, levelled with by its submenu (`record_row`)
         let opener = |key: &'static str, glyph: &'static str, label: &'static str, s: DocSub| {
             let open = sub == Some(s);
-            menu_item(key, glyph, label, true, open).child(crate::design::record_row(key)).opens(open_sub(s)).on_hover(hover_sub(Some(s))).into_any_element()
+            menu_item(key, glyph, label, true, open).child(crate::design::record_row(key)).opens(open_sub(s)).on_hover(hover_sub(Some(s))).on_click(ask(to, Act::Sub(if open { None } else { Some(s) }))).into_any_element()
         };
         let k = crate::shortcuts::hint;
         match item {

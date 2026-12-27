@@ -104,6 +104,7 @@ impl SettingsView {
         // as 网络代理's field: drawn without a window, so no focus ring
         let input = |id: &str, e: &Entity<Input>| Field::new(SharedString::from(format!("mirror-{id}"))).sized(FieldSize::Sm).child(div().flex_1().min_w_0().child(e.clone()));
         let label = |s: &str| div().text_size(px(g.text_xs)).line_height(px(g.text_xs * 1.5)).text_color(color::muted_foreground()).child(s.to_string());
+        let narrow = crate::design::rows::narrow();
         let (k1, k2) = (key.clone(), key.clone());
         div().w_full().px(px(g.item_px)).pb(px(g.item_py)).child(
             div().w_full().p(px(12.)).rounded(px(crate::design::R)).border_1().border_color(color::border()).flex().flex_col().gap(px(10.))
@@ -112,13 +113,13 @@ impl SettingsView {
                     .child(div().text_size(px(g.text_xs)).line_height(px(g.text_xs * 1.5)).text_color(color::muted_foreground())
                         .child(crate::ui::ui_para(tr("每次同步后，把这个文件夹的版本历史推到 Git 仓库，一次改动一个提交。只推过去，不从仓库拉回来。", "After each sync, this folder’s history goes to a Git repository, one commit per change. Nothing comes back from the repository.")))))
                 .child(div().flex().flex_col().gap(px(4.)).child(label(tr("仓库地址", "Repository address"))).child(input("url", &url)))
-                .child(div().flex().gap(px(8.))
-                    .child(div().w(px(120.)).flex().flex_col().gap(px(4.)).child(label(tr("分支", "Branch"))).child(input("branch", &branch)))
-                    .child(div().flex_1().min_w_0().flex().flex_col().gap(px(4.)).child(label(tr("访问令牌", "Access token"))).child(input("token", &token))))
+                .child(div().flex().when(narrow, |d| d.flex_col()).gap(px(8.))
+                    .child(div().when(!narrow, |d| d.w(px(120.))).flex().flex_col().gap(px(4.)).child(label(tr("分支", "Branch"))).child(input("branch", &branch)))
+                    .child(div().when(!narrow, |d| d.flex_1().min_w_0()).flex().flex_col().gap(px(4.)).child(label(tr("访问令牌", "Access token"))).child(input("token", &token))))
                 .child(div().text_size(px(g.text_xs)).line_height(px(g.text_xs * 1.5)).text_color(color::muted_foreground())
                     .child(crate::ui::ui_para(tr("GitHub 上用 Fine-grained token，给这个仓库 Contents 的读写权限。令牌存在这台电脑的钥匙串里。", "On GitHub, use a fine-grained token with read and write access to this repository’s Contents. The token is kept in this computer’s keychain."))))
                 .children(error.map(|e| div().text_size(px(g.text_xs)).line_height(px(g.text_xs * 1.5)).text_color(color::destructive()).child(crate::ui::ui_para(e))))
-                .child(div().flex().items_center().gap(px(8.))
+                .child(div().flex().when(narrow, |d| d.flex_wrap()).items_center().gap(px(8.))
                     .when(existing, |d| d.child(Button::outline("mirror-stop").sized(ButtonSize::Sm).label(tr("停止镜像", "Stop Mirroring")).on_click(cx.listener(move |w, _, _, cx| w.stop_mirror(&k1, cx)))))
                     .child(div().flex_1())
                     .child(Button::outline("mirror-cancel").sized(ButtonSize::Sm).label(tr("取消", "Cancel")).on_click(cx.listener(|w, _, _, cx| w.close_mirror_form(cx))))

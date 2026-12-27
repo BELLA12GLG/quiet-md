@@ -48,7 +48,7 @@ pub(crate) fn drawer(h: &HistoryView, f: &Folder, to: &OnAct, window: &Window) -
     };
     let selected = f.changes.iter().find(|c| Some(&c.commit) == f.selected.as_ref());
     let round = selected.is_some_and(|c| c.round.is_some());
-    let footer = div().flex_none().border_t_1().border_color(Theme::line_divider()).p(px(12.)).flex().items_center().gap(px(4.))
+    let footer = div().flex_none().border_t_1().border_color(Theme::line_divider()).p(px(12.)).flex().flex_wrap().items_center().gap(px(4.))
         .when(selected.is_none(), |d| d.child(Button::outline("history-export-git").sized(ButtonSize::Tool).disabled(!ready).label(crate::l10n::tr("导出为 Git 仓库", "Export as Git repository"))
             .on_click(ask(to, Act::ExportGit))))
         .when(selected.is_some(), |d| d
@@ -58,8 +58,9 @@ pub(crate) fn drawer(h: &HistoryView, f: &Folder, to: &OnAct, window: &Window) -
             .child(div().flex_1())
             .child(Button::outline("history-restore-folder").sized(ButtonSize::Tool).disabled(!ready).label(crate::l10n::tr("恢复到此版本", "Restore this version"))
                 .on_click(ask(to, Act::RestoreFolder))));
+    let drawer_w = DRAWER_W.min((f32::from(window.viewport_size().width) - 16.).max(240.));
     Popover::new("history-drawer").absolute().top(px(HEADER_H + 8. + f32::from(window.insets().safe_area.top))).right(px(8.))
-        .bottom(px(8. + f32::from(window.insets().safe_area.bottom))).w(px(DRAWER_W))
+        .bottom(px(8. + f32::from(window.insets().safe_area.bottom))).w(px(drawer_w))
         .flex().flex_col().overflow_hidden()
         .child(header)
         // A round edited again since is no failure: a notice (amber dot) with 仍然撤回; anything else, red.

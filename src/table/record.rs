@@ -131,7 +131,8 @@ pub(crate) fn render(v: &TableView, base: &Base, t: &Table, view: &View, r: &Rec
     let rid = r.id;
     // a table in a page opens the record as a dialog over the window (飞书 docx), not beside the table
     let modal = !v.full;
-    let label_w = if modal { 240. } else { LABEL_W };
+    let narrow = f32::from(window.viewport_size().width) < crate::design::dialog::NARROW;
+    let label_w = if narrow { 108. } else if modal { 240. } else { LABEL_W };
     let ui = &v.record;
     // the neighbours in the view's order (a record the filter leaves out has none)
     let place = v.order.get(&rid).copied();
@@ -255,10 +256,11 @@ pub(crate) fn render(v: &TableView, base: &Base, t: &Table, view: &View, r: &Rec
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(head)
                     .child(crate::design::Separator::new())
-                    .child(div().id("tb-rec-body").flex_1().min_h_0().overflow_y_scroll().track_scroll(&crate::design::scroll::handle("tb-rec-body")).px(px(40.)).pb(px(24.)).child(list).child(crate::design::scroll::bar_corners("tb-rec-body", &crate::design::scroll::handle("tb-rec-body"), 0., crate::design::geo().dialog_r)))
+                    .child(div().id("tb-rec-body").flex_1().min_h_0().overflow_y_scroll().track_scroll(&crate::design::scroll::handle("tb-rec-body")).px(px(if narrow { 16. } else { 40. })).pb(px(24.)).child(list).child(crate::design::scroll::bar_corners("tb-rec-body", &crate::design::scroll::handle("tb-rec-body"), 0., crate::design::geo().dialog_r)))
                     .children(menu)))).with_priority(crate::design::layer::LIFT).into_any_element();
     }
-    let panel = div().id("tb-record").relative().flex_none().w(px(notes::panel_w(v))).h_full().flex().flex_col().bg(Theme::bg_body()).border_l_1().border_color(line());
+    let panel_w = notes::panel_w(v).min(f32::from(window.viewport_size().width));
+    let panel = div().id("tb-record").relative().flex_none().w(px(panel_w)).h_full().flex().flex_col().bg(Theme::bg_body()).border_l_1().border_color(line());
     // a 笔记 cell's note: the note alone, under a page's head
     if let Some(note) = notes::pane(v, rid, cx) { return panel.child(note).child(notes::grip(v, cx)).into_any_element(); }
     panel

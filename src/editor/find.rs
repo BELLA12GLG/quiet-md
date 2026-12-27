@@ -506,11 +506,11 @@ impl Editor {
                     .when(self.html_file.is_none(), |d| d.child(tab("replace-tab", crate::l10n::text("替换"), replace, true)))
                     .child(
                         Button::ghost("find-close")
-                            .sized(ButtonSize::Xs)
+                            .sized(if crate::design::touch() { ButtonSize::Sm } else { ButtonSize::Xs })
                             .icon("x")
                             .absolute()
-                            .top(px(10.))
-                            .right(px(10.))
+                            .top(px(if crate::design::touch() { 6. } else { 10. }))
+                            .right(px(if crate::design::touch() { 6. } else { 10. }))
                             .on_click(cx.listener(|e, _, window, cx| e.close_find(window, cx))),
                     ),
             )

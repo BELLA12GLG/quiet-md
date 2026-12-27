@@ -1165,7 +1165,7 @@ impl R<'_> {
             .items_center()
             .justify_center()
             .cursor_control()
-            .when(!folded, |d| d.opacity(0.).group_hover(g.clone(), |s| s.opacity(1.)))
+            .when(!folded && !crate::design::touch(), |d| d.opacity(0.).group_hover(g.clone(), |s| s.opacity(1.)))
             .child(
                 div()
                     .size(px(16.))
@@ -1242,7 +1242,7 @@ impl R<'_> {
                             .flex_none()
                             .items_center()
                             .gap(px(17.))
-                            .when(!editing && !lang_open, |d| d.opacity(0.).group_hover(g.clone(), |s| s.opacity(1.)))
+                            .when(!editing && !lang_open && !crate::design::touch(), |d| d.opacity(0.).group_hover(g.clone(), |s| s.opacity(1.)))
                             .child(lang_btn)
                             .when(!folded, |d| {
                                 d.child(
@@ -1385,8 +1385,7 @@ impl R<'_> {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .opacity(0.)
-                .group_hover(g.clone(), |s| s.opacity(1.))
+                .when(!crate::design::touch(), |d| d.opacity(0.).group_hover(g.clone(), |s| s.opacity(1.)))
                 .hover(|s| s.bg(Theme::fill_hover()))
         };
         let copy = shown.clone().map(|d| {
@@ -3161,7 +3160,7 @@ fn code_block_feishu(&self, b: &Block, lang: &str, wrap: bool, cx: &mut Context<
             .items_center()
             .justify_center()
             .cursor_control()
-            .when(!folded, |d| d.opacity(0.).group_hover(g.clone(), |s| s.opacity(1.)))
+            .when(!folded && !crate::design::touch(), |d| d.opacity(0.).group_hover(g.clone(), |s| s.opacity(1.)))
             .child(
                 div()
                     .size(px(16.))
@@ -3222,7 +3221,7 @@ fn code_block_feishu(&self, b: &Block, lang: &str, wrap: bool, cx: &mut Context<
                             .flex_none()
                             .items_center()
                             .gap(px(17.))
-                            .when(!editing && !lang_open, |d| d.opacity(0.).group_hover(g.clone(), |s| s.opacity(1.)))
+                            .when(!editing && !lang_open && !crate::design::touch(), |d| d.opacity(0.).group_hover(g.clone(), |s| s.opacity(1.)))
                             .child(lang_btn)
                             .when(!folded, |d| {
                                 d.child(

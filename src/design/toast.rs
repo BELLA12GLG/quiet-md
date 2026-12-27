@@ -74,12 +74,13 @@ impl Toast {
     fn life(&self) -> f32 { if self.lasting { LIFE_LASTING } else if self.action.is_some() { LIFE_ACTION - if super::touch() { 2. } else { 0. } } else { LIFE - if super::touch() { 1. } else { 0. } } }
 
     /// The card. `close` closes it (the ✕, and after the action); `id` keeps its buttons apart.
-    fn card(&self, id: u64, close: Option<Run>, _: &Window) -> Stateful<Div> {
+    fn card(&self, id: u64, close: Option<Run>, window: &Window) -> Stateful<Div> {
         let g = geo();
         let mark = match self.tone { ToastTone::Success => "circle-check", ToastTone::Error => "octagon-x", ToastTone::Info => "info" };
         // wrapping as long as it runs, as Sonner's does
         let text = |s: &SharedString, line: f32| div().min_w_0().line_height(px(line)).child(SharedString::from(crate::l10n::label(s).to_string()));
-        div().id(("toast", id as usize)).relative().w(px(WIDTH)).flex().items_center().gap(px(6.)).px(px(g.toast_px)).py(px(g.toast_py)).rounded(px(g.toast_r))
+        let toast_w = WIDTH.min((f32::from(window.viewport_size().width) - 32.).max(240.));
+        div().id(("toast", id as usize)).relative().w(px(toast_w)).flex().items_center().gap(px(6.)).px(px(g.toast_px)).py(px(g.toast_py)).rounded(px(g.toast_r))
             .bg(color::popover()).shadow(shadow::toast())
             .font_family(crate::theme::ui_family()).text_size(px(13.)).line_height(px(super::text::SM_LINE)).text_color(color::foreground())
             .when(super::touch(), |d| { let close = close.clone(); d.on_click(move |_, window, cx| if let Some(c) = &close { c(window, cx) }) })
@@ -99,7 +100,7 @@ impl Toast {
             })
             .when(self.close, |d| {
                 let close = close.clone();
-                d.child(div().id(("toast-close", id as usize)).absolute().top(px(-7.)).left(px(-7.)).size(px(20.)).rounded_full().flex().items_center().justify_center()
+                d.child(div().id(("toast-close", id as usize)).absolute().top(px(if super::touch() { -10. } else { -7. })).left(px(if super::touch() { -10. } else { -7. })).size(px(if super::touch() { 32. } else { 20. })).rounded_full().flex().items_center().justify_center()
                     .bg(color::popover()).border_1().border_color(color::border()).cursor_control().hover(|d| d.bg(color::muted()))
                     .child(icon("x", 12., color::foreground()))
                     .on_click(move |_, window, cx| { cx.stop_propagation(); if let Some(c) = &close { c(window, cx) } }))

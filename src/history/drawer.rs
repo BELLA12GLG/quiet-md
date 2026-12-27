@@ -166,7 +166,7 @@ pub(crate) fn drawer(h: &HistoryView, renaming: Option<(String, Entity<Input>)>,
                 })
                 .when(!editing, |d| d.child(
                     Button::ghost(("history-rename", i)).sized(ButtonSize::Xs).icon("pen-line")
-                        .invisible().group_hover(group.clone(), |s| s.visible())
+                        .when(!crate::design::touch(), |d| d.invisible().group_hover(group.clone(), |s| s.visible()))
                         .on_click(ask(to, Act::Rename(name))),
                 ))
                 .into_any_element(),
@@ -204,7 +204,7 @@ pub(crate) fn drawer(h: &HistoryView, renaming: Option<(String, Entity<Input>)>,
     let undo = UNDO && cloud_sel;
     let round = undo && selected.as_deref().and_then(cloud_commit).and_then(|commit| h.cloud.iter().find(|c| c.commit == commit))
         .and_then(|c| h.authors.get(&c.commit)).is_some_and(|a| a.1.is_some());
-    let footer = div().flex_none().border_t_1().border_color(Theme::line_divider()).p(px(12.)).flex().items_center().gap(px(4.))
+    let footer = div().flex_none().border_t_1().border_color(Theme::line_divider()).p(px(12.)).flex().flex_wrap().items_center().gap(px(4.))
         .when(undo, |d| d
             .when(round, |d| d.child(Button::outline("history-undo-round").sized(ButtonSize::Tool).disabled(h.past.is_none()).label(crate::l10n::tr("撤回这一轮", "Undo this round"))
                 .on_click(ask(to, Act::UndoCloud(true)))))
@@ -221,8 +221,9 @@ pub(crate) fn drawer(h: &HistoryView, renaming: Option<(String, Entity<Input>)>,
                 .on_click(ask(to, Act::Delete))));
     // Under the header and clear of the bars: the note pads its content by the status bar, which
     // an absolute child doesn't get (it covered half a phone's header, its foot on the home indicator).
+    let drawer_w = DRAWER_W.min((f32::from(window.viewport_size().width) - 16.).max(240.));
     Popover::new("history-drawer").absolute().top(px(HEADER_H + 8. + f32::from(window.insets().safe_area.top))).right(px(8.))
-        .bottom(px(8. + f32::from(window.insets().safe_area.bottom))).w(px(DRAWER_W))
+        .bottom(px(8. + f32::from(window.insets().safe_area.bottom))).w(px(drawer_w))
         .flex().flex_col().overflow_hidden()
         .child(header)
         // A round edited again since is no failure: a notice (amber dot) with 仍然撤回; anything else, red.

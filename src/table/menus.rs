@@ -75,17 +75,17 @@ pub(crate) fn inline_header(v: &TableView, t: &Table, view: &View, cx: &Context<
             div().id("tb-in-name").max_w(px(260.)).h(px(28.)).flex().items_center().overflow_hidden().whitespace_nowrap().text_ellipsis().font_weight(FontWeight::MEDIUM).child(ui_text(name))
                 .when(own, |d| d.cursor_text().on_click(cx.listener(move |v, ev: &ClickEvent, window, cx| if ev.click_count() >= 2 { v.begin_rename(Rename::Table(tid), window, cx); })))
                 .into_any_element() })
-        .when(own && !renaming, |d| d.child(div().id("tb-in-rename").flex_none().size(px(24.)).rounded(px(4.)).flex().items_center().justify_center().cursor_control()
-            .invisible().group_hover("tb-in-name", |s| s.visible()).hover(|s| s.bg(Theme::fill_hover()))
+        .when(own && !renaming, |d| d.child(div().id("tb-in-rename").flex_none().size(px(if crate::design::touch() { 32. } else { 24. })).rounded(px(4.)).flex().items_center().justify_center().cursor_control()
+            .when(!crate::design::touch(), |d| d.invisible().group_hover("tb-in-name", |s| s.visible())).hover(|s| s.bg(Theme::fill_hover()))
             .child(icon("pen-line", 14., Theme::text_caption())).tip_above(crate::l10n::text("重命名"), None)
             .on_click(cx.listener(move |v, _, window, cx| v.begin_rename(Rename::Table(tid), window, cx)))));
     let open = v.popup.is_some();
-    let right = div().flex_none().flex().items_center().gap(px(4.)).when(!open, |d| d.invisible().group_hover("tb-block", |s| s.visible()))
+    let right = div().flex_none().flex().items_center().gap(px(4.)).when(!open && !crate::design::touch(), |d| d.invisible().group_hover("tb-block", |s| s.visible()))
         .child(tool_icons(v, t, view, false, cx))
         .child(div().flex_none().w(px(1.)).h(px(16.)).mx(px(4.)).bg(line()))
         .child(icon_button("tb-in-full", "maximize", false).tip_above(crate::l10n::text("全屏"), None).on_click(cx.listener(|_, _, _, cx| cx.emit(TableEvent::Expand))));
     // an active filter / sort / group shows even at rest: the rows are not all there
-    let hint = (!open && (!o.filter.conds.is_empty() || !o.sorts.is_empty() || !o.groups.is_empty())).then(|| div().flex_none().group_hover("tb-block", |s| s.invisible())
+    let hint = (!open && !crate::design::touch() && (!o.filter.conds.is_empty() || !o.sorts.is_empty() || !o.groups.is_empty())).then(|| div().flex_none().group_hover("tb-block", |s| s.invisible())
         .size(px(6.)).rounded_full().bg(crate::design::color::foreground()));
     // the dot sits where the tools will appear, at the right end
     div().id("tb-inline-head").flex_none().h(px(INLINE_HEAD_H)).flex().items_center().justify_between()
@@ -114,7 +114,7 @@ pub(crate) fn find_bar(v: &TableView, cx: &Context<TableView>) -> Option<AnyElem
     let n = f.hits.len();
     let empty = v.find_input.read(cx).text.is_empty();
     let step = |id: &'static str, glyph: &'static str, by: i32| mini_btn(id, glyph).on_click(cx.listener(move |v, _, _, cx| v.find_step(by, cx)));
-    Some(div().absolute().top(px(8.)).right(px(16.)).child(crate::design::Popover::new("tb-findbar").occlude().h(px(40.)).w(px(320.)).px(px(10.)).flex().items_center().gap(px(6.))
+    Some(div().absolute().top(px(8.)).right(px(if crate::design::touch() { 8. } else { 16. })).when(crate::design::touch(), |d| d.left(px(8.))).child(crate::design::Popover::new("tb-findbar").occlude().h(px(if crate::design::touch() { 44. } else { 40. })).when(!crate::design::touch(), |d| d.w(px(320.))).when(crate::design::touch(), |d| d.w_full()).px(px(10.)).flex().items_center().gap(px(6.))
         .child(icon("search", 14., Theme::text_placeholder()))
         .child(div().flex_1().min_w_0().child(v.find_input.clone()))
         .child(div().flex_none().text_size(px(12.)).text_color(Theme::text_caption()).child(if empty { String::new() } else if n == 0 { label("无结果") } else { format!("{}/{n}", f.at + 1) }))
@@ -194,7 +194,7 @@ fn shell(id: &'static str, w: f32, room: f32, cx: &Context<TableView>) -> crate:
 }
 
 /// The open popup, hung at its position.
-pub(crate) fn popup(v: &TableView, base: &Base, t: &Table, view: &View, _window: &mut Window, cx: &Context<TableView>) -> Option<AnyElement> {
+pub(crate) fn popup(v: &TableView, base: &Base, t: &Table, view: &View, window: &mut Window, cx: &Context<TableView>) -> Option<AnyElement> {
     let (pos, p) = v.popup.as_ref()?;
     let el = match p {
         Popup::FieldMenu(f) => field_menu(v, t, view, *f, *pos, cx),
@@ -205,7 +205,7 @@ pub(crate) fn popup(v: &TableView, base: &Base, t: &Table, view: &View, _window:
         Popup::Links { rec, field } => editors::links_popup(v, base, t, *rec, *field, cx),
         Popup::Files { rec, field } => editors::files_popup(v, t, *rec, *field, cx),
         Popup::NotePick { rec, field, new } => notes::pick_popup(v, *rec, *field, *new, cx),
-        Popup::Panel(panel) => panels::render(v, base, t, view, panel, cx),
+        Popup::Panel(panel) => panels::render(v, base, t, view, panel, window, cx),
         Popup::More => more_menu(v, cx),
         Popup::Fill => fill_menu(v, cx),
     };

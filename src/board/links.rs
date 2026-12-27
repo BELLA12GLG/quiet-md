@@ -534,14 +534,14 @@ pub(crate) fn dialog(me: &BoardView, window: &mut Window, cx: &mut Context<Board
     let actions = div().flex().justify_end().gap(px(8.))
         .child(Button::outline("board-element-link-cancel").sized(ButtonSize::Sm).relative().children(crate::devtools::anchor_probe("board-element-link-cancel")).label(tr("取消", "Cancel")).on_click(cx.listener(|me, _, window, cx| close_dialog(me, window, cx))))
         .child(Button::primary("board-element-link-confirm").sized(ButtonSize::Sm).relative().children(crate::devtools::anchor_probe("board-element-link-confirm")).label(tr("确定", "Confirm")).on_click(cx.listener(|me, _, window, cx| confirm(me, window, cx))));
-    let panel = super::chrome::panel("board-element-link").padded().w(px(440.)).flex().flex_col().gap(px(12.))
+    let panel = super::chrome::panel("board-element-link").padded().w(px(440.)).max_w_full().flex().flex_col().gap(px(12.))
         .child(div().flex().flex_col().gap(px(4.))
             .child(div().text_size(px(g.text)).font_weight(FontWeight::SEMIBOLD).text_color(design::color::foreground()).child(tr("链接到对象", "Link to object")))
             .child(div().text_size(px(g.text_xs)).text_color(design::color::muted_foreground()).child(tr("点击画布上的形状或粘贴链接。", "Click on a shape on canvas or paste a link."))))
         .child(row)
         .child(actions);
     let top = super::chrome::style::TOP_PADDING + crate::design::toolbar::TOOLBAR_H + 12.;
-    Some(div().absolute().top(px(top)).left_0().w_full().flex().justify_center().child(panel))
+    Some(div().absolute().top(px(top)).left_0().w_full().px(px(12.)).flex().justify_center().child(panel))
 }
 
 /// For `board-state`: the popup, the hovered icon, the dialog, the last link opened.

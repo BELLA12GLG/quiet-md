@@ -49,11 +49,13 @@ impl Render for AssetsPage {
         }
         let title = format!("{} · {}", tr("图片与附件", "Pictures & files"), p.name);
         let total: u64 = p.files.iter().filter(|it| p.keep(it, p.filter)).map(|it| it.file.bytes).sum();
-        let head = div().flex_none().px(px(24.)).pt(px(20.)).pb(px(12.)).flex().flex_col().gap(px(12.))
+        let narrow = f32::from(window.viewport_size().width) < crate::design::dialog::NARROW;
+        let head = div().flex_none().px(px(if narrow { 16. } else { 24. })).pt(px(20.)).pb(px(12.)).flex().flex_col().gap(px(12.))
             .child(div().pr(px(40.)).text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(color::foreground())
                 .overflow_hidden().text_ellipsis().whitespace_nowrap().child(title))
-            .child(div().flex().items_center().gap(px(12.)).child(tabs.w(px(380.)))
-                .child(div().flex_1().text_right().text_size(px(12.)).text_color(color::muted_foreground()).child(crate::docinfo::format_size(total))));
+            .child(div().flex().when(narrow, |d| d.flex_col().gap(px(8.))).when(!narrow, |d| d.items_center().gap(px(12.)))
+                .child(tabs.when(narrow, |d| d.w_full()).when(!narrow, |d| d.w(px(380.))))
+                .child(div().when(!narrow, |d| d.flex_1()).text_right().text_size(px(12.)).text_color(color::muted_foreground()).child(crate::docinfo::format_size(total))));
         let items: Vec<&Item> = p.files.iter().filter(|it| p.keep(it, p.filter)).collect();
         let more = items.len().saturating_sub(p.shown);
         let mut grid = div().flex().flex_wrap().gap(px(12.));

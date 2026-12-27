@@ -277,9 +277,9 @@ fn font_row(family: &str, dl: Option<&'static str>, flat: bool, g: SharedString,
         .children(tags.into_iter().map(tag))
         .child(status)
         .when(e.is_some_and(|e| fd::on_disk(&e.id) && !fd::pending(&e.id)), |d| d.child(div().relative().children(crate::devtools::anchor_probe(format!("font-del-{}", del.clone().unwrap_or_default())))
-            .child(Button::ghost(SharedString::from(format!("font-del-{}", del.clone().unwrap_or_default()))).sized(ButtonSize::Xs).icon("bin")
+            .child(Button::ghost(SharedString::from(format!("font-del-{}", del.clone().unwrap_or_default()))).sized(if crate::design::touch() { ButtonSize::Sm } else { ButtonSize::Xs }).icon("bin")
             .on_click(cx.listener(move |w, _, _, cx| { cx.stop_propagation(); if let Some(id) = &del { w.delete_download(id, cx) } })))))
-        .child(Button::ghost(SharedString::from(format!("{g}-star"))).sized(ButtonSize::Xs)
+        .child(Button::ghost(SharedString::from(format!("{g}-star"))).sized(if crate::design::touch() { ButtonSize::Sm } else { ButtonSize::Xs })
             .child(crate::design::icon("star", 14., if fav { crate::design::color::primary() } else { crate::design::color::disabled() }))
             .on_click(cx.listener(move |w, _, _, cx| { cx.stop_propagation(); w.toggle_favorite(&star, cx) }))))
 }
@@ -555,7 +555,7 @@ impl SettingsView {
                 w.close_font_menu(cx);
                 window.focus(&w.focus, cx);
             }))
-            .child(div().w(px(460.)).flex().flex_col()
+            .child(div().w(px(460_f32.min((f32::from(window.viewport_size().width) - 24.).max(260.)))).flex().flex_col()
                 .child(search)
                 .child(div().relative().pb(px(menu::PAD)).child(list)
                     // its bottom end clear of the popover's corner, which is the menu's padding below it

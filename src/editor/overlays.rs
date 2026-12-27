@@ -1192,9 +1192,9 @@ impl Editor {
                         e.apply_color(Some(t.clone()), Some(b.clone()), window, cx);
                     }))
                     .child(
-                        div().id(("mc-x", i)).absolute().top(px(-5.)).right(px(-5.)).size(px(14.)).rounded_full()
+                        div().id(("mc-x", i)).absolute().top(px(-5.)).right(px(-5.)).size(px(if crate::design::touch() { 18. } else { 14. })).rounded_full()
                             .flex().items_center().justify_center()
-                            .bg(Theme::text_caption()).invisible().group_hover(group, |s| s.visible())
+                            .bg(Theme::text_caption()).when(!crate::design::touch(), |d| d.invisible().group_hover(group, |s| s.visible()))
                             .cursor_control()
                             .child(icon("x", 10., Theme::bg_body()))
                             .on_mouse_down(MouseButton::Left, cx.listener(move |_, _, _, cx| {
@@ -1283,7 +1283,7 @@ impl Editor {
                     let hex = fdl_core::palette::custom_name((v >> 16) as u8, (v >> 8) as u8, v as u8);
                     let sel = cur.as_ref().is_some_and(|c| c.0 == hex);
                     cells = cells.child(
-                        div().id((key, 100 + r * 16 + i)).size(px(15.)).rounded(px(3.)).bg(theme::c(v)).cursor_control()
+                        div().id((key, 100 + r * 16 + i)).size(px(if crate::design::touch() { 24. } else { 15. })).rounded(px(3.)).bg(theme::c(v)).cursor_control()
                             .when(sel, |d| d.border_2().border_color(Theme::primary_500()))
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -1509,8 +1509,10 @@ impl Editor {
             return None;
         };
         let focused = self.eq_field.read(cx).is_focused(window);
+        let eq_w = 400f32.min((f32::from(window.viewport_size().width) - 24.).max(240.));
+        let eq_max_h = (f32::from(window.viewport_size().height) - f32::from(window.insets().ime.bottom) - 180.).clamp(120., 500.);
         let el = Popover::new("equation-editor")
-            .w(px(400.))
+            .w(px(eq_w))
             .pt(px(16.))
             .px(px(16.))
             .pb(px(8.))
@@ -1528,7 +1530,7 @@ impl Editor {
                     .flex()
                     .child(div().id("equation-input")
                         .flex_1()
-                        .max_h(px(500. - 2. * g.area_py - 2.))
+                        .max_h(px((eq_max_h - 2. * g.area_py - 2.).max(80.)))
                         .overflow_y_scroll()
                         .track_scroll(&h)
                         .flex()

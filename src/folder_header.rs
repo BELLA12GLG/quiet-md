@@ -81,7 +81,7 @@ impl FolderPage {
     pub(crate) fn batch_title(n: usize, all: bool, ids: Vec<String>, to: &OnHeader) -> Div {
         use crate::sidebar::{Check, checkbox};
         div().flex().items_center().min_w_0()
-            .child(div().id("page-batch-all").no_drag().flex_none().ml(px(4.)).size(px(16.)).flex().items_center().justify_center().cursor_control().group("page-batch-all")
+            .child(div().id("page-batch-all").no_drag().flex_none().ml(px(4.)).size(px(if crate::design::touch() { 40. } else { 16. })).flex().items_center().justify_center().cursor_control().group("page-batch-all")
                 .child(checkbox(if all { Check::On } else if n > 0 { Check::Partial } else { Check::Off }, false))
                 .tip(crate::l10n::text("全选"), None)
                 .on_click(ask(to, HeaderAct::Check(if all { vec![] } else { ids }))))

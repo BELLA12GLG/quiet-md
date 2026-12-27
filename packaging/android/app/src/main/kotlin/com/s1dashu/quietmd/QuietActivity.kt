@@ -31,12 +31,14 @@ class QuietActivity : GpuiActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (debuggable) androidx.core.content.ContextCompat.registerReceiver(
-            this,
-            testIme,
-            IntentFilter(TEST_IME),
-            androidx.core.content.ContextCompat.RECEIVER_EXPORTED
-        )
+        if (debuggable) runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                testIme,
+                IntentFilter(TEST_IME),
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+            )
+        }
     }
 
     override fun onDestroy() {

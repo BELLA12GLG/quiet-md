@@ -193,7 +193,7 @@ pub(crate) fn section(idx: usize, title: impl AsRef<str>, folded: bool, checked:
             .child(div().pr(px(4.)).text_size(px(theme::ui_font())).line_height(px(theme::ui_font() + 7.)).font_weight(FontWeight::SEMIBOLD).text_color(Theme::sidebar_section()).child(title))
             .child(
                 div()
-                    .when(!folded, |d| d.opacity(0.).group_hover(group, |s| s.opacity(1.)))
+                    .when(!folded && !crate::design::touch(), |d| d.opacity(0.).group_hover(group, |s| s.opacity(1.)))
                     .child(icon(if folded { "chevron-right" } else { "chevron-down" }, 10., Theme::icon())),
             )
             .on_click(ask(to, HeadAct::Fold)),

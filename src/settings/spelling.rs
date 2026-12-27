@@ -84,7 +84,7 @@ impl SettingsView {
         if words.is_empty() { return head.into_any_element() }
         let chips = div().w_full().px(px(16.)).pb(px(14.)).flex().flex_wrap().gap(px(6.)).children(words.into_iter().enumerate().map(|(i, w)| {
             let word = w.clone();
-            Button::secondary(("spell-word-chip", i)).sized(ButtonSize::Xs).label(w).icon_end("x")
+            Button::secondary(("spell-word-chip", i)).sized(if crate::design::touch() { ButtonSize::Sm } else { ButtonSize::Xs }).label(w).icon_end("x")
                 .on_click(cx.listener(move |ws, _, _, cx| ws.remove_spelling_word(&word, cx)))
         }));
         div().w_full().flex().flex_col().child(head).child(chips).into_any_element()
